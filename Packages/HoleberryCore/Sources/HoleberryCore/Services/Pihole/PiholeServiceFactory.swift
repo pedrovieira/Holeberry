@@ -62,7 +62,9 @@ public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
       )
     }
     return TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: storage, executionMode: executionMode
+      service: raw,
+      store: TempUnblockRecordStore(serverID: config.id, storage: storage),
+      executionMode: executionMode
     )
   }
 }

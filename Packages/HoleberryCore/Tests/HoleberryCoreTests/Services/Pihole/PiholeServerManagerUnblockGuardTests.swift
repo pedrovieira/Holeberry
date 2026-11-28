@@ -181,7 +181,7 @@ struct PiholeServerManagerUnblockGuardTests {
       raw.addDomainStubQueue = [.failure(PiholeError.network("response lost")), .success(.added)]
     }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestStorage(appLocalSuite: suite),
+      service: raw, store: TempUnblockRecordStore(serverID: raw.id, storage: makeTestStorage(appLocalSuite: suite)),
       retrySleep: { _ in try await backoff.wait() },
       sleep: { _ in try await expiry.wait() })
     let managed = MockPiholeService(id: raw.id)
@@ -239,7 +239,8 @@ struct PiholeServerManagerUnblockGuardTests {
     defer { expiry.cancel() }
     let decorators = rawServices.map { raw in
       TemporaryUnblockPiholeServiceDecorator(
-        service: raw, storage: makeTestStorage(appLocalSuite: suite), retrySleep: { _ in },
+        service: raw, store: TempUnblockRecordStore(serverID: raw.id, storage: makeTestStorage(appLocalSuite: suite)),
+        retrySleep: { _ in },
         sleep: { _ in try await expiry.wait() })
     }
     let managed = zip(rawServices, decorators).map { raw, decorator in

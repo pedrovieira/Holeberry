@@ -694,7 +694,8 @@ struct PiholeServerManagerPersistentChangeTests {
     let factory = MockPiholeServiceFactory()
     factory.buildServiceHandler = { config in
       let host = config.url == "http://new.local" ? newHost : oldHost
-      return TemporaryUnblockPiholeServiceDecorator(service: host, storage: storage)
+      return TemporaryUnblockPiholeServiceDecorator(
+        service: host, store: TempUnblockRecordStore(serverID: host.id, storage: storage))
     }
     let manager = PiholeServerManager(
       storage: storage,
@@ -712,6 +713,63 @@ struct PiholeServerManagerPersistentChangeTests {
     #expect(
       storage.loadTemporaryUnblocks(for: server.id) == [record],
       "The record stays associated with the server across the URL edit")
+  }
+
+  @Test("A replaced connection finishes its cleanup on the host that received it")
+  func replacedConnectionFinishesOnItsOwnHost() async throws {
+    let shared = TestDefaults.makeSuite()
+    let appLocal = TestDefaults.makeSuite()
+    let storage = makeTestStorage(appLocalSuite: appLocal, sharedData: shared)
+    let server = ServerConfig(url: "http://old.local", version: .v6)
+    Defaults[.servers(suite: shared)] = [server]
+    let record = TempUnblockRecord(
+      domain: "x.com", uuid: "record-token", startDateUTC: Date(), durationSeconds: 3600)
+    storage.saveTemporaryUnblocks([record], for: server.id)
+
+    let entry = DomainEntry(id: 1, domain: "x.com", type: 0, comment: "record-token")
+    let oldHost = MockPiholeAPI(id: server.id, url: "http://old.local")
+    oldHost.getDomainsStub = .success([entry])
+    oldHost.getDomainStub = .success(entry)
+    let newHost = MockPiholeAPI(id: server.id, url: "http://new.local")
+    newHost.getDomainsStub = .success([entry])
+    newHost.getDomainStub = .success(entry)
+
+    let gate = SleepGate()
+    defer { gate.cancelAll() }
+    // Retirement does not deallocate: an in-flight request or the async logout
+    // still holds the connection while its timer runs.
+    var retainedDuringEdit: (any PiholeServiceProviding)?
+    let factory = MockPiholeServiceFactory()
+    factory.buildServiceHandler = { config in
+      if config.url == "http://old.local" {
+        let retired = TemporaryUnblockPiholeServiceDecorator(
+          service: oldHost, store: TempUnblockRecordStore(serverID: oldHost.id, storage: storage), retrySleep: { _ in },
+          sleep: { try await gate.sleep($0) })
+        retainedDuringEdit = retired
+        return retired
+      }
+      return TemporaryUnblockPiholeServiceDecorator(
+        service: newHost, store: TempUnblockRecordStore(serverID: newHost.id, storage: storage), retrySleep: { _ in },
+        sleep: { _ in try await Task.sleep(for: .seconds(3600)) })
+    }
+    let manager = PiholeServerManager(
+      storage: storage,
+      serviceFactory: factory,
+      versionDetector: MockPiholeVersionDetector(),
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    await waitUntil { gate.waitingCount == 1 }
+
+    #expect(manager.updateServer(id: server.id, label: nil, url: "http://new.local", credential: nil))
+
+    // The retired connection's timer was armed before the edit; it still runs.
+    gate.releaseFirst()
+    await settle()
+
+    #expect(oldHost.deleteDomainCallCount == 1, "The host that received the write gets the delete")
+    #expect(newHost.deleteDomainCallCount == 0, "The replacement must not repeat it")
+    #expect(storage.loadTemporaryUnblocks(for: server.id).isEmpty, "The record is settled by its owner")
+    withExtendedLifetime(retainedDuringEdit) {}
   }
 
   private struct PersistentChangeSnapshot {

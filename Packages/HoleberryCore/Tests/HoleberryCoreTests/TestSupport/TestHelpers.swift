@@ -82,3 +82,26 @@ func settle(turns: Int = 100) async {
     await Task.yield()
   }
 }
+
+/// Parks a scheduled `sleep` until the test releases it, so timer effects are observable.
+@MainActor
+final class SleepGate {
+  private var pending: [CheckedContinuation<Void, any Error>] = []
+
+  var waitingCount: Int { pending.count }
+
+  func sleep(_ duration: TimeInterval) async throws {
+    try await withCheckedThrowingContinuation { pending.append($0) }
+  }
+
+  func releaseFirst() {
+    guard !pending.isEmpty else { return }
+    pending.removeFirst().resume()
+  }
+
+  func cancelAll() {
+    let waiting = pending
+    pending.removeAll()
+    for continuation in waiting { continuation.resume(throwing: CancellationError()) }
+  }
+}

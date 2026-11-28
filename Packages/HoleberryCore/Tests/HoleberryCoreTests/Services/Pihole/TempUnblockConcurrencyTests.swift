@@ -71,7 +71,8 @@ struct TempUnblockConcurrencyTests {
       server.entries[domain] = nil
     }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), sleep: sleeps.sleep)
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      sleep: sleeps.sleep)
     _ = try await decorator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     sleeps.releaseFirst()
@@ -125,7 +126,8 @@ struct TempUnblockConcurrencyTests {
     }
     mock.deleteDomainHandler = { _, _ in throw PiholeError.server(500, "Offline") }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), sleep: sleeps.sleep)
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      sleep: sleeps.sleep)
     _ = try await decorator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     sleeps.releaseFirst()
@@ -165,7 +167,8 @@ struct TempUnblockConcurrencyTests {
     let sleeps = Sleeps()
     defer { sleeps.cancelAll() }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), sleep: sleeps.sleep)
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      sleep: sleeps.sleep)
     _ = try await decorator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     if isRetry {
@@ -203,7 +206,8 @@ struct TempUnblockConcurrencyTests {
     }
     mock.deleteDomainHandler = { _, _ in entry = nil }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), sleep: sleeps.sleep)
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      sleep: sleeps.sleep)
     let unblock = Task { try await decorator.unblockDomain("x.com", duration: 300) }
     await waitUntil { network != nil }
     var started = false
@@ -238,7 +242,9 @@ struct TempUnblockConcurrencyTests {
       return .alreadyPresent
     }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: TestDefaults.makeSuite()), sleep: sleeps.sleep)
+      service: mock,
+      store: TempUnblockRecordStore(
+        serverID: mock.id, storage: makeTestStorage(appLocalSuite: TestDefaults.makeSuite())), sleep: sleeps.sleep)
     let first = Task { try await decorator.unblockDomain("x.com", duration: 300) }
     await waitUntil { network != nil }
     var started = false
@@ -281,7 +287,8 @@ struct TempUnblockConcurrencyTests {
       try await withCheckedThrowingContinuation { network = $0 }
     }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), sleep: sleeps.sleep)
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      sleep: sleeps.sleep)
     await waitUntil { network != nil }
     let outcome = try await decorator.unblockDomain(
       "x.com", duration: permanent ? nil : 3600)
@@ -324,7 +331,8 @@ struct TempUnblockConcurrencyTests {
       return .alreadyPresent
     }
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), sleep: sleeps.sleep)
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      sleep: sleeps.sleep)
     await waitUntil { listing != nil }
     let renewal = Task { try await decorator.unblockDomain("x.com", duration: 3600) }
     await waitUntil { addition != nil }
@@ -347,15 +355,48 @@ struct TempUnblockConcurrencyTests {
     let mock = MockPiholeAPI()
     Server().configure(mock)
     let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestStorage(appLocalSuite: suite), retrySleep: { _ in },
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      retrySleep: { _ in },
       sleep: { try await sleeps.sleep($0) })
     _ = try await decorator.unblockDomain(domain, duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     return (mock, decorator)
   }
 
-  @Test("A retired connection issues no delete")
-  func retiredConnectionIssuesNoDelete() async throws {
+  @Test("An unblock that commits while its connection retires keeps a record and a timer")
+  func committedUnblockSurvivesRetirement() async throws {
+    let mock = MockPiholeAPI()
+    let suite = TestDefaults.makeSuite()
+    let sleeps = Sleeps()
+    defer { sleeps.cancelAll() }
+    var addGate: CheckedContinuation<Void, Never>?
+    mock.addDomainHandler = { _, _, _ in
+      await withCheckedContinuation { addGate = $0 }
+      return .added
+    }
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      retrySleep: { _ in },
+      sleep: { try await sleeps.sleep($0) })
+
+    let unblock = Task { try await decorator.unblockDomain("x.com", duration: 300) }
+    await waitUntil { addGate != nil }
+
+    // The edit replaces the connection while the add is still on the wire.
+    await decorator.logout()
+    addGate?.resume()
+    addGate = nil
+    let outcome = try await unblock.value
+
+    #expect(outcome == .added)
+    #expect(
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].count == 1,
+      "A committed timed add must keep the record that ends it")
+    #expect(sleeps.waiting.count == 1, "...and the timer that removes the entry")
+  }
+
+  @Test("A retired connection still ends the unblock it wrote")
+  func retiredConnectionEndsItsOwnUnblock() async throws {
     let suite = TestDefaults.makeSuite()
     let sleeps = Sleeps()
     defer { sleeps.cancelAll() }
@@ -365,7 +406,33 @@ struct TempUnblockConcurrencyTests {
     sleeps.releaseFirst()
     await settle()
 
-    #expect(mock.deleteDomainCallCount == 0, "A connection retired by an edit must send no further requests")
+    #expect(mock.deleteDomainCallCount == 1, "The entry lives on the host this connection wrote")
+    #expect(mock.deleteDomainLastDomain == "x.com")
+  }
+
+  @Test("Logout does not stop a restored record from arming its timer")
+  func logoutKeepsRestoredTimers() async throws {
+    let mock = MockPiholeAPI()
+    let suite = TestDefaults.makeSuite()
+    let sleeps = Sleeps()
+    defer { sleeps.cancelAll() }
+    var listing: CheckedContinuation<[DomainEntry], any Error>?
+    mock.getDomainsHandler = { _ in try await withCheckedThrowingContinuation { listing = $0 } }
+    Defaults[.tempUnblocks(for: mock.id, suite: suite)] = [
+      TempUnblockRecord(domain: "x.com", uuid: "restored-token", startDateUTC: Date(), durationSeconds: 300)
+    ]
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      retrySleep: { _ in },
+      sleep: { try await sleeps.sleep($0) })
+    await waitUntil { listing != nil }
+
+    await decorator.logout()
+    listing?.resume(returning: [DomainEntry(id: 1, domain: "x.com", type: 0, comment: "restored-token")])
+    listing = nil
+    await settle()
+
+    #expect(sleeps.waiting.count == 1, "Reconciliation after logout must still schedule the expiry")
   }
 
   @Test("A retired connection does not overwrite its successor's records")

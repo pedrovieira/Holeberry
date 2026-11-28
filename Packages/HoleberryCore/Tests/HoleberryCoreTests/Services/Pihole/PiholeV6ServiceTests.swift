@@ -546,9 +546,11 @@ final class PiholeV6ServiceTests {
         return (Data(body.utf8), try #require(v6Response()))
       }
     ]
+    let v6Service = makeService()
     let service: any PiholeAPIProviding = TemporaryUnblockPiholeServiceDecorator(
-      service: makeService(), storage: makeTestStorage(appLocalSuite: TestDefaults.makeSuite())
-    )
+      service: v6Service,
+      store: TempUnblockRecordStore(
+        serverID: v6Service.id, storage: makeTestStorage(appLocalSuite: TestDefaults.makeSuite())))
     let entry = try #require(try await service.getDomain("example.com", from: list))
     #expect(entry.domain == "example.com")
     #expect(entry.type == list.rawValue)

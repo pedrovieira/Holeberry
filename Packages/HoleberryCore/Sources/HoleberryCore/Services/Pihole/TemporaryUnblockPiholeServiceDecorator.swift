@@ -1,8 +1,6 @@
 import Foundation
 import OSLog
 
-// swiftlint:disable file_length
-
 @MainActor
 public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProviding {
   private let wrapped: any PiholeAPIProviding
@@ -29,11 +27,12 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   private var activeRecords: [TempUnblockRecord] = []
   private var expiryTasks: [String: Task<Void, Never>] = [:]
   private var retryTasks: [String: Task<Void, Never>] = [:]
-  private var isClosed = false
   // A present key holds the domain across network awaits, with FIFO waiters.
   private var domainWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
   private let backoffIntervals: [TimeInterval]
-  private let storage: any AppStorageProviding
+  /// Owns the saved records for this server. Injected so the decorator does not
+  /// decide where records live; the factory builds it for the server id.
+  private let recordStore: TempUnblockRecordStore
   private let notificationCenter: NotificationCenter
   private let retrySleep: @Sendable (Duration) async throws -> Void
   private let sleep: (TimeInterval) async throws -> Void
@@ -42,7 +41,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   public init(
     service: any PiholeAPIProviding,
     backoffIntervals: [TimeInterval] = [10, 30, 120, 600],
-    storage: any AppStorageProviding,
+    store: TempUnblockRecordStore,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = {
       try await ContinuousClock().sleep(for: $0)
@@ -52,13 +51,15 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   ) {
     self.wrapped = service
     self.backoffIntervals = backoffIntervals
-    self.storage = storage
+    self.recordStore = store
     self.notificationCenter = notificationCenter
     self.retrySleep = retrySleep
     self.sleep = sleep
     if executionMode == .application {
       self.activeRecords = restoreFromStorage()
-      saveRecords()
+      // Nothing suspends between the read above and this write, so the whole-list
+      // write cannot erase another connection's records.
+      recordStore.replaceAll(activeRecords)
       if !activeRecords.isEmpty {
         let records = activeRecords
         Task { await reconcileWithServer(records) }
@@ -82,7 +83,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     defer { releaseDomain(identity) }
     try Task.checkCancellation()
     try await wrapped.deleteDomain(domain, from: list)
-    cancelRecords(for: identity)
+    cancelRecords(for: identity, includingUnowned: true)
   }
 
   public func checkStatus() async throws -> BlockingStatus {
@@ -114,16 +115,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   public func logout() async {
-    isClosed = true
-    cancelAllTimers()
     await wrapped.logout()
-  }
-
-  private func cancelAllTimers() {
-    for task in expiryTasks.values { task.cancel() }
-    for task in retryTasks.values { task.cancel() }
-    expiryTasks.removeAll()
-    retryTasks.removeAll()
   }
 
   public func login() async throws {
@@ -221,39 +213,44 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   private func startRecord(domain: String, duration: TimeInterval, uuid: String) {
-    guard !isClosed else { return }
     cancelRecords(for: domain)
     let record = TempUnblockRecord(domain: domain, uuid: uuid, startDateUTC: Date(), durationSeconds: duration)
     activeRecords.append(record)
-    saveRecords()
+    recordStore.upsert(record)
     startExpiryTask(for: record)
   }
 
   private func renewRecord(_ record: TempUnblockRecord, duration: TimeInterval) {
-    guard !isClosed else { return }
     expiryTasks.removeValue(forKey: record.uuid)?.cancel()
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
     guard let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) else { return }
     let renewed = TempUnblockRecord(
       domain: record.domain, uuid: record.uuid, startDateUTC: Date(), durationSeconds: duration)
     activeRecords[index] = renewed
-    saveRecords()
+    recordStore.upsert(renewed)
     startExpiryTask(for: renewed)
   }
 
-  private func cancelRecords(for domain: String) {
+  /// Removes this connection's records for `domain`, or every connection's when
+  /// the user deletes the allow entry itself.
+  private func cancelRecords(for domain: String, includingUnowned: Bool = false) {
+    let owned = Set(activeRecords.filter { $0.domain == domain }.map(\.uuid))
     for record in activeRecords where record.domain == domain {
       expiryTasks.removeValue(forKey: record.uuid)?.cancel()
       retryTasks.removeValue(forKey: record.uuid)?.cancel()
     }
     activeRecords.removeAll { $0.domain == domain }
-    saveRecords()
+    if includingUnowned {
+      recordStore.removeAll { $0.domain == domain }
+    } else {
+      recordStore.removeAll { owned.contains($0.uuid) }
+    }
   }
 
   // MARK: - Persistence
 
   private func restoreFromStorage() -> [TempUnblockRecord] {
-    storage.loadTemporaryUnblocks(for: wrapped.id).map { record in
+    recordStore.all().map { record in
       TempUnblockRecord(
         domain: PiholeDomain.identity(record.domain),
         uuid: record.uuid,
@@ -263,11 +260,6 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
         retryCount: record.retryCount
       )
     }
-  }
-
-  private func saveRecords() {
-    guard !isClosed else { return }
-    storage.saveTemporaryUnblocks(activeRecords, for: wrapped.id)
   }
 
   // MARK: - Init-time reconciliation
@@ -356,7 +348,6 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   private func removeExpired(_ record: TempUnblockRecord) async {
-    guard !isClosed else { return }
     await acquireDomain(record.domain)
     defer { releaseDomain(record.domain) }
     guard !Task.isCancelled else { return }
@@ -372,14 +363,13 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       if let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) {
         activeRecords[index].pendingRemoval = true
         activeRecords[index].retryCount += 1
-        saveRecords()
+        recordStore.upsert(activeRecords[index])
         scheduleRetry(for: activeRecords[index])
       }
     }
   }
 
   private func scheduleRetry(for record: TempUnblockRecord) {
-    guard !isClosed else { return }
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
     retryTasks[record.uuid] = Task { [weak self] in
       guard let self else { return }
@@ -399,7 +389,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     expiryTasks.removeValue(forKey: uuid)?.cancel()
     retryTasks.removeValue(forKey: uuid)?.cancel()
     activeRecords.removeAll { $0.uuid == uuid }
-    saveRecords()
+    recordStore.removeAll { $0.uuid == uuid }
     guard notify else { return }
     notificationCenter.post(
       name: .domainUnblockExpired,
