@@ -148,7 +148,7 @@ struct PiholeServerManagerURLSessionTests {
     )
     let sessionsAfterLoad = sessions.count
     let id = try #require(manager.servers.first?.id)
-    serviceFactory.buildServiceError = URLSessionFactoryTestError.buildFailed
+    serviceFactory.buildClientError = URLSessionFactoryTestError.buildFailed
 
     await #expect(throws: URLSessionFactoryTestError.self) {
       _ = try await manager.verifyCredential(id: id, credential: "secret")

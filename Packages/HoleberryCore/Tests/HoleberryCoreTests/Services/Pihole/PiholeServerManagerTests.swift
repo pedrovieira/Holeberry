@@ -234,8 +234,8 @@ struct PiholeServerManagerCRUDTests {
     )
   }
 
-  @Test("update server with changed credential rebuilds the service")
-  func updateServerWithChangedCredentialRebuildsService() {
+  @Test("update server with changed credential swaps the connection")
+  func updateServerWithChangedCredentialSwapsConnection() {
     let manager = makeManagerWithLoadedService()
     guard let id = manager.servers.first?.id else {
       Issue.record("No server")
@@ -244,17 +244,18 @@ struct PiholeServerManagerCRUDTests {
     let buildsBefore = mockServiceFactory.buildServiceCallCount
     #expect(buildsBefore == 1, "loadServers built the service")
 
-    mockServiceFactory.buildServiceHandler = { config in
-      #expect(storage.credentials[id] == "new-password", "persist before building the live service")
-      return MockPiholeService(id: config.id, label: config.label, url: config.url, version: config.version)
+    mockServiceFactory.buildClientHandler = { config in
+      #expect(storage.credentials[id] == "new-password", "persist before building the replacement client")
+      return MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
     }
     #expect(manager.updateServer(id: id, label: "Test", url: "http://test.com", credential: "new-password"))
-    #expect(mockServiceFactory.buildServiceCallCount == buildsBefore + 1, "credential change must rebuild")
+    #expect(mockServiceFactory.buildServiceCallCount == buildsBefore, "an edit must not rebuild the decorator")
+    #expect(mockServiceFactory.buildClientCallCount == 1, "an explicit credential builds a replacement client")
     #expect(storage.credentials[id] == "new-password")
   }
 
-  @Test("update server with the same credential still rebuilds and invalidates the connection")
-  func updateServerWithSameCredentialRebuildsAndInvalidates() {
+  @Test("update server with the same credential still swaps and invalidates the connection")
+  func updateServerWithSameCredentialSwapsAndInvalidates() {
     let manager = makeManagerWithLoadedService()
     guard let id = manager.servers.first?.id else {
       Issue.record("No server")
@@ -266,8 +267,9 @@ struct PiholeServerManagerCRUDTests {
 
     manager.updateServer(id: id, label: "Test", url: "http://test.com", credential: "old-password")
 
+    #expect(mockServiceFactory.buildServiceCallCount == buildsBefore)
     #expect(
-      mockServiceFactory.buildServiceCallCount == buildsBefore + 1,
+      mockServiceFactory.buildClientCallCount == 1,
       "an explicit credential is an edit even when the strings compare equal")
     #expect(manager.servers.first?.connectionRevision != revisionBefore)
     #expect(storage.credentials[id] == "old-password")
@@ -290,7 +292,8 @@ struct PiholeServerManagerCRUDTests {
       storage.credentials[id] == nil,
       "clearing the credential removes it from the keychain"
     )
-    #expect(mockServiceFactory.buildServiceCallCount == buildsBefore + 1, "credential change must rebuild")
+    #expect(mockServiceFactory.buildServiceCallCount == buildsBefore)
+    #expect(mockServiceFactory.buildClientCallCount == 1, "credential change swaps the client")
     #expect(storage.deleteCredentialLastServerID == id)
   }
 
@@ -376,20 +379,23 @@ struct PiholeServerManagerCRUDTests {
     )
   }
 
-  @Test("verifyCredential forwards the same storage instance")
-  func verifyCredentialForwardsStorage() async throws {
+  @Test("verifyCredential builds a bare client with the probe credential")
+  func verifyCredentialBuildsBareClient() async throws {
     let manager = makeManagerWithLoadedService()
     guard let id = manager.servers.first?.id else {
       Issue.record("No server")
       return
     }
-    let probe = MockPiholeService(id: id, url: "http://test.com", version: .v6)
-    mockServiceFactory.buildServiceStub = probe
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    mockServiceFactory.buildClientStub = probe
 
     _ = try await manager.verifyCredential(id: id, credential: "fresh-password")
 
-    #expect(isSameStorageInstance(mockServiceFactory.buildServiceLastStorage, storage))
-    #expect(mockServiceFactory.buildServiceLastCredential == "fresh-password")
+    #expect(mockServiceFactory.buildClientCallCount == 1)
+    #expect(mockServiceFactory.buildServiceCallCount == 1, "only loadServers builds the decorated service")
+    #expect(mockServiceFactory.buildClientLastCredential == "fresh-password")
+    #expect(mockServiceFactory.buildClientLastConfig?.id == id)
+    #expect(probe.logoutCallCount == 1)
   }
 
   @Test("failed credential writes keep the live connection and publish no changes", arguments: ["replacement", ""])
@@ -503,8 +509,8 @@ struct PiholeServerManagerCRUDTests {
       Issue.record("No server")
       return
     }
-    let probe = MockPiholeService(id: id, url: "http://test.com", version: .v6)
-    mockServiceFactory.buildServiceStub = probe
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    mockServiceFactory.buildClientStub = probe
 
     let result = try await manager.verifyCredential(id: id, credential: "fresh-password")
     #expect(result == false, "a real credential on a protected server reports password-protected")
@@ -520,9 +526,9 @@ struct PiholeServerManagerCRUDTests {
       Issue.record("No server")
       return
     }
-    let probe = MockPiholeService(id: id, url: "http://test.com", version: .v6)
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.isPasswordless = true
-    mockServiceFactory.buildServiceStub = probe
+    mockServiceFactory.buildClientStub = probe
 
     let result = try await manager.verifyCredential(id: id, credential: "")
     #expect(result == true, "a password-less server must report password-less")
@@ -538,9 +544,9 @@ struct PiholeServerManagerCRUDTests {
       Issue.record("No server")
       return
     }
-    let probe = MockPiholeService(id: id, url: "http://test.com", version: .v6)
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.loginStub = .failure(PiholeError.invalidCredentials)
-    mockServiceFactory.buildServiceStub = probe
+    mockServiceFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
       try await manager.verifyCredential(id: id, credential: "wrong")
@@ -555,9 +561,9 @@ struct PiholeServerManagerCRUDTests {
       return
     }
     // A failed status probe must still log out the successful login.
-    let probe = MockPiholeService(id: id, url: "http://test.com", version: .v6)
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.checkStatusStub = .failure(PiholeError.network("blip"))
-    mockServiceFactory.buildServiceStub = probe
+    mockServiceFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
       try await manager.verifyCredential(id: id, credential: "fresh-password")
@@ -1068,11 +1074,9 @@ struct PiholeServerManagerStorageTests {
     manager.updateServer(
       id: second.id, label: "B2", icon: "moon", url: "http://b2.local", credential: nil)
 
-    #expect(
-      factory.buildServiceCallCount == buildsBefore + 1,
-      "a URL change reconnects through the same storage")
-    #expect(factory.buildServiceLastCredential == "b-secret", "nil means no credential change")
-    #expect(isSameStorageInstance(factory.buildServiceLastStorage, storage))
+    #expect(factory.buildServiceCallCount == buildsBefore, "an edit must not rebuild the decorator")
+    #expect(factory.buildClientCallCount == 1, "a URL change builds a replacement client")
+    #expect(factory.buildClientLastCredential == "b-secret", "nil means no credential change")
 
     #expect(manager.servers.map(\.id) == [first.id, second.id], "update keeps the stored order")
     #expect(manager.servers.first?.icon == "star", "the untouched server keeps its icon")

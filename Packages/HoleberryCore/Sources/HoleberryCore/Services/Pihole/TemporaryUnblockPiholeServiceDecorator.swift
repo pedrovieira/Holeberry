@@ -1,9 +1,17 @@
 import Foundation
 import OSLog
 
+// swiftlint:disable file_length
+
 @MainActor
 public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProviding {
-  private let wrapped: any PiholeAPIProviding
+  private var wrapped: any PiholeAPIProviding
+
+  /// Calls currently running on a client, keyed by object identity.
+  private var inFlightCounts: [ObjectIdentifier: Int] = [:]
+  /// Clients replaced while calls were still in flight. Each is logged out when
+  /// its last call finishes.
+  private var retiringClients: [ObjectIdentifier: any PiholeAPIProviding] = [:]
 
   // Identity — delegates to wrapped
   public var id: UUID { wrapped.id }
@@ -20,7 +28,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     set { wrapped.version = newValue }
   }
   public var isPasswordless: Bool {
-    get async { await wrapped.isPasswordless }
+    get async {
+      await withClient { await $0.isPasswordless }
+    }
   }
 
   // Unblock state — per-server
@@ -63,59 +73,104 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     }
   }
 
+  // MARK: - Connection
+
+  /// Swaps the client for later calls; in-flight calls finish on the previous one,
+  /// which is logged out once they finish. Pass a newly built client, never a replaced one.
+  public func replaceConnection(with client: any PiholeAPIProviding) {
+    let previous = wrapped
+    guard ObjectIdentifier(previous) != ObjectIdentifier(client) else { return }
+    wrapped = client
+    retiringClients.removeValue(forKey: ObjectIdentifier(client))
+    let key = ObjectIdentifier(previous)
+    if (inFlightCounts[key] ?? 0) == 0 {
+      Task { await previous.logout() }
+    } else {
+      retiringClients[key] = previous
+    }
+  }
+
+  /// Leases the current client for one operation. The call finishes on the
+  /// client it started with, even if the connection is swapped mid-flight.
+  private func withClient<T>(
+    _ body: (any PiholeAPIProviding) async throws -> T
+  ) async rethrows -> T {
+    let client = wrapped
+    let key = ObjectIdentifier(client)
+    inFlightCounts[key, default: 0] += 1
+    defer {
+      let remaining = (inFlightCounts[key] ?? 1) - 1
+      if remaining > 0 {
+        inFlightCounts[key] = remaining
+      } else {
+        inFlightCounts.removeValue(forKey: key)
+        if let retiring = retiringClients.removeValue(forKey: key) {
+          Task { await retiring.logout() }
+        }
+      }
+    }
+    return try await body(client)
+  }
+
   // MARK: - Passthrough methods
 
   public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
-    try await wrapped.addDomain(domain, to: list, comment: comment)
+    try await withClient { try await $0.addDomain(domain, to: list, comment: comment) }
   }
 
   public func deleteDomain(_ domain: String, from list: DomainListType) async throws {
     guard list == .allow else {
-      try await wrapped.deleteDomain(domain, from: list)
+      try await withClient { try await $0.deleteDomain(domain, from: list) }
       return
     }
     let identity = PiholeDomain.identity(domain)
     await acquireDomain(identity)
     defer { releaseDomain(identity) }
     try Task.checkCancellation()
-    try await wrapped.deleteDomain(domain, from: list)
+    try await withClient { try await $0.deleteDomain(domain, from: list) }
     cancelRecords(for: identity)
   }
 
   public func checkStatus() async throws -> BlockingStatus {
-    try await wrapped.checkStatus()
+    try await withClient { try await $0.checkStatus() }
   }
 
   public func getQuerySummary() async throws -> QuerySummary {
-    try await wrapped.getQuerySummary()
+    try await withClient { try await $0.getQuerySummary() }
   }
 
   public func updateGravity() async throws {
-    try await wrapped.updateGravity()
+    try await withClient { try await $0.updateGravity() }
   }
 
   public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
-    try await wrapped.setBlocking(enabled: enabled, duration: duration)
+    try await withClient { try await $0.setBlocking(enabled: enabled, duration: duration) }
   }
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
-    try await wrapped.getRecentBlocked(forClientIp: forClientIp, interval: interval)
+    try await withClient { try await $0.getRecentBlocked(forClientIp: forClientIp, interval: interval) }
   }
 
   public func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
-    try await wrapped.getDomains(from: list)
+    try await withClient { try await $0.getDomains(from: list) }
   }
 
   public func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
-    try await wrapped.getDomain(domain, from: list)
+    try await withClient { try await $0.getDomain(domain, from: list) }
   }
 
+  /// Ends every session, including clients replaced while calls were still in flight.
+  /// An in-flight call on a retired client may fail after this.
   public func logout() async {
-    await wrapped.logout()
+    let clients = [wrapped] + Array(retiringClients.values)
+    retiringClients.removeAll()
+    for client in clients {
+      await client.logout()
+    }
   }
 
   public func login() async throws {
-    try await wrapped.login()
+    try await withClient { try await $0.login() }
   }
 
   // MARK: - Unblock
@@ -139,36 +194,41 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     defer { releaseDomain(identity) }
     try Task.checkCancellation()
     let comment = duration == nil ? "via holeberryapp.com" : token
-    let outcome: DomainAddOutcome
-    do {
-      outcome = try await wrapped.addDomain(identity, to: .allow, comment: comment)
-    } catch {
-      // An insert may commit before its response is lost. This call's token
-      // stays stable across mutation retries, so that attempt can be adopted.
-      guard let existing = try? await wrapped.getDomain(identity, from: .allow) else { throw error }
-      if existing.comment == token, duration != nil {
-        return classifyExisting(existing, key: identity, duration: duration, token: token)
-      }
-      // Failed v6 inserts can use 400, a 201 with processed errors, or an
-      // unparseable reply. Resolve them from the row rather than hint text.
-      if wrapped.version == .v6 {
-        switch error {
-        case PiholeError.server(400, _), PiholeError.server(201, _), PiholeError.decoding:
-          return classifyExisting(existing, key: identity, duration: duration, token: token)
-        default:
-          break
+    return try await withClient { client in
+      let outcome: DomainAddOutcome
+      do {
+        outcome = try await client.addDomain(identity, to: .allow, comment: comment)
+      } catch {
+        // An insert may commit before its response is lost. This call's token
+        // stays stable across mutation retries, so that attempt can be adopted.
+        guard let existing = try? await client.getDomain(identity, from: .allow) else { throw error }
+        if existing.comment == token, duration != nil {
+          return classifyExisting(
+            existing, key: identity, duration: duration, token: token, version: client.version)
         }
+        // Failed v6 inserts can use 400, a 201 with processed errors, or an
+        // unparseable reply. Resolve them from the row rather than hint text.
+        if client.version == .v6 {
+          switch error {
+          case PiholeError.server(400, _), PiholeError.server(201, _), PiholeError.decoding:
+            return classifyExisting(
+              existing, key: identity, duration: duration, token: token, version: client.version)
+          default:
+            break
+          }
+        }
+        throw error
       }
-      throw error
+      guard outcome == .added else {
+        let existing = try? await client.getDomain(identity, from: .allow)
+        return classifyExisting(
+          existing, key: identity, duration: duration, token: token, version: client.version)
+      }
+      if let duration {
+        startRecord(domain: identity, duration: duration, uuid: token)
+      }
+      return .added
     }
-    guard outcome == .added else {
-      let existing = try? await wrapped.getDomain(identity, from: .allow)
-      return classifyExisting(existing, key: identity, duration: duration, token: token)
-    }
-    if let duration {
-      startRecord(domain: identity, duration: duration, uuid: token)
-    }
-    return .added
   }
 
   /// Classifies an existing allow entry as request recovery, renewal, promotion, or an unrelated entry.
@@ -183,7 +243,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   /// Missing entries, missing ownership records, or changed v6 comments report `.alreadyPresent`,
   /// unless the current request's token matched and allowed recovery above.
   private func classifyExisting(
-    _ entry: DomainEntry?, key: String, duration: TimeInterval?, token: String
+    _ entry: DomainEntry?, key: String, duration: TimeInterval?, token: String, version: ServerVersion
   ) -> DomainUnblockOutcome {
     guard let entry else { return .alreadyPresent(enabled: nil) }
     if entry.enabled == false { return .alreadyPresent(enabled: false) }
@@ -196,7 +256,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       return .added
     }
     if let record = activeRecords.first(where: { $0.domain == key }),
-      wrapped.version == .v5 || entry.comment == record.uuid
+      version == .v5 || entry.comment == record.uuid
     {
       if let duration {
         renewRecord(record, duration: duration)
@@ -259,7 +319,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   /// Only resume unchanged records captured at init, never a later renewal.
   private func reconcileWithServer(_ records: [TempUnblockRecord]) async {
-    let domains = try? await wrapped.getDomains(from: .allow)
+    let domains = try? await withClient { try await $0.getDomains(from: .allow) }
     let serverDomains = domains.map { Set($0.map { PiholeDomain.identity($0.domain) }) }
     await withTaskGroup(of: Void.self) { group in
       for record in records {
@@ -284,6 +344,11 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   // MARK: - Per-domain operations
+
+  /// Exposes the number of calls waiting on a domain gate for tests.
+  func domainWaiterCount(for domain: String) -> Int {
+    domainWaiters[domain]?.count ?? 0
+  }
 
   private func acquireDomain(_ domain: String) async {
     guard domainWaiters[domain] != nil else {
@@ -327,10 +392,14 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   private func attemptRemoval(_ record: TempUnblockRecord) async -> RemovalOutcome {
     do {
-      guard let entry = try await wrapped.getDomain(record.domain, from: .allow) else { return .alreadyGone }
-      if wrapped.version == .v6, entry.comment != record.uuid { return .notOurs }
-      try await wrapped.deleteDomain(record.domain, from: .allow)
-      return .removed
+      return try await withClient { client in
+        guard let entry = try await client.getDomain(record.domain, from: .allow) else {
+          return .alreadyGone
+        }
+        if client.version == .v6, entry.comment != record.uuid { return .notOurs }
+        try await client.deleteDomain(record.domain, from: .allow)
+        return .removed
+      }
     } catch PiholeError.unknown, PiholeError.invalidDomain {
       return .alreadyGone
     } catch PiholeError.server(let code, _) where code == 404 {

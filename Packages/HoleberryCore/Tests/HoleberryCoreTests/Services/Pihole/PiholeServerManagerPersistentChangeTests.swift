@@ -540,7 +540,7 @@ struct PiholeServerManagerPersistentChangeTests {
     #expect(keychain.storedCredentials[server.id.uuidString] == "old-secret")
   }
 
-  @Test func byteDistinctCredentialReplacementAdvancesRevisionAndRebuildsWithExactBytes() throws {
+  @Test func byteDistinctCredentialReplacementAdvancesRevisionAndSwapsWithExactBytes() throws {
     let suite = TestDefaults.makeSuite()
     let keychain = MockKeychainManager()
     let factory = MockPiholeServiceFactory()
@@ -571,7 +571,7 @@ struct PiholeServerManagerPersistentChangeTests {
     )
 
     let persisted = try #require(storage.loadServers().first)
-    let rebuiltCredential = try #require(factory.buildServiceLastCredential)
+    let rebuiltCredential = try #require(factory.buildClientLastCredential)
     let storedCredential = try #require(keychain.storedCredentials[server.id.uuidString])
     #expect(Array(rebuiltCredential.utf8).elementsEqual(decomposed.utf8))
     #expect(Array(storedCredential.utf8).elementsEqual(decomposed.utf8))
