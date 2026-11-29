@@ -233,8 +233,8 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   /// Removes this connection's records for `domain`, or every connection's when
   /// the user deletes the allow entry itself.
   private func cancelRecords(for domain: String, includingUnowned: Bool = false) {
-    let owned = Set(activeRecords.filter { $0.domain == domain }.map(\.uuid))
-    for record in activeRecords where record.domain == domain {
+    let owned = activeRecords.filter { $0.domain == domain }
+    for record in owned {
       expiryTasks.removeValue(forKey: record.uuid)?.cancel()
       retryTasks.removeValue(forKey: record.uuid)?.cancel()
     }
@@ -242,7 +242,8 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     if includingUnowned {
       recordStore.removeAll { $0.domain == domain }
     } else {
-      recordStore.removeAll { owned.contains($0.uuid) }
+      // Only each record as this connection stored it: a renewal is not ours to drop.
+      for record in owned { recordStore.remove(record) }
     }
   }
 
@@ -335,6 +336,13 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     await acquireDomain(record.domain)
     defer { releaseDomain(record.domain) }
     guard !Task.isCancelled else { return }
+    // A record another connection renewed or dropped is not ours to remove.
+    guard recordStore.contains(record) else {
+      expiryTasks.removeValue(forKey: record.uuid)?.cancel()
+      retryTasks.removeValue(forKey: record.uuid)?.cancel()
+      activeRecords.removeAll { $0 == record }
+      return
+    }
     // Keep the gate through both network awaits and local updates. A renewal
     // must wait for any DELETE already sent, then inspect the resulting entry.
     switch await attemptRemoval(record) {
@@ -348,8 +356,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       var pending = record
       pending.pendingRemoval = true
       pending.retryCount += 1
-      // Another connection may have renewed or dropped this record meanwhile.
-      // Then this retry no longer speaks for it and must stop.
+      // Another connection may have renewed or dropped it meanwhile, so this stops.
       guard recordStore.replace(record, with: pending) else {
         activeRecords.remove(at: index)
         return
@@ -361,23 +368,21 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   private func scheduleRetry(for record: TempUnblockRecord) {
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
+    let backoff = backoffIntervals[min(record.retryCount, backoffIntervals.count - 1)]
+    // Held weakly so a retired connection is freed instead of retrying forever.
     retryTasks[record.uuid] = Task { [weak self] in
-      guard let self else { return }
-      let backoff = self.backoffIntervals[min(record.retryCount, self.backoffIntervals.count - 1)]
       do {
-        try await self.sleep(backoff)
+        try await self?.sleep(backoff)
       } catch {
         return
       }
-      await self.removeExpired(record)
+      await self?.removeExpired(record)
     }
   }
 
-  /// Drops the record after expiry cleanup. Ownership changes finish silently:
-  /// the entry remains allowed, so an unblock-ended notification would mislead.
-  /// Drops the record after expiry cleanup. A record another connection has
-  /// renewed or removed in the meantime is left to its owner: this connection no
-  /// longer speaks for it, so it neither deletes it nor announces the end.
+  /// Drops the record after expiry cleanup. A record another connection renewed
+  /// or removed is left to its owner; a record that stays allowed (not ours) is
+  /// dropped silently, since an unblock-ended notification would mislead.
   private func finalizeExpiry(_ record: TempUnblockRecord, notify: Bool = true) {
     expiryTasks.removeValue(forKey: record.uuid)?.cancel()
     retryTasks.removeValue(forKey: record.uuid)?.cancel()

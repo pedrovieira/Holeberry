@@ -46,6 +46,11 @@ public struct TempUnblockRecordStore {
     }
   }
 
+  /// Whether `expected` is still stored unchanged.
+  public func contains(_ expected: TempUnblockRecord) -> Bool {
+    all().contains(expected)
+  }
+
   /// Removes `expected` only while it is still stored unchanged.
   @discardableResult
   public func remove(_ expected: TempUnblockRecord) -> Bool {

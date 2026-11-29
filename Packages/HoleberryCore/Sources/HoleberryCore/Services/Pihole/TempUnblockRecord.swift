@@ -16,7 +16,8 @@ extension TempUnblockRecord: Defaults.Serializable {}
 
 extension TempUnblockRecord {
   /// The record with its domain in canonical form. Persisted domains are
-  /// normalized once at startup so later comparisons match what the server holds.
+  /// normalized whenever an application-mode connection is created, so later
+  /// comparisons match what the server holds.
   var normalizingDomain: TempUnblockRecord {
     TempUnblockRecord(
       domain: PiholeDomain.identity(domain),

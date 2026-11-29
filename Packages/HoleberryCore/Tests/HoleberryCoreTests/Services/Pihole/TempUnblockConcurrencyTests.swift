@@ -346,6 +346,38 @@ struct TempUnblockConcurrencyTests {
     #expect(sleeps.waiting.count == 2)
   }
 
+  @Test("Reconciliation keeps a record another connection renewed")
+  func reconcileKeepsARenewedRecord() async throws {
+    let storage = MockAppStorage()
+    let serverID = UUID()
+    let saved = TempUnblockRecord(
+      domain: "x.com", uuid: "tok", startDateUTC: Date(), durationSeconds: 300)
+    storage.temporaryUnblocks[serverID] = [saved]
+    let mock = MockPiholeAPI(id: serverID)
+    var listing: CheckedContinuation<[DomainEntry], any Error>?
+    mock.getDomainsHandler = { _ in try await withCheckedThrowingContinuation { listing = $0 } }
+    let sleeps = Sleeps()
+    defer { sleeps.cancelAll() }
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, store: TempUnblockRecordStore(serverID: serverID, storage: storage),
+      retrySleep: { _ in }, sleep: { try await sleeps.sleep($0) })
+    await waitUntil { listing != nil }
+
+    // The successor connection renewed the record while the listing was in flight.
+    let renewed = TempUnblockRecord(
+      domain: saved.domain, uuid: saved.uuid, startDateUTC: saved.startDateUTC.addingTimeInterval(60),
+      durationSeconds: 3600)
+    TempUnblockRecordStore(serverID: serverID, storage: storage).upsert(renewed)
+
+    // The listing predates the renewal, so its missing row must not win.
+    listing?.resume(returning: [])
+    await settle()
+
+    #expect(
+      storage.temporaryUnblocks[serverID] == [renewed],
+      "Reconciliation must not remove a record another connection renewed")
+  }
+
   // MARK: - Retirement
 
   /// Builds a connection with one parked expiry timer for `domain`.
@@ -417,6 +449,7 @@ struct TempUnblockConcurrencyTests {
     #expect(
       Defaults[.tempUnblocks(for: mock.id, suite: suite)] == [renewed],
       "A stale expiry must not delete the record another connection owns now")
+    #expect(mock.deleteDomainCallCount == 0, "...nor the entry that record guards")
   }
 
   @Test("A failed retry does not resurrect a record another connection removed")
@@ -464,6 +497,33 @@ struct TempUnblockConcurrencyTests {
 
     #expect(mock.deleteDomainCallCount == 1, "The entry lives on the host this connection wrote")
     #expect(mock.deleteDomainLastDomain == "x.com")
+  }
+
+  @Test("A retired connection is freed while its removal retry waits")
+  func retiredConnectionIsFreedDuringRetry() async throws {
+    let mock = MockPiholeAPI()
+    let suite = TestDefaults.makeSuite()
+    let sleeps = Sleeps()
+    defer { sleeps.cancelAll() }
+    Server().configure(mock)
+    mock.deleteDomainHandler = { _, _ in throw PiholeError.server(500, "Offline") }
+    var decorator: TemporaryUnblockPiholeServiceDecorator? = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, store: TempUnblockRecordStore(serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)),
+      retrySleep: { _ in },
+      sleep: { try await sleeps.sleep($0) })
+    weak var weakDecorator = decorator
+    _ = try await decorator?.unblockDomain("x.com", duration: 300)
+    await waitUntil { sleeps.waiting.count == 1 }
+
+    await decorator?.logout()
+    // The expiry fails, so cleanup parks in its retry backoff holding the
+    // connection only weakly.
+    sleeps.releaseFirst()
+    await waitUntil { sleeps.waiting.count == 1 }
+    decorator = nil
+    await settle()
+
+    #expect(weakDecorator == nil, "The retry timer must not keep a retired connection alive")
   }
 
   @Test("Logout does not stop a restored record from arming its timer")

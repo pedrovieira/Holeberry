@@ -119,9 +119,11 @@ struct TempUnblockRecordStoreTests {
   @Test func replaceIgnoresARecordAnotherConnectionChanged() {
     let storage = MockAppStorage()
     let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    let other = TempUnblockRecordStore(serverID: serverID, storage: storage)
     let original = record("a.com", token: "a")
     let renewed = record("a.com", token: "a", duration: 3600)
-    store.upsert(renewed)
+    store.upsert(original)
+    other.upsert(renewed)
 
     #expect(store.replace(original, with: record("a.com", token: "a", pendingRemoval: true)) == false)
     #expect(store.all() == [renewed])
@@ -140,9 +142,10 @@ struct TempUnblockRecordStoreTests {
   @Test func removeIgnoresARecordAnotherConnectionDropped() {
     let storage = MockAppStorage()
     let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    let other = TempUnblockRecordStore(serverID: serverID, storage: storage)
     let original = record("a.com", token: "a")
     store.upsert(original)
-    store.removeAll { _ in true }
+    other.removeAll { _ in true }
 
     #expect(store.remove(original) == false)
     #expect(store.all().isEmpty)
