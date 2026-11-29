@@ -93,6 +93,7 @@ struct ConnectionSwapInFlightTests {
   func inFlightTemporaryUnblock() async throws {
     let fixture = Fixture()
     let addGate = CallGate()
+    defer { addGate.releaseAll() }
     let posted = PostedDomains()
     let token = fixture.observeExpiry(posted)
     defer { fixture.notificationCenter.removeObserver(token) }
@@ -136,6 +137,7 @@ struct ConnectionSwapInFlightTests {
   func inFlightPermanentUnblock() async throws {
     let fixture = Fixture()
     let addGate = CallGate()
+    defer { addGate.releaseAll() }
     fixture.oldClient.addDomainHandler = { _, _, _ in
       await addGate.wait()
       return .added
@@ -158,6 +160,7 @@ struct ConnectionSwapInFlightTests {
   func retryAfterSwapUsesNewClient() async throws {
     let fixture = Fixture()
     let addGate = CallGate()
+    defer { addGate.releaseAll() }
     defer {
       fixture.expiryGate.releaseAll()
       fixture.retryGate.releaseAll()
@@ -191,6 +194,7 @@ struct ConnectionSwapInFlightTests {
   func lostResponseRecoveredFromNewClient() async throws {
     let fixture = Fixture()
     let addGate = CallGate()
+    defer { addGate.releaseAll() }
     defer {
       fixture.expiryGate.releaseAll()
       fixture.retryGate.releaseAll()
@@ -217,12 +221,48 @@ struct ConnectionSwapInFlightTests {
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
   }
 
+  @Test("Unblock recovery reads from the client that sent the add")
+  func unblockRecoveryReadsFromAddingClient() async throws {
+    let fixture = Fixture()
+    let addGate = CallGate()
+    defer { addGate.releaseAll() }
+    defer {
+      fixture.expiryGate.releaseAll()
+      fixture.retryGate.releaseAll()
+    }
+    fixture.oldClient.getDomainHandler = { domain in
+      fixture.entry(for: domain, comment: fixture.oldClient.addDomainLastComment ?? "")
+    }
+    fixture.oldClient.addDomainHandler = { _, _, _ in
+      await addGate.wait()
+      throw PiholeError.server(400, "exists")
+    }
+
+    let unblock = Task { try await fixture.decorator.unblockDomain("recover.com", duration: 300) }
+    await waitUntil { addGate.waitingCount == 1 }
+    fixture.decorator.replaceConnection(with: fixture.newClient)
+    addGate.releaseFirst()
+
+    #expect(try await unblock.value == .added)
+    let token = try #require(fixture.oldClient.addDomainLastComment)
+    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    #expect(fixture.oldClient.addDomainCallCount == 1)
+    #expect(fixture.oldClient.getDomainCallCount == 1)
+    #expect(fixture.newClient.addDomainCallCount == 0)
+    #expect(fixture.newClient.getDomainCallCount == 0)
+    #expect(fixture.records.count == 1)
+    #expect(fixture.records.first?.uuid == token)
+    #expect(fixture.oldClient.logoutCallCount == 1)
+    #expect(fixture.newClient.logoutCallCount == 0)
+  }
+
   @Test("Expiry cleanup in flight finishes on the old client")
   func inFlightExpiryCleanup() async throws {
     let fixture = Fixture()
     let posted = PostedDomains()
     let token = fixture.observeExpiry(posted)
     defer { fixture.notificationCenter.removeObserver(token) }
+    defer { fixture.expiryGate.releaseAll() }
     fixture.oldClient.addDomainStub = .success(.added)
     try await fixture.decorator.unblockDomain("expire.com", duration: 300)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
@@ -230,6 +270,7 @@ struct ConnectionSwapInFlightTests {
 
     fixture.oldClient.getDomainStub = .success(fixture.entry(for: record.domain, comment: record.uuid))
     let deleteGate = CallGate()
+    defer { deleteGate.releaseAll() }
     fixture.oldClient.deleteDomainHandler = { _, _ in
       await deleteGate.wait()
     }
@@ -249,12 +290,52 @@ struct ConnectionSwapInFlightTests {
     #expect(posted.values == ["expire.com"])
   }
 
+  @Test("Expiry cleanup keeps its client between the read and the delete")
+  func expiryCleanupKeepsClientForReadAndDelete() async throws {
+    let fixture = Fixture()
+    let posted = PostedDomains()
+    let observer = fixture.observeExpiry(posted)
+    defer { fixture.notificationCenter.removeObserver(observer) }
+    defer { fixture.expiryGate.releaseAll() }
+    fixture.oldClient.addDomainStub = .success(.added)
+    try await fixture.decorator.unblockDomain("expire-one.com", duration: 300)
+    await waitUntil { fixture.expiryGate.waitingCount == 1 }
+    let record = try #require(fixture.records.first)
+
+    let getGate = CallGate()
+    defer { getGate.releaseAll() }
+    fixture.oldClient.getDomainHandler = { domain in
+      await getGate.wait()
+      return fixture.entry(for: domain, comment: record.uuid)
+    }
+    fixture.oldClient.deleteDomainStub = .success(())
+    fixture.expiryGate.releaseFirst()
+    await waitUntil { getGate.waitingCount == 1 }
+
+    fixture.decorator.replaceConnection(with: fixture.newClient)
+    await settle()
+    #expect(fixture.oldClient.logoutCallCount == 0)
+
+    getGate.releaseFirst()
+    await waitUntil { fixture.records.isEmpty }
+    await settle()
+    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    #expect(fixture.oldClient.getDomainCallCount == 1)
+    #expect(fixture.oldClient.deleteDomainCallCount == 1)
+    #expect(fixture.newClient.getDomainCallCount == 0)
+    #expect(fixture.newClient.deleteDomainCallCount == 0)
+    #expect(fixture.oldClient.logoutCallCount == 1)
+    #expect(fixture.newClient.logoutCallCount == 0)
+    #expect(posted.values == ["expire-one.com"])
+  }
+
   @Test("An expiry retry after a swap deletes through the new client")
   func expiryRetryAfterSwap() async throws {
     let fixture = Fixture()
     let posted = PostedDomains()
     let token = fixture.observeExpiry(posted)
     defer { fixture.notificationCenter.removeObserver(token) }
+    defer { fixture.expiryGate.releaseAll() }
     fixture.oldClient.addDomainStub = .success(.added)
     try await fixture.decorator.unblockDomain("retry-expiry.com", duration: 300)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
@@ -262,6 +343,7 @@ struct ConnectionSwapInFlightTests {
 
     fixture.oldClient.getDomainStub = .success(fixture.entry(for: record.domain, comment: record.uuid))
     let deleteGate = CallGate()
+    defer { deleteGate.releaseAll() }
     fixture.oldClient.deleteDomainHandler = { _, _ in
       await deleteGate.wait()
       throw PiholeError.network("lost")
@@ -287,6 +369,7 @@ struct ConnectionSwapInFlightTests {
   func inFlightRead() async throws {
     let fixture = Fixture()
     let gate = CallGate()
+    defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
       return .disabled(remainingSeconds: 5)
@@ -314,6 +397,11 @@ struct ConnectionSwapInFlightTests {
     let statusGate = CallGate()
     let domainsGate = CallGate()
     let addGate = CallGate()
+    defer {
+      statusGate.releaseAll()
+      domainsGate.releaseAll()
+      addGate.releaseAll()
+    }
     fixture.oldClient.checkStatusHandler = {
       await statusGate.wait()
       return .enabled
@@ -358,6 +446,7 @@ struct ConnectionSwapInFlightTests {
     let fixture = Fixture()
     let third = MockPiholeAPI(id: fixture.oldClient.id)
     let gate = CallGate()
+    defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
       return .enabled
@@ -390,6 +479,7 @@ struct ConnectionSwapInFlightTests {
   func queuedCallUsesNewClient() async throws {
     let fixture = Fixture()
     let firstGate = CallGate()
+    defer { firstGate.releaseAll() }
     fixture.oldClient.addDomainHandler = { _, _, _ in
       await firstGate.wait()
       return .added
@@ -433,6 +523,7 @@ struct ConnectionSwapInFlightTests {
   func nonRetryableErrorAfterSwap() async throws {
     let fixture = Fixture()
     let gate = CallGate()
+    defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
       throw PiholeError.unsupported("nope")
@@ -455,6 +546,7 @@ struct ConnectionSwapInFlightTests {
   func cancelledCallerKeepsLeaseUntilCallReturns() async throws {
     let fixture = Fixture()
     let gate = CallGate()
+    defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
       return .enabled
@@ -478,6 +570,7 @@ struct ConnectionSwapInFlightTests {
   func decoratorLogoutLogsOutRetiredClientOnce() async throws {
     let fixture = Fixture()
     let gate = CallGate()
+    defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
       return .enabled

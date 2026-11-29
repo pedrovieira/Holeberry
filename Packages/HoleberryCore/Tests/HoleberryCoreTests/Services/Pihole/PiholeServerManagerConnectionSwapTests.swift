@@ -156,6 +156,7 @@ struct PiholeServerManagerConnectionSwapTests {
     let posted = ManagerSwapPostedDomains()
     let token = fixture.observeExpiry(posted)
     defer { fixture.notificationCenter.removeObserver(token) }
+    defer { fixture.expiryGate.releaseAll() }
     fixture.oldHost.addDomainStub = .success(.added)
 
     let outcomes = try await fixture.manager.unblock(domain: "timer.com", duration: 300)
@@ -183,6 +184,8 @@ struct PiholeServerManagerConnectionSwapTests {
   func editDuringUnblock() async throws {
     let fixture = ConnectionSwapManagerFixture()
     let addGate = CallGate()
+    defer { addGate.releaseAll() }
+    defer { fixture.expiryGate.releaseAll() }
     fixture.oldHost.addDomainHandler = { _, _, _ in
       await addGate.wait()
       return .added
@@ -273,6 +276,7 @@ struct PiholeServerManagerConnectionSwapTests {
   func deleteDuringInFlightCall() async {
     let fixture = ConnectionSwapManagerFixture()
     let gate = CallGate()
+    defer { gate.releaseAll() }
     fixture.oldHost.checkStatusHandler = {
       await gate.wait()
       return .enabled

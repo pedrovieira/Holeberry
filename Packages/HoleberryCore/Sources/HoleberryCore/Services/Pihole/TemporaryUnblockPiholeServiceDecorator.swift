@@ -75,6 +75,8 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   // MARK: - Connection
 
+  /// Swaps the client for later calls; in-flight calls finish on the previous one,
+  /// which is logged out once they finish. Pass a newly built client, never a replaced one.
   public func replaceConnection(with client: any PiholeAPIProviding) {
     let previous = wrapped
     guard ObjectIdentifier(previous) != ObjectIdentifier(client) else { return }
