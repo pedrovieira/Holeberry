@@ -157,9 +157,14 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     try await withClient { try await $0.getDomain(domain, from: list) }
   }
 
+  /// Ends every session, including clients replaced while calls were still in flight.
+  /// An in-flight call on a retired client may fail after this.
   public func logout() async {
-    let client = wrapped
-    await client.logout()
+    let clients = [wrapped] + Array(retiringClients.values)
+    retiringClients.removeAll()
+    for client in clients {
+      await client.logout()
+    }
   }
 
   public func login() async throws {
@@ -337,6 +342,11 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   // MARK: - Per-domain operations
+
+  /// Exposes the number of calls waiting on a domain gate for tests.
+  func domainWaiterCount(for domain: String) -> Int {
+    domainWaiters[domain]?.count ?? 0
+  }
 
   private func acquireDomain(_ domain: String) async {
     guard domainWaiters[domain] != nil else {
