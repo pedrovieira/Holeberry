@@ -156,7 +156,9 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   /// v5: login() is a no-op, so checkStatus() probes the token (throws
   /// .unauthorized for a wrong or missing token). The probe service is always
   /// logged out — including when the probe fails mid-way — so no server-side
-  /// session leaks accumulate (v6 has a session limit).
+  /// session leaks accumulate (v6 has a session limit). The probe runs in
+  /// `.onDemand` mode: it must not restore, normalize, or reconcile the live
+  /// connection's temporary-unblock records.
   ///
   /// - Returns: true when the server reports no password is set (v6 signal:
   ///   HTTP 200 with a null SID, even if a credential was supplied).
@@ -168,7 +170,8 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       throw PiholeError.unknown("Invalid URL format")
     }
     let session = makeSession(trusting: serverURL)
-    let probe = try buildService(config: config, credential: credential, session: session)
+    let probe = try buildService(
+      config: config, credential: credential, session: session, executionMode: .onDemand)
     do {
       try await probe.login()
       _ = try await probe.checkStatus()
@@ -242,11 +245,13 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   ///
   /// The transport is owned by whoever holds it: the returned service invalidates
   /// it on `logout()`. No one else keeps the session, so a failed build must tear
-  /// it down here or the orphaned session outlives the attempt.
+  /// it down here or the orphaned session outlives the attempt. `executionMode`
+  /// overrides the manager's live mode for short-lived probes.
   private func buildService(
     config: ServerConfig,
     credential: String,
-    session: any HTTPRequestable
+    session: any HTTPRequestable,
+    executionMode: ServiceExecutionMode? = nil
   ) throws -> any PiholeServiceProviding {
     do {
       return try serviceFactory.buildService(
@@ -254,7 +259,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
         credential: credential,
         session: session,
         storage: storage,
-        executionMode: executionMode
+        executionMode: executionMode ?? self.executionMode
       )
     } catch {
       session.invalidateAndCancel()

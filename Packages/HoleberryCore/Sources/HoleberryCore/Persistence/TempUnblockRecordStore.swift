@@ -2,10 +2,11 @@ import Foundation
 
 /// Owns the saved temporary-unblock records of one server.
 ///
-/// Every mutation reads storage first and then applies a single change, so two
+/// Every mutation reads storage first and applies a single change, so two
 /// connections for the same server id can never publish stale snapshots over
-/// each other. There is deliberately no API for writing an arbitrary list: the
-/// only whole-list write is `replaceAll`, for records the caller just read.
+/// each other. The conditional operations add a second requirement: the stored
+/// record must still be unchanged, so a connection acting on a record that
+/// another one has renewed or dropped does nothing.
 @MainActor
 public struct TempUnblockRecordStore {
   public let serverID: UUID
@@ -31,21 +32,53 @@ public struct TempUnblockRecordStore {
     }
   }
 
+  /// Replaces `expected` only while it is still stored unchanged. Returns false
+  /// when another connection renewed or removed it in the meantime.
+  @discardableResult
+  public func replace(_ expected: TempUnblockRecord, with updated: TempUnblockRecord) -> Bool {
+    mutateReturning { records in
+      guard
+        let index = records.firstIndex(where: { $0.uuid == expected.uuid }),
+        records[index] == expected
+      else { return false }
+      records[index] = updated
+      return true
+    }
+  }
+
+  /// Removes `expected` only while it is still stored unchanged.
+  @discardableResult
+  public func remove(_ expected: TempUnblockRecord) -> Bool {
+    mutateReturning { records in
+      guard records.contains(expected) else { return false }
+      records.removeAll { $0 == expected }
+      return true
+    }
+  }
+
   public func removeAll(where predicate: (TempUnblockRecord) -> Bool) {
     mutate { records in records.removeAll(where: predicate) }
   }
 
-  /// Persists a list the caller just read, used for the domain normalization
-  /// performed at startup.
-  public func replaceAll(_ records: [TempUnblockRecord]) {
-    storage.saveTemporaryUnblocks(records, for: serverID)
+  /// Maps every stored record, reading first. Used for the startup
+  /// normalization, which is the only change that applies to the whole list.
+  public func mapAll(_ transform: (TempUnblockRecord) -> TempUnblockRecord) {
+    mutate { records in records = records.map(transform) }
   }
 
   private func mutate(_ change: (inout [TempUnblockRecord]) -> Void) {
+    mutateReturning { records in
+      change(&records)
+      return true
+    }
+  }
+
+  @discardableResult
+  private func mutateReturning(_ change: (inout [TempUnblockRecord]) -> Bool) -> Bool {
     let stored = all()
     var updated = stored
-    change(&updated)
-    guard updated != stored else { return }
+    guard change(&updated), updated != stored else { return false }
     storage.saveTemporaryUnblocks(updated, for: serverID)
+    return true
   }
 }

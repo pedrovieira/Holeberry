@@ -56,10 +56,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     self.retrySleep = retrySleep
     self.sleep = sleep
     if executionMode == .application {
-      self.activeRecords = restoreFromStorage()
-      // Nothing suspends between the read above and this write, so the whole-list
-      // write cannot erase another connection's records.
-      recordStore.replaceAll(activeRecords)
+      // Normalize stored domains once; the store owns the read-modify-write.
+      recordStore.mapAll(\.normalizingDomain)
+      self.activeRecords = recordStore.all()
       if !activeRecords.isEmpty {
         let records = activeRecords
         Task { await reconcileWithServer(records) }
@@ -247,21 +246,6 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     }
   }
 
-  // MARK: - Persistence
-
-  private func restoreFromStorage() -> [TempUnblockRecord] {
-    recordStore.all().map { record in
-      TempUnblockRecord(
-        domain: PiholeDomain.identity(record.domain),
-        uuid: record.uuid,
-        startDateUTC: record.startDateUTC,
-        durationSeconds: record.durationSeconds,
-        pendingRemoval: record.pendingRemoval,
-        retryCount: record.retryCount
-      )
-    }
-  }
-
   // MARK: - Init-time reconciliation
 
   /// Only resume unchanged records captured at init, never a later renewal.
@@ -355,17 +339,23 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     // must wait for any DELETE already sent, then inspect the resulting entry.
     switch await attemptRemoval(record) {
     case .removed, .alreadyGone:
-      finalizeExpiry(uuid: record.uuid, domain: record.domain)
+      finalizeExpiry(record)
     case .notOurs:
-      finalizeExpiry(uuid: record.uuid, domain: record.domain, notify: false)
+      finalizeExpiry(record, notify: false)
     case .retry:
       logger.warning("Expiry cleanup failed, will retry: \(record.domain)")
-      if let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) {
-        activeRecords[index].pendingRemoval = true
-        activeRecords[index].retryCount += 1
-        recordStore.upsert(activeRecords[index])
-        scheduleRetry(for: activeRecords[index])
+      guard let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) else { return }
+      var pending = record
+      pending.pendingRemoval = true
+      pending.retryCount += 1
+      // Another connection may have renewed or dropped this record meanwhile.
+      // Then this retry no longer speaks for it and must stop.
+      guard recordStore.replace(record, with: pending) else {
+        activeRecords.remove(at: index)
+        return
       }
+      activeRecords[index] = pending
+      scheduleRetry(for: pending)
     }
   }
 
@@ -385,16 +375,18 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   /// Drops the record after expiry cleanup. Ownership changes finish silently:
   /// the entry remains allowed, so an unblock-ended notification would mislead.
-  private func finalizeExpiry(uuid: String, domain: String, notify: Bool = true) {
-    expiryTasks.removeValue(forKey: uuid)?.cancel()
-    retryTasks.removeValue(forKey: uuid)?.cancel()
-    activeRecords.removeAll { $0.uuid == uuid }
-    recordStore.removeAll { $0.uuid == uuid }
-    guard notify else { return }
+  /// Drops the record after expiry cleanup. A record another connection has
+  /// renewed or removed in the meantime is left to its owner: this connection no
+  /// longer speaks for it, so it neither deletes it nor announces the end.
+  private func finalizeExpiry(_ record: TempUnblockRecord, notify: Bool = true) {
+    expiryTasks.removeValue(forKey: record.uuid)?.cancel()
+    retryTasks.removeValue(forKey: record.uuid)?.cancel()
+    activeRecords.removeAll { $0.uuid == record.uuid }
+    guard recordStore.remove(record), notify else { return }
     notificationCenter.post(
       name: .domainUnblockExpired,
       object: nil,
-      userInfo: [AppNotificationUserInfoKey.domain: domain]
+      userInfo: [AppNotificationUserInfoKey.domain: record.domain]
     )
   }
 }

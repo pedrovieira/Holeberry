@@ -88,14 +88,64 @@ struct TempUnblockRecordStoreTests {
     #expect(storage.saveTemporaryUnblocksLastArgs?.serverID == serverID)
   }
 
-  @Test func replaceAllWritesTheGivenList() {
+  @Test func mapAllRewritesEveryStoredRecord() {
     let storage = MockAppStorage()
-    storage.temporaryUnblocks[serverID] = [record("old.com", token: "old")]
     let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    store.upsert(record("A.com", token: "a"))
+    store.upsert(record("B.com", token: "b"))
 
-    store.replaceAll([record("normalized.com", token: "old")])
+    store.mapAll { stored in
+      TempUnblockRecord(
+        domain: stored.domain.lowercased(), uuid: stored.uuid, startDateUTC: stored.startDateUTC,
+        durationSeconds: stored.durationSeconds, pendingRemoval: stored.pendingRemoval,
+        retryCount: stored.retryCount)
+    }
 
-    #expect(store.all().map(\.domain) == ["normalized.com"])
+    #expect(store.all().map(\.domain) == ["a.com", "b.com"])
+  }
+
+  @Test func replaceUpdatesAnUnchangedRecord() {
+    let storage = MockAppStorage()
+    let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    let original = record("a.com", token: "a")
+    store.upsert(original)
+    var pending = original
+    pending.pendingRemoval = true
+
+    #expect(store.replace(original, with: pending))
+    #expect(store.all() == [pending])
+  }
+
+  @Test func replaceIgnoresARecordAnotherConnectionChanged() {
+    let storage = MockAppStorage()
+    let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    let original = record("a.com", token: "a")
+    let renewed = record("a.com", token: "a", duration: 3600)
+    store.upsert(renewed)
+
+    #expect(store.replace(original, with: record("a.com", token: "a", pendingRemoval: true)) == false)
+    #expect(store.all() == [renewed])
+  }
+
+  @Test func removeDropsAnUnchangedRecord() {
+    let storage = MockAppStorage()
+    let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    let original = record("a.com", token: "a")
+    store.upsert(original)
+
+    #expect(store.remove(original))
+    #expect(store.all().isEmpty)
+  }
+
+  @Test func removeIgnoresARecordAnotherConnectionDropped() {
+    let storage = MockAppStorage()
+    let store = TempUnblockRecordStore(serverID: serverID, storage: storage)
+    let original = record("a.com", token: "a")
+    store.upsert(original)
+    store.removeAll { _ in true }
+
+    #expect(store.remove(original) == false)
+    #expect(store.all().isEmpty)
   }
 
   @Test func mutationWithoutAChangeDoesNotWrite() {

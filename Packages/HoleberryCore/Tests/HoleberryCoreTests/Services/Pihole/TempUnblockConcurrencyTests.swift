@@ -395,6 +395,62 @@ struct TempUnblockConcurrencyTests {
     #expect(sleeps.waiting.count == 1, "...and the timer that removes the entry")
   }
 
+  @Test("Expiry leaves a record another connection renewed")
+  func expiryDoesNotRemoveARenewedRecord() async throws {
+    let suite = TestDefaults.makeSuite()
+    let sleeps = Sleeps()
+    defer { sleeps.cancelAll() }
+    let (mock, decorator) = try await parkedTimer(domain: "x.com", suite: suite, sleeps: sleeps)
+    let saved = try #require(Defaults[.tempUnblocks(for: mock.id, suite: suite)].first)
+
+    // The replacement renewed the same token while this timer was parked.
+    let renewed = TempUnblockRecord(
+      domain: saved.domain,
+      uuid: saved.uuid,
+      startDateUTC: saved.startDateUTC.addingTimeInterval(60),
+      durationSeconds: 3600)
+    Defaults[.tempUnblocks(for: mock.id, suite: suite)] = [renewed]
+
+    sleeps.releaseFirst()
+    await settle()
+
+    #expect(
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)] == [renewed],
+      "A stale expiry must not delete the record another connection owns now")
+  }
+
+  @Test("A failed retry does not resurrect a record another connection removed")
+  func failedRetryDoesNotResurrectARemovedRecord() async throws {
+    let mock = MockPiholeAPI(version: .v6)
+    let suite = TestDefaults.makeSuite()
+    let sleeps = Sleeps()
+    defer { sleeps.cancelAll() }
+    mock.getDomainsStub = .success([DomainEntry(id: 1, domain: "x.com", type: 0, comment: "tok")])
+    mock.getDomainStub = .success(DomainEntry(id: 1, domain: "x.com", type: 0, comment: "tok"))
+    mock.deleteDomainStub = .failure(PiholeError.server(500, "Overloaded"))
+    let record = TempUnblockRecord(
+      domain: "x.com", uuid: "tok", startDateUTC: Date(), durationSeconds: 300,
+      pendingRemoval: true, retryCount: 0)
+    Defaults[.tempUnblocks(for: mock.id, suite: suite)] = [record]
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock,
+      store: TempUnblockRecordStore(
+        serverID: mock.id, storage: makeTestStorage(appLocalSuite: suite)), retrySleep: { _ in },
+      sleep: { try await sleeps.sleep($0) })
+    await waitUntil { sleeps.waiting.count == 1 }
+
+    // The replacement promoted the unblock to permanent and dropped the record.
+    Defaults[.tempUnblocks(for: mock.id, suite: suite)] = []
+
+    sleeps.releaseFirst()
+    await settle()
+
+    #expect(
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
+      "A stale retry must not re-insert a record another connection removed")
+    #expect(sleeps.waiting.count == 0, "...nor schedule another attempt")
+  }
+
   @Test("A retired connection still ends the unblock it wrote")
   func retiredConnectionEndsItsOwnUnblock() async throws {
     let suite = TestDefaults.makeSuite()

@@ -392,6 +392,47 @@ struct PiholeServerManagerCRUDTests {
     #expect(mockServiceFactory.buildServiceLastCredential == "fresh-password")
   }
 
+  @Test("verifyCredential probes on demand and leaves temp-unblock records alone")
+  func verifyCredentialProbeDoesNotTouchTempUnblockRecords() async throws {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    // A non-canonical domain: a live-mode decorator normalizes it and reconciles
+    // it with the server while the probe is built, so any probe that reaches the
+    // store shows up here.
+    let record = TempUnblockRecord(
+      domain: "WWW.Example.com",
+      uuid: "stored-token",
+      startDateUTC: Date(),
+      durationSeconds: 3_600
+    )
+    storage.temporaryUnblocks[config.id] = [record]
+    let manager = PiholeServerManager(
+      storage: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let probeHost = MockPiholeAPI(id: config.id, url: config.url)
+    probeHost.getDomainsStub = .success([])
+    mockServiceFactory.buildServiceHandler = { config in
+      // The factory records the mode before calling this handler, so the probe
+      // behaves exactly as its requested mode dictates.
+      TemporaryUnblockPiholeServiceDecorator(
+        service: probeHost,
+        store: TempUnblockRecordStore(serverID: config.id, storage: storage),
+        executionMode: mockServiceFactory.buildServiceExecutionModes.last ?? .application)
+    }
+
+    let passwordless = try await manager.verifyCredential(id: config.id, credential: "fresh-password")
+
+    #expect(passwordless == false)
+    #expect(mockServiceFactory.buildServiceExecutionModes.last == .onDemand)
+    #expect(storage.saveTemporaryUnblocksCallCount == 0, "the probe must not rewrite the store")
+    #expect(storage.temporaryUnblocks[config.id] == [record], "the stored records stay untouched")
+    #expect(probeHost.deleteDomainCallCount == 0, "the probe must not run expiry cleanup")
+  }
+
   @Test("failed credential writes keep the live connection and publish no changes", arguments: ["replacement", ""])
   func failedCredentialWriteKeepsLiveConnection(credential: String) async throws {
     let revision = UUID()

@@ -736,8 +736,9 @@ struct PiholeServerManagerPersistentChangeTests {
 
     let gate = SleepGate()
     defer { gate.cancelAll() }
-    // Retirement does not deallocate: an in-flight request or the async logout
-    // still holds the connection while its timer runs.
+    // The expiry timer holds the connection weakly, so the test keeps it alive
+    // to make the timer observable. In production an in-flight request or the
+    // async logout holds it for a while; nothing guarantees it long enough.
     var retainedDuringEdit: (any PiholeServiceProviding)?
     let factory = MockPiholeServiceFactory()
     factory.buildServiceHandler = { config in
