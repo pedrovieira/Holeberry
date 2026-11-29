@@ -5,6 +5,14 @@ import Foundation
 /// Managed operation stubs are explicit; raw operations retain their independent stubs.
 @MainActor
 final class MockPiholeService: MockPiholeAPI, PiholeServiceProviding {
+  private(set) var replaceConnectionCallCount = 0
+  private(set) var replaceConnectionLastClient: (any PiholeAPIProviding)?
+
+  func replaceConnection(with client: any PiholeAPIProviding) {
+    replaceConnectionCallCount += 1
+    replaceConnectionLastClient = client
+  }
+
   var unblockDomainStub: Result<DomainUnblockOutcome, any Error> = .success(.added)
   var unblockDomainHandler: ((String, TimeInterval?) async throws -> DomainUnblockOutcome)?
   private(set) var unblockDomainCallCount = 0

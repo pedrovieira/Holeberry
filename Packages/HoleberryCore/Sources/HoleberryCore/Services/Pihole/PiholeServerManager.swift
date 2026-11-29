@@ -168,7 +168,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       throw PiholeError.unknown("Invalid URL format")
     }
     let session = makeSession(trusting: serverURL)
-    let probe = try buildService(config: config, credential: credential, session: session)
+    let probe = try buildClient(config: config, credential: credential, session: session)
     do {
       try await probe.login()
       _ = try await probe.checkStatus()
@@ -230,11 +230,16 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       url: url,
       version: existingService.version
     )
-    Task { await existingService.logout() }
     guard let serverURL = URL(string: url) else { return }
     let session = makeSession(trusting: serverURL)
-    if let rebuilt = try? buildService(config: config, credential: currentCredential, session: session) {
-      services[id] = rebuilt
+    do {
+      let client = try serviceFactory.buildClient(
+        config: config, credential: currentCredential, session: session)
+      existingService.replaceConnection(with: client)
+    } catch {
+      session.invalidateAndCancel()
+      logger.error(
+        "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
     }
   }
 
@@ -256,6 +261,20 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
         storage: storage,
         executionMode: executionMode
       )
+    } catch {
+      session.invalidateAndCancel()
+      throw error
+    }
+  }
+
+  /// Builds a bare client for `config`, discarding `session` when construction fails.
+  private func buildClient(
+    config: ServerConfig,
+    credential: String,
+    session: any HTTPRequestable
+  ) throws -> any PiholeAPIProviding {
+    do {
+      return try serviceFactory.buildClient(config: config, credential: credential, session: session)
     } catch {
       session.invalidateAndCancel()
       throw error

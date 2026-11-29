@@ -6,6 +6,13 @@ import Foundation
 /// a mock; the production implementation is `ConcretePiholeServiceFactory`.
 @MainActor
 public protocol PiholeServiceFactory {
+  /// Builds the bare API client for a server, without the temporary-unblock decorator.
+  func buildClient(
+    config: ServerConfig,
+    credential: String,
+    session: any HTTPRequestable
+  ) throws -> any PiholeAPIProviding
+
   func buildService(
     config: ServerConfig,
     credential: String,
@@ -24,24 +31,21 @@ public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
     self.authSessionFactory = authSessionFactory
   }
 
-  public func buildService(
+  public func buildClient(
     config: ServerConfig,
     credential: String,
-    session: any HTTPRequestable,
-    storage: any AppStorageProviding,
-    executionMode: ServiceExecutionMode
-  ) throws -> any PiholeServiceProviding {
+    session: any HTTPRequestable
+  ) throws -> any PiholeAPIProviding {
     guard let url = URL(string: config.url) else {
       fatalError("Invalid URL in ServerConfig: \(config.url)")
     }
 
-    let raw: any PiholeAPIProviding
     switch config.version {
     case .v6:
       let authSession = try authSessionFactory.makeSession(
         host: url, password: credential, urlSession: session, piHoleVersion: config.version
       )
-      raw = PiholeV6Service(
+      return PiholeV6Service(
         id: config.id,
         label: config.label,
         url: config.url,
@@ -51,7 +55,7 @@ public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
         authSession: authSession
       )
     case .v5:
-      raw = PiholeV5Service(
+      return PiholeV5Service(
         id: config.id,
         label: config.label,
         url: config.url,
@@ -61,6 +65,16 @@ public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
         apiToken: credential
       )
     }
+  }
+
+  public func buildService(
+    config: ServerConfig,
+    credential: String,
+    session: any HTTPRequestable,
+    storage: any AppStorageProviding,
+    executionMode: ServiceExecutionMode
+  ) throws -> any PiholeServiceProviding {
+    let raw = try buildClient(config: config, credential: credential, session: session)
     return TemporaryUnblockPiholeServiceDecorator(
       service: raw, storage: storage, executionMode: executionMode
     )
