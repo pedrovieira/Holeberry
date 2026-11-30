@@ -61,6 +61,10 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     let currentSid = sid ?? ""
     let (result, response) = try await operation(currentSid)
 
+    // A 401 means the server no longer accepts this SID: it expired after the
+    // idle timeout (e.g. the Mac slept), FTL restarted, or the session was
+    // revoked.  The password is still valid, so log in again once and retry
+    // instead of surfacing an auth error to the caller.
     guard response.statusCode == 401 else { return result }
     return try await retryAfterUnauthorized(operation, usedGeneration: usedGeneration)
   }
@@ -92,7 +96,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     }
     let (retryResult, retryResponse) = try await operation(newSid)
 
-    // §7.5: close() is final.  A retry that comes back 401 after close must not
+    // close() is final.  A retry that comes back 401 after close must not
     // try to log in again; a successful retry still returns its result.
     if retryResponse.statusCode == 401 && closed {
       throw CancellationError()
