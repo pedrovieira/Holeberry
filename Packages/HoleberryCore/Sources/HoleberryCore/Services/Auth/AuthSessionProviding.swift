@@ -33,5 +33,9 @@ public protocol AuthSessionProviding: Sendable {
   /// `CancellationError`, and a second `close()` is a no-op.  Returns without
   /// waiting for an in-flight login; that login deletes its own session, and the
   /// transport is released after that.
+  ///
+  /// New requests fail at once.  Requests still in flight are cancelled when the
+  /// transport is released, after session revocation; one that completes first
+  /// returns its result (a 401 throws `CancellationError`).
   func close() async
 }

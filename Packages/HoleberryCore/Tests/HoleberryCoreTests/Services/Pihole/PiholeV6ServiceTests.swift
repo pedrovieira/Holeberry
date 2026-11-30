@@ -737,8 +737,13 @@ final class PiholeV6ServiceTests {
 
     // A second close must return at once; run it in a task so this test cannot
     // deadlock on the gate if the service does not guard against it.
-    let secondClose = Task { await service.close() }
-    await settle()
+    let secondCloseReturned = CompletionFlag()
+    let secondClose = Task { @MainActor in
+      await service.close()
+      secondCloseReturned.isSet = true
+    }
+    await waitUntil { secondCloseReturned.isSet }
+    #expect(secondCloseReturned.isSet, "a second close must return without waiting for the first")
     #expect(mockAuth.closeCallCount == 1, "a second close must not close the auth session again")
     #expect(
       mockSession.invalidateAndCancelCallCount == 0,

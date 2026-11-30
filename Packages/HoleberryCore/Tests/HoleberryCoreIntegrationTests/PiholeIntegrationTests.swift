@@ -78,6 +78,9 @@ struct PiholeIntegrationTests {
       }
 
       await context.service.close()
+      await #expect(throws: CancellationError.self) {
+        try await context.service.checkStatus()
+      }
 
       let afterClose = try await context.cli.activeAPISessionIDs(context.container)
       #expect(created.isDisjoint(with: afterClose), "close must revoke the app's API session")

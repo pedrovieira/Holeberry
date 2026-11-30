@@ -62,7 +62,14 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     let (result, response) = try await operation(currentSid)
 
     guard response.statusCode == 401 else { return result }
+    return try await retryAfterUnauthorized(operation, usedGeneration: usedGeneration)
+  }
 
+  /// Refreshes the session after a 401 and retries the operation once.
+  private func retryAfterUnauthorized<T>(
+    _ operation: @Sendable (String) async throws -> (T, HTTPURLResponse),
+    usedGeneration: Int
+  ) async throws -> T where T: Sendable {
     // A 401 refreshes the session when this call's generation is stale, and
     // also when a newer login is already in flight: the current SID is the one
     // that was just rejected, so retrying with it would fail again. Joining
@@ -70,6 +77,12 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     if closed { throw CancellationError() }
     if generation == usedGeneration || loginTask != nil {
       logger.debug("Got 401; re-authenticating and retrying once")
+      try await acquireSession()
+    }
+    if closed { throw CancellationError() }
+    // A newer login may have started while this call was resuming.  Joining it
+    // sends no POST (loginTask is non-nil) and yields the newest SID.
+    if loginTask != nil {
       try await acquireSession()
     }
     if closed { throw CancellationError() }
@@ -100,7 +113,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     csrf = nil
 
     if let currentSid {
-      _ = try? await urlSession.data(for: Self.makeDeleteRequest(host: host, sid: currentSid))
+      await revokeSession(currentSid)
     }
 
     guard let pendingLogin else {
@@ -153,7 +166,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
         if let lateSid = await self.publish(response) {
           // Await the late DELETE inside the login task so transport release
           // only happens after the session is revoked.
-          _ = try? await urlSession.data(for: Self.makeDeleteRequest(host: host, sid: lateSid))
+          await self.revokeSession(lateSid)
         }
         return response
       } catch {
@@ -191,6 +204,23 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
 
   private func loginFailed() {
     loginTask = nil
+  }
+
+  /// Best-effort session revocation.  A failed DELETE is logged, never retried;
+  /// the SID is never logged.
+  private func revokeSession(_ sid: String) async {
+    do {
+      let (_, response) = try await urlSession.data(for: Self.makeDeleteRequest(host: host, sid: sid))
+      guard let httpResponse = response as? HTTPURLResponse else {
+        logger.error("Session revocation returned a non-HTTP response")
+        return
+      }
+      if !httpResponse.isSuccess {
+        logger.error("Session revocation failed with status \(httpResponse.statusCode, privacy: .public)")
+      }
+    } catch {
+      logger.error("Session revocation failed: \(error.localizedDescription, privacy: .private)")
+    }
   }
 
   /// FTL reports a full API seat table as a 429 with `error.key == "api_seats_exceeded"`.

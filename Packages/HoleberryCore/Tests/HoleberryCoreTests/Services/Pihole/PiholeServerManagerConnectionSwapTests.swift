@@ -247,23 +247,42 @@ struct PiholeServerManagerConnectionSwapTests {
     let before = fixture.records
     let builds = fixture.factory.buildServiceCallCount
 
+    // Each probe gets its own client: reusing a closed one would hide a missing
+    // per-build construction and conflate the call counts below.
+    let firstProbe = fixture.newHost
+    let secondProbe = MockPiholeAPI(
+      id: fixture.oldHost.id, label: "Home", url: "http://old.local", version: .v6)
+    var probeBuilds = 0
+    fixture.factory.buildClientHandler = { config in
+      probeBuilds += 1
+      let probe = probeBuilds == 1 ? firstProbe : secondProbe
+      probe.label = config.label
+      probe.url = config.url
+      probe.version = config.version
+      return probe
+    }
+
     let passwordless = try await fixture.manager.verifyCredential(
       id: fixture.server.id, credential: "fresh")
     #expect(passwordless == false)
     #expect(fixture.factory.buildClientCallCount == 1)
     #expect(fixture.factory.buildServiceCallCount == builds)
     #expect(fixture.factory.buildClientLastCredential == "fresh")
-    #expect(fixture.newHost.checkStatusCallCount == 1)
-    #expect(fixture.newHost.closeCallCount == 1)
+    #expect(firstProbe.checkStatusCallCount == 1)
+    #expect(firstProbe.closeCallCount == 1)
+    #expect(secondProbe.checkStatusCallCount == 0)
+    #expect(secondProbe.closeCallCount == 0)
 
-    fixture.newHost.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    secondProbe.checkStatusStub = .failure(PiholeError.invalidCredentials)
     await #expect(throws: PiholeError.invalidCredentials) {
       _ = try await fixture.manager.verifyCredential(id: fixture.server.id, credential: "wrong")
     }
     #expect(fixture.factory.buildClientCallCount == 2)
     #expect(fixture.factory.buildServiceCallCount == builds)
-    #expect(fixture.newHost.checkStatusCallCount == 2)
-    #expect(fixture.newHost.closeCallCount == 2)
+    #expect(firstProbe.checkStatusCallCount == 1, "the first probe must not be reused")
+    #expect(firstProbe.closeCallCount == 1, "the first probe must not be closed again")
+    #expect(secondProbe.checkStatusCallCount == 1)
+    #expect(secondProbe.closeCallCount == 1)
 
     #expect(fixture.records == before)
     #expect(fixture.records.count == 1)

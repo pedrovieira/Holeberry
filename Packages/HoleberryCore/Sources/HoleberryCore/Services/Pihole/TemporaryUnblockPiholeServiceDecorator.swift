@@ -12,6 +12,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   /// Clients replaced while calls were still in flight. Each is closed when
   /// its last call finishes.
   private var retiringClients: [ObjectIdentifier: any PiholeAPIProviding] = [:]
+  /// Background closes already started for replaced clients.  `close()` awaits
+  /// them so a retired client is fully closed before the decorator returns.
+  private var pendingCloses: [Task<Void, Never>] = []
 
   // Identity — delegates to wrapped
   public var id: UUID { wrapped.id }
@@ -84,7 +87,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     retiringClients.removeValue(forKey: ObjectIdentifier(client))
     let key = ObjectIdentifier(previous)
     if (inFlightCounts[key] ?? 0) == 0 {
-      Task { await previous.close() }
+      startClose(of: previous)
     } else {
       retiringClients[key] = previous
     }
@@ -105,11 +108,16 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       } else {
         inFlightCounts.removeValue(forKey: key)
         if let retiring = retiringClients.removeValue(forKey: key) {
-          Task { await retiring.close() }
+          startClose(of: retiring)
         }
       }
     }
     return try await body(client)
+  }
+
+  /// Starts a close for a replaced client and keeps the task for `close()`.
+  private func startClose(of client: any PiholeAPIProviding) {
+    pendingCloses.append(Task { await client.close() })
   }
 
   // MARK: - Passthrough methods
@@ -159,13 +167,19 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     try await withClient { try await $0.getDomain(domain, from: list) }
   }
 
-  /// Ends every session, including clients replaced while calls were still in flight.
-  /// An in-flight call on a retired client may fail after this.
+  /// Ends every session, including clients replaced while calls were still in
+  /// flight, and waits for closes already started for replaced clients.  An
+  /// in-flight call on a retired client may fail after this.
   public func close() async {
     let clients = [wrapped] + Array(retiringClients.values)
     retiringClients.removeAll()
+    let closes = pendingCloses
+    pendingCloses.removeAll()
     for client in clients {
       await client.close()
+    }
+    for close in closes {
+      await close.value
     }
   }
 

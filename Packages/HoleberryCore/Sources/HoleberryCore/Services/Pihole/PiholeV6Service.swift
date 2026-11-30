@@ -27,6 +27,11 @@ public final class PiholeV6Service: PiholeAPIProviding {
   private static let encoder = JSONEncoder()
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "v6-service")
 
+  /// Creates a v6 service.
+  ///
+  /// `urlSession` must be the same transport `authSession` uses: the auth
+  /// session releases it on `close()`.  The production factory shares one
+  /// session between both.
   public init(
     id: UUID,
     label: String?,

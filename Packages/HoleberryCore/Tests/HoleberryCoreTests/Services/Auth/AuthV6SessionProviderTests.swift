@@ -816,12 +816,14 @@ final class AuthV6SessionProviderTests {
   @Test("close invalidates the transport only after the late login DELETE")
   func closeInvalidatesTransportOnlyAfterLateLoginDelete() async throws {
     let loginGate = CallGate()
+    let deleteGate = CallGate()
     mockSession.asyncHandler = { request in
       if request.httpMethod == "POST" {
         await loginGate.wait()
         return (makeAuthResponse(sid: "sid-1"), try requireHTTPResponse())
       }
       if request.httpMethod == "DELETE" {
+        await deleteGate.wait()
         return (Data(), try requireHTTPResponse(statusCode: 204))
       }
       throw PiholeError.unknown("Unexpected request in late login close test")
@@ -845,13 +847,23 @@ final class AuthV6SessionProviderTests {
     loginGate.releaseFirst()
     if closeReturned.isSet { await closeTask.value }
 
+    await waitUntil { deleteGate.waitingCount == 1 }
+    await settle()
+    #expect(
+      mockSession.invalidateAndCancelCallCount == 0,
+      "the transport must stay alive while the late DELETE is pending")
+    #expect(
+      mockSession.events == ["POST"],
+      "the DELETE event must not be recorded before its response completes")
+
+    deleteGate.releaseAll()
     await waitUntil { mockSession.invalidateAndCancelCallCount == 1 }
     let deletes = mockSession.requests.filter { $0.httpMethod == "DELETE" }
     #expect(deletes.count == 1, "the late login must delete its own session")
     #expect(deletes.first?.value(forHTTPHeaderField: "X-FTL-SID") == "sid-1")
     #expect(
       mockSession.events == ["POST", "DELETE", "invalidate"],
-      "the late DELETE must be sent before the transport is invalidated")
+      "the late DELETE must complete before the transport is invalidated")
 
     await #expect(throws: CancellationError.self) { try await waiter.value }
   }
