@@ -438,6 +438,7 @@ final class AuthV6SessionProviderTests {
     ]
 
     let session = makeSession()
+    #expect(mockSession.requests.isEmpty, "constructing a provider must not log in")
 
     let first = try await session.authorizedRequest(Self.alwaysSucceed)
     #expect(first == "test-sid")

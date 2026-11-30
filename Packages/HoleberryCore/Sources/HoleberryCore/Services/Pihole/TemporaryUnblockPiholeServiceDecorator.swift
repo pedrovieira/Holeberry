@@ -14,7 +14,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   private var retiringClients: [ObjectIdentifier: any PiholeAPIProviding] = [:]
   /// Background closes already started for replaced clients.  `close()` awaits
   /// them so a retired client is fully closed before the decorator returns.
-  private var pendingCloses: [Task<Void, Never>] = []
+  private var pendingCloses: [UUID: Task<Void, Never>] = [:]
 
   // Identity — delegates to wrapped
   public var id: UUID { wrapped.id }
@@ -116,8 +116,14 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   /// Starts a close for a replaced client and keeps the task for `close()`.
+  /// The task removes itself when the close finishes.
   private func startClose(of client: any PiholeAPIProviding) {
-    pendingCloses.append(Task { await client.close() })
+    let id = UUID()
+    let task = Task { [weak self] in
+      await client.close()
+      self?.pendingCloses.removeValue(forKey: id)
+    }
+    pendingCloses[id] = task
   }
 
   // MARK: - Passthrough methods
@@ -173,7 +179,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   public func close() async {
     let clients = [wrapped] + Array(retiringClients.values)
     retiringClients.removeAll()
-    let closes = pendingCloses
+    let closes = Array(pendingCloses.values)
     pendingCloses.removeAll()
     for client in clients {
       await client.close()
@@ -182,6 +188,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       await close.value
     }
   }
+
+  /// Test seam: number of background closes still tracked.
+  var pendingCloseCount: Int { pendingCloses.count }
 
   // MARK: - Unblock
 

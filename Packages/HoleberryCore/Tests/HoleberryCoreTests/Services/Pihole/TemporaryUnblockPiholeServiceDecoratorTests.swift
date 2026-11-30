@@ -462,6 +462,18 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(new.closeCallCount == 1)
   }
 
+  @Test("a finished replaced-client close is forgotten")
+  func finishedReplacedClientCloseIsForgotten() async {
+    let old = MockPiholeAPI()
+    let new = MockPiholeAPI(id: old.id)
+    let decorator = makeDecorator(service: old)
+
+    decorator.replaceConnection(with: new)
+    await waitUntil { old.closeCallCount == 1 }
+    await waitUntil { decorator.pendingCloseCount == 0 }
+    #expect(decorator.pendingCloseCount == 0)
+  }
+
   @Test("identity delegates to wrapped service")
   func identityDelegates() {
     let id = UUID()
