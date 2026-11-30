@@ -423,24 +423,14 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(mock.getRecentBlockedCallCount == 1)
   }
 
-  @Test("login passes through")
-  func loginPassesThrough() async throws {
+  @Test("close passes through")
+  func closePassesThrough() async {
     let mock = MockPiholeAPI()
     let decorator = makeDecorator(service: mock)
 
-    try await decorator.login()
+    await decorator.close()
 
-    #expect(mock.loginCallCount == 1)
-  }
-
-  @Test("logout passes through")
-  func logoutPassesThrough() async {
-    let mock = MockPiholeAPI()
-    let decorator = makeDecorator(service: mock)
-
-    await decorator.logout()
-
-    #expect(mock.logoutCallCount == 1)
+    #expect(mock.closeCallCount == 1)
   }
 
   @Test("identity delegates to wrapped service")

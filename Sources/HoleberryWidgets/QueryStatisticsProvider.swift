@@ -56,11 +56,11 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     if !snapshot.isEmpty {
       results = await manager.getQuerySummary(scope: scope)
     }
-    // Stamp the response before awaiting logout: cleanup latency must not make
+    // Stamp the response before awaiting close: cleanup latency must not make
     // an older overlapping response look newer to the widget timeline.
     let observedAt = Date()
     logSummaryFailures(results)
-    await manager.logoutAll()
+    await manager.closeAll()
 
     // Migration readiness can change during the fetch. Only the saved list is
     // reread, so revalidation never opens the shared credential store again.

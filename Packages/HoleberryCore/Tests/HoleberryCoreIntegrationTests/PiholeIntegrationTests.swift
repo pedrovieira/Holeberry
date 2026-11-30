@@ -30,7 +30,6 @@ struct PiholeIntegrationTests {
       let detected = try await detector.detect(baseURL: context.baseURL, session: context.session)
       #expect(detected == target.version)
 
-      try await context.service.login()
       let blocking = try await context.service.checkStatus()
       #expect(blocking == .enabled)
 
@@ -63,12 +62,12 @@ struct PiholeIntegrationTests {
     }
   }
 
-  @Test("logout", arguments: [IntegrationTarget.v6, .v6Open])
-  func logout(_ target: IntegrationTarget) async throws {
+  @Test("close", arguments: [IntegrationTarget.v6, .v6Open])
+  func close(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let before = try await context.cli.activeAPISessionIDs(context.container)
 
-      try await context.service.login()
+      _ = try await context.service.checkStatus()
       let afterLogin = try await context.cli.activeAPISessionIDs(context.container)
       let created = afterLogin.subtracting(before)
 
@@ -78,11 +77,11 @@ struct PiholeIntegrationTests {
         try #require(created.count == 1, "login must create one observable API session")
       }
 
-      await context.service.logout()
+      await context.service.close()
 
-      let afterLogout = try await context.cli.activeAPISessionIDs(context.container)
-      #expect(created.isDisjoint(with: afterLogout), "logout must revoke the app's API session")
-      #expect(afterLogout == before, "logout must preserve pre-existing sessions")
+      let afterClose = try await context.cli.activeAPISessionIDs(context.container)
+      #expect(created.isDisjoint(with: afterClose), "close must revoke the app's API session")
+      #expect(afterClose == before, "close must preserve pre-existing sessions")
     }
   }
 
@@ -90,7 +89,7 @@ struct PiholeIntegrationTests {
   func revokedSessionRecovers() async throws {
     try await withContext(.v6) { context in
       let before = try await context.cli.activeAPISessionIDs(context.container)
-      try await context.service.login()
+      _ = try await context.service.checkStatus()
       let afterLogin = try await context.cli.activeAPISessionIDs(context.container)
       let created = afterLogin.subtracting(before)
       try #require(created.count == 1, "login must create one observable API session")

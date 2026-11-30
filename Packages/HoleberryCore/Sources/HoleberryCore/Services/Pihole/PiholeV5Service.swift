@@ -51,12 +51,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     self.apiToken = apiToken
   }
 
-  public func login() async throws {
-    // V5 uses API token — no session to establish.
-    // If the token is invalid, the first API call will fail naturally.
-  }
-
-  public func logout() async {
+  public func close() async {
     // v5 has no session-based auth — just tear down the session
     session.invalidateAndCancel()
   }

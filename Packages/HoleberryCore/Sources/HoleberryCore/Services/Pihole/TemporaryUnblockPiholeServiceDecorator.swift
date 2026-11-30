@@ -9,7 +9,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   /// Calls currently running on a client, keyed by object identity.
   private var inFlightCounts: [ObjectIdentifier: Int] = [:]
-  /// Clients replaced while calls were still in flight. Each is logged out when
+  /// Clients replaced while calls were still in flight. Each is closed when
   /// its last call finishes.
   private var retiringClients: [ObjectIdentifier: any PiholeAPIProviding] = [:]
 
@@ -76,7 +76,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   // MARK: - Connection
 
   /// Swaps the client for later calls; in-flight calls finish on the previous one,
-  /// which is logged out once they finish. Pass a newly built client, never a replaced one.
+  /// which is closed once they finish. Pass a newly built client, never a replaced one.
   public func replaceConnection(with client: any PiholeAPIProviding) {
     let previous = wrapped
     guard ObjectIdentifier(previous) != ObjectIdentifier(client) else { return }
@@ -84,7 +84,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     retiringClients.removeValue(forKey: ObjectIdentifier(client))
     let key = ObjectIdentifier(previous)
     if (inFlightCounts[key] ?? 0) == 0 {
-      Task { await previous.logout() }
+      Task { await previous.close() }
     } else {
       retiringClients[key] = previous
     }
@@ -105,7 +105,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       } else {
         inFlightCounts.removeValue(forKey: key)
         if let retiring = retiringClients.removeValue(forKey: key) {
-          Task { await retiring.logout() }
+          Task { await retiring.close() }
         }
       }
     }
@@ -161,16 +161,12 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   /// Ends every session, including clients replaced while calls were still in flight.
   /// An in-flight call on a retired client may fail after this.
-  public func logout() async {
+  public func close() async {
     let clients = [wrapped] + Array(retiringClients.values)
     retiringClients.removeAll()
     for client in clients {
-      await client.logout()
+      await client.close()
     }
-  }
-
-  public func login() async throws {
-    try await withClient { try await $0.login() }
   }
 
   // MARK: - Unblock

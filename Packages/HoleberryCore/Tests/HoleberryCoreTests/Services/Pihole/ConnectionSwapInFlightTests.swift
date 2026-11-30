@@ -62,18 +62,18 @@ struct ConnectionSwapInFlightTests {
     }
   }
 
-  @Test("A swap with no in-flight call logs out the old client and the next call uses the new one")
-  func swapWithoutInFlightLogsOutOldClient() async throws {
+  @Test("A swap with no in-flight call closes the old client and the next call uses the new one")
+  func swapWithoutInFlightClosesOldClient() async throws {
     let fixture = Fixture()
     fixture.decorator.replaceConnection(with: fixture.newClient)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
-    #expect(fixture.newClient.logoutCallCount == 0)
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
+    #expect(fixture.newClient.closeCallCount == 0)
 
     #expect(try await fixture.decorator.checkStatus() == .enabled)
     #expect(fixture.newClient.checkStatusCallCount == 1)
     #expect(fixture.oldClient.checkStatusCallCount == 0)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
+    #expect(fixture.oldClient.closeCallCount == 1)
   }
 
   @Test("Swapping to the same client object does nothing")
@@ -81,8 +81,8 @@ struct ConnectionSwapInFlightTests {
     let fixture = Fixture()
     fixture.decorator.replaceConnection(with: fixture.oldClient)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
-    #expect(fixture.newClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
+    #expect(fixture.newClient.closeCallCount == 0)
 
     #expect(try await fixture.decorator.checkStatus() == .enabled)
     #expect(fixture.oldClient.checkStatusCallCount == 1)
@@ -109,11 +109,11 @@ struct ConnectionSwapInFlightTests {
     let unblock = Task { try await fixture.decorator.unblockDomain("x.com", duration: 300) }
     await waitUntil { addGate.waitingCount == 1 }
     fixture.decorator.replaceConnection(with: fixture.newClient)
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     addGate.releaseFirst()
     #expect(try await unblock.value == .added)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.oldClient.addDomainCallCount == 1)
     #expect(fixture.newClient.addDomainCallCount == 0)
     let records = fixture.records
@@ -149,7 +149,7 @@ struct ConnectionSwapInFlightTests {
     addGate.releaseFirst()
 
     #expect(try await unblock.value == .added)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.oldClient.addDomainLastComment == "via holeberryapp.com")
     #expect(fixture.records.isEmpty)
     #expect(fixture.newClient.addDomainCallCount == 0)
@@ -176,7 +176,7 @@ struct ConnectionSwapInFlightTests {
     addGate.releaseFirst()
     await waitUntil { fixture.retryGate.waitingCount == 1 }
     let token = try #require(fixture.oldClient.addDomainLastComment)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.oldClient.addDomainCallCount == 1)
     #expect(fixture.newClient.addDomainCallCount == 0)
 
@@ -245,15 +245,15 @@ struct ConnectionSwapInFlightTests {
 
     #expect(try await unblock.value == .added)
     let token = try #require(fixture.oldClient.addDomainLastComment)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.oldClient.addDomainCallCount == 1)
     #expect(fixture.oldClient.getDomainCallCount == 1)
     #expect(fixture.newClient.addDomainCallCount == 0)
     #expect(fixture.newClient.getDomainCallCount == 0)
     #expect(fixture.records.count == 1)
     #expect(fixture.records.first?.uuid == token)
-    #expect(fixture.oldClient.logoutCallCount == 1)
-    #expect(fixture.newClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 1)
+    #expect(fixture.newClient.closeCallCount == 0)
   }
 
   @Test("Expiry cleanup in flight finishes on the old client")
@@ -279,11 +279,11 @@ struct ConnectionSwapInFlightTests {
 
     fixture.decorator.replaceConnection(with: fixture.newClient)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     deleteGate.releaseFirst()
     await waitUntil { fixture.records.isEmpty }
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.oldClient.deleteDomainCallCount == 1)
     #expect(fixture.newClient.deleteDomainCallCount == 0)
     #expect(fixture.newClient.getDomainCallCount == 0)
@@ -314,18 +314,18 @@ struct ConnectionSwapInFlightTests {
 
     fixture.decorator.replaceConnection(with: fixture.newClient)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     getGate.releaseFirst()
     await waitUntil { fixture.records.isEmpty }
     await settle()
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.oldClient.getDomainCallCount == 1)
     #expect(fixture.oldClient.deleteDomainCallCount == 1)
     #expect(fixture.newClient.getDomainCallCount == 0)
     #expect(fixture.newClient.deleteDomainCallCount == 0)
-    #expect(fixture.oldClient.logoutCallCount == 1)
-    #expect(fixture.newClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 1)
+    #expect(fixture.newClient.closeCallCount == 0)
     #expect(posted.values == ["expire-one.com"])
   }
 
@@ -359,7 +359,7 @@ struct ConnectionSwapInFlightTests {
     fixture.newClient.deleteDomainStub = .success(())
     fixture.expiryGate.releaseFirst()
     await waitUntil { fixture.records.isEmpty }
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(fixture.newClient.deleteDomainCallCount == 1)
     #expect(fixture.oldClient.deleteDomainCallCount == 1)
     #expect(posted.values == ["retry-expiry.com"])
@@ -378,20 +378,20 @@ struct ConnectionSwapInFlightTests {
     let read = Task { try await fixture.decorator.checkStatus() }
     await waitUntil { gate.waitingCount == 1 }
     fixture.decorator.replaceConnection(with: fixture.newClient)
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     gate.releaseFirst()
     #expect(try await read.value == .disabled(remainingSeconds: 5))
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
 
     #expect(try await fixture.decorator.checkStatus() == .enabled)
     #expect(fixture.newClient.checkStatusCallCount == 1)
     #expect(fixture.oldClient.checkStatusCallCount == 1)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
+    #expect(fixture.oldClient.closeCallCount == 1)
   }
 
-  @Test("Several in-flight calls log out the old client once, after the last one")
+  @Test("Several in-flight calls close the old client once, after the last one")
   func severalInFlightCalls() async throws {
     let fixture = Fixture()
     let statusGate = CallGate()
@@ -426,19 +426,19 @@ struct ConnectionSwapInFlightTests {
     statusGate.releaseFirst()
     _ = try await status.value
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     domainsGate.releaseFirst()
     _ = try await domains.value
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     addGate.releaseFirst()
     #expect(try await unblock.value == .added)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
-    #expect(fixture.newClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 1)
+    #expect(fixture.newClient.closeCallCount == 0)
   }
 
   @Test("Two swaps in a row retire each client exactly once")
@@ -456,23 +456,23 @@ struct ConnectionSwapInFlightTests {
     await waitUntil { gate.waitingCount == 1 }
     fixture.decorator.replaceConnection(with: fixture.newClient)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     fixture.decorator.replaceConnection(with: third)
-    await waitUntil { fixture.newClient.logoutCallCount == 1 }
+    await waitUntil { fixture.newClient.closeCallCount == 1 }
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
-    #expect(third.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
+    #expect(third.closeCallCount == 0)
 
     gate.releaseFirst()
     _ = try await read.value
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     #expect(try await fixture.decorator.checkStatus() == .enabled)
     #expect(third.checkStatusCallCount == 1)
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
-    #expect(fixture.newClient.logoutCallCount == 1)
-    #expect(third.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 1)
+    #expect(fixture.newClient.closeCallCount == 1)
+    #expect(third.closeCallCount == 0)
   }
 
   @Test("A call queued behind the domain gate uses the new client")
@@ -499,7 +499,7 @@ struct ConnectionSwapInFlightTests {
     #expect(fixture.oldClient.addDomainCallCount == 1)
     #expect(fixture.newClient.addDomainCallCount == 1)
     #expect(fixture.records.isEmpty)
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
   }
 
   @Test("A swap leaves records and pending timers untouched")
@@ -519,7 +519,7 @@ struct ConnectionSwapInFlightTests {
     #expect(fixture.newClient.addDomainCallCount == 0)
   }
 
-  @Test("A non-retryable error after a swap reaches the caller and still logs out the old client")
+  @Test("A non-retryable error after a swap reaches the caller and still closes the old client")
   func nonRetryableErrorAfterSwap() async throws {
     let fixture = Fixture()
     let gate = CallGate()
@@ -537,9 +537,9 @@ struct ConnectionSwapInFlightTests {
     await #expect(throws: PiholeError.unsupported("nope")) {
       _ = try await read.value
     }
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
+    #expect(fixture.oldClient.closeCallCount == 1)
   }
 
   @Test("A cancelled caller keeps the old client leased until its in-flight call returns")
@@ -557,17 +557,17 @@ struct ConnectionSwapInFlightTests {
     fixture.decorator.replaceConnection(with: fixture.newClient)
     read.cancel()
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 0)
+    #expect(fixture.oldClient.closeCallCount == 0)
 
     gate.releaseFirst()
     _ = try await read.value
-    await waitUntil { fixture.oldClient.logoutCallCount == 1 }
+    await waitUntil { fixture.oldClient.closeCallCount == 1 }
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
+    #expect(fixture.oldClient.closeCallCount == 1)
   }
 
-  @Test("Decorator logout also logs out a retired client that is still in flight, once")
-  func decoratorLogoutLogsOutRetiredClientOnce() async throws {
+  @Test("Decorator close also closes a retired client that is still in flight, once")
+  func decoratorCloseClosesRetiredClientOnce() async throws {
     let fixture = Fixture()
     let gate = CallGate()
     defer { gate.releaseAll() }
@@ -579,14 +579,14 @@ struct ConnectionSwapInFlightTests {
     let read = Task { try await fixture.decorator.checkStatus() }
     await waitUntil { gate.waitingCount == 1 }
     fixture.decorator.replaceConnection(with: fixture.newClient)
-    await fixture.decorator.logout()
-    #expect(fixture.newClient.logoutCallCount == 1)
-    #expect(fixture.oldClient.logoutCallCount == 1)
+    await fixture.decorator.close()
+    #expect(fixture.newClient.closeCallCount == 1)
+    #expect(fixture.oldClient.closeCallCount == 1)
 
     gate.releaseFirst()
     _ = try await read.value
     await settle()
-    #expect(fixture.oldClient.logoutCallCount == 1)
-    #expect(fixture.newClient.logoutCallCount == 1)
+    #expect(fixture.oldClient.closeCallCount == 1)
+    #expect(fixture.newClient.closeCallCount == 1)
   }
 }

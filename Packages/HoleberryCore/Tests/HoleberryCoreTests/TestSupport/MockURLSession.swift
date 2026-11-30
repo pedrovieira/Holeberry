@@ -21,6 +21,12 @@ final class MockURLSession: HTTPRequestable, @unchecked Sendable {
   /// Tracks how many times `invalidateAndCancel` was called.
   private(set) var invalidateAndCancelCallCount = 0
 
+  /// Ordered request/teardown events, e.g. `["POST", "DELETE", "invalidate"]`.
+  private var eventStorage: [String] = []
+  var events: [String] {
+    lock.withLock { eventStorage }
+  }
+
   private let lock = NSLock()
 
   /// Runs on the main actor so concurrent callers (e.g. the 254 parallel subnet
@@ -30,6 +36,7 @@ final class MockURLSession: HTTPRequestable, @unchecked Sendable {
   @MainActor
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     requests.append(request)
+    lock.withLock { eventStorage.append(request.httpMethod ?? "?") }
     if let asyncHandler {
       return try await asyncHandler(request)
     }
@@ -54,6 +61,7 @@ final class MockURLSession: HTTPRequestable, @unchecked Sendable {
   func invalidateAndCancel() {
     lock.lock()
     invalidateAndCancelCallCount += 1
+    eventStorage.append("invalidate")
     lock.unlock()
   }
 }

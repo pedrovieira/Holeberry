@@ -508,14 +508,9 @@ final class PiholeV5ServiceTests {
 
   // MARK: - Auth lifecycle
 
-  @Test("login is a no-op for token auth")
-  func login() async throws {
-    try await makeService().login()
-  }
-
-  @Test("logout invalidates the session")
-  func logout() async {
-    await makeService().logout()
+  @Test("close invalidates the session")
+  func close() async {
+    await makeService().close()
     #expect(mockSession.invalidateAndCancelCallCount == 1)
   }
 

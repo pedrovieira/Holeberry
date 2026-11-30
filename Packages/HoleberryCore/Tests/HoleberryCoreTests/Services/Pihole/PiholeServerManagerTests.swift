@@ -154,6 +154,110 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.credentials.isEmpty)
   }
 
+  @Test("addServer checks the credential with one status call")
+  func addServerChecksCredentialWithStatusCall() async throws {
+    let manager = makeManager()
+    let service = MockPiholeService(url: "http://test.com", version: .v6)
+    mockServiceFactory.buildServiceStub = service
+    defer { mockServiceFactory.buildServiceStub = nil }
+
+    try await manager.addServer(label: "Home", url: "http://test.com", credential: "pw")
+
+    #expect(service.checkStatusCallCount == 1)
+    #expect(storage.credentials[manager.servers[0].id] == "pw")
+  }
+
+  @Test("addServer saves nothing when the status check fails")
+  func addServerStatusFailureSavesNothing() async {
+    let manager = makeManager()
+    let service = MockPiholeService(url: "http://test.com", version: .v6)
+    service.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    mockServiceFactory.buildServiceStub = service
+    defer { mockServiceFactory.buildServiceStub = nil }
+
+    await #expect(throws: PiholeError.invalidCredentials) {
+      try await manager.addServer(label: "Home", url: "http://test.com", credential: "pw")
+    }
+
+    #expect(manager.servers.isEmpty)
+    #expect(storage.credentials.isEmpty)
+    #expect(service.closeCallCount == 1)
+  }
+
+  @Test("addServer with a wrong v5 token fails and saves nothing")
+  func addServerV5WrongTokenFailsAndSavesNothing() async {
+    let manager = makeManager()
+    mockVersionDetector.detectStub = .success(.v5)
+    let service = MockPiholeService(url: "http://test.com", version: .v5)
+    service.checkStatusStub = .failure(PiholeError.unauthorized)
+    mockServiceFactory.buildServiceStub = service
+    defer { mockServiceFactory.buildServiceStub = nil }
+
+    await #expect(throws: PiholeError.unauthorized) {
+      try await manager.addServer(label: "Old", url: "http://test.com", credential: "wrong")
+    }
+
+    #expect(manager.servers.isEmpty)
+    #expect(storage.credentials.isEmpty)
+    #expect(service.closeCallCount == 1)
+  }
+
+  @Test("verifyCredential uses the status call only")
+  func verifyCredentialUsesStatusCallOnly() async throws {
+    let manager = makeManagerWithLoadedService()
+    guard let id = manager.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    mockServiceFactory.buildClientStub = probe
+
+    _ = try await manager.verifyCredential(id: id, credential: "fresh-password")
+    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.closeCallCount == 1)
+
+    let failingProbe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    failingProbe.checkStatusStub = .failure(PiholeError.unauthorized)
+    mockServiceFactory.buildClientStub = failingProbe
+
+    await #expect(throws: PiholeError.unauthorized) {
+      try await manager.verifyCredential(id: id, credential: "wrong")
+    }
+    #expect(failingProbe.checkStatusCallCount == 1)
+    #expect(failingProbe.closeCallCount == 1)
+  }
+
+  @Test("loading servers starts no background work")
+  func loadServersStartsNoBackgroundLogin() async {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "secret"
+    let service = MockPiholeService(id: config.id, url: config.url, version: config.version)
+    mockServiceFactory.buildServiceStub = service
+    defer { mockServiceFactory.buildServiceStub = nil }
+
+    let manager = PiholeServerManager(
+      storage: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory(),
+      executionMode: .application
+    )
+    await settle()
+
+    #expect(manager.servers.count == 1)
+    #expect(service.checkStatusCallCount == 0)
+    #expect(service.setBlockingCallCount == 0)
+    #expect(service.getRecentBlockedCallCount == 0)
+    #expect(service.getQuerySummaryCallCount == 0)
+    #expect(service.updateGravityCallCount == 0)
+    #expect(service.addDomainCallCount == 0)
+    #expect(service.deleteDomainCallCount == 0)
+    #expect(service.getDomainsCallCount == 0)
+    #expect(service.getDomainCallCount == 0)
+    #expect(service.closeCallCount == 0)
+  }
+
   @Test("loadServers builds a service even without a stored credential")
   func loadServersBuildsServiceWithoutCredential() {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
@@ -395,7 +499,7 @@ struct PiholeServerManagerCRUDTests {
     #expect(mockServiceFactory.buildServiceCallCount == 1, "only loadServers builds the decorated service")
     #expect(mockServiceFactory.buildClientLastCredential == "fresh-password")
     #expect(mockServiceFactory.buildClientLastConfig?.id == id)
-    #expect(probe.logoutCallCount == 1)
+    #expect(probe.closeCallCount == 1)
   }
 
   @Test("failed credential writes keep the live connection and publish no changes", arguments: ["replacement", ""])
@@ -436,7 +540,7 @@ struct PiholeServerManagerCRUDTests {
     #expect(manager.servers.first?.icon == config.icon)
     #expect(manager.servers.first?.hasSameConnection(as: config) == true)
     #expect(mockServiceFactory.buildServiceCallCount == 1)
-    #expect(original.logoutCallCount == 0)
+    #expect(original.closeCallCount == 0)
     #expect(changes == 0)
     _ = await manager.checkServer(id: config.id)
     #expect(original.checkStatusCallCount == 1)
@@ -502,7 +606,7 @@ struct PiholeServerManagerCRUDTests {
       "temporary-unblock records are untouched")
   }
 
-  @Test("verifyCredential succeeds and logs out the probe service")
+  @Test("verifyCredential succeeds and closes the probe service")
   func verifyCredentialSucceeds() async throws {
     let manager = makeManagerWithLoadedService()
     guard let id = manager.servers.first?.id else {
@@ -514,9 +618,8 @@ struct PiholeServerManagerCRUDTests {
 
     let result = try await manager.verifyCredential(id: id, credential: "fresh-password")
     #expect(result == false, "a real credential on a protected server reports password-protected")
-    #expect(probe.loginCallCount == 1)
     #expect(probe.checkStatusCallCount == 1)
-    #expect(probe.logoutCallCount == 1)
+    #expect(probe.closeCallCount == 1)
   }
 
   @Test("verifyCredential succeeds with an empty credential (password-less)")
@@ -532,9 +635,8 @@ struct PiholeServerManagerCRUDTests {
 
     let result = try await manager.verifyCredential(id: id, credential: "")
     #expect(result == true, "a password-less server must report password-less")
-    #expect(probe.loginCallCount == 1)
     #expect(probe.checkStatusCallCount == 1)
-    #expect(probe.logoutCallCount == 1)
+    #expect(probe.closeCallCount == 1)
   }
 
   @Test("verifyCredential throws on invalid credentials")
@@ -545,7 +647,7 @@ struct PiholeServerManagerCRUDTests {
       return
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    probe.loginStub = .failure(PiholeError.invalidCredentials)
+    probe.checkStatusStub = .failure(PiholeError.invalidCredentials)
     mockServiceFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
@@ -553,14 +655,14 @@ struct PiholeServerManagerCRUDTests {
     }
   }
 
-  @Test("verifyCredential logs out the probe even when the probe fails mid-way")
-  func verifyCredentialLogsOutOnProbeFailure() async {
+  @Test("verifyCredential closes the probe even when the probe fails mid-way")
+  func verifyCredentialClosesOnProbeFailure() async {
     let manager = makeManagerWithLoadedService()
     guard let id = manager.servers.first?.id else {
       Issue.record("No server")
       return
     }
-    // A failed status probe must still log out the successful login.
+    // A failed status probe must still close the probe.
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.checkStatusStub = .failure(PiholeError.network("blip"))
     mockServiceFactory.buildClientStub = probe
@@ -568,8 +670,7 @@ struct PiholeServerManagerCRUDTests {
     await #expect(throws: PiholeError.self) {
       try await manager.verifyCredential(id: id, credential: "fresh-password")
     }
-    #expect(probe.loginCallCount == 1)
-    #expect(probe.logoutCallCount == 1, "probe must not leak a session")
+    #expect(probe.closeCallCount == 1, "probe must not leak a session")
   }
 
   @Test("updateGravity asks all servers and skips the unsupported ones")
@@ -676,7 +777,7 @@ struct PiholeServerManagerCRUDTests {
 
   // MARK: - On-demand reads
 
-  @Test("Manager construction and reload do not log in; requested reads still work")
+  @Test("Manager construction and reload do not send requests; requested reads still work")
   func noWarmup() async throws {
     let service = MockPiholeService()
     storage.servers = [ServerConfig(id: service.id, url: service.url, version: service.version)]
@@ -691,30 +792,13 @@ struct PiholeServerManagerCRUDTests {
     )
     manager.reloadServers()
     await settle()
-    #expect(service.loginCallCount == 0)
+    #expect(service.checkStatusCallCount == 0)
     #expect(factory.buildServiceExecutionModes == [.onDemand, .onDemand])
     let status = await manager.getBlockingStatus(scope: .server(service.id))
     #expect(try status[service.id]?.get() == .enabled)
     #expect(service.checkStatusCallCount == 1)
-    await manager.logoutAll()
-    #expect(service.logoutCallCount == 1)
-  }
-
-  @Test("The existing application default still warms sessions")
-  func applicationDefault() async {
-    let service = MockPiholeService()
-    storage.servers = [ServerConfig(id: service.id, url: service.url, version: service.version)]
-    let factory = MockPiholeServiceFactory()
-    factory.buildServiceStub = service
-    let manager = PiholeServerManager(
-      storage: storage,
-      serviceFactory: factory,
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
-    )
-    await waitUntil { service.loginCallCount == 1 }
-    #expect(factory.buildServiceExecutionModes == [.application])
-    await manager.logoutAll()
+    await manager.closeAll()
+    #expect(service.closeCallCount == 1)
   }
 
 }

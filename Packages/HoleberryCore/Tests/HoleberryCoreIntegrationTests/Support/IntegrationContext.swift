@@ -217,7 +217,7 @@ final class IntegrationContext {
       }
     }
 
-    await service.logout()
+    await service.close()
     session.invalidateAndCancel()
     defaults.removePersistentDomain(forName: defaultsSuiteName)
 
