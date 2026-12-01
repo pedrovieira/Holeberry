@@ -33,45 +33,30 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   @MainActor
   private func loadEntry(now: Date, scope: ServerScope) async -> QueryStatisticsEntry {
     let reader = SharedStorageReader()
-    let storage: any ConnectionStoring
+    let connections: any ConnectionReading
     do {
-      storage = try reader.openStorage()
+      connections = try reader.openConnectionReader()
     } catch {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
-    let manager = PiholeServerManager(
-      connectionStore: storage,
-      serviceFactory: ConcretePiholeServiceFactory(
-        authSessionFactory: ConcreteAuthSessionFactory(),
-        tempUnblockStore: nil
-      ),
-      versionDetector: PiholeVersionDetector(),
-      urlSessionFactory: ConcreteURLSessionFactory(),
-      executionMode: .onDemand,
-      allowsServerChanges: false
+    let client = OnDemandQueryStatisticsClient(
+      connections: connections,
+      clientFactory: ConcretePiholeClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
+      urlSessionFactory: ConcreteURLSessionFactory()
     )
-    let snapshot = scopedServers(manager.servers, scope: scope)
-    // Fetch only when the scope matched, then close the transports this load
-    // created in one place, whatever the scope produced.
-    var results: [UUID: Result<QuerySummary, PiholeError>] = [:]
-    if !snapshot.isEmpty {
-      results = await manager.getQuerySummary(scope: scope)
-    }
-    // Stamp the response before awaiting close: cleanup latency must not make
-    // an older overlapping response look newer to the widget timeline.
-    let observedAt = Date()
-    logSummaryFailures(results)
-    await manager.closeAll()
+    let batch = await client.fetchStatistics(scope: scope)
+    // observedAt is stamped inside the client before it closes the transports.
+    logSummaryFailures(batch.results)
 
     // Migration readiness can change during the fetch. Only the saved list is
     // reread, so revalidation never opens the shared credential store again.
     let current: [ServerConfig]
     do {
-      current = scopedServers(try reader.servers(), scope: scope)
+      current = scope.select(from: try reader.servers())
     } catch {
       return setupRequiredEntry(now: now, scope: scope, error: error, revalidating: true)
     }
-    guard current.elementsEqual(snapshot, by: { $0.hasSameConnection(as: $1) }) else {
+    guard current.elementsEqual(batch.servers, by: { $0.hasSameConnection(as: $1) }) else {
       return changedConfigurationEntry(servers: current, scope: scope)
     }
     guard !current.isEmpty else {
@@ -80,22 +65,10 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
 
     return completedEntry(
       servers: current,
-      results: results,
-      observedAt: observedAt,
+      results: batch.results,
+      observedAt: batch.observedAt,
       scope: scope
     )
-  }
-
-  private func scopedServers(_ servers: [ServerConfig], scope: ServerScope) -> [ServerConfig] {
-    switch scope {
-    case .all:
-      return servers
-    case .server(let id):
-      guard let selected = servers.first(where: { $0.id == id }) else { return [] }
-      return [selected]
-    case .noTarget:
-      return []
-    }
   }
 
   /// Logs the cause and shows guidance. Never logs credentials, response

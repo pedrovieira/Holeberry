@@ -43,7 +43,7 @@ struct SettingsView: View {
   @State private var requiresApproval = false
   @State private var selectedTab: SettingsTab
 
-  let serverManager: PiholeServerManager
+  let serverManager: any ServerLifecycleManaging
   let updater: SPUUpdater?
   let discoveryService: PiholeDiscoveryService
   let statusPoller: ServerStatusPoller
@@ -55,7 +55,7 @@ struct SettingsView: View {
   private let defaultsSuite: UserDefaults
 
   init(
-    serverManager: PiholeServerManager,
+    serverManager: any ServerLifecycleManaging,
     initialTab: SettingsTab = .servers,
     startupStatus: AppStorageStartupStatus,
     updater: SPUUpdater? = nil,

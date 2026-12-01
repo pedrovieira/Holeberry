@@ -67,14 +67,14 @@ struct ConnectionSheet: View {
   let onDismiss: () -> Void
   let onCancel: () -> Void
 
-  let serverManager: PiholeServerManager
+  let serverManager: any ServerLifecycleManaging
 
   init(
     mode: SheetMode,
     serverCount: Int = 0,
     onDismiss: @escaping () -> Void,
     onCancel: @escaping () -> Void,
-    serverManager: PiholeServerManager
+    serverManager: any ServerLifecycleManaging
   ) {
     self.mode = mode
     self.serverCount = serverCount
@@ -472,7 +472,7 @@ struct TimeoutError: Error, LocalizedError {
 
 func withThrowingTimeout<T: Sendable>(
   seconds: TimeInterval,
-  operation: @escaping @Sendable () async throws -> T
+  operation: @escaping @MainActor @Sendable () async throws -> T
 ) async throws -> T {
   try await withThrowingTaskGroup(of: T.self) { group in
     group.addTask {

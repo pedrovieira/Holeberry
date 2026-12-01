@@ -65,14 +65,6 @@ public struct SharedStorageReader {
     return servers
   }
 
-  /// Opens the completed shared store with its shared credentials.
-  ///
-  /// Temporary: used only by the widget's manager until phase 2b; delete then.
-  public func openStorage() throws -> any ConnectionStoring {
-    let (location, keychain) = try readyLocationAndKeychain()
-    return ConcreteConnectionStore(serversSuite: location.suite, keychain: keychain)
-  }
-
   /// Opens a read-only view of the completed shared store.
   ///
   /// Requires readiness first, so an invalid or pending copy never opens the

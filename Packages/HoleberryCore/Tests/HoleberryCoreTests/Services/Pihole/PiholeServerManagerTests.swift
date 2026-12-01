@@ -240,8 +240,7 @@ struct PiholeServerManagerCRUDTests {
       connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
-      urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .application
+      urlSessionFactory: MockURLSessionFactory()
     )
     await settle()
 
@@ -496,7 +495,6 @@ struct PiholeServerManagerCRUDTests {
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .onDemand,
       persistentChangeHandler: { changes += 1 }
     )
     mockServiceFactory.buildServiceStub = nil
@@ -756,13 +754,11 @@ struct PiholeServerManagerCRUDTests {
       connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .onDemand
+      urlSessionFactory: MockURLSessionFactory()
     )
     manager.reloadServers()
     await settle()
     #expect(service.checkStatusCallCount == 0)
-    #expect(factory.buildServiceExecutionModes == [.onDemand, .onDemand])
     let status = await manager.getBlockingStatus(scope: .server(service.id))
     #expect(try status[service.id]?.get() == .enabled)
     #expect(service.checkStatusCallCount == 1)

@@ -82,7 +82,7 @@ struct SharedStorageReaderTests {
 
   // MARK: - Connections with shared credentials
 
-  @Test func openingSharedStorageReadsOnlyTheSharedStoreWithoutActivationOrCredentialAccess() throws {
+  @Test func openingSharedConnectionReaderReadsOnlyTheSharedStoreWithoutActivationOrCredentialAccess() throws {
     let harness = ReaderHarness()
     let legacy = ServerConfig(url: "http://legacy.local", version: .v5)
     let shared = ServerConfig(label: "Shared", url: "http://shared.local", version: .v6)
@@ -90,25 +90,25 @@ struct SharedStorageReaderTests {
     Defaults[.servers(suite: harness.sharedSuite)] = [shared]
     Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
 
-    let storage = try harness.reader.openStorage()
+    let connectionReader = try harness.reader.openConnectionReader()
 
-    #expect(storage.loadServers().map(\.id) == [shared.id])
+    #expect(connectionReader.loadServers().map(\.id) == [shared.id])
     #expect(harness.activationRecord == 0)
     #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.id) == [legacy.id])
     #expect(harness.keychain.readCallCount == 0)
     #expect(harness.keychain.saveCallCount == 0)
     #expect(harness.keychain.deleteCallCount == 0)
     try harness.keychain.saveCredential("shared-secret", for: shared.id)
-    #expect(try storage.readCredential(for: shared.id) == "shared-secret")
+    #expect(try connectionReader.readCredential(for: shared.id) == "shared-secret")
   }
 
-  @Test func openingPendingSharedStorageDoesNotMigrateOrFallBackToLegacy() throws {
+  @Test func openingPendingSharedConnectionReaderDoesNotMigrateOrFallBackToLegacy() throws {
     let harness = ReaderHarness()
     let server = ServerConfig(url: "http://legacy.local", version: .v6)
     Defaults[.servers(suite: harness.legacySuite)] = [server]
 
     #expect(throws: SharedStorageReaderError.notReady) {
-      try harness.reader.openStorage()
+      try harness.reader.openConnectionReader()
     }
     #expect(harness.sharedMarker == 0)
     #expect(harness.activationRecord == 0)
@@ -116,68 +116,20 @@ struct SharedStorageReaderTests {
     #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.id) == [server.id])
   }
 
-  @Test func openingSharedStorageAcceptsAnExplicitEmptyListAndRevalidatesEachTime() throws {
+  @Test func openingSharedConnectionReaderAcceptsAnExplicitEmptyListAndRevalidatesEachTime() throws {
     let harness = ReaderHarness()
     Defaults[.servers(suite: harness.sharedSuite)] = []
     Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
 
-    let storage = try harness.reader.openStorage()
-    #expect(storage.loadServers().isEmpty)
+    let connectionReader = try harness.reader.openConnectionReader()
+    #expect(connectionReader.loadServers().isEmpty)
 
     Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = 0
 
     #expect(throws: SharedStorageReaderError.notReady) {
-      try harness.reader.openStorage()
+      try harness.reader.openConnectionReader()
     }
     #expect(harness.sharedStorage.keychainCallCount == 1)
-  }
-
-  @Test func openingSharedStorageRejectsUnsupportedVersionsBeforeCreatingTheKeychain() {
-    let harness = ReaderHarness()
-    let version = SharedStorageValidation.currentVersion + 1
-    Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = version
-
-    #expect(throws: SharedStorageReadinessError.unsupportedCompletionVersion(version)) {
-      try harness.reader.openStorage()
-    }
-    #expect(harness.sharedStorage.keychainCallCount == 0)
-  }
-
-  @Test func openingSharedStorageRejectsMissingAndMalformedServerLists() {
-    let harness = ReaderHarness()
-    Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
-
-    #expect(throws: SharedStorageReadinessError.missingServerConfiguration) {
-      try harness.reader.openStorage()
-    }
-    setRawDefaultsValue("not-an-array", for: Defaults.Keys.servers(suite: harness.sharedSuite))
-
-    #expect(throws: SharedStorageReadinessError.malformedServerConfiguration) {
-      try harness.reader.openStorage()
-    }
-    #expect(harness.sharedStorage.keychainCallCount == 0)
-  }
-
-  @Test func openingSharedStoragePropagatesUnavailableLocation() {
-    let harness = ReaderHarness()
-    harness.sharedStorage.locationError = ReaderTestError.sharedLocationUnavailable
-
-    #expect(throws: ReaderTestError.sharedLocationUnavailable) {
-      try harness.reader.openStorage()
-    }
-    #expect(harness.sharedStorage.keychainCallCount == 0)
-  }
-
-  @Test func openingSharedStoragePropagatesUnavailableKeychain() {
-    let harness = ReaderHarness()
-    Defaults[.servers(suite: harness.sharedSuite)] = []
-    Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
-    harness.sharedStorage.keychainError = ReaderTestError.sharedKeychainUnavailable
-
-    #expect(throws: ReaderTestError.sharedKeychainUnavailable) {
-      try harness.reader.openStorage()
-    }
-    #expect(harness.activationRecord == 0)
   }
 
   @Test func readerIgnoresMalformedLegacyConfigurationAndActivation() throws {
@@ -189,9 +141,9 @@ struct SharedStorageReaderTests {
     let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: harness.legacySuite).name
     harness.legacySuite.set("invalid", forKey: activationKey)
 
-    let storage = try harness.reader.openStorage()
+    let connectionReader = try harness.reader.openConnectionReader()
 
-    #expect(storage.loadServers().map(\.id) == [server.id])
+    #expect(connectionReader.loadServers().map(\.id) == [server.id])
     #expect(try harness.reader.servers().map(\.id) == [server.id])
     #expect(harness.legacySuite.string(forKey: activationKey) == "invalid")
   }

@@ -12,7 +12,6 @@ final class MockPiholeServiceFactory: PiholeServiceFactory {
   /// Optional per-config handler; takes precedence over `buildServiceStub`.
   var buildServiceHandler: ((ServerConfig) -> (any PiholeServiceProviding))?
   var buildServiceError: (any Error)?
-  private(set) var buildServiceExecutionModes: [ServiceExecutionMode] = []
   private(set) var buildServiceCallCount = 0
   private(set) var buildServiceLastConfig: ServerConfig?
   private(set) var buildServiceLastCredential: String?
@@ -20,7 +19,7 @@ final class MockPiholeServiceFactory: PiholeServiceFactory {
 
   var buildClientStub: (any PiholeAPIProviding)?
   /// Optional per-config handler; takes precedence over `buildClientStub`.
-  var buildClientHandler: ((ServerConfig) -> (any PiholeAPIProviding))?
+  var buildClientHandler: ((ServerConfig) throws -> (any PiholeAPIProviding))?
   var buildClientError: (any Error)?
   private(set) var buildClientCallCount = 0
   private(set) var buildClientLastConfig: ServerConfig?
@@ -40,7 +39,7 @@ final class MockPiholeServiceFactory: PiholeServiceFactory {
       throw buildClientError
     }
     if let buildClientHandler {
-      return buildClientHandler(config)
+      return try buildClientHandler(config)
     }
     if let buildClientStub {
       return buildClientStub
@@ -51,11 +50,9 @@ final class MockPiholeServiceFactory: PiholeServiceFactory {
   func buildService(
     config: ServerConfig,
     credential: String,
-    session: any HTTPRequestable,
-    executionMode: ServiceExecutionMode
+    session: any HTTPRequestable
   ) throws -> any PiholeServiceProviding {
     buildServiceCallCount += 1
-    buildServiceExecutionModes.append(executionMode)
     buildServiceLastConfig = config
     buildServiceLastCredential = credential
     buildServiceLastSession = session

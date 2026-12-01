@@ -189,6 +189,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     menuBarController = MenuBarController(
       timerManager: timerManager,
       serverManager: serverManager,
+      domainUnblocker: serverManager,
       reachability: reachability,
       statusMonitor: statusPoller,
       browserTabCoordinator: browserTabCoordinator,
@@ -200,6 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
     shortcutController = ShortcutController(
       serverManager: serverManager,
+      domainUnblocker: serverManager,
       browserTabCoordinator: browserTabCoordinator,
       statusMonitor: statusPoller,
       notificationCoordinator: notificationCoordinator

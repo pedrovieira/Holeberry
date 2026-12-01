@@ -10,3 +10,18 @@ public enum ServerScope: Equatable, Sendable {
   /// operations over it contact no server and produce no result.
   case noTarget
 }
+
+extension ServerScope {
+  /// Servers this scope selects, in saved order.
+  public func select(from servers: [ServerConfig]) -> [ServerConfig] {
+    switch self {
+    case .all:
+      return servers
+    case .server(let id):
+      guard let server = servers.first(where: { $0.id == id }) else { return [] }
+      return [server]
+    case .noTarget:
+      return []
+    }
+  }
+}

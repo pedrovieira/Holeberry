@@ -13,6 +13,7 @@ final class MockConnectionStore: ConnectionStoring {
   var credentials: [UUID: String] = [:]
 
   var readCredentialStub: Result<String?, any Error>?
+  var readCredentialHandler: ((UUID) throws -> String?)?
   var saveCredentialStub: Result<Void, any Error>?
   var deleteCredentialStub: Result<Void, any Error>?
 
@@ -50,6 +51,7 @@ final class MockConnectionStore: ConnectionStoring {
   func readCredential(for serverID: UUID) throws -> String? {
     readCredentialCallCount += 1
     readCredentialLastServerID = serverID
+    if let readCredentialHandler { return try readCredentialHandler(serverID) }
     if let stub = readCredentialStub {
       return try stub.get()
     }

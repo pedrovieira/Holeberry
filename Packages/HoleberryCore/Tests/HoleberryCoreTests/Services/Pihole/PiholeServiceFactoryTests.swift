@@ -61,8 +61,7 @@ struct PiholeServiceFactoryTests {
       )
     }
     let service: any PiholeServiceProviding = try factory.buildService(
-      config: config, credential: "api-token", session: session,
-      executionMode: .application
+      config: config, credential: "api-token", session: session
     )
     #expect(service.id == config.id)
     #expect(service.label == "Test")
@@ -126,8 +125,7 @@ struct PiholeServiceFactoryTests {
     let storage = makeTestConnectionStore(sharedData: sharedDataSuite)
 
     let service = try factory.buildService(
-      config: config, credential: "api-token", session: session,
-      executionMode: .application)
+      config: config, credential: "api-token", session: session)
 
     #expect(
       service is TemporaryUnblockPiholeServiceDecorator,
@@ -159,10 +157,6 @@ struct PiholeServiceFactoryTests {
     let session = MockURLSession()
     let config = ServerConfig(url: "http://test.local", version: version)
     let storage = makeTestTempUnblockStore(suite: suite)
-    let record = TempUnblockRecord(
-      domain: "EXAMPLE.COM", uuid: "existing", startDateUTC: .distantPast, durationSeconds: 1
-    )
-    storage.saveTemporaryUnblocks([record], for: config.id)
     session.asyncHandler = { request in
       let body: String
       if request.url?.path == "/api/auth" {
@@ -186,15 +180,14 @@ struct PiholeServiceFactoryTests {
       tempUnblockStore: storage
     )
     let service = try factory.buildService(
-      config: config, credential: "secret", session: session,
-      executionMode: .onDemand
+      config: config, credential: "secret", session: session
     )
     await settle()
     #expect(session.requests.isEmpty)
-    #expect(storage.loadTemporaryUnblocks(for: config.id) == [record])
+    #expect(storage.loadTemporaryUnblocks(for: config.id).isEmpty)
     #expect(try await service.checkStatus() == .enabled)
     #expect(session.requests.count == (version == .v5 ? 1 : 2))
-    #expect(storage.loadTemporaryUnblocks(for: config.id) == [record])
+    #expect(storage.loadTemporaryUnblocks(for: config.id).isEmpty)
   }
 
   @Test("Factory passes the injected temp-unblock store to the decorator")
@@ -224,7 +217,7 @@ struct PiholeServiceFactoryTests {
     }
 
     let service = try factory.buildService(
-      config: config, credential: "api-token", session: session, executionMode: .application)
+      config: config, credential: "api-token", session: session)
     #expect(try await service.unblockDomain("factory.example", duration: 300) == .added)
 
     #expect(tempUnblocks.saveTemporaryUnblocksCallCount > 0)
@@ -236,6 +229,17 @@ struct PiholeServiceFactoryTests {
     // and removes the stored cleanup record.
     try await service.deleteDomain("factory.example", from: .allow)
     #expect(tempUnblocks.temporaryUnblocks[config.id]?.isEmpty == true)
+  }
+
+  @Test("buildClient throws on an invalid URL instead of trapping")
+  func buildClientThrowsOnBadURL() {
+    #expect(URL(string: "") == nil)
+    let config = ServerConfig(url: "", version: .v6)
+
+    #expect(throws: PiholeError.self) {
+      try ConcretePiholeClientFactory(authSessionFactory: MockAuthSessionFactory())
+        .buildClient(config: config, credential: "x", session: MockURLSession())
+    }
   }
 
 }
