@@ -9,6 +9,12 @@ private final class MigratorTestError: Error {}
 
 private struct MigratorTestValueError: Error, Equatable {}
 
+/// The two result paths that hand out a writable store.
+enum MigratorWriterPath: CaseIterable, Sendable {
+  case alreadyActive
+  case firstActivation
+}
+
 /// Tracks defaults write order.
 private final class WriteOrderLog {
   private(set) var events: [String] = []
@@ -232,6 +238,50 @@ struct StorageLegacyMigratorTests {
     #expect(storage.loadServers().isEmpty)
     #expect(harness.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
     #expect(harness.legacyKeychain.storedCredentials[server.id.uuidString] == nil)
+  }
+
+  @Test("Writer writes only to shared storage", arguments: MigratorWriterPath.allCases)
+  func writerWritesOnlyToSharedStorage(path: MigratorWriterPath) throws {
+    let harness = Harness()
+    let existing = harness.makeServer("Home")
+    switch path {
+    case .alreadyActive:
+      harness.markActivated()
+      harness.publishCompletedCopy([existing], credentials: [existing.id: "shared-secret"])
+    case .firstActivation:
+      harness.storeLegacy([existing], credentials: [existing.id: "legacy-secret"])
+    }
+
+    let result = try harness.migrator.runIfNeeded()
+    let storage: any ConnectionStoring
+    switch path {
+    case .alreadyActive:
+      guard case .alreadyActive(let writer) = result else {
+        Issue.record("Expected an already-active result")
+        return
+      }
+      storage = writer
+    case .firstActivation:
+      guard case .activatedNow(let writer) = result else {
+        Issue.record("Expected a first activation")
+        return
+      }
+      storage = writer
+    }
+
+    let legacyServerIDsBefore = Defaults[.servers(suite: harness.legacy.suite)].map(\.id)
+    let legacySaveCountBefore = harness.legacyKeychain.saveCallCount
+    let newServer = harness.makeServer("New")
+
+    storage.saveServers([newServer])
+    try storage.saveCredential("written-secret", for: newServer.id)
+
+    #expect(Defaults[.servers(suite: harness.shared.suite)].map(\.id) == [newServer.id])
+    #expect(harness.sharedKeychain.storedCredentials[newServer.id.uuidString] == "written-secret")
+    #expect(!Defaults[.servers(suite: harness.legacy.suite)].contains { $0.id == newServer.id })
+    #expect(Defaults[.servers(suite: harness.legacy.suite)].map(\.id) == legacyServerIDsBefore)
+    #expect(harness.legacyKeychain.storedCredentials[newServer.id.uuidString] == nil)
+    #expect(harness.legacyKeychain.saveCallCount == legacySaveCountBefore)
   }
 
   // MARK: - Unreadable history
