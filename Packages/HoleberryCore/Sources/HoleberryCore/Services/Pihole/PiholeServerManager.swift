@@ -81,7 +81,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     let service = try buildService(config: config, credential: credential, session: session)
 
     do {
-      try await service.login()
+      _ = try await service.checkStatus()
 
       if await service.isPasswordless || credential.isEmpty {
         try? storage.deleteCredential(for: config.id)
@@ -89,9 +89,9 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
         try storage.saveCredential(credential, for: config.id)
       }
     } catch {
-      // The service owns its transport; logout discards it, so a failed add
+      // The service owns its transport; close discards it, so a failed add
       // leaves no session behind.
-      await service.logout()
+      await service.close()
       throw error
     }
 
@@ -152,11 +152,11 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   }
 
   /// Validates a new credential against the server without persisting anything.
-  /// v6: login() authenticates (throws .totpRequired / .invalidCredentials).
-  /// v5: login() is a no-op, so checkStatus() probes the token (throws
-  /// .unauthorized for a wrong or missing token). The probe service is always
-  /// logged out — including when the probe fails mid-way — so no server-side
-  /// session leaks accumulate (v6 has a session limit).
+  /// checkStatus() probes both versions: v6 logs in lazily on that request
+  /// (throws .totpRequired / .invalidCredentials) and v5 checks the token
+  /// (throws .unauthorized for a wrong or missing token).  The probe service
+  /// is always closed — including when the probe fails mid-way — so no
+  /// server-side session leaks accumulate (v6 has a session limit).
   ///
   /// - Returns: true when the server reports no password is set (v6 signal:
   ///   HTTP 200 with a null SID, even if a credential was supplied).
@@ -170,13 +170,12 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     let session = makeSession(trusting: serverURL)
     let probe = try buildClient(config: config, credential: credential, session: session)
     do {
-      try await probe.login()
       _ = try await probe.checkStatus()
     } catch {
-      await probe.logout()
+      await probe.close()
       throw error
     }
-    await probe.logout()
+    await probe.close()
     return await probe.isPasswordless
   }
 
@@ -192,7 +191,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     let hadServer = servers.contains { $0.id == id }
     servers.removeAll { $0.id == id }
     if let service = services.removeValue(forKey: id) {
-      Task { await service.logout() }
+      Task { await service.close() }
     }
     logger.info("Deleted server: \(id.uuidString, privacy: .public)")
     if hadServer {
@@ -245,9 +244,10 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
 
   /// Builds a service for `config`, discarding `session` when construction fails.
   ///
-  /// The transport is owned by whoever holds it: the returned service invalidates
-  /// it on `logout()`. No one else keeps the session, so a failed build must tear
-  /// it down here or the orphaned session outlives the attempt.
+  /// The transport is owned by whoever holds it: the returned service releases
+  /// it on `close()` (for v6, through its session actor). No one else keeps the
+  /// session, so a failed build must tear it down here or the orphaned session
+  /// outlives the attempt.
   private func buildService(
     config: ServerConfig,
     credential: String,
@@ -411,11 +411,11 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
 
   // MARK: - Session Management
 
-  public func logoutAll() async {
+  public func closeAll() async {
     await withTaskGroup(of: Void.self) { group in
       for (_, service) in services {
         group.addTask {
-          await service.logout()
+          await service.close()
         }
       }
     }
@@ -605,14 +605,6 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     }
 
     syncConfigs()
-
-    // Warm up sessions so first concurrent requests don't trigger
-    // the actor-reentrancy race in acquireSession().
-    if executionMode == .application {
-      for (_, service) in services {
-        Task { try? await service.login() }
-      }
-    }
   }
 
   private func saveServers() {

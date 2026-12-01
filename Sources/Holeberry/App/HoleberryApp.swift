@@ -257,7 +257,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       do {
         try await withThrowingTaskGroup(of: Void.self) { group in
           group.addTask {
-            await self.serverManager.logoutAll()
+            await self.serverManager.closeAll()
           }
           group.addTask {
             try await sleepForSeconds(5)

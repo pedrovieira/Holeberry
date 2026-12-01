@@ -70,7 +70,7 @@ final class PiholeV5ServiceTests {
 
   @Test("checkStatus throws unauthorized when the status key is missing (unauthenticated response)")
   func checkStatusUnauthorizedWhenStatusMissing() async throws {
-    // Unauthenticated v5 returns 200 {} — endpoints are gated on $auth, not HTTP status.
+    // Older v5 builds answer 200 {} when the token is not accepted.
     mockSession.handlers = [
       { _ in
         let response = try #require(v5Response())
@@ -79,6 +79,102 @@ final class PiholeV5ServiceTests {
     ]
     await #expect(throws: PiholeError.unauthorized) {
       try await makeService().checkStatus()
+    }
+  }
+
+  @Test("checkStatus reports a stopped FTL daemon as a server error")
+  func checkStatusFTLNotRunning() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(#"{"FTLnotrunning":true}"#.utf8), response)
+      }
+    ]
+    await #expect(throws: PiholeError.server(200, "FTL not running")) {
+      try await makeService().checkStatus()
+    }
+  }
+
+  // MARK: - Rejected tokens
+
+  /// A rejected token returns a top-level `[]` for every JSON endpoint.
+  enum AuthGatedJSONCall: String, CaseIterable, Sendable {
+    case checkStatus
+    case getQuerySummary
+    case setBlockingEnabled
+    case setBlockingDisabled
+    case getRecentBlocked
+
+    func perform(on service: PiholeV5Service) async throws {
+      switch self {
+      case .checkStatus:
+        _ = try await service.checkStatus()
+      case .getQuerySummary:
+        _ = try await service.getQuerySummary()
+      case .setBlockingEnabled:
+        try await service.setBlocking(enabled: true, duration: nil)
+      case .setBlockingDisabled:
+        try await service.setBlocking(enabled: false, duration: 300)
+      case .getRecentBlocked:
+        _ = try await service.getRecentBlocked(
+          forClientIp: nil,
+          interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date()))
+      }
+    }
+  }
+
+  @Test(
+    "A rejected v5 token is unauthorized for every JSON call",
+    arguments: AuthGatedJSONCall.allCases
+  )
+  func rejectedTokenEmptyArray(_ call: AuthGatedJSONCall) async throws {
+    mockSession.handlers = [
+      { _ in (Data("[]".utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await call.perform(on: makeService())
+    }
+  }
+
+  @Test("Surrounding whitespace does not hide a rejected token")
+  func rejectedTokenEmptyArrayWhitespace() async throws {
+    mockSession.handlers = [
+      { _ in (Data(" \n[]\t".utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await makeService().checkStatus()
+    }
+  }
+
+  @Test("getDomains reports a plain-text authorization rejection as unauthorized")
+  func getDomainsRejectedToken() async throws {
+    mockSession.handlers = [
+      { _ in (Data("Not authorized!".utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await makeService().getDomains(from: .allow)
+    }
+  }
+
+  @Test("addDomain reports a plain-text authorization rejection as unauthorized")
+  func addDomainRejectedToken() async throws {
+    mockSession.handlers = [
+      { _ in (Data(#"{"data":[]}"#.utf8), try #require(v5Response())) },
+      { _ in (Data("Not authorized!".utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await makeService().addDomain("example.com", to: .allow, comment: nil)
+    }
+    #expect(mockSession.requests.count == 2)
+  }
+
+  @Test("deleteDomain reports a plain-text authorization rejection as unauthorized")
+  func deleteDomainRejectedToken() async throws {
+    mockSession.handlers = [
+      { _ in (Data("Not authorized!".utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await makeService().deleteDomain("example.com", from: .allow)
     }
   }
 
@@ -352,7 +448,7 @@ final class PiholeV5ServiceTests {
   @Test(
     "Domain writes reject malformed or unconfirmed replies",
     arguments: [true, false],
-    ["", "Not authorized!", "{}", #"{"success":null}"#, #"{"success":"true"}"#]
+    ["", "{}", #"{"success":null}"#, #"{"success":"true"}"#]
   )
   func domainMutationMalformed(adding: Bool, body: String) async throws {
     if adding {
@@ -508,14 +604,9 @@ final class PiholeV5ServiceTests {
 
   // MARK: - Auth lifecycle
 
-  @Test("login is a no-op for token auth")
-  func login() async throws {
-    try await makeService().login()
-  }
-
-  @Test("logout invalidates the session")
-  func logout() async {
-    await makeService().logout()
+  @Test("close invalidates the session")
+  func close() async {
+    await makeService().close()
     #expect(mockSession.invalidateAndCancelCallCount == 1)
   }
 

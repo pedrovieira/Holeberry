@@ -686,32 +686,128 @@ final class PiholeV6ServiceTests {
 
   // MARK: - Auth lifecycle
 
-  @Test("login succeeds")
-  func loginSuccess() async throws {
+  @Test("close closes the auth session once and does not release the transport itself")
+  func close() async {
     let mockAuth = MockAuthSessionProvider()
     let service = makeService(authSession: mockAuth)
-    try await service.login()
-    #expect(mockAuth.loginCallCount == 1)
+    await service.close()
+    await service.close()
+    #expect(mockAuth.closeCallCount == 1, "a second close must not close the auth session again")
+    #expect(
+      mockSession.invalidateAndCancelCallCount == 0,
+      "the v6 service must leave transport release to the auth session")
+    #expect(mockSession.requests.isEmpty)
   }
 
-  @Test("login propagates auth session login errors")
-  func loginError() async throws {
+  @Test("close waits for the auth session close to finish")
+  func closeWaitsForAuthSessionClose() async {
     let mockAuth = MockAuthSessionProvider()
-    mockAuth.loginError = PiholeError.invalidCredentials
-    let service = makeService(authSession: mockAuth)
-    await #expect(throws: PiholeError.invalidCredentials) {
-      try await service.login()
+    let closeGate = CallGate()
+    mockAuth.closeHandler = {
+      await closeGate.wait()
     }
-    #expect(mockAuth.loginCallCount == 1)
+    let service = makeService(authSession: mockAuth)
+
+    let closeReturned = CompletionFlag()
+    let closeTask = Task { @MainActor in
+      await service.close()
+      closeReturned.isSet = true
+    }
+    await waitUntil { closeGate.waitingCount == 1 }
+    #expect(closeReturned.isSet == false, "close must await the auth session close")
+
+    closeGate.releaseAll()
+    await waitUntil { closeReturned.isSet }
+    #expect(closeReturned.isSet)
+    #expect(mockAuth.closeCallCount == 1)
+    #expect(mockSession.invalidateAndCancelCallCount == 0)
   }
 
-  @Test("logout calls auth session logout and invalidates session")
-  func logout() async {
+  @Test("Concurrent close closes the auth session once, after the first close finishes")
+  func concurrentCloseCallsAuthCloseOnce() async {
     let mockAuth = MockAuthSessionProvider()
+    let closeGate = CallGate()
+    mockAuth.closeHandler = {
+      await closeGate.wait()
+    }
     let service = makeService(authSession: mockAuth)
-    await service.logout()
-    #expect(mockAuth.logoutCallCount == 1)
-    #expect(mockSession.invalidateAndCancelCallCount == 1)
+
+    let firstClose = Task { await service.close() }
+    await waitUntil { closeGate.waitingCount == 1 }
+
+    // A second close must return at once; run it in a task so this test cannot
+    // deadlock on the gate if the service does not guard against it.
+    let secondCloseReturned = CompletionFlag()
+    let secondClose = Task { @MainActor in
+      await service.close()
+      secondCloseReturned.isSet = true
+    }
+    await waitUntil { secondCloseReturned.isSet }
+    #expect(secondCloseReturned.isSet, "a second close must return without waiting for the first")
+    #expect(mockAuth.closeCallCount == 1, "a second close must not close the auth session again")
+    #expect(
+      mockSession.invalidateAndCancelCallCount == 0,
+      "the v6 service must leave transport release to the auth session")
+
+    closeGate.releaseAll()
+    await firstClose.value
+    await secondClose.value
+    #expect(mockAuth.closeCallCount == 1)
+    #expect(mockSession.invalidateAndCancelCallCount == 0)
+  }
+
+  @Test("close lets the late login DELETE finish before invalidating")
+  func closeLetsLateLoginDeleteFinishBeforeInvalidating() async {
+    let loginGate = CallGate()
+    mockSession.asyncHandler = { request in
+      if request.httpMethod == "POST" {
+        await loginGate.wait()
+        let body = #"{"session":{"sid":"sid-1","csrf":"csrf","validity":3600},"totp":false}"#
+        return (Data(body.utf8), try #require(v6Response()))
+      }
+      if request.httpMethod == "DELETE" {
+        return (Data(), try #require(v6Response(statusCode: 204)))
+      }
+      throw PiholeError.unknown("Unexpected request in late login close test")
+    }
+
+    let auth = AuthV6SessionProvider(
+      host: URL(string: "http://192.168.1.100")!,
+      password: "test-password",
+      urlSession: mockSession
+    )
+    let service = makeService(authSession: auth)
+
+    let call = Task { try await service.checkStatus() }
+    await waitUntil { loginGate.waitingCount == 1 }
+
+    let closeReturned = CompletionFlag()
+    let closeTask = Task { @MainActor in
+      await service.close()
+      closeReturned.isSet = true
+    }
+    await waitUntil { closeReturned.isSet }
+    #expect(closeReturned.isSet, "close must not wait for the pending login")
+    await settle()
+    #expect(
+      mockSession.invalidateAndCancelCallCount == 0,
+      "close must not invalidate the URLSession while the login is in flight")
+
+    loginGate.releaseFirst()
+    if closeReturned.isSet { await closeTask.value }
+
+    await waitUntil { mockSession.invalidateAndCancelCallCount == 1 }
+    #expect(
+      mockSession.requests.filter { $0.httpMethod == "DELETE" }.count == 1,
+      "the late DELETE must be recorded before the URLSession is invalidated")
+    #expect(
+      mockSession.requests.first { $0.httpMethod == "DELETE" }?
+        .value(forHTTPHeaderField: "X-FTL-SID") == "sid-1")
+    #expect(
+      mockSession.events == ["POST", "DELETE", "invalidate"],
+      "the late DELETE must be sent before the transport is invalidated")
+
+    _ = try? await call.value
   }
 
   // MARK: - Allowlist routing

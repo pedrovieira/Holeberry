@@ -30,6 +30,6 @@ public protocol PiholeAPIProviding: AnyObject, Sendable {
 
   // MARK: - Session
 
-  func login() async throws
-  func logout() async
+  /// Ends the session. Final: later requests fail. Calling it again sends no second session revocation.
+  func close() async
 }

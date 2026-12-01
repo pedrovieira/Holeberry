@@ -21,10 +21,17 @@ public final class PiholeV6Service: PiholeAPIProviding {
   private var baseURL: URL
   private var urlSession: any HTTPRequestable
   private let authSession: any AuthSessionProviding
+  /// Set synchronously before the first `close()` await so a second call is a no-op.
+  private var isClosed = false
   private static let decoder = JSONDecoder()
   private static let encoder = JSONEncoder()
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "v6-service")
 
+  /// Creates a v6 service.
+  ///
+  /// `urlSession` must be the same transport `authSession` uses: the auth
+  /// session releases it on `close()`.  The production factory shares one
+  /// session between both.
   public init(
     id: UUID,
     label: String?,
@@ -43,13 +50,11 @@ public final class PiholeV6Service: PiholeAPIProviding {
     self.authSession = authSession
   }
 
-  public func login() async throws {
-    try await authSession.login()
-  }
-
-  public func logout() async {
-    await authSession.logout()
-    urlSession.invalidateAndCancel()
+  public func close() async {
+    guard !isClosed else { return }
+    isClosed = true
+    // The v6 auth session owns transport release, including any late-login DELETE.
+    await authSession.close()
   }
 
   public func checkStatus() async throws -> BlockingStatus {

@@ -19,7 +19,17 @@ final class MockURLSession: HTTPRequestable, @unchecked Sendable {
   private(set) var requests: [URLRequest] = []
 
   /// Tracks how many times `invalidateAndCancel` was called.
-  private(set) var invalidateAndCancelCallCount = 0
+  private var invalidateCountStorage = 0
+  var invalidateAndCancelCallCount: Int {
+    lock.withLock { invalidateCountStorage }
+  }
+
+  /// Ordered completion events: a request method is recorded when its response
+  /// (or error) is produced, then `invalidate` when the transport is released.
+  private var eventStorage: [String] = []
+  var events: [String] {
+    lock.withLock { eventStorage }
+  }
 
   private let lock = NSLock()
 
@@ -30,6 +40,9 @@ final class MockURLSession: HTTPRequestable, @unchecked Sendable {
   @MainActor
   func data(for request: URLRequest) async throws -> (Data, URLResponse) {
     requests.append(request)
+    defer {
+      lock.withLock { eventStorage.append(request.httpMethod ?? "?") }
+    }
     if let asyncHandler {
       return try await asyncHandler(request)
     }
@@ -52,8 +65,9 @@ final class MockURLSession: HTTPRequestable, @unchecked Sendable {
   }
 
   func invalidateAndCancel() {
-    lock.lock()
-    invalidateAndCancelCallCount += 1
-    lock.unlock()
+    lock.withLock {
+      invalidateCountStorage += 1
+      eventStorage.append("invalidate")
+    }
   }
 }

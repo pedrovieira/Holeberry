@@ -8,14 +8,11 @@ final class MockAuthSessionProvider: AuthSessionProviding, @unchecked Sendable {
   /// Defaults to successfully returning the operation's result.
   var authorizedRequestStub: (@Sendable (String) async throws -> (Data, HTTPURLResponse))?
 
-  /// If set, `login` throws this error; otherwise succeeds.
-  var loginError: (any Error)?
+  /// Tracks how many times `close` was called.
+  private(set) var closeCallCount = 0
 
-  /// Tracks how many times `login` was called.
-  private(set) var loginCallCount = 0
-
-  /// Tracks how many times `logout` was called.
-  private(set) var logoutCallCount = 0
+  /// Optional hook to hold `close` in flight (e.g. behind a `CallGate`).
+  var closeHandler: (@Sendable () async -> Void)?
 
   /// The SID passed to the operation closure.
   var stubbedSID = "mock-sid"
@@ -38,12 +35,8 @@ final class MockAuthSessionProvider: AuthSessionProviding, @unchecked Sendable {
     return result
   }
 
-  func login() async throws {
-    loginCallCount += 1
-    if let loginError { throw loginError }
-  }
-
-  func logout() async {
-    logoutCallCount += 1
+  func close() async {
+    closeCallCount += 1
+    await closeHandler?()
   }
 }

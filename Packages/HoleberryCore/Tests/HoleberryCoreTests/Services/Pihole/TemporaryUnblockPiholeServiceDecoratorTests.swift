@@ -423,24 +423,55 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(mock.getRecentBlockedCallCount == 1)
   }
 
-  @Test("login passes through")
-  func loginPassesThrough() async throws {
+  @Test("close passes through")
+  func closePassesThrough() async {
     let mock = MockPiholeAPI()
     let decorator = makeDecorator(service: mock)
 
-    try await decorator.login()
+    await decorator.close()
 
-    #expect(mock.loginCallCount == 1)
+    #expect(mock.closeCallCount == 1)
   }
 
-  @Test("logout passes through")
-  func logoutPassesThrough() async {
-    let mock = MockPiholeAPI()
-    let decorator = makeDecorator(service: mock)
+  @Test("close waits for a replaced client's pending close")
+  func closeWaitsForPendingReplacedClientClose() async {
+    let old = MockPiholeAPI()
+    let new = MockPiholeAPI(id: old.id)
+    let closeGate = CallGate()
+    old.closeHandler = {
+      await closeGate.wait()
+    }
+    let decorator = makeDecorator(service: old)
 
-    await decorator.logout()
+    decorator.replaceConnection(with: new)
+    await waitUntil { old.closeCallCount == 1 }
 
-    #expect(mock.logoutCallCount == 1)
+    let closeReturned = CompletionFlag()
+    let closeTask = Task { @MainActor in
+      await decorator.close()
+      closeReturned.isSet = true
+    }
+    await settle()
+    #expect(
+      closeReturned.isSet == false,
+      "close must wait for the close already started for the replaced client")
+
+    closeGate.releaseAll()
+    await waitUntil { closeReturned.isSet }
+    #expect(closeReturned.isSet)
+    #expect(new.closeCallCount == 1)
+  }
+
+  @Test("a finished replaced-client close is forgotten")
+  func finishedReplacedClientCloseIsForgotten() async {
+    let old = MockPiholeAPI()
+    let new = MockPiholeAPI(id: old.id)
+    let decorator = makeDecorator(service: old)
+
+    decorator.replaceConnection(with: new)
+    await waitUntil { old.closeCallCount == 1 }
+    await waitUntil { decorator.pendingCloseCount == 0 }
+    #expect(decorator.pendingCloseCount == 0)
   }
 
   @Test("identity delegates to wrapped service")

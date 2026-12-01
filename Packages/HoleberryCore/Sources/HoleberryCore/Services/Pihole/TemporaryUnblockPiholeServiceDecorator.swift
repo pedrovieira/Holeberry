@@ -9,9 +9,12 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   /// Calls currently running on a client, keyed by object identity.
   private var inFlightCounts: [ObjectIdentifier: Int] = [:]
-  /// Clients replaced while calls were still in flight. Each is logged out when
+  /// Clients replaced while calls were still in flight. Each is closed when
   /// its last call finishes.
   private var retiringClients: [ObjectIdentifier: any PiholeAPIProviding] = [:]
+  /// Background closes already started for replaced clients.  `close()` awaits
+  /// them so a retired client is fully closed before the decorator returns.
+  private var pendingCloses: [UUID: Task<Void, Never>] = [:]
 
   // Identity — delegates to wrapped
   public var id: UUID { wrapped.id }
@@ -76,7 +79,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   // MARK: - Connection
 
   /// Swaps the client for later calls; in-flight calls finish on the previous one,
-  /// which is logged out once they finish. Pass a newly built client, never a replaced one.
+  /// which is closed once they finish. Pass a newly built client, never a replaced one.
   public func replaceConnection(with client: any PiholeAPIProviding) {
     let previous = wrapped
     guard ObjectIdentifier(previous) != ObjectIdentifier(client) else { return }
@@ -84,7 +87,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     retiringClients.removeValue(forKey: ObjectIdentifier(client))
     let key = ObjectIdentifier(previous)
     if (inFlightCounts[key] ?? 0) == 0 {
-      Task { await previous.logout() }
+      startClose(of: previous)
     } else {
       retiringClients[key] = previous
     }
@@ -105,11 +108,22 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
       } else {
         inFlightCounts.removeValue(forKey: key)
         if let retiring = retiringClients.removeValue(forKey: key) {
-          Task { await retiring.logout() }
+          startClose(of: retiring)
         }
       }
     }
     return try await body(client)
+  }
+
+  /// Starts a close for a replaced client and keeps the task for `close()`.
+  /// The task removes itself when the close finishes.
+  private func startClose(of client: any PiholeAPIProviding) {
+    let id = UUID()
+    let task = Task { [weak self] in
+      await client.close()
+      self?.pendingCloses.removeValue(forKey: id)
+    }
+    pendingCloses[id] = task
   }
 
   // MARK: - Passthrough methods
@@ -159,19 +173,24 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     try await withClient { try await $0.getDomain(domain, from: list) }
   }
 
-  /// Ends every session, including clients replaced while calls were still in flight.
-  /// An in-flight call on a retired client may fail after this.
-  public func logout() async {
+  /// Ends every session, including clients replaced while calls were still in
+  /// flight, and waits for closes already started for replaced clients.  An
+  /// in-flight call on a retired client may fail after this.
+  public func close() async {
     let clients = [wrapped] + Array(retiringClients.values)
     retiringClients.removeAll()
+    let closes = Array(pendingCloses.values)
+    pendingCloses.removeAll()
     for client in clients {
-      await client.logout()
+      await client.close()
+    }
+    for close in closes {
+      await close.value
     }
   }
 
-  public func login() async throws {
-    try await withClient { try await $0.login() }
-  }
+  /// Test seam: number of background closes still tracked.
+  var pendingCloseCount: Int { pendingCloses.count }
 
   // MARK: - Unblock
 

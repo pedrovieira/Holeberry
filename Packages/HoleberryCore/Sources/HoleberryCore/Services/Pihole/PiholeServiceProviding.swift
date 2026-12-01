@@ -4,8 +4,8 @@ import Foundation
 @MainActor
 public protocol PiholeServiceProviding: PiholeAPIProviding {
   /// Swaps the client used for later calls. Calls already in flight finish on
-  /// the previous client, which is logged out once they have all finished.
-  /// Pass a newly built client: a replaced client is logged out and must never be installed again.
+  /// the previous client, which is closed once they have all finished.
+  /// Pass a newly built client: a replaced client is closed and must never be installed again.
   func replaceConnection(with client: any PiholeAPIProviding)
 
   @discardableResult

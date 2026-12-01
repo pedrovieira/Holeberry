@@ -88,10 +88,10 @@ struct PiholeServerManagerURLSessionTests {
     #expect(manager.servers.isEmpty)
   }
 
-  @Test("addServer logs the service out when login fails")
-  func addServerLogsOutWhenLoginFails() async throws {
+  @Test("addServer closes the service when the status check fails")
+  func addServerClosesWhenStatusCheckFails() async throws {
     let service = MockPiholeService()
-    service.loginStub = .failure(URLSessionFactoryTestError.loginFailed)
+    service.checkStatusStub = .failure(URLSessionFactoryTestError.loginFailed)
     serviceFactory.buildServiceStub = service
     let manager = PiholeServerManager(
       storage: storage,
@@ -104,15 +104,15 @@ struct PiholeServerManagerURLSessionTests {
       try await manager.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
-    #expect(service.logoutCallCount == 1, "logout is what tears down the service's session")
+    #expect(service.closeCallCount == 1, "close is what tears down the service's session")
     #expect(manager.servers.isEmpty)
   }
 
-  @Test("addServer logs the service out when credential persistence fails")
-  func addServerLogsOutWhenCredentialSaveFails() async throws {
+  @Test("addServer closes the service when credential persistence fails")
+  func addServerClosesWhenCredentialSaveFails() async throws {
     let service = MockPiholeService()
     serviceFactory.buildServiceStub = service
-    // Login succeeds, so a v6 session may already exist server-side when the save fails.
+    // The status check succeeds, so a v6 session may already exist server-side when the save fails.
     storage.saveCredentialStub = .failure(URLSessionFactoryTestError.saveFailed)
     let manager = PiholeServerManager(
       storage: storage,
@@ -125,8 +125,8 @@ struct PiholeServerManagerURLSessionTests {
       try await manager.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
-    #expect(service.loginCallCount == 1)
-    #expect(service.logoutCallCount == 1, "a half-added server must not keep a server-side session")
+    #expect(service.checkStatusCallCount == 1)
+    #expect(service.closeCallCount == 1, "a half-added server must not keep a server-side session")
     #expect(manager.servers.isEmpty)
   }
 

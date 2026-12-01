@@ -101,10 +101,10 @@ struct PiholeServerManagerConnectionSwapTests {
     #expect(fixture.factory.buildClientCallCount == 1)
     #expect(fixture.factory.buildClientLastConfig?.url == "http://new.local")
     #expect(fixture.factory.buildClientLastCredential == "secret")
-    await waitUntil { fixture.oldHost.logoutCallCount == 1 }
+    await waitUntil { fixture.oldHost.closeCallCount == 1 }
     await settle()
-    #expect(fixture.oldHost.logoutCallCount == 1)
-    #expect(fixture.newHost.logoutCallCount == 0)
+    #expect(fixture.oldHost.closeCallCount == 1)
+    #expect(fixture.newHost.closeCallCount == 0)
     #expect(fixture.manager.servers.first?.url == "http://new.local")
 
     let result = await fixture.manager.checkServer(id: fixture.server.id)
@@ -125,7 +125,7 @@ struct PiholeServerManagerConnectionSwapTests {
     #expect(fixture.factory.buildServiceCallCount == builds)
     #expect(fixture.factory.buildClientCallCount == 1)
     #expect(fixture.factory.buildClientLastCredential == "new-secret")
-    await waitUntil { fixture.oldHost.logoutCallCount == 1 }
+    await waitUntil { fixture.oldHost.closeCallCount == 1 }
 
     let result = await fixture.manager.checkServer(id: fixture.server.id)
     #expect(result == .success(.enabled))
@@ -145,7 +145,7 @@ struct PiholeServerManagerConnectionSwapTests {
     await settle()
     #expect(fixture.factory.buildClientCallCount == 0)
     #expect(fixture.factory.buildServiceCallCount == 1)
-    #expect(fixture.oldHost.logoutCallCount == 0)
+    #expect(fixture.oldHost.closeCallCount == 0)
     #expect(fixture.manager.servers.first?.label == "Renamed")
     #expect(fixture.manager.servers.first?.icon == "moon")
   }
@@ -169,7 +169,7 @@ struct PiholeServerManagerConnectionSwapTests {
     #expect(
       fixture.manager.updateServer(
         id: fixture.server.id, label: nil, url: "http://new.local", credential: nil))
-    await waitUntil { fixture.oldHost.logoutCallCount == 1 }
+    await waitUntil { fixture.oldHost.closeCallCount == 1 }
 
     fixture.expiryGate.releaseFirst()
     await waitUntil { fixture.records.isEmpty }
@@ -202,7 +202,7 @@ struct PiholeServerManagerConnectionSwapTests {
     #expect(outcomes[fixture.server.id] == .added)
     #expect(fixture.oldHost.addDomainCallCount == 1)
     #expect(fixture.newHost.addDomainCallCount == 0)
-    await waitUntil { fixture.oldHost.logoutCallCount == 1 }
+    await waitUntil { fixture.oldHost.closeCallCount == 1 }
     let record = try #require(fixture.records.first)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
 
@@ -225,7 +225,7 @@ struct PiholeServerManagerConnectionSwapTests {
 
     #expect(fixture.factory.buildClientCallCount == 1)
     await settle()
-    #expect(fixture.oldHost.logoutCallCount == 0)
+    #expect(fixture.oldHost.closeCallCount == 0)
     #expect(fixture.newHost.checkStatusCallCount == 0)
 
     let result = await fixture.manager.checkServer(id: fixture.server.id)
@@ -247,32 +247,50 @@ struct PiholeServerManagerConnectionSwapTests {
     let before = fixture.records
     let builds = fixture.factory.buildServiceCallCount
 
+    // Each probe gets its own client: reusing a closed one would hide a missing
+    // per-build construction and conflate the call counts below.
+    let firstProbe = fixture.newHost
+    let secondProbe = MockPiholeAPI(
+      id: fixture.oldHost.id, label: "Home", url: "http://old.local", version: .v6)
+    var probeBuilds = 0
+    fixture.factory.buildClientHandler = { config in
+      probeBuilds += 1
+      let probe = probeBuilds == 1 ? firstProbe : secondProbe
+      probe.label = config.label
+      probe.url = config.url
+      probe.version = config.version
+      return probe
+    }
+
     let passwordless = try await fixture.manager.verifyCredential(
       id: fixture.server.id, credential: "fresh")
     #expect(passwordless == false)
     #expect(fixture.factory.buildClientCallCount == 1)
     #expect(fixture.factory.buildServiceCallCount == builds)
     #expect(fixture.factory.buildClientLastCredential == "fresh")
-    #expect(fixture.newHost.loginCallCount == 1)
-    #expect(fixture.newHost.checkStatusCallCount == 1)
-    #expect(fixture.newHost.logoutCallCount == 1)
+    #expect(firstProbe.checkStatusCallCount == 1)
+    #expect(firstProbe.closeCallCount == 1)
+    #expect(secondProbe.checkStatusCallCount == 0)
+    #expect(secondProbe.closeCallCount == 0)
 
-    fixture.newHost.loginStub = .failure(PiholeError.invalidCredentials)
+    secondProbe.checkStatusStub = .failure(PiholeError.invalidCredentials)
     await #expect(throws: PiholeError.invalidCredentials) {
       _ = try await fixture.manager.verifyCredential(id: fixture.server.id, credential: "wrong")
     }
     #expect(fixture.factory.buildClientCallCount == 2)
     #expect(fixture.factory.buildServiceCallCount == builds)
-    #expect(fixture.newHost.loginCallCount == 2)
-    #expect(fixture.newHost.logoutCallCount == 2)
+    #expect(firstProbe.checkStatusCallCount == 1, "the first probe must not be reused")
+    #expect(firstProbe.closeCallCount == 1, "the first probe must not be closed again")
+    #expect(secondProbe.checkStatusCallCount == 1)
+    #expect(secondProbe.closeCallCount == 1)
 
     #expect(fixture.records == before)
     #expect(fixture.records.count == 1)
     #expect(fixture.expiryGate.waitingCount == 1)
-    #expect(fixture.oldHost.logoutCallCount == 0)
+    #expect(fixture.oldHost.closeCallCount == 0)
   }
 
-  @Test("deleteServer during an in-flight call logs out the client once")
+  @Test("deleteServer during an in-flight call closes the client once")
   func deleteDuringInFlightCall() async {
     let fixture = ConnectionSwapManagerFixture()
     let gate = CallGate()
@@ -285,12 +303,12 @@ struct PiholeServerManagerConnectionSwapTests {
     let read = Task { await fixture.manager.checkServer(id: fixture.server.id) }
     await waitUntil { gate.waitingCount == 1 }
     #expect(fixture.manager.deleteServer(id: fixture.server.id))
-    await waitUntil { fixture.oldHost.logoutCallCount == 1 }
+    await waitUntil { fixture.oldHost.closeCallCount == 1 }
 
     gate.releaseFirst()
     _ = await read.value
     await settle()
-    #expect(fixture.oldHost.logoutCallCount == 1)
-    #expect(fixture.newHost.logoutCallCount == 0)
+    #expect(fixture.oldHost.closeCallCount == 1)
+    #expect(fixture.newHost.closeCallCount == 0)
   }
 }

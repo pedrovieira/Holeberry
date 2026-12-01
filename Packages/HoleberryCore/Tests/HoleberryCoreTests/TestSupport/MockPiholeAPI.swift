@@ -16,10 +16,6 @@ class MockPiholeAPI: PiholeAPIProviding {
   var checkStatusHandler: (() async throws -> BlockingStatus)?
   private(set) var checkStatusCallCount = 0
 
-  var loginStub: Result<Void, any Error> = .success(())
-  var loginHandler: (() async throws -> Void)?
-  private(set) var loginCallCount = 0
-
   var setBlockingStub: Result<Void, any Error> = .success(())
   private(set) var setBlockingCallCount = 0
   var setBlockingLastEnabled: Bool?
@@ -64,8 +60,8 @@ class MockPiholeAPI: PiholeAPIProviding {
   var getDomainLastDomain: String?
   var getDomainLastList: DomainListType?
 
-  var logoutHandler: (() async -> Void)?
-  private(set) var logoutCallCount = 0
+  var closeHandler: (() async -> Void)?
+  private(set) var closeCallCount = 0
 
   init(id: UUID = UUID(), label: String? = nil, url: String = "http://test.local", version: ServerVersion = .v6) {
     self.id = id
@@ -146,14 +142,8 @@ class MockPiholeAPI: PiholeAPIProviding {
     return try getDomainsStub.get()
   }
 
-  func login() async throws {
-    loginCallCount += 1
-    if let loginHandler { return try await loginHandler() }
-    try loginStub.get()
-  }
-
-  func logout() async {
-    logoutCallCount += 1
-    await logoutHandler?()
+  func close() async {
+    closeCallCount += 1
+    await closeHandler?()
   }
 }

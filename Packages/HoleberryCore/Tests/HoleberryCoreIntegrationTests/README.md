@@ -65,14 +65,14 @@ a minimal environment can still find it.
 
 ## What the tests cover
 
-The five shared scenarios run against all three targets. Logout runs against
-authenticated and password-less v6, and session recovery runs against authenticated
-v6, for 18 cases in total.
+The five shared scenarios run against all three targets. The `close` scenario runs
+against authenticated and password-less v6, and session recovery runs against
+authenticated v6, for 18 cases in total.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |
 | `detection` | `dig example.com` for query-log data | Version detection, enabled blocking, positive summary count, wrong credential cannot add a domain; the password-less lane asserts `isPasswordless` instead |
-| `logout` (v6 only) | Container-local admin observer: `GET /api/auth/sessions` | Login creates one app session; logout removes it and preserves existing sessions. Password-less v6 creates no session. The observer's own session is excluded. |
+| `close` (v6 only) | Container-local admin observer: `GET /api/auth/sessions` | Login creates one app session; `close` revokes the app's API session and preserves pre-existing sessions. Password-less v6 creates no session. The observer's own session is excluded. |
 | `revoked v6 session recovers automatically` (authenticated v6 only) | Revoke the app session through an independent admin-authenticated `DELETE /api/auth/session/{id}` | The same service recovers without an explicit login, creates one replacement session, preserves pre-existing sessions and reuses the replacement on the next request |
 | `domains` | CLI: allow, deny, IDN and regex entries | Exact lists contain the seeded entries; regex stays out of them; add with comment, duplicate add, delete twice; the CLI lists agree after add and delete |
 | `blocking` | CLI deny entries | DNS oracle: a denied domain resolves to `0.0.0.0` while blocking is enabled, stops doing so while disabled, and does so again after enable and after a 10-second timed disable |
@@ -126,7 +126,7 @@ All containers, the network and the three volumes use the fixed Compose project
 
 ## Limitations
 
-- v5 uses a static API token and has no server-side API session to revoke, so the logout scenario runs on v6 only.
+- v5 uses a static API token and has no server-side API session to revoke, so the `close` scenario runs on v6 only.
 - The suite is serialized: blocking state, lists and gravity are shared server
   state.
 - v5's API ignores the `client` filter in `getRecentBlocked`, and the production
