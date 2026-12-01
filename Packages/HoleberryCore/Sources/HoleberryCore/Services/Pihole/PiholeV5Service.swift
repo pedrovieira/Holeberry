@@ -11,6 +11,17 @@ private enum V5QueryStatus: String, CaseIterable {
   static let blocked: Set<String> = Set(V5QueryStatus.allCases.map(\.rawValue))
 }
 
+/// A v5 status reply. `FTLnotrunning` is the wire spelling for a stopped FTL daemon.
+private struct V5StatusResponse: Decodable {
+  let status: String?
+  let ftlNotRunning: Bool?
+
+  enum CodingKeys: String, CodingKey {
+    case status
+    case ftlNotRunning = "FTLnotrunning"
+  }
+}
+
 /// Pi-hole v5 API implementation using static token auth and query-string endpoints.
 public final class PiholeV5Service: PiholeAPIProviding {
   // MARK: - Identity & Config
@@ -57,16 +68,12 @@ public final class PiholeV5Service: PiholeAPIProviding {
   }
 
   public func checkStatus() async throws -> BlockingStatus {
-    struct StatusResponse: Decodable {
-      let status: String?
-    }
-    let status: StatusResponse = try await send(
+    let status: V5StatusResponse = try await send(
       params: ["status": nil], context: "Blocking status")
+    if status.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
 
-    guard let rawStatus = status.status else {
-      // Unauthenticated v5 returns 200 `{}` (gated on $auth, not HTTP status).
-      throw PiholeError.unauthorized
-    }
+    // v5.18+ answers 200 `[]` for a rejected token; `{}` still means unauthenticated.
+    guard let rawStatus = status.status else { throw PiholeError.unauthorized }
 
     if rawStatus == "enabled" {
       return .enabled
@@ -129,6 +136,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
       guard httpResponse.isSuccess else {
         throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
+      try throwIfAuthenticationRejected(data)
     } else {
       let seconds = duration.map { Int($0) } ?? 0
       let (data, httpResponse) = try await getRequest(
@@ -137,6 +145,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
       guard httpResponse.isSuccess else {
         throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
+      try throwIfAuthenticationRejected(data)
     }
   }
 
@@ -243,6 +252,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     guard httpResponse.isSuccess else {
       throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
+    try throwIfAuthenticationRejected(data)
 
     guard let response = try? Self.decoder.decode(V5DomainMutationResponse.self, from: data) else {
       throw PiholeError.decoding("Domain operation: expected a success flag and optional message")
@@ -311,12 +321,21 @@ public final class PiholeV5Service: PiholeAPIProviding {
       data: data, response: response, context: context, decodingErrorPrefix: decodingErrorPrefix)
   }
 
+  /// v5 answers 200 `[]` (JSON) or `Not authorized!` (lists) when a token is rejected.
+  private func throwIfAuthenticationRejected(_ data: Data) throws {
+    let body = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if body == "[]" || body == "Not authorized!" {
+      throw PiholeError.unauthorized
+    }
+  }
+
   private func decodeResponse<Response: Decodable>(
     data: Data, response: HTTPURLResponse, context: String, decodingErrorPrefix: String? = nil
   ) throws -> Response {
     guard response.isSuccess else {
       throw PiholeError.server(response.statusCode, String(data: data, encoding: .utf8))
     }
+    try throwIfAuthenticationRejected(data)
     do {
       return try Self.decoder.decode(Response.self, from: data)
     } catch {

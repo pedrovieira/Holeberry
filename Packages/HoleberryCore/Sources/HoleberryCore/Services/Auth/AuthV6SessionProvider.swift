@@ -61,10 +61,12 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     let currentSid = sid ?? ""
     let (result, response) = try await operation(currentSid)
 
-    // A 401 means the server no longer accepts this SID: it expired after the
-    // idle timeout (e.g. the Mac slept), FTL restarted, or the session was
-    // revoked.  The password is still valid, so log in again once and retry
-    // instead of surfacing an auth error to the caller.
+    // A 401 means the server rejected this request's authentication: the SID
+    // expired after the idle timeout (e.g. the Mac slept), FTL restarted, the
+    // session was revoked, or a password-less server now has a password.  Log
+    // in again once and retry.  If the password changed, that login throws
+    // `invalidCredentials`; if the server is still password-less (no SID), the
+    // call throws `reauthenticationFailed` without a retry.
     guard response.statusCode == 401 else { return result }
     return try await retryAfterUnauthorized(operation, usedGeneration: usedGeneration)
   }

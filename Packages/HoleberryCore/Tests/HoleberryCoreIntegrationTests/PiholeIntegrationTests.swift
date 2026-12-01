@@ -62,6 +62,63 @@ struct PiholeIntegrationTests {
     }
   }
 
+  @Test("v5 wrong token is unauthorized")
+  func v5WrongTokenIsUnauthorized() async throws {
+    try await withContext(.v5) { context in
+      let wrongService = PiholeV5Service(
+        id: UUID(),
+        label: "wrong token",
+        url: context.config.url,
+        version: .v5,
+        baseURL: context.baseURL,
+        session: context.session,
+        apiToken: "definitely-wrong-token"
+      )
+      await #expect(throws: PiholeError.unauthorized) {
+        try await wrongService.checkStatus()
+      }
+
+      // Full add path: version detection, status probe, failure, no persistence.
+      let suiteName = "com.holeberry.integration.wrong-token.\(UUID().uuidString)"
+      guard let defaults = UserDefaults(suiteName: suiteName) else {
+        throw IntegrationContextError.defaultsSuiteUnavailable
+      }
+      defaults.removePersistentDomain(forName: suiteName)
+      defer { defaults.removePersistentDomain(forName: suiteName) }
+
+      let keychain = IntegrationKeychain()
+      let manager = PiholeServerManager(
+        storage: ConcreteAppStorage(
+          sharedDataSuite: defaults,
+          appLocalSuite: defaults,
+          keychain: keychain
+        ),
+        serviceFactory: ConcretePiholeServiceFactory(
+          authSessionFactory: ConcreteAuthSessionFactory()
+        ),
+        versionDetector: PiholeVersionDetector(),
+        urlSessionFactory: ConcreteURLSessionFactory(),
+        executionMode: .onDemand
+      )
+
+      var thrown: (any Error)?
+      do {
+        try await manager.addServer(
+          label: "v5 wrong token",
+          url: context.config.url,
+          credential: "definitely-wrong-token"
+        )
+      } catch {
+        thrown = error
+      }
+      #expect((thrown as? PiholeError) == .unauthorized)
+      #expect(manager.servers.isEmpty)
+      #expect(keychain.storedCount == 0)
+
+      await manager.closeAll()
+    }
+  }
+
   @Test("close", arguments: [IntegrationTarget.v6, .v6Open])
   func close(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in

@@ -32,6 +32,11 @@ final class IntegrationKeychain: KeychainManaging, @unchecked Sendable {
   func deleteCredential(for serverID: UUID) throws {
     credentials.removeValue(forKey: serverID)
   }
+
+  /// Number of credentials currently stored; used to prove a failed add saves none.
+  var storedCount: Int {
+    credentials.count
+  }
 }
 
 /// Preserves the test failure when cleanup also fails.
