@@ -5,8 +5,9 @@ import Foundation
 /// Configurable mock implementing `ConnectionStoring` with in-memory backing
 /// state, Result stubs for throwing operations, and call tracking.
 ///
-/// Nothing here touches real defaults or the real Keychain. A `nil` stub serves
-/// the in-memory state; a stub, when set, wins and lets a test inject a failure.
+/// Nothing here touches real defaults or the real Keychain. A handler wins when
+/// set; otherwise a stub wins over the in-memory state, so a test can inject a
+/// failure.
 @MainActor
 final class MockConnectionStore: ConnectionStoring {
   var servers: [ServerConfig] = []

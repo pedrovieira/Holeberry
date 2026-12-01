@@ -50,6 +50,7 @@ struct ClientBuilderTests {
       using: factory, config: config, credential: "x", trustedHosts: trustedHosts)
 
     #expect(client.id == config.id)
+    #expect(factory.buildClientLastSession as? MockURLSession === session)
     #expect(session.invalidateAndCancelCallCount == 0)
     #expect(urlSessionFactory.lastTrustedHosts == trustedHosts)
     #expect(urlSessionFactory.lastConfiguration?.httpCookieStorage !== HTTPCookieStorage.shared)

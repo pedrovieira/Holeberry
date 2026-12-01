@@ -28,7 +28,12 @@ public struct ConcretePiholeClientFactory: PiholeClientFactory {
     credential: String,
     session: any HTTPRequestable
   ) throws -> any PiholeAPIProviding {
-    guard let url = URL(string: config.url) else {
+    guard let url = URL(string: config.url),
+      let scheme = url.scheme?.lowercased(),
+      scheme == "http" || scheme == "https",
+      let host = url.host,
+      !host.isEmpty
+    else {
       throw PiholeError.unknown("Invalid server URL")
     }
 

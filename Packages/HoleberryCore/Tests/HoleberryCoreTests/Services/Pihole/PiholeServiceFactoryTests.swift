@@ -236,7 +236,17 @@ struct PiholeServiceFactoryTests {
     #expect(URL(string: "") == nil)
     let config = ServerConfig(url: "", version: .v6)
 
-    #expect(throws: PiholeError.self) {
+    #expect(throws: PiholeError.unknown("Invalid server URL")) {
+      try ConcretePiholeClientFactory(authSessionFactory: MockAuthSessionFactory())
+        .buildClient(config: config, credential: "x", session: MockURLSession())
+    }
+  }
+
+  @Test("buildClient rejects relative and hostless URLs", arguments: ["/pihole", "pihole.local"])
+  func buildClientRejectsURLsWithoutAValidHost(url: String) {
+    let config = ServerConfig(url: url, version: .v6)
+
+    #expect(throws: PiholeError.unknown("Invalid server URL")) {
       try ConcretePiholeClientFactory(authSessionFactory: MockAuthSessionFactory())
         .buildClient(config: config, credential: "x", session: MockURLSession())
     }

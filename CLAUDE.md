@@ -60,7 +60,7 @@ swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
 - Swift Testing (`@Suite` / `@Test` / `#expect`) — NOT XCTest. Suites are `@MainActor`.
 - Test doubles live in `Tests/HoleberryCoreTests/TestSupport/`: `MockXxx` for configurable fakes (`xxxStub` as `Result`, `xxxCallCount`, `xxxLastArgs`, optional `xxxHandler`) and `StubXxx` for fixed ones. Add a mock for every new protocol.
 - Isolated defaults via `TestDefaults.makeSuite()`; async helpers `waitUntil` / `settle` (`Tests/.../Utils/TestHelpers.swift`).
-- Run: `cd Packages/HoleberryCore && swift test`. `HoleberryWidgetsTests` exists and covers the widget entry, configuration intent, and footer.
+- Run: `cd Packages/HoleberryCore && swift test` for Core only. `HoleberryWidgetsTests` (entry, configuration intent, footer) runs via `xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry`.
 
 ### Integration tests
 

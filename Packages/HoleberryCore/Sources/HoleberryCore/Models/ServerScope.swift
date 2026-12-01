@@ -13,6 +13,10 @@ public enum ServerScope: Equatable, Sendable {
 
 extension ServerScope {
   /// Servers this scope selects, in saved order.
+  ///
+  /// An unknown server ID selects nothing (an empty array). This is intended for
+  /// the widget, unlike the server manager, which reports a "Server not found"
+  /// failure for an unknown ID.
   public func select(from servers: [ServerConfig]) -> [ServerConfig] {
     switch self {
     case .all:
