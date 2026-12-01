@@ -55,8 +55,6 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
       return QueryStatisticsBatch(servers: [], results: [:], observedAt: now())
     }
 
-    let trustedHosts = Set(allServers.compactMap { URL(string: $0.url)?.host })
-
     var builtClients: [(id: UUID, client: any PiholeAPIProviding)] = []
     var results: [UUID: Result<QuerySummary, PiholeError>] = [:]
 
@@ -73,8 +71,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
         let client = try clientBuilder.buildClient(
           using: clientFactory,
           config: server,
-          credential: credential,
-          trustedHosts: trustedHosts
+          credential: credential
         )
         builtClients.append((server.id, client))
       } catch {

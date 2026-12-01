@@ -143,13 +143,31 @@ struct OnDemandQueryStatisticsClientTests {
     #expect(batch.results[fixture.b.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
 
-  @Test("A scoped fetch trusts every configured host")
-  func trustsEveryConfiguredHost() async {
+  @Test("A scoped fetch trusts only that server's host")
+  func scopedFetchTrustsOnlyItsOwnHost() async {
     let fixture = StatisticsFixture()
 
     _ = await fixture.client.fetchStatistics(scope: .server(fixture.a.id))
 
-    #expect(fixture.urlSessionFactory.trustedHostsHistory == [["a.local", "b.local"]])
+    #expect(fixture.urlSessionFactory.trustedHostsHistory == [["a.local"]])
+  }
+
+  @Test("Each server's session trusts only its own host")
+  func eachSessionTrustsOnlyItsOwnHost() async {
+    let serverA = ServerConfig(label: "A", url: "https://a.example", version: .v6)
+    let serverB = ServerConfig(label: "B", url: "https://b.example", version: .v6)
+    let connections = MockConnectionStore()
+    connections.servers = [serverA, serverB]
+    let urlSessionFactory = MockURLSessionFactory()
+    let client = OnDemandQueryStatisticsClient(
+      connections: connections,
+      clientFactory: MockPiholeServiceFactory(),
+      urlSessionFactory: urlSessionFactory
+    )
+
+    _ = await client.fetchStatistics(scope: .all)
+
+    #expect(urlSessionFactory.trustedHostsHistory == [["a.example"], ["b.example"]])
   }
 
   @Test("A bad URL fails only that server")

@@ -66,7 +66,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       throw HoleberryError.maxServersReached(max: Self.maxServers)
     }
 
-    guard let serverURL = URL(string: url) else {
+    guard URL(string: url) != nil else {
       throw PiholeError.unknown("Invalid URL format")
     }
 
@@ -81,8 +81,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     let service = try clientBuilder.buildService(
       using: serviceFactory,
       config: config,
-      credential: credential,
-      trustedHosts: trustedHosts(adding: serverURL)
+      credential: credential
     )
 
     do {
@@ -169,14 +168,13 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     guard let config = servers.first(where: { $0.id == id }) else {
       throw PiholeError.unknown("Server not found")
     }
-    guard let serverURL = URL(string: config.url) else {
+    guard URL(string: config.url) != nil else {
       throw PiholeError.unknown("Invalid URL format")
     }
     let probe = try clientBuilder.buildClient(
       using: serviceFactory,
       config: config,
-      credential: credential,
-      trustedHosts: trustedHosts(adding: serverURL)
+      credential: credential
     )
     do {
       _ = try await probe.checkStatus()
@@ -238,13 +236,12 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       url: url,
       version: existingService.version
     )
-    guard let serverURL = URL(string: url) else { return }
+    guard URL(string: url) != nil else { return }
     do {
       let client = try clientBuilder.buildClient(
         using: serviceFactory,
         config: config,
-        credential: currentCredential,
-        trustedHosts: trustedHosts(adding: serverURL)
+        credential: currentCredential
       )
       existingService.replaceConnection(with: client)
     } catch {
@@ -253,18 +250,13 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     }
   }
 
-  /// The hosts every session trusts: every configured server's host plus `url`'s host.
-  private func trustedHosts(adding url: URL) -> Set<String> {
-    Set(servers.compactMap { URL(string: $0.url)?.host } + [url.host].compactMap { $0 })
-  }
-
   private func detectVersion(url urlString: String) async throws -> ServerVersion {
     guard let url = URL(string: urlString) else {
       throw PiholeError.unknown("Invalid URL format")
     }
 
     let session = urlSessionFactory.makeSession(
-      configuration: .ephemeral, trustedHosts: trustedHosts(adding: url))
+      configuration: .ephemeral, trustedHosts: Set([url.host].compactMap { $0 }))
     defer { session.invalidateAndCancel() }
 
     return try await versionDetector.detect(baseURL: url, session: session)
@@ -570,12 +562,11 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       // one): the health check then fails as an auth error and the UI can
       // offer a "Re-authenticate" affordance instead of "unreachable".
       let credential = (try? connectionStore.readCredential(for: config.id)) ?? ""
-      guard let serverURL = URL(string: config.url) else { continue }
+      guard URL(string: config.url) != nil else { continue }
       if let rebuilt = try? clientBuilder.buildService(
         using: serviceFactory,
         config: config,
-        credential: credential,
-        trustedHosts: trustedHosts(adding: serverURL)
+        credential: credential
       ) {
         services[config.id] = rebuilt
       }
