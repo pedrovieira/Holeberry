@@ -51,9 +51,12 @@ struct ConnectionStoreTests {
   }
 
   private func makeConfig(
-    id: UUID = UUID(), label: String? = nil, icon: String? = nil, url: String, version: ServerVersion
+    id: UUID = UUID(), label: String? = nil, icon: String? = nil, url: String, version: ServerVersion,
+    connectionRevision: UUID? = UUID()
   ) -> ServerConfig {
-    ServerConfig(id: id, label: label, icon: icon, url: url, version: version)
+    ServerConfig(
+      id: id, label: label, icon: icon, url: url, version: version,
+      connectionRevision: connectionRevision)
   }
 
   private func expectConfigEquals(_ actual: ServerConfig, _ expected: ServerConfig) {
@@ -62,6 +65,7 @@ struct ConnectionStoreTests {
     #expect(actual.icon == expected.icon)
     #expect(actual.url == expected.url)
     #expect(actual.version == expected.version)
+    #expect(actual.connectionRevision == expected.connectionRevision)
   }
 
   // MARK: - Compatibility
@@ -374,9 +378,11 @@ struct ConnectionStoreTests {
   @Test func onDiskFormatUnchanged() throws {
     let serversSuite = TestDefaults.makeSuite()
     let recordsSuite = TestDefaults.makeSuite()
+    let serverID = try #require(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
+    let revision = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
     let server = makeConfig(
-      label: "Legacy", icon: "star", url: "http://legacy.local/admin", version: .v5)
-    let serverID = server.id
+      id: serverID, label: "Legacy", icon: "star", url: "http://legacy.local/admin", version: .v5,
+      connectionRevision: revision)
     let records = [
       TempUnblockRecord(
         domain: "Legacy.Example",
@@ -394,9 +400,17 @@ struct ConnectionStoreTests {
     #expect(recordsKey.name == "tempUnblocks-\(serverID.uuidString)")
 
     // `Defaults` stores each Codable element as a sorted-key JSON string, so
-    // the raw value is an array of strings.
-    let seededServers = [try defaultsJSONString(server)]
-    let seededRecords = [try defaultsJSONString(records[0])]
+    // the raw value is an array of strings. These are the historical bytes
+    // pinned as literals: re-encoding the current models here would let a
+    // field rename round-trip unnoticed.
+    let pinnedServerJSON = Data(
+      #"{"connectionRevision":"AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE","icon":"star","id":"11111111-2222-3333-4444-555555555555","label":"Legacy","url":"http:\/\/legacy.local\/admin","version":"v5"}"#
+        .utf8)
+    let pinnedRecordJSON = Data(
+      #"{"domain":"Legacy.Example","durationSeconds":3600,"pendingRemoval":true,"retryCount":2,"startDateUTC":721692800,"uuid":"legacy-token"}"#
+        .utf8)
+    let seededServers = [String(decoding: pinnedServerJSON, as: UTF8.self)]
+    let seededRecords = [String(decoding: pinnedRecordJSON, as: UTF8.self)]
     setRawDefaultsValue(seededServers, for: serversKey)
     setRawDefaultsValue(seededRecords, for: recordsKey)
 
@@ -407,7 +421,6 @@ struct ConnectionStoreTests {
     let loadedServers = connections.loadServers()
     #expect(loadedServers.count == 1)
     expectConfigEquals(loadedServers[0], server)
-    #expect(loadedServers[0].connectionRevision == server.connectionRevision)
 
     let loadedRecords = tempUnblocks.loadTemporaryUnblocks(for: serverID)
     #expect(loadedRecords.count == 1)
@@ -466,12 +479,4 @@ struct ConnectionStoreTests {
     #expect(actual.pendingRemoval == expected.pendingRemoval)
     #expect(actual.retryCount == expected.retryCount)
   }
-}
-
-/// Encodes one value exactly as `Defaults` stores a Codable element.
-private func defaultsJSONString<Value: Encodable>(_ value: Value) throws -> String {
-  let encoder = JSONEncoder()
-  encoder.outputFormatting = .sortedKeys
-  let data = try encoder.encode(value)
-  return try #require(String(data: data, encoding: .utf8))
 }

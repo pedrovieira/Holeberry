@@ -716,7 +716,6 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     }
     mock.addDomainStub = .success(.added)
     mock.deleteDomainStub = .success(())
-    let (suiteName, suite) = TestDefaults.makeNamedSuite()
 
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock, storage: nil, retrySleep: { _ in }, sleep: { _ in })
@@ -728,10 +727,8 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
       await eventually { mock.deleteDomainCallCount == 1 },
       "an in-memory record must still get an expiry timer")
 
-    let persistedKeys = (suite.persistentDomain(forName: suiteName) ?? [:]).keys
-    #expect(
-      !persistedKeys.contains { $0.hasPrefix("tempUnblocks-") },
-      "a decorator without a store must not write temporary records")
+    // With `storage: nil` the decorator holds no defaults reference, so it
+    // cannot write the record anywhere.
 
     // A second decorator with no store restores nothing at init.
     let secondMock = MockPiholeAPI()

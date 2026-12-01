@@ -209,6 +209,12 @@ struct PiholeServiceFactoryTests {
     )
     let config = ServerConfig(label: "Test", url: "http://test.local", version: .v6)
     session.asyncHandler = { request in
+      if request.httpMethod == "DELETE" {
+        #expect(request.url?.path == "/api/domains/allow/exact/factory.example")
+        return (
+          Data(), HTTPURLResponse(url: request.url!, statusCode: 204, httpVersion: nil, headerFields: nil)!
+        )
+      }
       #expect(request.url?.path == "/api/domains/allow/exact")
       let body = #"{"processed":{"success":[{"item":"factory.example"}],"errors":[]}}"#
       return (
@@ -225,6 +231,11 @@ struct PiholeServiceFactoryTests {
     #expect(tempUnblocks.saveTemporaryUnblocksLastArgs?.serverID == config.id)
     let saved = tempUnblocks.temporaryUnblocks[config.id] ?? []
     #expect(saved.contains { $0.domain == "factory.example" })
+
+    // Deleting through the returned managed interface cancels its expiry task
+    // and removes the stored cleanup record.
+    try await service.deleteDomain("factory.example", from: .allow)
+    #expect(tempUnblocks.temporaryUnblocks[config.id]?.isEmpty == true)
   }
 
 }

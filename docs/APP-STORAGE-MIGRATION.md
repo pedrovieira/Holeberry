@@ -35,11 +35,12 @@ flowchart TB
     M -->|"Copy credentials"| SK
     M -->|"Record activation last"| LD
 
-    SD -->|"Servers"| S["AppStorage<br/>after successful activation"]
+    SD -->|"Servers"| S["ConcreteConnectionStore<br/>after successful activation"]
     SK -->|"Credentials"| S
-    LD -->|"Temporary unblocks stay local"| S
+    LD -->|"Temporary unblocks stay local"| T["ConcreteTempUnblockStore<br/>app-local defaults"]
 
     S --> A["Server manager<br/>Services, settings, polling"]
+    T --> A
     SD -->|"Validate completed copy"| W["Widget"]
     SK -->|"Read without prompting"| W
 ```
@@ -132,7 +133,7 @@ flowchart TB
     Withdraw["2. Withdraw completion<br/>Set shared completion marker to 0"]
     Copy["3. Copy<br/>Remove stale shared credentials<br/>Write current legacy servers and credentials"]
     Publish["4. Publish and verify<br/>Set shared completion marker to 1<br/>Validate the completed copy again"]
-    Activate["5. Activate<br/>Build shared AppStorage<br/>Set app-local activation record to 1"]
+    Activate["5. Activate<br/>Build shared ConcreteConnectionStore<br/>Set app-local activation record to 1"]
 
     Prepare --> Withdraw --> Copy --> Publish --> Activate
     Activate --> Ready["Return shared storage<br/>Reload widget timelines<br/>Continue app initialization"]
@@ -175,7 +176,7 @@ Successful migration does not purge legacy originals. Clearing a saved password 
 | Composition and launch outcome | [HoleberryApp.swift](../Sources/Holeberry/App/HoleberryApp.swift), [AppStorageStartup.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/AppStorageStartup.swift) |
 | Activation, copying, and legacy validation | [StorageLegacyMigrator.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/Migration/StorageLegacyMigrator.swift), [StorageLegacyCopyEngine.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/Migration/StorageLegacyCopyEngine.swift), [StorageLegacyStore.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/Migration/StorageLegacyStore.swift) |
 | Persisted keys and snapshot validation | [DefaultsKeys.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/DefaultsKeys.swift), [PersistedStartupValue.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/PersistedStartupValue.swift), [SharedStorageValidation.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/SharedStorageValidation.swift) |
-| Storage adapter and keychain configuration | [AppStorage.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/AppStorage.swift), [KeychainManager.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/KeychainManager.swift), [Bundle+Extensions.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Utils/Bundle+Extensions.swift) |
+| Storage adapter and keychain configuration | [ConnectionCapabilities.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/ConnectionCapabilities.swift), [ConcreteConnectionStore.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/ConcreteConnectionStore.swift), [TempUnblockStore.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/TempUnblockStore.swift), [UnavailableConnectionStore.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/UnavailableConnectionStore.swift), [KeychainManager.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/KeychainManager.swift), [Bundle+Extensions.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Utils/Bundle+Extensions.swift) |
 | Widget reads | [SharedStorageReader.swift](../Packages/HoleberryCore/Sources/HoleberryCore/Persistence/SharedStorageReader.swift), [QueryStatisticsProvider.swift](../Sources/HoleberryWidgets/QueryStatisticsProvider.swift) |
 
 Regression coverage lives in [AppStorageStartupTests.swift](../Packages/HoleberryCore/Tests/HoleberryCoreTests/AppStorageStartupTests.swift), [SharedStorageReaderTests.swift](../Packages/HoleberryCore/Tests/HoleberryCoreTests/SharedStorageReaderTests.swift), [StorageLegacyMigratorTests.swift](../Packages/HoleberryCore/Tests/HoleberryCoreTests/Utils/StorageLegacyMigratorTests.swift), and [SharedStorageMigrationTests.swift](../Packages/HoleberryCore/Tests/HoleberryCoreTests/Utils/SharedStorageMigrationTests.swift). These cover fallback and recovery, activation write order, refresh after fallback, and use of the validated snapshots. They do not establish that every signed historical installation can import its keychain items without user interaction.

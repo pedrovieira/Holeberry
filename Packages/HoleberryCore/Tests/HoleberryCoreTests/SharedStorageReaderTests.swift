@@ -211,7 +211,9 @@ struct SharedStorageReaderTests {
 
   @Test func connectionReaderReadsSameServersAndCredentials() throws {
     let harness = ReaderHarness()
-    let server = ServerConfig(label: "Shared", url: "http://shared.local", version: .v6)
+    let server = ServerConfig(
+      label: "Shared", icon: "star", url: "http://shared.local", version: .v6,
+      connectionRevision: UUID())
     Defaults[.servers(suite: harness.sharedSuite)] = [server]
     Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
     try harness.keychain.saveCredential("shared-secret", for: server.id)
@@ -219,8 +221,14 @@ struct SharedStorageReaderTests {
     let reader = try harness.reader.openConnectionReader()
     let store = ConcreteConnectionStore(serversSuite: harness.sharedSuite, keychain: harness.keychain)
 
-    #expect(reader.loadServers().map(\.id) == store.loadServers().map(\.id))
-    #expect(try reader.readCredential(for: server.id) == store.readCredential(for: server.id))
+    let readerServers = reader.loadServers()
+    let storeServers = store.loadServers()
+    #expect(readerServers.count == 1)
+    #expect(storeServers.count == 1)
+    let readerServer = try #require(readerServers.first)
+    let storeServer = try #require(storeServers.first)
+    expectConfigEquals(readerServer, storeServer)
+    expectConfigEquals(readerServer, server)
     #expect(try reader.readCredential(for: server.id) == "shared-secret")
   }
 
@@ -273,6 +281,16 @@ struct SharedStorageReaderTests {
 }
 
 // MARK: - Test Support
+
+/// `ServerConfig` equality compares identities only, so compare every field.
+private func expectConfigEquals(_ actual: ServerConfig, _ expected: ServerConfig) {
+  #expect(actual.id == expected.id)
+  #expect(actual.label == expected.label)
+  #expect(actual.icon == expected.icon)
+  #expect(actual.url == expected.url)
+  #expect(actual.version == expected.version)
+  #expect(actual.connectionRevision == expected.connectionRevision)
+}
 
 private enum ReaderTestError: Error, Equatable {
   case sharedLocationUnavailable
