@@ -7,13 +7,13 @@ import Testing
 @MainActor
 @Suite("PiholeServerManager CRUD")
 struct PiholeServerManagerCRUDTests {
-  private let storage = MockAppStorage()
+  private let storage = MockConnectionStore()
   private let mockServiceFactory = MockPiholeServiceFactory()
   private let mockVersionDetector = MockPiholeVersionDetector()
 
   private func makeManager() -> PiholeServerManager {
     PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory()
@@ -237,7 +237,7 @@ struct PiholeServerManagerCRUDTests {
     defer { mockServiceFactory.buildServiceStub = nil }
 
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
@@ -284,15 +284,6 @@ struct PiholeServerManagerCRUDTests {
       "an unreadable credential still yields a service so the UI can offer re-authentication")
   }
 
-  @Test("loadServers forwards the injected storage instance")
-  func loadServersForwardsStorage() {
-    storage.servers = [ServerConfig(label: "Test", url: "http://test.com", version: .v6)]
-
-    _ = makeManager()
-
-    #expect(isSameStorageInstance(mockServiceFactory.buildServiceLastStorage, storage))
-  }
-
   @Test("checkServer reports missingCredential when no credential is stored")
   func checkServerReportsMissingCredentialWhenNoneStored() async {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
@@ -331,7 +322,7 @@ struct PiholeServerManagerCRUDTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     return PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory()
@@ -448,39 +439,27 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.servers.first?.id == config.id)
   }
 
-  @Test("addServer forwards the same storage instance to the factory")
-  func addServerForwardsStorage() async throws {
+  @Test("addServer forwards the credential and saves the configuration")
+  func addServerForwardsCredentialAndSaves() async throws {
     let manager = makeManager()
 
     try await manager.addServer(label: "Test", url: "http://test.com", credential: "secret")
 
-    #expect(isSameStorageInstance(mockServiceFactory.buildServiceLastStorage, storage))
     #expect(mockServiceFactory.buildServiceLastCredential == "secret")
     #expect(storage.servers.count == 1)
   }
 
-  @Test("delete server keeps other storage categories intact")
-  func deleteServerKeepsTemporaryRecords() {
+  @Test("delete server removes the configuration and its credential")
+  func deleteServerRemovesConfigurationAndCredential() {
     let manager = makeManager()
     let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     manager.servers = [server]
     storage.credentials[server.id] = "secret"
-    let record = TempUnblockRecord(
-      domain: "kept.example",
-      uuid: "kept-token",
-      startDateUTC: Date(timeIntervalSince1970: 1_700_006_000),
-      durationSeconds: 600
-    )
-    storage.temporaryUnblocks[server.id] = [record]
 
     manager.deleteServer(id: server.id)
 
     #expect(storage.servers.isEmpty)
     #expect(storage.credentials[server.id] == nil)
-    #expect(
-      storage.temporaryUnblocks[server.id]?.map(\.uuid) == ["kept-token"],
-      "deleting a configuration must not delete temporary-unblock records"
-    )
   }
 
   @Test("verifyCredential builds a bare client with the probe credential")
@@ -513,7 +492,7 @@ struct PiholeServerManagerCRUDTests {
     mockServiceFactory.buildServiceStub = original
     var changes = 0
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
@@ -552,7 +531,7 @@ struct PiholeServerManagerCRUDTests {
     storage.credentials[config.id] = "old-password"
     var changes = 0
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
@@ -584,13 +563,6 @@ struct PiholeServerManagerCRUDTests {
       Issue.record("No server")
       return
     }
-    let record = TempUnblockRecord(
-      domain: "survivor.example",
-      uuid: "survivor-token",
-      startDateUTC: Date(timeIntervalSince1970: 1_700_008_000),
-      durationSeconds: 900
-    )
-    storage.temporaryUnblocks[id] = [record]
     storage.deleteCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
 
     #expect(manager.deleteServer(id: id) == false)
@@ -601,9 +573,6 @@ struct PiholeServerManagerCRUDTests {
     #expect(
       storage.credentials[id] == "old-password",
       "a failed credential delete keeps the stored credential")
-    #expect(
-      storage.temporaryUnblocks[id]?.map(\.uuid) == ["survivor-token"],
-      "temporary-unblock records are untouched")
   }
 
   @Test("verifyCredential succeeds and closes the probe service")
@@ -784,7 +753,7 @@ struct PiholeServerManagerCRUDTests {
     let factory = MockPiholeServiceFactory()
     factory.buildServiceStub = service
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -811,11 +780,11 @@ struct PiholeServerManagerOperationsTests {
   private let mockService2 = MockPiholeService(
     id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
   private let mockServiceFactory = MockPiholeServiceFactory()
-  private let storage = MockAppStorage()
+  private let storage = MockConnectionStore()
 
   private func makeManager() -> PiholeServerManager {
     PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -971,7 +940,7 @@ struct PiholeServerManagerOperationsTests {
   @Test("Empty all-server requests return no results")
   func emptyServers() async {
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -1074,19 +1043,17 @@ struct PiholeServerManagerStorageTests {
   private let detector = MockPiholeVersionDetector()
   private let sharedData = TestDefaults.makeNamedSuite()
   private var sharedDataSuite: UserDefaults { sharedData.suite }
-  private let appLocalSuite = TestDefaults.makeSuite()
 
-  private func makeStorage() -> ConcreteAppStorage {
-    ConcreteAppStorage(
-      sharedDataSuite: sharedDataSuite,
-      appLocalSuite: appLocalSuite,
+  private func makeStorage() -> ConcreteConnectionStore {
+    ConcreteConnectionStore(
+      serversSuite: sharedDataSuite,
       keychain: keychain
     )
   }
 
-  private func makeManager(_ storage: any AppStorageProviding) -> PiholeServerManager {
+  private func makeManager(_ storage: any ConnectionStoring) -> PiholeServerManager {
     PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: detector,
       urlSessionFactory: MockURLSessionFactory()
@@ -1119,7 +1086,6 @@ struct PiholeServerManagerStorageTests {
     #expect(forwarded.url == "http://first.local")
     #expect(forwarded.version == .v5)
     #expect(factory.buildServiceLastCredential == "first-secret")
-    #expect(isSameStorageInstance(factory.buildServiceLastStorage, storage))
 
     // Another process replaces the stored configuration while the app runs.
     let second = ServerConfig(
@@ -1140,7 +1106,6 @@ struct PiholeServerManagerStorageTests {
     #expect(reloadedForwarded.url == "http://second.local:8443")
     #expect(reloadedForwarded.version == .v6)
     #expect(factory.buildServiceLastCredential == "second-secret")
-    #expect(isSameStorageInstance(factory.buildServiceLastStorage, storage))
   }
 
   @Test("update and save preserve icons and order across reloads")

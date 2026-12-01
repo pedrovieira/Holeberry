@@ -195,9 +195,102 @@ struct SharedStorageReaderTests {
     #expect(try harness.reader.servers().map(\.id) == [server.id])
     #expect(harness.legacySuite.string(forKey: activationKey) == "invalid")
   }
+
+  // MARK: - Read-only connection reader
+
+  @Test func connectionReaderIsNotAWriter() throws {
+    let harness = ReaderHarness()
+    Defaults[.servers(suite: harness.sharedSuite)] = []
+    Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
+
+    let reader = try harness.reader.openConnectionReader()
+
+    #expect((reader as? any ConnectionStoring) == nil)
+    #expect((reader as? any TempUnblockStoring) == nil)
+  }
+
+  @Test func connectionReaderReadsSameServersAndCredentials() throws {
+    let harness = ReaderHarness()
+    let server = ServerConfig(
+      label: "Shared", icon: "star", url: "http://shared.local", version: .v6,
+      connectionRevision: UUID())
+    Defaults[.servers(suite: harness.sharedSuite)] = [server]
+    Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
+    try harness.keychain.saveCredential("shared-secret", for: server.id)
+
+    let reader = try harness.reader.openConnectionReader()
+    let store = ConcreteConnectionStore(serversSuite: harness.sharedSuite, keychain: harness.keychain)
+
+    let readerServers = reader.loadServers()
+    let storeServers = store.loadServers()
+    #expect(readerServers.count == 1)
+    #expect(storeServers.count == 1)
+    let readerServer = try #require(readerServers.first)
+    let storeServer = try #require(storeServers.first)
+    expectConfigEquals(readerServer, storeServer)
+    expectConfigEquals(readerServer, server)
+    #expect(try reader.readCredential(for: server.id) == "shared-secret")
+  }
+
+  @Test func connectionReaderRequiresReadiness() {
+    let pending = ReaderHarness()
+    #expect(throws: SharedStorageReaderError.notReady) {
+      try pending.reader.openConnectionReader()
+    }
+    #expect(pending.sharedStorage.keychainCallCount == 0)
+
+    let unsupported = ReaderHarness()
+    let version = SharedStorageValidation.currentVersion + 1
+    Defaults[.sharedStorageMigrationVersion(suite: unsupported.sharedSuite)] = version
+    #expect(throws: SharedStorageReadinessError.unsupportedCompletionVersion(version)) {
+      try unsupported.reader.openConnectionReader()
+    }
+    #expect(unsupported.sharedStorage.keychainCallCount == 0)
+
+    let missing = ReaderHarness()
+    Defaults[.sharedStorageMigrationVersion(suite: missing.sharedSuite)] = SharedStorageValidation.currentVersion
+    #expect(throws: SharedStorageReadinessError.missingServerConfiguration) {
+      try missing.reader.openConnectionReader()
+    }
+    #expect(missing.sharedStorage.keychainCallCount == 0)
+
+    let malformed = ReaderHarness()
+    Defaults[.sharedStorageMigrationVersion(suite: malformed.sharedSuite)] = SharedStorageValidation.currentVersion
+    setRawDefaultsValue("not-an-array", for: Defaults.Keys.servers(suite: malformed.sharedSuite))
+    #expect(throws: SharedStorageReadinessError.malformedServerConfiguration) {
+      try malformed.reader.openConnectionReader()
+    }
+    #expect(malformed.sharedStorage.keychainCallCount == 0)
+
+    let unavailableLocation = ReaderHarness()
+    unavailableLocation.sharedStorage.locationError = ReaderTestError.sharedLocationUnavailable
+    #expect(throws: ReaderTestError.sharedLocationUnavailable) {
+      try unavailableLocation.reader.openConnectionReader()
+    }
+    #expect(unavailableLocation.sharedStorage.keychainCallCount == 0)
+
+    let unavailableKeychain = ReaderHarness()
+    Defaults[.servers(suite: unavailableKeychain.sharedSuite)] = []
+    Defaults[.sharedStorageMigrationVersion(suite: unavailableKeychain.sharedSuite)] =
+      SharedStorageValidation.currentVersion
+    unavailableKeychain.sharedStorage.keychainError = ReaderTestError.sharedKeychainUnavailable
+    #expect(throws: ReaderTestError.sharedKeychainUnavailable) {
+      try unavailableKeychain.reader.openConnectionReader()
+    }
+  }
 }
 
 // MARK: - Test Support
+
+/// `ServerConfig` equality compares identities only, so compare every field.
+private func expectConfigEquals(_ actual: ServerConfig, _ expected: ServerConfig) {
+  #expect(actual.id == expected.id)
+  #expect(actual.label == expected.label)
+  #expect(actual.icon == expected.icon)
+  #expect(actual.url == expected.url)
+  #expect(actual.version == expected.version)
+  #expect(actual.connectionRevision == expected.connectionRevision)
+}
 
 private enum ReaderTestError: Error, Equatable {
   case sharedLocationUnavailable
@@ -209,7 +302,6 @@ private final class ReaderHarness {
   let sharedSuite: UserDefaults
   let legacySuite: UserDefaults
   let legacySuiteName: String
-  let appLocalSuite = TestDefaults.makeSuite()
   let keychain = MockKeychainManager()
   let sharedStorage: StubSharedStorage
   let reader: SharedStorageReader
@@ -225,7 +317,7 @@ private final class ReaderHarness {
       location: SharedStorageLocation(suite: shared.suite, suiteName: shared.name),
       keychain: keychain
     )
-    reader = SharedStorageReader(sharedStorage: sharedStorage, appLocalSuite: appLocalSuite)
+    reader = SharedStorageReader(sharedStorage: sharedStorage)
   }
 
   var sharedMarker: Int {

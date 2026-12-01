@@ -13,7 +13,7 @@ struct ConnectionSwapInFlightTests {
   @MainActor
   private final class Fixture {
     let suite: UserDefaults
-    let storage: ConcreteAppStorage
+    let tempStore: ConcreteTempUnblockStore
     let oldClient: MockPiholeAPI
     let newClient: MockPiholeAPI
     let expiryGate: CallGate
@@ -24,8 +24,8 @@ struct ConnectionSwapInFlightTests {
     init() {
       let suite = TestDefaults.makeSuite()
       self.suite = suite
-      let storage = makeTestStorage(appLocalSuite: suite)
-      self.storage = storage
+      let tempStore = makeTestTempUnblockStore(suite: suite)
+      self.tempStore = tempStore
       let oldClient = MockPiholeAPI()
       self.oldClient = oldClient
       let newClient = MockPiholeAPI(id: oldClient.id)
@@ -38,7 +38,7 @@ struct ConnectionSwapInFlightTests {
       self.notificationCenter = notificationCenter
       self.decorator = TemporaryUnblockPiholeServiceDecorator(
         service: oldClient,
-        storage: storage,
+        storage: tempStore,
         notificationCenter: notificationCenter,
         retrySleep: { _ in await retryGate.wait() },
         sleep: { _ in await expiryGate.wait() }
@@ -46,7 +46,7 @@ struct ConnectionSwapInFlightTests {
     }
 
     var records: [TempUnblockRecord] {
-      storage.loadTemporaryUnblocks(for: oldClient.id)
+      tempStore.loadTemporaryUnblocks(for: oldClient.id)
     }
 
     func observeExpiry(_ posted: PostedDomains) -> any NSObjectProtocol {

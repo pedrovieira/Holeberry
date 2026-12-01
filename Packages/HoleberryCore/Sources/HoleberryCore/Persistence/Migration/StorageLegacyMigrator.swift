@@ -4,9 +4,9 @@ import Foundation
 /// Migration outcome and writable storage.
 public enum StorageLegacyMigrationResult {
   /// Shared storage was already active; the writer is ready.
-  case alreadyActive(any AppStorageProviding)
+  case alreadyActive(any ConnectionStoring)
   /// Shared storage became active; the writer is ready.
-  case activatedNow(any AppStorageProviding)
+  case activatedNow(any ConnectionStoring)
 }
 
 /// Why `runIfNeeded` failed to prepare shared storage.
@@ -48,26 +48,22 @@ public protocol StorageLegacyMigrating {
 public struct StorageLegacyMigrator: StorageLegacyMigrating {
   private let legacySuite: UserDefaults
   private let legacySuiteName: String
-  private let appLocalSuite: UserDefaults
   private let legacyKeychain: any KeychainManaging
   private let shared: any SharedStorageProviding
 
   /// - Parameters:
   ///   - legacySuite: Pre-App-Group server store.
   ///   - legacySuiteName: Persistent domain of `legacySuite`.
-  ///   - appLocalSuite: Temporary-unblock records, kept app-local by the shared writer.
   ///   - legacyKeychain: Original credentials for migrated connections.
   ///   - shared: App Group location and shared credential store.
   public init(
     legacySuite: UserDefaults,
     legacySuiteName: String,
-    appLocalSuite: UserDefaults,
     legacyKeychain: any KeychainManaging,
     shared: any SharedStorageProviding
   ) {
     self.legacySuite = legacySuite
     self.legacySuiteName = legacySuiteName
-    self.appLocalSuite = appLocalSuite
     self.legacyKeychain = legacyKeychain
     self.shared = shared
   }
@@ -89,7 +85,7 @@ public struct StorageLegacyMigrator: StorageLegacyMigrating {
   /// Prepares a writer for a completed shared copy. Positive or unreadable activation
   /// forbids fallback: all failures require recovery. Pending copies use `pendingCause`;
   /// other failures retain their cause.
-  private func prepareExistingSharedStore(pendingCause: any Error) throws -> any AppStorageProviding {
+  private func prepareExistingSharedStore(pendingCause: any Error) throws -> any ConnectionStoring {
     let location: SharedStorageLocation
     let readiness: SharedStorageReadiness
     do {
@@ -181,10 +177,9 @@ public struct StorageLegacyMigrator: StorageLegacyMigrating {
   private func makeStore(
     location: SharedStorageLocation,
     keychain: any KeychainManaging
-  ) -> any AppStorageProviding {
-    ConcreteAppStorage(
-      sharedDataSuite: location.suite,
-      appLocalSuite: appLocalSuite,
+  ) -> any ConnectionStoring {
+    ConcreteConnectionStore(
+      serversSuite: location.suite,
       keychain: keychain,
       legacyKeychain: legacyKeychain
     )

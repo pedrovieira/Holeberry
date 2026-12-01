@@ -16,7 +16,6 @@ final class MockPiholeServiceFactory: PiholeServiceFactory {
   private(set) var buildServiceCallCount = 0
   private(set) var buildServiceLastConfig: ServerConfig?
   private(set) var buildServiceLastCredential: String?
-  private(set) var buildServiceLastStorage: (any AppStorageProviding)?
   private(set) var buildServiceLastSession: (any HTTPRequestable)?
 
   var buildClientStub: (any PiholeAPIProviding)?
@@ -53,14 +52,12 @@ final class MockPiholeServiceFactory: PiholeServiceFactory {
     config: ServerConfig,
     credential: String,
     session: any HTTPRequestable,
-    storage: any AppStorageProviding,
     executionMode: ServiceExecutionMode
   ) throws -> any PiholeServiceProviding {
     buildServiceCallCount += 1
     buildServiceExecutionModes.append(executionMode)
     buildServiceLastConfig = config
     buildServiceLastCredential = credential
-    buildServiceLastStorage = storage
     buildServiceLastSession = session
     if let buildServiceError {
       throw buildServiceError

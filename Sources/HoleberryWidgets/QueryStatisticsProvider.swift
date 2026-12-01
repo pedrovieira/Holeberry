@@ -33,16 +33,17 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   @MainActor
   private func loadEntry(now: Date, scope: ServerScope) async -> QueryStatisticsEntry {
     let reader = SharedStorageReader()
-    let storage: any AppStorageProviding
+    let storage: any ConnectionStoring
     do {
       storage = try reader.openStorage()
     } catch {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: ConcretePiholeServiceFactory(
-        authSessionFactory: ConcreteAuthSessionFactory()
+        authSessionFactory: ConcreteAuthSessionFactory(),
+        tempUnblockStore: nil
       ),
       versionDetector: PiholeVersionDetector(),
       urlSessionFactory: ConcreteURLSessionFactory(),

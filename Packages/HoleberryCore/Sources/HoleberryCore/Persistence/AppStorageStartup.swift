@@ -12,9 +12,9 @@ public enum AppStorageStartupStatus: Equatable {
 public final class AppStorageStartup {
   public enum Outcome {
     /// Shared storage is ready and authoritative.
-    case shared(any AppStorageProviding, activatedNow: Bool)
+    case shared(any ConnectionStoring, activatedNow: Bool)
     /// Shared storage is not activated. Legacy storage serves this launch.
-    case legacy(any AppStorageProviding, cause: any Error)
+    case legacy(any ConnectionStoring, cause: any Error)
     /// No store passed validation. Settings are not available for this launch.
     case setupFailure(any Error)
 
@@ -29,7 +29,7 @@ public final class AppStorageStartup {
       }
     }
 
-    public var storage: (any AppStorageProviding)? {
+    public var storage: (any ConnectionStoring)? {
       switch self {
       case .shared(let storage, _):
         return storage
@@ -65,20 +65,17 @@ public final class AppStorageStartup {
   private let migrator: any StorageLegacyMigrating
   private let legacySuite: UserDefaults
   private let legacySuiteName: String
-  private let appLocalSuite: UserDefaults
   private let legacyKeychain: any KeychainManaging
 
   public init(
     migrator: any StorageLegacyMigrating,
     legacySuite: UserDefaults,
     legacySuiteName: String,
-    appLocalSuite: UserDefaults,
     legacyKeychain: any KeychainManaging
   ) {
     self.migrator = migrator
     self.legacySuite = legacySuite
     self.legacySuiteName = legacySuiteName
-    self.appLocalSuite = appLocalSuite
     self.legacyKeychain = legacyKeychain
   }
 
@@ -123,11 +120,10 @@ public final class AppStorageStartup {
     } catch {
       return .setupFailure(error)
     }
-    // Delete credentials only from legacy; keep unblock records app-local.
+    // Delete credentials only from legacy.
     return .legacy(
-      ConcreteAppStorage(
-        sharedDataSuite: legacySuite,
-        appLocalSuite: appLocalSuite,
+      ConcreteConnectionStore(
+        serversSuite: legacySuite,
         keychain: legacyKeychain
       ),
       cause: cause

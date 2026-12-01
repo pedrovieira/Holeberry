@@ -18,9 +18,8 @@ struct PiholeServerManagerPersistentChangeTests {
     try legacy.saveCredential("original-secret", for: server.id)
     try shared.saveCredential("shared-secret", for: server.id)
     let manager = PiholeServerManager(
-      storage: ConcreteAppStorage(
-        sharedDataSuite: suite,
-        appLocalSuite: TestDefaults.makeSuite(),
+      connectionStore: ConcreteConnectionStore(
+        serversSuite: suite,
         keychain: shared,
         legacyKeychain: legacy
       ),
@@ -48,15 +47,14 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try legacy.saveCredential("original-secret", for: server.id)
     try shared.saveCredential("shared-secret", for: server.id)
-    let storage = ConcreteAppStorage(
-      sharedDataSuite: suite,
-      appLocalSuite: TestDefaults.makeSuite(),
+    let storage = ConcreteConnectionStore(
+      serversSuite: suite,
       keychain: shared,
       legacyKeychain: legacy
     )
     var changes = 0
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -89,14 +87,13 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try legacyKeychain.saveCredential("original-secret", for: server.id)
     try sharedKeychain.saveCredential("shared-secret", for: server.id)
-    let storage = ConcreteAppStorage(
-      sharedDataSuite: suite,
-      appLocalSuite: TestDefaults.makeSuite(),
+    let storage = ConcreteConnectionStore(
+      serversSuite: suite,
       keychain: sharedKeychain,
       legacyKeychain: legacyKeychain
     )
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -304,11 +301,11 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
     let oldConfigs = Defaults[.servers(suite: suite)]
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     var snapshots: [PersistentChangeSnapshot] = []
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -345,10 +342,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), label: "Home", url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("rejected-secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -391,10 +388,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -422,10 +419,10 @@ struct PiholeServerManagerPersistentChangeTests {
       id: UUID(), label: "Old", url: "http://pihole.local", version: .v6, connectionRevision: revision)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -454,10 +451,10 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
     keychain.saveErrorStub = PersistentChangeTestError()
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -483,10 +480,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -517,10 +514,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), label: "Old", url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -552,10 +549,10 @@ struct PiholeServerManagerPersistentChangeTests {
     #expect(precomposed == decomposed)
     #expect(!Array(precomposed.utf8).elementsEqual(decomposed.utf8))
     try keychain.saveCredential(precomposed, for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -585,10 +582,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("same-secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -618,10 +615,10 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
     keychain.deleteErrorStub = PersistentChangeTestError()
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -647,10 +644,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), label: "Home", url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
-    let storage = makeTestStorage(
-      appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain)
+    let storage = makeTestConnectionStore(
+      sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      storage: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -686,8 +683,8 @@ struct PiholeServerManagerPersistentChangeTests {
     persistentChangeHandler: @escaping () -> Void = {}
   ) -> PiholeServerManager {
     PiholeServerManager(
-      storage: makeTestStorage(
-        appLocalSuite: TestDefaults.makeSuite(), sharedData: suite, keychain: keychain),
+      connectionStore: makeTestConnectionStore(
+        sharedData: suite, keychain: keychain),
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: versionDetector,
       urlSessionFactory: MockURLSessionFactory(),

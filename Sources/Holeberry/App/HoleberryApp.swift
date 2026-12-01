@@ -43,16 +43,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   // MARK: - Composition Root (lazy var dependency graph)
 
   private lazy var appStorage = makeAppStorage()
+  private lazy var tempUnblockStore = ConcreteTempUnblockStore(suite: .standard)
   private lazy var authFactory = ConcreteAuthSessionFactory()
   private lazy var serviceFactory = ConcretePiholeServiceFactory(
-    authSessionFactory: authFactory
+    authSessionFactory: authFactory,
+    tempUnblockStore: tempUnblockStore
   )
   private lazy var versionDetector = PiholeVersionDetector()
   private lazy var urlSessionFactory = ConcreteURLSessionFactory()
   private lazy var serverManager: PiholeServerManager = {
     let writesSharedStore = appStorage.status == .shared
     return PiholeServerManager(
-      storage: appStorage.storage ?? UnavailableAppStorage(),
+      connectionStore: appStorage.storage ?? UnavailableConnectionStore(),
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: urlSessionFactory,
@@ -235,7 +237,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     let migrator = StorageLegacyMigrator(
       legacySuite: legacySuite,
       legacySuiteName: legacySuiteName,
-      appLocalSuite: .standard,
       legacyKeychain: legacyKeychain,
       shared: BundleSharedStorage.app
     )
@@ -243,7 +244,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       migrator: migrator,
       legacySuite: legacySuite,
       legacySuiteName: legacySuiteName,
-      appLocalSuite: .standard,
       legacyKeychain: legacyKeychain
     ).start()
     if let problem = outcome.problem {
