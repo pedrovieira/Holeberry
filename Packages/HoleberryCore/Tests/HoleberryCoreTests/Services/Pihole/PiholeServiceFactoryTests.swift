@@ -12,8 +12,11 @@ struct PiholeServiceFactoryTests {
     let session = MockURLSession()
     let mockAuthFactory = MockAuthSessionFactory()
     mockAuthFactory.stubbedProvider = MockAuthSessionProvider()
-    let factory = ConcretePiholeServiceFactory(authSessionFactory: mockAuthFactory)
     let suite = TestDefaults.makeSuite()
+    let factory = ConcretePiholeServiceFactory(
+      authSessionFactory: mockAuthFactory,
+      tempUnblocks: makeTestTempUnblockStore(suite: suite)
+    )
     let config = ServerConfig(label: "Test", url: "http://test.local", version: version)
     let key = Defaults.Keys.tempUnblocks(for: config.id, suite: suite)
     defer { Defaults[key] = [] }
@@ -59,7 +62,7 @@ struct PiholeServiceFactoryTests {
     }
     let service: any PiholeServiceProviding = try factory.buildService(
       config: config, credential: "api-token", session: session,
-      storage: makeTestStorage(appLocalSuite: suite), executionMode: .application
+      executionMode: .application
     )
     #expect(service.id == config.id)
     #expect(service.label == "Test")
@@ -96,13 +99,16 @@ struct PiholeServiceFactoryTests {
     let session = MockURLSession()
     let mockAuthFactory = MockAuthSessionFactory()
     mockAuthFactory.stubbedProvider = MockAuthSessionProvider()
-    let factory = ConcretePiholeServiceFactory(authSessionFactory: mockAuthFactory)
     let sharedDataSuite = TestDefaults.makeSuite()
-    let appLocalSuite = TestDefaults.makeSuite()
+    let recordsSuite = TestDefaults.makeSuite()
+    let factory = ConcretePiholeServiceFactory(
+      authSessionFactory: mockAuthFactory,
+      tempUnblocks: makeTestTempUnblockStore(suite: recordsSuite)
+    )
     let config = ServerConfig(label: "Test", url: "http://restore.local", version: version)
     // Configurations use a different suite from temporary records.
     Defaults[.servers(suite: sharedDataSuite)] = [config]
-    Defaults[.servers(suite: appLocalSuite)] = [
+    Defaults[.servers(suite: recordsSuite)] = [
       ServerConfig(label: "Wrong Suite", url: "http://wrong.local", version: .v6)
     ]
     // Started a minute ago with an hour duration, so the record is live: the
@@ -116,12 +122,11 @@ struct PiholeServiceFactoryTests {
       pendingRemoval: false,
       retryCount: 1
     )
-    Defaults[.tempUnblocks(for: config.id, suite: appLocalSuite)] = [record]
-    let storage = makeTestStorage(
-      appLocalSuite: appLocalSuite, sharedData: sharedDataSuite)
+    Defaults[.tempUnblocks(for: config.id, suite: recordsSuite)] = [record]
+    let storage = makeTestConnectionStore(sharedData: sharedDataSuite)
 
     let service = try factory.buildService(
-      config: config, credential: "api-token", session: session, storage: storage,
+      config: config, credential: "api-token", session: session,
       executionMode: .application)
 
     #expect(
@@ -132,7 +137,7 @@ struct PiholeServiceFactoryTests {
 
     // Init restored the record through the injected storage, normalizing the
     // domain and preserving every other field.
-    let restored: [TempUnblockRecord] = Defaults[.tempUnblocks(for: config.id, suite: appLocalSuite)]
+    let restored: [TempUnblockRecord] = Defaults[.tempUnblocks(for: config.id, suite: recordsSuite)]
     #expect(restored.count == 1)
     let saved = try #require(restored.first)
     #expect(saved.domain == "restored.example")
@@ -142,7 +147,7 @@ struct PiholeServiceFactoryTests {
     #expect(saved.pendingRemoval == false)
     #expect(saved.retryCount == 1)
 
-    // The adapter's shared-data suite is the injected one, not the app-local suite.
+    // The connection store reads the injected servers suite, not the records suite.
     let configs = storage.loadServers()
     #expect(configs.count == 1)
     #expect(configs.first?.id == config.id)
@@ -153,7 +158,7 @@ struct PiholeServiceFactoryTests {
     let suite = TestDefaults.makeSuite()
     let session = MockURLSession()
     let config = ServerConfig(url: "http://test.local", version: version)
-    let storage = makeTestStorage(appLocalSuite: suite)
+    let storage = makeTestTempUnblockStore(suite: suite)
     let record = TempUnblockRecord(
       domain: "EXAMPLE.COM", uuid: "existing", startDateUTC: .distantPast, durationSeconds: 1
     )
@@ -176,9 +181,12 @@ struct PiholeServiceFactoryTests {
         Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
       )
     }
-    let factory = ConcretePiholeServiceFactory(authSessionFactory: ConcreteAuthSessionFactory())
+    let factory = ConcretePiholeServiceFactory(
+      authSessionFactory: ConcreteAuthSessionFactory(),
+      tempUnblocks: storage
+    )
     let service = try factory.buildService(
-      config: config, credential: "secret", session: session, storage: storage,
+      config: config, credential: "secret", session: session,
       executionMode: .onDemand
     )
     await settle()
@@ -187,6 +195,36 @@ struct PiholeServiceFactoryTests {
     #expect(try await service.checkStatus() == .enabled)
     #expect(session.requests.count == (version == .v5 ? 1 : 2))
     #expect(storage.loadTemporaryUnblocks(for: config.id) == [record])
+  }
+
+  @Test("Factory passes the injected temp-unblock store to the decorator")
+  func factoryPassesTempUnblockStoreToDecorator() async throws {
+    let session = MockURLSession()
+    let mockAuthFactory = MockAuthSessionFactory()
+    mockAuthFactory.stubbedProvider = MockAuthSessionProvider()
+    let tempUnblocks = MockTempUnblockStore()
+    let factory = ConcretePiholeServiceFactory(
+      authSessionFactory: mockAuthFactory,
+      tempUnblocks: tempUnblocks
+    )
+    let config = ServerConfig(label: "Test", url: "http://test.local", version: .v6)
+    session.asyncHandler = { request in
+      #expect(request.url?.path == "/api/domains/allow/exact")
+      let body = #"{"processed":{"success":[{"item":"factory.example"}],"errors":[]}}"#
+      return (
+        Data(body.utf8),
+        HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!
+      )
+    }
+
+    let service = try factory.buildService(
+      config: config, credential: "api-token", session: session, executionMode: .application)
+    #expect(try await service.unblockDomain("factory.example", duration: 300) == .added)
+
+    #expect(tempUnblocks.saveTemporaryUnblocksCallCount > 0)
+    #expect(tempUnblocks.saveTemporaryUnblocksLastArgs?.serverID == config.id)
+    let saved = tempUnblocks.temporaryUnblocks[config.id] ?? []
+    #expect(saved.contains { $0.domain == "factory.example" })
   }
 
 }

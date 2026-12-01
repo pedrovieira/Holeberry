@@ -83,7 +83,6 @@ struct StorageLegacyMigratorTests {
     let legacyKeychain = MockKeychainManager()
     let sharedKeychain = MockKeychainManager()
     let sharedStorage: StubSharedStorage
-    let appLocalSuite = TestDefaults.makeSuite()
     let migrator: StorageLegacyMigrator
 
     init() {
@@ -94,7 +93,6 @@ struct StorageLegacyMigratorTests {
       migrator = StorageLegacyMigrator(
         legacySuite: legacy.suite,
         legacySuiteName: legacy.name,
-        appLocalSuite: appLocalSuite,
         legacyKeychain: legacyKeychain,
         shared: sharedStorage
       )
@@ -351,7 +349,6 @@ struct StorageLegacyMigratorTests {
     let migrator = StorageLegacyMigrator(
       legacySuite: legacy,
       legacySuiteName: legacyName,
-      appLocalSuite: TestDefaults.makeSuite(),
       legacyKeychain: legacyKeychain,
       shared: StubSharedStorage(
         location: SharedStorageLocation(suite: shared, suiteName: sharedName),

@@ -14,7 +14,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> TemporaryUnblockPiholeServiceDecorator {
     TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestStorage(appLocalSuite: suite), retrySleep: { _ in }, sleep: { _ in })
+      service: service, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in }, sleep: { _ in })
   }
 
   /// Like `makeDecorator`, but real-world durations (≥10s) park for the whole
@@ -24,7 +24,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> TemporaryUnblockPiholeServiceDecorator {
     TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestStorage(appLocalSuite: suite), retrySleep: { _ in },
+      service: service, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
       sleep: { duration in
         if duration < 10 { return }
         try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
@@ -119,7 +119,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     // fires during the test.
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: TestDefaults.makeSuite()),
+      storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
       sleep: { duration in
         if duration < 10 { return }
         try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
@@ -149,7 +149,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     let gate = RetryGate()
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: suite),
+      storage: makeTestTempUnblockStore(suite: suite),
       sleep: { duration in
         // Expiry delay (0.5s) returns immediately; every retry backoff parks on
         // the gate so the test can swap the stub before the retry runs.
@@ -185,7 +185,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     var sleeps = 0
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: suite),
+      storage: makeTestTempUnblockStore(suite: suite),
       sleep: { duration in
         sleeps += 1
         // Expiry + first two backoffs are instant; the third backoff stalls
@@ -214,7 +214,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     let gate = RetryGate()
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: suite),
+      storage: makeTestTempUnblockStore(suite: suite),
       sleep: { duration in
         if duration < 10 { return }
         while !gate.isOpen {
@@ -260,7 +260,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
 
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: TestDefaults.makeSuite()),
+      storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
       notificationCenter: center, sleep: { _ in })
     try await decorator.unblockDomain("notify-expiry.com", duration: 0.5)
 
@@ -290,7 +290,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     // during the test — the removal below is the user's own action.
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: suite),
+      storage: makeTestTempUnblockStore(suite: suite),
       notificationCenter: center,
       sleep: { duration in
         if duration < 10 { return }
@@ -675,7 +675,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
 
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: mock,
-      storage: makeTestStorage(appLocalSuite: suite), sleep: { _ in })
+      storage: makeTestTempUnblockStore(suite: suite), sleep: { _ in })
     _ = decorator
 
     #expect(
@@ -690,7 +690,7 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
   func recordsUntouched() async throws {
     let suite = TestDefaults.makeSuite()
     let raw = MockPiholeService()
-    let storage = makeTestStorage(appLocalSuite: suite)
+    let storage = makeTestTempUnblockStore(suite: suite)
     let record = TempUnblockRecord(
       domain: "EXAMPLE.COM", uuid: "existing-record", startDateUTC: .distantPast, durationSeconds: 1
     )
@@ -704,6 +704,42 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(raw.deleteDomainCallCount == 0)
     #expect(try await service.checkStatus() == .enabled)
     #expect(storage.loadTemporaryUnblocks(for: raw.id) == [record])
+  }
+
+  // MARK: - Absent store
+
+  @Test("A decorator without a store keeps records in memory only")
+  func decoratorWithoutStoreKeepsRecordsInMemory() async throws {
+    let mock = MockPiholeAPI()
+    mock.getDomainHandler = { [weak mock] domain in
+      DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment)
+    }
+    mock.addDomainStub = .success(.added)
+    mock.deleteDomainStub = .success(())
+    let (suiteName, suite) = TestDefaults.makeNamedSuite()
+
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, storage: nil, retrySleep: { _ in }, sleep: { _ in })
+    try await decorator.unblockDomain("in-memory.com", duration: 0.5)
+
+    // Only a tracked record starts an expiry timer, so the mocked sleep
+    // removing the domain proves the record exists in memory.
+    #expect(
+      await eventually { mock.deleteDomainCallCount == 1 },
+      "an in-memory record must still get an expiry timer")
+
+    let persistedKeys = (suite.persistentDomain(forName: suiteName) ?? [:]).keys
+    #expect(
+      !persistedKeys.contains { $0.hasPrefix("tempUnblocks-") },
+      "a decorator without a store must not write temporary records")
+
+    // A second decorator with no store restores nothing at init.
+    let secondMock = MockPiholeAPI()
+    _ = TemporaryUnblockPiholeServiceDecorator(
+      service: secondMock, storage: nil, retrySleep: { _ in }, sleep: { _ in })
+    await settle()
+    #expect(secondMock.getDomainsCallCount == 0)
+    #expect(secondMock.deleteDomainCallCount == 0)
   }
 
 }

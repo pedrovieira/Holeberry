@@ -556,7 +556,6 @@ private final class StartupHarness {
   let legacyKeychain = MockKeychainManager()
   let sharedKeychain = MockKeychainManager()
   let sharedStorage: StubSharedStorage
-  let appLocalSuite = TestDefaults.makeSuite()
   let migrator: StorageLegacyMigrator
 
   init() {
@@ -573,7 +572,6 @@ private final class StartupHarness {
     migrator = StorageLegacyMigrator(
       legacySuite: legacy.suite,
       legacySuiteName: legacy.name,
-      appLocalSuite: appLocalSuite,
       legacyKeychain: legacyKeychain,
       shared: sharedStorage
     )
@@ -608,7 +606,6 @@ private final class StartupHarness {
       migrator: migrator,
       legacySuite: legacySuite,
       legacySuiteName: legacySuiteName,
-      appLocalSuite: appLocalSuite,
       legacyKeychain: legacyKeychain
     )
   }
@@ -626,8 +623,7 @@ struct AppStorageStartupMigrationMappingTests {
   private final class Harness {
     let legacy = TestDefaults.makeNamedSuite()
     let keychain = MockKeychainManager()
-    let appLocalSuite = TestDefaults.makeSuite()
-    let writer = MockAppStorage()
+    let writer = MockConnectionStore()
     let migrator = MockStorageLegacyMigrator()
 
     var startup: AppStorageStartup {
@@ -635,7 +631,6 @@ struct AppStorageStartupMigrationMappingTests {
         migrator: migrator,
         legacySuite: legacy.suite,
         legacySuiteName: legacy.name,
-        appLocalSuite: appLocalSuite,
         legacyKeychain: keychain
       )
     }

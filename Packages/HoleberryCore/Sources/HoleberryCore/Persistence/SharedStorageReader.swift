@@ -41,16 +41,11 @@ public enum SharedStorageReaderError: Error, Equatable, LocalizedError {
 @MainActor
 public struct SharedStorageReader {
   private let sharedStorage: any SharedStorageProviding
-  private let appLocalSuite: UserDefaults
 
-  /// - Parameter appLocalSuite: Backing store for temporary-unblock records.
-  ///   Widgets never write these records.
   public init(
-    sharedStorage: any SharedStorageProviding = BundleSharedStorage.widget,
-    appLocalSuite: UserDefaults = .standard
+    sharedStorage: any SharedStorageProviding = BundleSharedStorage.widget
   ) {
     self.sharedStorage = sharedStorage
-    self.appLocalSuite = appLocalSuite
   }
 
   /// Reads the completed saved-server list without resolving credentials.
@@ -72,9 +67,25 @@ public struct SharedStorageReader {
 
   /// Opens the completed shared store with its shared credentials.
   ///
+  /// Temporary: used only by the widget's manager until phase 2b; delete then.
+  public func openStorage() throws -> any ConnectionStoring {
+    let (location, keychain) = try readyLocationAndKeychain()
+    return ConcreteConnectionStore(serversSuite: location.suite, keychain: keychain)
+  }
+
+  /// Opens a read-only view of the completed shared store.
+  ///
   /// Requires readiness first, so an invalid or pending copy never opens the
-  /// credential store.
-  public func openStorage() throws -> any AppStorageProviding {
+  /// credential store. The returned reader has no write methods.
+  public func openConnectionReader() throws -> any ConnectionReading {
+    let (location, keychain) = try readyLocationAndKeychain()
+    return SharedConnectionReader(suite: location.suite, keychain: keychain)
+  }
+
+  /// Resolves the completed shared location and its credential store, in that order.
+  private func readyLocationAndKeychain() throws -> (
+    location: SharedStorageLocation, keychain: any KeychainManaging
+  ) {
     let location = try sharedStorage.location()
     let readiness = try SharedStorageValidation.readiness(
       in: location.suite,
@@ -83,10 +94,29 @@ public struct SharedStorageReader {
     guard readiness == .ready else {
       throw SharedStorageReaderError.notReady
     }
-    return ConcreteAppStorage(
-      sharedDataSuite: location.suite,
-      appLocalSuite: appLocalSuite,
-      keychain: try sharedStorage.keychain()
-    )
+    return (location, try sharedStorage.keychain())
+  }
+}
+
+/// Read-only view of the completed shared store.
+///
+/// Holds only the servers suite and the shared Keychain. It has no write
+/// methods, so a caller cannot turn it back into a writer with `as?`.
+@MainActor
+final class SharedConnectionReader: ConnectionReading {
+  private let suite: UserDefaults
+  private let keychain: any KeychainManaging
+
+  init(suite: UserDefaults, keychain: any KeychainManaging) {
+    self.suite = suite
+    self.keychain = keychain
+  }
+
+  func loadServers() -> [ServerConfig] {
+    ServerListReading.loadServers(from: suite)
+  }
+
+  func readCredential(for serverID: UUID) throws -> String? {
+    try keychain.readCredential(for: serverID)
   }
 }

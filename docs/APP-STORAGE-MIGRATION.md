@@ -44,7 +44,7 @@ flowchart TB
     SK -->|"Read without prompting"| W
 ```
 
-During legacy fallback, `ConcreteAppStorage` uses app-local defaults for servers and the legacy keychain for credentials. Temporary-unblock records still use the injected app-local suite.
+During legacy fallback, `ConcreteConnectionStore` uses app-local defaults for servers and the legacy keychain for credentials. Temporary-unblock records live in the separate `ConcreteTempUnblockStore`, which always uses app-local defaults.
 
 ### Keychain configuration
 
@@ -90,7 +90,7 @@ flowchart TB
     History -->|"Unreadable"| Repairable{"Completed shared copy valid<br/>and shared keychain resolves?"}
 
     Existing -->|"Yes: skip legacy import"| Shared["SHARED<br/>Use shared servers and credentials"]
-    Existing -->|"No"| Recovery["RECOVERY<br/>Use UnavailableAppStorage"]
+    Existing -->|"No"| Recovery["RECOVERY<br/>Use UnavailableConnectionStore"]
 
     Repairable -->|"Yes"| Repair["Repair activation record<br/>Keep existing shared data"]
     Repair --> Shared
@@ -160,7 +160,7 @@ Positive activation changes the rule: missing, invalid, or inaccessible shared s
 | --- | --- | --- |
 | Shared | Shared servers and credentials; local temporary-unblock records | Server changes are enabled. First activation or activation repair reloads widget timelines; later persisted connection changes also request reloads. |
 | Legacy fallback | Local servers, legacy credentials, local temporary-unblock records | Server changes are enabled. Changes remain in legacy storage until a later migration succeeds. |
-| Recovery | `UnavailableAppStorage` | The app continues with a setup notice and no loaded connections. Server changes are blocked; the adapter refuses writes. |
+| Recovery | `UnavailableConnectionStore` | The app continues with a setup notice and no loaded connections. Server changes are blocked; the store refuses writes. |
 
 The widget does not run migration or read the app's legacy stores. It reads the completed copy through `SharedStorageReader`, which has no legacy, migration, or activation dependencies. The widget opens shared storage with shared credentials without prompting, checks readiness before fetching statistics, logs out, and then rereads only the saved server list, so revalidation never opens the credential store again. Missing readiness or shared setup errors produce a setup-required entry. Its on-demand manager disables server changes and temporary-unblock persistence; the widget's own defaults suite is separate from the containing app's local defaults.
 

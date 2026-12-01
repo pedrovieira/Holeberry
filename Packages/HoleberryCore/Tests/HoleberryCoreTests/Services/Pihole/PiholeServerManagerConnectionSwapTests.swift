@@ -10,7 +10,8 @@ private final class ManagerSwapPostedDomains: @unchecked Sendable {
 @MainActor
 private final class ConnectionSwapManagerFixture {
   let suite: UserDefaults
-  let storage: ConcreteAppStorage
+  let storage: ConcreteConnectionStore
+  let tempStore: ConcreteTempUnblockStore
   let factory: MockPiholeServiceFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
@@ -24,8 +25,10 @@ private final class ConnectionSwapManagerFixture {
   init() {
     let suite = TestDefaults.makeSuite()
     self.suite = suite
-    let storage = makeTestStorage(appLocalSuite: suite)
+    let storage = makeTestConnectionStore(sharedData: suite)
     self.storage = storage
+    let tempStore = makeTestTempUnblockStore(suite: suite)
+    self.tempStore = tempStore
     let oldHost = MockPiholeAPI(label: "Home", url: "http://old.local", version: .v6)
     self.oldHost = oldHost
     let newHost = MockPiholeAPI(id: oldHost.id, label: "Home", url: "http://old.local", version: .v6)
@@ -38,7 +41,7 @@ private final class ConnectionSwapManagerFixture {
     self.notificationCenter = notificationCenter
     let decorator = TemporaryUnblockPiholeServiceDecorator(
       service: oldHost,
-      storage: storage,
+      storage: tempStore,
       notificationCenter: notificationCenter,
       retrySleep: { _ in await retryGate.wait() },
       sleep: { _ in await expiryGate.wait() },
@@ -59,7 +62,7 @@ private final class ConnectionSwapManagerFixture {
     storage.saveServers([server])
     try? storage.saveCredential("secret", for: oldHost.id)
     self.manager = PiholeServerManager(
-      storage: storage,
+      connections: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -68,7 +71,7 @@ private final class ConnectionSwapManagerFixture {
   }
 
   var records: [TempUnblockRecord] {
-    storage.loadTemporaryUnblocks(for: oldHost.id)
+    tempStore.loadTemporaryUnblocks(for: oldHost.id)
   }
 
   func entry(for domain: String, comment: String) -> DomainEntry {

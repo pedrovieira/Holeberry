@@ -273,9 +273,8 @@ struct SharedStorageMigrationTests {
         .map(\.id) == [server.id])
 
     legacy.suite.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
-    let storage = ConcreteAppStorage(
-      sharedDataSuite: harness.sharedSuite,
-      appLocalSuite: harness.legacySuite,
+    let storage = ConcreteConnectionStore(
+      serversSuite: harness.sharedSuite,
       keychain: harness.sharedKeychain
     )
     #expect(storage.loadServers().map(\.id) == [server.id])
@@ -1035,7 +1034,6 @@ struct SharedStorageMigrationTests {
   ) -> Harness {
     let legacyKeychain = MockKeychainManager()
     let sharedKeychain = MockKeychainManager()
-    let appLocalSuite = TestDefaults.makeSuite()
     return Harness(
       legacySuite: legacy.suite,
       sharedSuite: shared.suite,
@@ -1053,7 +1051,6 @@ struct SharedStorageMigrationTests {
       migrator: StorageLegacyMigrator(
         legacySuite: legacy.suite,
         legacySuiteName: legacy.name,
-        appLocalSuite: appLocalSuite,
         legacyKeychain: legacyKeychain,
         shared: StubSharedStorage(
           location: SharedStorageLocation(suite: shared.suite, suiteName: shared.name),

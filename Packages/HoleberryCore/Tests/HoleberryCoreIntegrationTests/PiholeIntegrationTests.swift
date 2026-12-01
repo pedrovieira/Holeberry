@@ -88,13 +88,13 @@ struct PiholeIntegrationTests {
 
       let keychain = IntegrationKeychain()
       let manager = PiholeServerManager(
-        storage: ConcreteAppStorage(
-          sharedDataSuite: defaults,
-          appLocalSuite: defaults,
+        connections: ConcreteConnectionStore(
+          serversSuite: defaults,
           keychain: keychain
         ),
         serviceFactory: ConcretePiholeServiceFactory(
-          authSessionFactory: ConcreteAuthSessionFactory()
+          authSessionFactory: ConcreteAuthSessionFactory(),
+          tempUnblocks: ConcreteTempUnblockStore(suite: defaults)
         ),
         versionDetector: PiholeVersionDetector(),
         urlSessionFactory: ConcreteURLSessionFactory(),
@@ -605,16 +605,12 @@ struct PiholeIntegrationTests {
     let config = ServerConfig(url: context.config.url, version: context.version)
 
     let service = try ConcretePiholeServiceFactory(
-      authSessionFactory: ConcreteAuthSessionFactory()
+      authSessionFactory: ConcreteAuthSessionFactory(),
+      tempUnblocks: ConcreteTempUnblockStore(suite: defaults)
     ).buildService(
       config: config,
       credential: "wrong-credential",
       session: session,
-      storage: ConcreteAppStorage(
-        sharedDataSuite: defaults,
-        appLocalSuite: defaults,
-        keychain: IntegrationKeychain()
-      ),
       executionMode: .application
     )
     try await operation(service)

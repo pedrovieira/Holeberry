@@ -133,18 +133,13 @@ final class IntegrationContext {
     )
 
     do {
-      let storage = ConcreteAppStorage(
-        sharedDataSuite: defaults,
-        appLocalSuite: defaults,
-        keychain: IntegrationKeychain()
-      )
       let service = try ConcretePiholeServiceFactory(
-        authSessionFactory: ConcreteAuthSessionFactory()
+        authSessionFactory: ConcreteAuthSessionFactory(),
+        tempUnblocks: ConcreteTempUnblockStore(suite: defaults)
       ).buildService(
         config: config,
         credential: credential,
         session: session,
-        storage: storage,
         executionMode: .application
       )
       return IntegrationContext(

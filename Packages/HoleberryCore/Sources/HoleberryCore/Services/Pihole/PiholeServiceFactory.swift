@@ -17,18 +17,20 @@ public protocol PiholeServiceFactory {
     config: ServerConfig,
     credential: String,
     session: any HTTPRequestable,
-    storage: any AppStorageProviding,
     executionMode: ServiceExecutionMode
   ) throws -> any PiholeServiceProviding
 }
 
 public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
   private let authSessionFactory: any AuthSessionFactory
+  private let tempUnblocks: (any TempUnblockStoring)?
 
   public init(
-    authSessionFactory: any AuthSessionFactory
+    authSessionFactory: any AuthSessionFactory,
+    tempUnblocks: (any TempUnblockStoring)?
   ) {
     self.authSessionFactory = authSessionFactory
+    self.tempUnblocks = tempUnblocks
   }
 
   public func buildClient(
@@ -71,12 +73,11 @@ public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
     config: ServerConfig,
     credential: String,
     session: any HTTPRequestable,
-    storage: any AppStorageProviding,
     executionMode: ServiceExecutionMode
   ) throws -> any PiholeServiceProviding {
     let raw = try buildClient(config: config, credential: credential, session: session)
     return TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: storage, executionMode: executionMode
+      service: raw, storage: tempUnblocks, executionMode: executionMode
     )
   }
 }
