@@ -47,14 +47,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var authFactory = ConcreteAuthSessionFactory()
   private lazy var serviceFactory = ConcretePiholeServiceFactory(
     authSessionFactory: authFactory,
-    tempUnblocks: tempUnblockStore
+    tempUnblockStore: tempUnblockStore
   )
   private lazy var versionDetector = PiholeVersionDetector()
   private lazy var urlSessionFactory = ConcreteURLSessionFactory()
   private lazy var serverManager: PiholeServerManager = {
     let writesSharedStore = appStorage.status == .shared
     return PiholeServerManager(
-      connections: appStorage.storage ?? UnavailableConnectionStore(),
+      connectionStore: appStorage.storage ?? UnavailableConnectionStore(),
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: urlSessionFactory,

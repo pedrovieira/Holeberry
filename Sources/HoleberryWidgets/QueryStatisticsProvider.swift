@@ -40,10 +40,10 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: ConcretePiholeServiceFactory(
         authSessionFactory: ConcreteAuthSessionFactory(),
-        tempUnblocks: nil
+        tempUnblockStore: nil
       ),
       versionDetector: PiholeVersionDetector(),
       urlSessionFactory: ConcreteURLSessionFactory(),

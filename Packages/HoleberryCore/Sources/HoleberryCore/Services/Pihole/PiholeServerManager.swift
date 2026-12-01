@@ -9,7 +9,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   private static let maxServers = 2
   @Published public var servers: [ServerConfig] = []
   public var serversPublisher: Published<[ServerConfig]>.Publisher { $servers }
-  private let connections: any ConnectionStoring
+  private let connectionStore: any ConnectionStoring
   private let serviceFactory: any PiholeServiceFactory
   private let versionDetector: any PiholeVersionDetecting
   private let urlSessionFactory: any URLSessionFactory
@@ -26,7 +26,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   private var inProgressUnblocks: Set<UnblockKey> = []
 
   public init(
-    connections: any ConnectionStoring,
+    connectionStore: any ConnectionStoring,
     serviceFactory: any PiholeServiceFactory,
     versionDetector: any PiholeVersionDetecting,
     urlSessionFactory: any URLSessionFactory,
@@ -34,7 +34,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     allowsServerChanges: Bool = true,
     persistentChangeHandler: @escaping () -> Void = {}
   ) {
-    self.connections = connections
+    self.connectionStore = connectionStore
     self.serviceFactory = serviceFactory
     self.versionDetector = versionDetector
     self.urlSessionFactory = urlSessionFactory
@@ -84,9 +84,9 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       _ = try await service.checkStatus()
 
       if await service.isPasswordless || credential.isEmpty {
-        try? connections.deleteCredential(for: config.id)
+        try? connectionStore.deleteCredential(for: config.id)
       } else {
-        try connections.saveCredential(credential, for: config.id)
+        try connectionStore.saveCredential(credential, for: config.id)
       }
     } catch {
       // The service owns its transport; close discards it, so a failed add
@@ -183,7 +183,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   public func deleteServer(id: UUID) -> Bool {
     guard allowsServerChanges else { return false }
     do {
-      try connections.removeServer(id: id)
+      try connectionStore.removeServer(id: id)
     } catch {
       logger.error("Server removal failed: \(error.localizedDescription, privacy: .public)")
       return false
@@ -206,9 +206,9 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   private func persistCredentialChange(_ credential: String, for id: UUID) -> Bool {
     do {
       if credential.isEmpty {
-        try connections.deleteCredential(for: id)
+        try connectionStore.deleteCredential(for: id)
       } else {
-        try connections.saveCredential(credential, for: id)
+        try connectionStore.saveCredential(credential, for: id)
       }
       return true
     } catch {
@@ -222,7 +222,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     url: String,
     credential: String?
   ) {
-    let currentCredential = credential ?? (try? connections.readCredential(for: id)) ?? ""
+    let currentCredential = credential ?? (try? connectionStore.readCredential(for: id)) ?? ""
     let config = ServerConfig(
       id: id,
       label: existingService.label,
@@ -369,7 +369,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   }
 
   public func hasStoredCredential(id: UUID) -> Bool {
-    (try? connections.readCredential(for: id)) != nil
+    (try? connectionStore.readCredential(for: id)) != nil
   }
 
   /// Toggle blocking on all servers. Returns per-server success/failure.
@@ -582,7 +582,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   // MARK: - Persistence
 
   private func loadServers() {
-    let configs: [ServerConfig] = connections.loadServers()
+    let configs: [ServerConfig] = connectionStore.loadServers()
     logger.debug("loadServers: found \(configs.count) configs")
 
     if configs.isEmpty {
@@ -595,7 +595,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       // Build the service even without a stored credential (using an empty
       // one): the health check then fails as an auth error and the UI can
       // offer a "Re-authenticate" affordance instead of "unreachable".
-      let credential = (try? connections.readCredential(for: config.id)) ?? ""
+      let credential = (try? connectionStore.readCredential(for: config.id)) ?? ""
       guard let serverURL = URL(string: config.url) else { continue }
       let session = makeSession(trusting: serverURL)
       if let rebuilt = try? buildService(config: config, credential: credential, session: session) {
@@ -607,7 +607,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
   }
 
   private func saveServers() {
-    connections.saveServers(servers)
+    connectionStore.saveServers(servers)
   }
 
   private func syncConfigs() {

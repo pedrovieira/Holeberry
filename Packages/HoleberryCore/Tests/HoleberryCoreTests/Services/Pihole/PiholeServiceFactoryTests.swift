@@ -15,7 +15,7 @@ struct PiholeServiceFactoryTests {
     let suite = TestDefaults.makeSuite()
     let factory = ConcretePiholeServiceFactory(
       authSessionFactory: mockAuthFactory,
-      tempUnblocks: makeTestTempUnblockStore(suite: suite)
+      tempUnblockStore: makeTestTempUnblockStore(suite: suite)
     )
     let config = ServerConfig(label: "Test", url: "http://test.local", version: version)
     let key = Defaults.Keys.tempUnblocks(for: config.id, suite: suite)
@@ -103,7 +103,7 @@ struct PiholeServiceFactoryTests {
     let recordsSuite = TestDefaults.makeSuite()
     let factory = ConcretePiholeServiceFactory(
       authSessionFactory: mockAuthFactory,
-      tempUnblocks: makeTestTempUnblockStore(suite: recordsSuite)
+      tempUnblockStore: makeTestTempUnblockStore(suite: recordsSuite)
     )
     let config = ServerConfig(label: "Test", url: "http://restore.local", version: version)
     // Configurations use a different suite from temporary records.
@@ -183,7 +183,7 @@ struct PiholeServiceFactoryTests {
     }
     let factory = ConcretePiholeServiceFactory(
       authSessionFactory: ConcreteAuthSessionFactory(),
-      tempUnblocks: storage
+      tempUnblockStore: storage
     )
     let service = try factory.buildService(
       config: config, credential: "secret", session: session,
@@ -205,7 +205,7 @@ struct PiholeServiceFactoryTests {
     let tempUnblocks = MockTempUnblockStore()
     let factory = ConcretePiholeServiceFactory(
       authSessionFactory: mockAuthFactory,
-      tempUnblocks: tempUnblocks
+      tempUnblockStore: tempUnblocks
     )
     let config = ServerConfig(label: "Test", url: "http://test.local", version: .v6)
     session.asyncHandler = { request in

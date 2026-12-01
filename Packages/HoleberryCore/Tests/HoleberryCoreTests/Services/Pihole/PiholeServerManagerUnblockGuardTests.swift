@@ -20,7 +20,7 @@ struct PiholeServerManagerUnblockGuardTests {
       services.first { $0.id == config.id }!
     }
     return PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()

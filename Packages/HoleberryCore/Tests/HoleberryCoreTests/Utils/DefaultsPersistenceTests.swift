@@ -73,10 +73,10 @@ struct DefaultsPersistenceTests {
     suite.set("<bad json>", forKey: "servers")
     let mockFactory = ConcretePiholeServiceFactory(
       authSessionFactory: MockAuthSessionFactory(),
-      tempUnblocks: nil
+      tempUnblockStore: nil
     )
     let manager = PiholeServerManager(
-      connections: ConcreteConnectionStore(
+      connectionStore: ConcreteConnectionStore(
         serversSuite: suite,
         keychain: MockKeychainManager()
       ),

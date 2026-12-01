@@ -62,7 +62,7 @@ private final class ConnectionSwapManagerFixture {
     storage.saveServers([server])
     try? storage.saveCredential("secret", for: oldHost.id)
     self.manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),

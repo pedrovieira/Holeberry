@@ -18,7 +18,7 @@ struct PiholeServerManagerPersistentChangeTests {
     try legacy.saveCredential("original-secret", for: server.id)
     try shared.saveCredential("shared-secret", for: server.id)
     let manager = PiholeServerManager(
-      connections: ConcreteConnectionStore(
+      connectionStore: ConcreteConnectionStore(
         serversSuite: suite,
         keychain: shared,
         legacyKeychain: legacy
@@ -54,7 +54,7 @@ struct PiholeServerManagerPersistentChangeTests {
     )
     var changes = 0
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -93,7 +93,7 @@ struct PiholeServerManagerPersistentChangeTests {
       legacyKeychain: legacyKeychain
     )
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -305,7 +305,7 @@ struct PiholeServerManagerPersistentChangeTests {
       sharedData: suite, keychain: keychain)
     var snapshots: [PersistentChangeSnapshot] = []
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -345,7 +345,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -391,7 +391,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -422,7 +422,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -454,7 +454,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -483,7 +483,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -517,7 +517,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -552,7 +552,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -585,7 +585,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -618,7 +618,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -647,7 +647,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -683,7 +683,7 @@ struct PiholeServerManagerPersistentChangeTests {
     persistentChangeHandler: @escaping () -> Void = {}
   ) -> PiholeServerManager {
     PiholeServerManager(
-      connections: makeTestConnectionStore(
+      connectionStore: makeTestConnectionStore(
         sharedData: suite, keychain: keychain),
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: versionDetector,

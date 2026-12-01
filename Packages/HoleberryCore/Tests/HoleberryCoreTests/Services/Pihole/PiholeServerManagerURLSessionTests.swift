@@ -18,7 +18,7 @@ struct PiholeServerManagerURLSessionTests {
     let factory = MockURLSessionFactory()
 
     _ = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
@@ -42,7 +42,7 @@ struct PiholeServerManagerURLSessionTests {
       return session
     }
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
@@ -71,7 +71,7 @@ struct PiholeServerManagerURLSessionTests {
       return session
     }
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
@@ -94,7 +94,7 @@ struct PiholeServerManagerURLSessionTests {
     service.checkStatusStub = .failure(URLSessionFactoryTestError.loginFailed)
     serviceFactory.buildServiceStub = service
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: MockURLSessionFactory()
@@ -115,7 +115,7 @@ struct PiholeServerManagerURLSessionTests {
     // The status check succeeds, so a v6 session may already exist server-side when the save fails.
     storage.saveCredentialStub = .failure(URLSessionFactoryTestError.saveFailed)
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: MockURLSessionFactory()
@@ -141,7 +141,7 @@ struct PiholeServerManagerURLSessionTests {
       return session
     }
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory

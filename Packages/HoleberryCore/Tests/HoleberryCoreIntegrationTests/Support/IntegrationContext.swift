@@ -135,7 +135,7 @@ final class IntegrationContext {
     do {
       let service = try ConcretePiholeServiceFactory(
         authSessionFactory: ConcreteAuthSessionFactory(),
-        tempUnblocks: ConcreteTempUnblockStore(suite: defaults)
+        tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
       ).buildService(
         config: config,
         credential: credential,

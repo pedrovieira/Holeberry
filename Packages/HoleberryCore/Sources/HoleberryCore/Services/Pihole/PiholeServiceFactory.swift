@@ -23,14 +23,14 @@ public protocol PiholeServiceFactory {
 
 public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
   private let authSessionFactory: any AuthSessionFactory
-  private let tempUnblocks: (any TempUnblockStoring)?
+  private let tempUnblockStore: (any TempUnblockStoring)?
 
   public init(
     authSessionFactory: any AuthSessionFactory,
-    tempUnblocks: (any TempUnblockStoring)?
+    tempUnblockStore: (any TempUnblockStoring)?
   ) {
     self.authSessionFactory = authSessionFactory
-    self.tempUnblocks = tempUnblocks
+    self.tempUnblockStore = tempUnblockStore
   }
 
   public func buildClient(
@@ -77,7 +77,7 @@ public struct ConcretePiholeServiceFactory: PiholeServiceFactory {
   ) throws -> any PiholeServiceProviding {
     let raw = try buildClient(config: config, credential: credential, session: session)
     return TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: tempUnblocks, executionMode: executionMode
+      service: raw, storage: tempUnblockStore, executionMode: executionMode
     )
   }
 }

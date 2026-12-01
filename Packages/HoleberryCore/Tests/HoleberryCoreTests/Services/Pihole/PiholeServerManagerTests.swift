@@ -13,7 +13,7 @@ struct PiholeServerManagerCRUDTests {
 
   private func makeManager() -> PiholeServerManager {
     PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory()
@@ -237,7 +237,7 @@ struct PiholeServerManagerCRUDTests {
     defer { mockServiceFactory.buildServiceStub = nil }
 
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
@@ -322,7 +322,7 @@ struct PiholeServerManagerCRUDTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     return PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory()
@@ -492,7 +492,7 @@ struct PiholeServerManagerCRUDTests {
     mockServiceFactory.buildServiceStub = original
     var changes = 0
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
@@ -531,7 +531,7 @@ struct PiholeServerManagerCRUDTests {
     storage.credentials[config.id] = "old-password"
     var changes = 0
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
@@ -753,7 +753,7 @@ struct PiholeServerManagerCRUDTests {
     let factory = MockPiholeServiceFactory()
     factory.buildServiceStub = service
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory(),
@@ -784,7 +784,7 @@ struct PiholeServerManagerOperationsTests {
 
   private func makeManager() -> PiholeServerManager {
     PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -940,7 +940,7 @@ struct PiholeServerManagerOperationsTests {
   @Test("Empty all-server requests return no results")
   func emptyServers() async {
     let manager = PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
       urlSessionFactory: MockURLSessionFactory()
@@ -1053,7 +1053,7 @@ struct PiholeServerManagerStorageTests {
 
   private func makeManager(_ storage: any ConnectionStoring) -> PiholeServerManager {
     PiholeServerManager(
-      connections: storage,
+      connectionStore: storage,
       serviceFactory: factory,
       versionDetector: detector,
       urlSessionFactory: MockURLSessionFactory()
