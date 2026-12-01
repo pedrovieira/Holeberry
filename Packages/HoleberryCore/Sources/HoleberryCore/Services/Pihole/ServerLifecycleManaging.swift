@@ -2,7 +2,7 @@ import Foundation
 
 /// Server configuration lifecycle operations.
 @MainActor
-public protocol ServerLifecycleManaging: AnyObject {
+public protocol ServerLifecycleManaging {
   func addServer(label: String?, icon: String?, url: String, credential: String) async throws
 
   @discardableResult
