@@ -116,7 +116,7 @@ struct ConnectionSheet: View {
 
   private var isValidURL: Bool {
     let trimmed = url.trimmingCharacters(in: .whitespaces)
-    return URL(string: trimmed)?.host?.isEmpty == false
+    return ServerConfig.validatedURL(trimmed) != nil
   }
 
   private var canCreate: Bool {

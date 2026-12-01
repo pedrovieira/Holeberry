@@ -98,6 +98,27 @@ struct ServerConfigTests {
     #expect(ServerConfig(url: "http://pihole.local", version: .v6).connectionRevision == nil)
   }
 
+  @Test(
+    "Validated URL accepts http and https servers",
+    arguments: [
+      "http://192.168.1.2",
+      "https://pi.example:8443/admin",
+      "HTTP://pi.local",
+      "http://[fd00::1]"
+    ]
+  )
+  func validatedURLAcceptsHTTPServers(url: String) {
+    #expect(ServerConfig.validatedURL(url) != nil)
+  }
+
+  @Test(
+    "Validated URL rejects non-HTTP or hostless input",
+    arguments: ["ftp://host", "//host", "/pihole", "pihole.local", "192.168.1.2", ""]
+  )
+  func validatedURLRejectsInvalidServers(url: String) {
+    #expect(ServerConfig.validatedURL(url) == nil)
+  }
+
   @Test func legacyJSONWithoutConnectionRevisionDecodes() throws {
     let id = UUID()
     let json = """
