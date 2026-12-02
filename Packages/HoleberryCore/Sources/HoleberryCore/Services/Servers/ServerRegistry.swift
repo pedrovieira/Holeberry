@@ -64,8 +64,7 @@ public final class ServerRegistry: ServerCatalog {
   /// Internal to HoleberryCore: only `ServerLifecycleCoordinator` may call this.
   func attachHandle(_ handle: any PiholeServiceProviding, for id: UUID) {
     guard servers.contains(where: { $0.id == id }), handles[id] == nil else {
-      assertionFailure("A server must be configured and handle-less before a handle is attached")
-      return
+      preconditionFailure("A server must be configured and handle-less before a handle is attached")
     }
     handles[id] = handle
   }

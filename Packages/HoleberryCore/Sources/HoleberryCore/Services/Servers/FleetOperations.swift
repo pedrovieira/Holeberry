@@ -101,6 +101,7 @@ public final class FleetOperations: PiholeServerManaging {
       }
       return allBlocked
     }
+    try Task.checkCancellation()
     return FleetQueries.mergeRecentBlocked(allBlocked)
   }
 

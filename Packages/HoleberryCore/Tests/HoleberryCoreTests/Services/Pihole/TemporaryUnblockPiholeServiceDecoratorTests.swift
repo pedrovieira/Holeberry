@@ -474,6 +474,69 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(decorator.pendingCloseCount == 0)
   }
 
+  @Test("close stops a pending expiry and keeps the stored records")
+  func closeStopsPendingExpiryAndKeepsRecords() async {
+    let mock = MockPiholeAPI(version: .v5)
+    mock.getDomainsStub = .success([DomainEntry(id: 1, domain: "tracker.com", type: 0, comment: nil)])
+    mock.getDomainStub = .success(DomainEntry(id: 1, domain: "tracker.com", type: 0, comment: nil))
+    let store = MockTempUnblockStore()
+    let record = TempUnblockRecord(
+      domain: "tracker.com", uuid: "uuid-close", startDateUTC: Date(), durationSeconds: 0.5)
+    store.saveTemporaryUnblocks([record], for: mock.id)
+
+    let gate = CallGate()
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, storage: store, sleep: { _ in await gate.wait() })
+    await waitUntil { gate.waitingCount == 1 }
+
+    await decorator.close()
+    await decorator.close()
+    let savesAfterClose = store.saveTemporaryUnblocksCallCount
+    gate.releaseAll()
+    await settle()
+
+    #expect(mock.closeCallCount == 1, "repeated close is a no-op")
+    #expect(mock.getDomainCallCount == 0, "a cancelled expiry must not probe the server")
+    #expect(mock.deleteDomainCallCount == 0, "a cancelled expiry must not delete the domain")
+    #expect(
+      store.saveTemporaryUnblocksCallCount == savesAfterClose,
+      "no record may be saved after close")
+    #expect(
+      store.loadTemporaryUnblocks(for: mock.id) == [record],
+      "records stay in storage for the next launch")
+  }
+
+  @Test("close during reconciliation stops the record cleanup")
+  func closeDuringReconciliationKeepsRecords() async {
+    let mock = MockPiholeAPI(version: .v5)
+    mock.getDomainsStub = .success([])
+    let store = MockTempUnblockStore()
+    let record = TempUnblockRecord(
+      domain: "stale.com", uuid: "uuid-reconcile", startDateUTC: Date(), durationSeconds: 3600)
+    store.saveTemporaryUnblocks([record], for: mock.id)
+
+    let gate = CallGate()
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, storage: store, sleep: { _ in })
+    mock.getDomainsHandler = { _ in
+      await gate.wait()
+      return []
+    }
+    await waitUntil { gate.waitingCount == 1 }
+
+    await decorator.close()
+    let savesAfterClose = store.saveTemporaryUnblocksCallCount
+    gate.releaseAll()
+    await settle()
+
+    #expect(
+      store.saveTemporaryUnblocksCallCount == savesAfterClose,
+      "reconciliation must not save after close")
+    #expect(
+      store.loadTemporaryUnblocks(for: mock.id) == [record],
+      "reconciliation must not drop records after close")
+  }
+
   @Test("identity delegates to wrapped service")
   func identityDelegates() {
     let id = UUID()

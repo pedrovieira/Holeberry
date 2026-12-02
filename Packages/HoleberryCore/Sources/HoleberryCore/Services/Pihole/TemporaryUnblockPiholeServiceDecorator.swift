@@ -40,6 +40,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   private var activeRecords: [TempUnblockRecord] = []
   private var expiryTasks: [String: Task<Void, Never>] = [:]
   private var retryTasks: [String: Task<Void, Never>] = [:]
+  private var reconcileTask: Task<Void, Never>?
+  /// Set by `close()`. Background work stops for good; later saves are ignored.
+  private var isClosed = false
   // A present key holds the domain across network awaits, with FIFO waiters.
   private var domainWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
   private let backoffIntervals: [TimeInterval]
@@ -69,7 +72,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     saveRecords()
     if !activeRecords.isEmpty {
       let records = activeRecords
-      Task { await reconcileWithServer(records) }
+      reconcileTask = Task { [weak self] in await self?.reconcileWithServer(records) }
     }
   }
 
@@ -173,7 +176,18 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   /// Ends every session, including clients replaced while calls were still in
   /// flight, and waits for closes already started for replaced clients.  An
   /// in-flight call on a retired client may fail after this.
+  ///
+  /// Close is final: pending expiry, retry, and reconciliation work is cancelled,
+  /// and later record saves are ignored. Repeated calls are no-ops.
   public func close() async {
+    guard !isClosed else { return }
+    isClosed = true
+    reconcileTask?.cancel()
+    for task in expiryTasks.values { task.cancel() }
+    expiryTasks.removeAll()
+    for task in retryTasks.values { task.cancel() }
+    retryTasks.removeAll()
+
     let clients = [wrapped] + Array(retiringClients.values)
     retiringClients.removeAll()
     let closes = Array(pendingCloses.values)
@@ -328,6 +342,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   private func saveRecords() {
+    guard !isClosed else { return }
     storage.saveTemporaryUnblocks(activeRecords, for: wrapped.id)
   }
 
@@ -335,7 +350,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
 
   /// Only resume unchanged records captured at init, never a later renewal.
   private func reconcileWithServer(_ records: [TempUnblockRecord]) async {
+    guard !isClosed else { return }
     let domains = try? await withClient { try await $0.getDomains(from: .allow) }
+    guard !isClosed else { return }
     let serverDomains = domains.map { Set($0.map { PiholeDomain.identity($0.domain) }) }
     await withTaskGroup(of: Void.self) { group in
       for record in records {
@@ -347,9 +364,10 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   private func reconcileRecord(_ record: TempUnblockRecord, serverDomains: Set<String>?) async {
+    guard !isClosed else { return }
     await acquireDomain(record.domain)
     defer { releaseDomain(record.domain) }
-    guard activeRecords.contains(record) else { return }
+    guard !isClosed, activeRecords.contains(record) else { return }
     if let serverDomains, !serverDomains.contains(record.domain) {
       cancelRecords(for: record.domain)
     } else if record.pendingRemoval {
@@ -387,6 +405,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   // MARK: - Expiry
 
   private func startExpiryTask(for record: TempUnblockRecord) {
+    guard !isClosed else { return }
     expiryTasks.removeValue(forKey: record.uuid)?.cancel()
     let remaining = max(0, record.startDateUTC.addingTimeInterval(record.durationSeconds).timeIntervalSinceNow)
     expiryTasks[record.uuid] = Task { [weak self] in
@@ -428,10 +447,12 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   private func removeExpired(_ record: TempUnblockRecord) async {
     await acquireDomain(record.domain)
     defer { releaseDomain(record.domain) }
-    guard !Task.isCancelled else { return }
+    guard !isClosed, !Task.isCancelled else { return }
     // Keep the gate through both network awaits and local updates. A renewal
     // must wait for any DELETE already sent, then inspect the resulting entry.
-    switch await attemptRemoval(record) {
+    let outcome = await attemptRemoval(record)
+    guard !isClosed else { return }
+    switch outcome {
     case .removed, .alreadyGone:
       finalizeExpiry(uuid: record.uuid, domain: record.domain)
     case .notOurs:
@@ -448,6 +469,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   private func scheduleRetry(for record: TempUnblockRecord) {
+    guard !isClosed else { return }
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
     retryTasks[record.uuid] = Task { [weak self] in
       guard let self else { return }

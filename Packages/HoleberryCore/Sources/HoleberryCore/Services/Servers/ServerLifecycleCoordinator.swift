@@ -18,6 +18,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "server-lifecycle")
   private var reservedSlots = 0
   private var started = false
+  /// Set by `closeAll()`. Shutdown is final: no mutator may attach or build a handle.
+  private var isClosing = false
 
   public init(
     registry: ServerRegistry,
@@ -37,8 +39,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.persistentChangeHandler = persistentChangeHandler
   }
 
-  /// Loads the saved servers and builds their handles once. Sends no requests.
+  /// Loads the saved servers and builds their handles once. It does not probe
+  /// servers; a handle restored with saved temporary unblocks reconciles them
+  /// with one allow-list request.
   public func start() {
+    guard !isClosing else { return }
     guard !started else { return }
     started = true
 
@@ -66,6 +71,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   // MARK: - Server CRUD
 
   public func addServer(label: String?, icon: String? = nil, url: String, credential: String) async throws {
+    start()
+    guard !isClosing else {
+      throw HoleberryError.storageUnavailable
+    }
     guard allowsServerChanges else {
       throw HoleberryError.storageUnavailable
     }
@@ -93,8 +102,12 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     do {
       _ = try await service.checkStatus()
+      let isPasswordless = await service.isPasswordless
+      guard !isClosing else {
+        throw HoleberryError.storageUnavailable
+      }
 
-      if await service.isPasswordless || credential.isEmpty {
+      if isPasswordless || credential.isEmpty {
         try? connections.deleteCredential(for: config.id)
       } else {
         try connections.saveCredential(credential, for: config.id)
@@ -124,6 +137,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     credential: String?,
     version: ServerVersion? = nil
   ) -> Bool {
+    start()
+    guard !isClosing else { return false }
     guard ServerConfig.validatedURL(url) != nil else { return false }
 
     guard allowsServerChanges, let current = registry.servers.first(where: { $0.id == id }) else {
@@ -186,7 +201,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
   @discardableResult
   public func deleteServer(id: UUID) -> Bool {
-    guard allowsServerChanges else { return false }
+    start()
+    guard !isClosing, allowsServerChanges else { return false }
     do {
       try connections.removeServer(id: id)
     } catch {
@@ -209,7 +225,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   }
 
   /// Closes every handle concurrently. The saved configurations stay.
+  /// Shutdown is final: later edits are refused.
   public func closeAll() async {
+    isClosing = true
     await withTaskGroup(of: Void.self) { group in
       for handle in registry.removeAllHandles() {
         group.addTask {

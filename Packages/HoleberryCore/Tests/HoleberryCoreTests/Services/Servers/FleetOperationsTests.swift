@@ -426,4 +426,53 @@ struct FleetOperationsTests {
       #expect(status == .failure(.unknown("Server not found")))
     }
   }
+
+  @Test("closeAll refuses edits while it closes the handles")
+  func closeAllRefusesEditsWhileClosing() async {
+    let config = ServerConfig(id: serviceA.id, label: "Server A", url: serviceA.url, version: .v6)
+    storage.servers = [config]
+    factory.buildServiceStub = serviceA
+    let gate = CallGate()
+    serviceA.closeHandler = {
+      await gate.wait()
+    }
+    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    defer { gate.releaseAll() }
+    let buildsBefore = factory.buildServiceCallCount
+    #expect(buildsBefore == 1, "start built the one handle")
+
+    let closing = Task { await stack.lifecycle.closeAll() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    #expect(
+      stack.lifecycle.updateServer(id: config.id, label: "Renamed", url: config.url, credential: nil) == false,
+      "an edit must not attach a handle while shutdown is in progress")
+    let error = await #expect(throws: HoleberryError.self) {
+      try await stack.lifecycle.addServer(label: "New", url: "http://new.local", credential: "")
+    }
+    #expect(error == .storageUnavailable)
+    #expect(stack.lifecycle.deleteServer(id: config.id) == false)
+    #expect(stack.registry.handle(for: config.id) == nil)
+    #expect(factory.buildServiceCallCount == buildsBefore, "no handle may be built while closing")
+
+    gate.releaseAll()
+    await closing.value
+    #expect(stack.registry.handle(for: config.id) == nil)
+    #expect(stack.registry.servers.map(\.id) == [config.id], "the saved configuration stays")
+    #expect(serviceA.closeCallCount == 1)
+  }
+
+  @Test("getRecentBlocked checks cancellation before returning an empty list")
+  func getRecentBlockedChecksCancellationWithoutServers() async {
+    let stack = makeStack(configs: [])
+    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    let task = Task {
+      try await stack.operations.getRecentBlocked(forClientIp: nil, interval: interval)
+    }
+    task.cancel()
+
+    await #expect(throws: CancellationError.self) {
+      try await task.value
+    }
+  }
 }

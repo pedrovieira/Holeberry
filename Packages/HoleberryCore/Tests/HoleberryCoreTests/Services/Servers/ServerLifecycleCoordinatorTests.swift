@@ -118,14 +118,14 @@ struct ServerLifecycleCoordinatorTests {
   func maxServersEnforced() async {
     let server1 = ServerConfig(label: "A", url: "http://a.com", version: .v6)
     let server2 = ServerConfig(label: "B", url: "http://b.com", version: .v6)
+    storage.servers = [server1, server2]
     let stack = makeServerStack(
       connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       start: false
     )
-    // Seed the registry without saving, so the rejected add's persistence is observable.
-    stack.registry.replaceAll([server1, server2], handles: [:])
+    stack.lifecycle.start()
     let buildsBefore = serviceFactory.buildServiceCallCount
     let detectsBefore = versionDetector.detectCallCount
 
@@ -139,7 +139,7 @@ struct ServerLifecycleCoordinatorTests {
       serviceFactory.buildServiceCallCount == buildsBefore,
       "the limit is enforced before any version detection or service build")
     #expect(versionDetector.detectCallCount == detectsBefore, "the limit is enforced before version detection")
-    #expect(storage.servers.isEmpty, "the rejected add persists nothing")
+    #expect(storage.servers.map(\.id) == [server1.id, server2.id], "the rejected add persists nothing")
   }
 
   @Test("addServer rejects non-HTTP URLs before version detection")
@@ -459,14 +459,14 @@ struct ServerLifecycleCoordinatorTests {
 
   @Test("update server without a built service saves the credential and configuration")
   func updateServerWithoutServicePersists() {
-    let config = ServerConfig(label: "Loose", url: "http://loose.local", version: .v5)
+    let config = ServerConfig(label: "Loose", url: "not a url", version: .v5)
+    storage.servers = [config]
     let stack = makeServerStack(
       connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       start: false
     )
-    stack.registry.replaceAll([config], handles: [:])
 
     stack.lifecycle.updateServer(id: config.id, label: "Loose Renamed", url: "http://loose.local", credential: "saved")
 
@@ -477,7 +477,7 @@ struct ServerLifecycleCoordinatorTests {
 
   @Test("a credential read failure while attaching a new handle changes nothing")
   func credentialReadFailureDuringAttachChangesNothing() {
-    let config = ServerConfig(label: "Loose", icon: "star", url: "http://loose.local", version: .v5)
+    let config = ServerConfig(label: "Loose", icon: "star", url: "not a url", version: .v5)
     let revision = config.connectionRevision
     let stack = makeServerStack(
       connections: storage,
@@ -487,7 +487,6 @@ struct ServerLifecycleCoordinatorTests {
     )
     storage.servers = [config]
     storage.credentials[config.id] = "stored"
-    stack.registry.replaceAll([config], handles: [:])
     storage.readCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
 
     let updated = stack.lifecycle.updateServer(
@@ -497,10 +496,10 @@ struct ServerLifecycleCoordinatorTests {
     #expect(serviceFactory.buildServiceCallCount == 0, "no handle may be built")
     #expect(stack.registry.handle(for: config.id) == nil, "no handle may be attached")
     #expect(stack.registry.servers.first?.label == "Loose")
-    #expect(stack.registry.servers.first?.url == "http://loose.local")
+    #expect(stack.registry.servers.first?.url == "not a url")
     #expect(stack.registry.servers.first?.connectionRevision == revision)
     #expect(storage.servers.first?.label == "Loose")
-    #expect(storage.servers.first?.url == "http://loose.local")
+    #expect(storage.servers.first?.url == "not a url")
     #expect(storage.saveServersCallCount == 0)
     #expect(storage.credentials[config.id] == "stored")
     #expect(storage.saveCredentialCallCount == 0)
@@ -679,7 +678,7 @@ struct ServerLifecycleCoordinatorTests {
 
   @Test("failed credential writes also reject edits without a live service", arguments: ["replacement", ""])
   func failedCredentialWriteWithoutLiveService(credential: String) async {
-    let config = ServerConfig(label: "Original", url: "http://test.com", version: .v6, connectionRevision: UUID())
+    let config = ServerConfig(label: "Original", url: "not a url", version: .v6, connectionRevision: UUID())
     var changes = 0
     let stack = makeServerStack(
       connections: storage,
@@ -688,7 +687,6 @@ struct ServerLifecycleCoordinatorTests {
       persistentChangeHandler: { changes += 1 },
       start: false
     )
-    stack.registry.replaceAll([config], handles: [:])
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let built = MockPiholeService(url: "http://test.com", version: .v6)
@@ -843,6 +841,73 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.handle(for: config.id) == nil)
     #expect(stack.registry.servers.first?.url == "not a url")
     #expect(service.closeCallCount == 1)
+  }
+
+  @Test("a discarded handle leaves saved temporary unblocks untouched")
+  func discardedHandleLeavesSavedUnblocksUntouched() async {
+    let tempStore = MockTempUnblockStore()
+    let config = ServerConfig(label: "Broken", url: "not a url", version: .v5)
+    storage.servers = [config]
+    let record = TempUnblockRecord(
+      domain: "tracker.com", uuid: "uuid-discarded", startDateUTC: Date(), durationSeconds: 3600)
+    tempStore.saveTemporaryUnblocks([record], for: config.id)
+
+    let gate = CallGate()
+    let session = MockURLSession()
+    session.asyncHandler = { request in
+      await gate.wait()
+      guard let url = request.url,
+        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+      else {
+        throw URLError(.badURL)
+      }
+      return (Data(#"{"data":[]}"#.utf8), response)
+    }
+    let sessionFactory = MockURLSessionFactory()
+    sessionFactory.makeSessionHandler = { session }
+    let serviceFactory = ConcretePiholeServiceFactory(
+      authSessionFactory: MockAuthSessionFactory(),
+      tempUnblockStore: tempStore
+    )
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      urlSessionFactory: sessionFactory
+    )
+    #expect(stack.registry.handle(for: config.id) == nil)
+    storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: nil, url: "http://live.local", credential: "secret")
+    let savesAfterBuild = tempStore.saveTemporaryUnblocksCallCount
+    await settle()
+    gate.releaseAll()
+    await settle()
+
+    #expect(updated == false)
+    #expect(session.invalidateAndCancelCallCount == 1, "the discarded handle must close its session")
+    #expect(
+      tempStore.loadTemporaryUnblocks(for: config.id) == [record],
+      "a discarded handle must not overwrite the saved records")
+    #expect(
+      tempStore.saveTemporaryUnblocksCallCount == savesAfterBuild,
+      "a discarded handle must not save records after close")
+  }
+
+  @Test("addServer starts the lifecycle before it reads the saved servers")
+  func addServerStartsLifecycleFirst() async throws {
+    let saved = ServerConfig(label: "Saved", url: "http://saved.local", version: .v6)
+    storage.servers = [saved]
+    let stack = makeStack(start: false)
+
+    try await stack.lifecycle.addServer(label: "New", url: "http://new.local", credential: "")
+
+    let added = try #require(stack.registry.servers.last)
+    #expect(stack.registry.servers.map(\.id) == [saved.id, added.id])
+    #expect(stack.registry.servers.count == 2)
+    #expect(storage.servers.count == 2, "the saved list must keep both servers")
+    #expect(storage.servers.first?.id == saved.id)
   }
 
   @Test("concurrent adds cannot exceed the limit")
