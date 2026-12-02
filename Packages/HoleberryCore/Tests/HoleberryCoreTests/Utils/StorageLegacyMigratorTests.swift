@@ -83,7 +83,7 @@ private final class CredentialOrderKeychain: KeychainManaging, @unchecked Sendab
 @Suite("StorageLegacyMigrator")
 struct StorageLegacyMigratorTests {
   @MainActor
-  private final class Harness {
+  private final class MigratorFixture {
     let legacy = TestDefaults.makeNamedSuite()
     let shared = TestDefaults.makeNamedSuite()
     let legacyKeychain = MockKeychainManager()
@@ -164,13 +164,13 @@ struct StorageLegacyMigratorTests {
   // MARK: - Already active
 
   @Test func alreadyActivePreparesTheWriterWithoutReadingLegacy() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.markActivated()
-    harness.publishCompletedCopy([server], credentials: [server.id: "shared-secret"])
-    harness.storeLegacy([harness.makeServer("Legacy")], credentials: [UUID(): "legacy-secret"])
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.markActivated()
+    fixture.publishCompletedCopy([server], credentials: [server.id: "shared-secret"])
+    fixture.storeLegacy([fixture.makeServer("Legacy")], credentials: [UUID(): "legacy-secret"])
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .alreadyActive(let storage) = result else {
       Issue.record("Expected an already-active result")
@@ -178,57 +178,57 @@ struct StorageLegacyMigratorTests {
     }
     #expect(storage.loadServers().map(\.id) == [server.id])
     #expect(try storage.readCredential(for: server.id) == "shared-secret")
-    #expect(harness.legacyKeychain.readCallCount == 0)
-    #expect(harness.legacyKeychain.saveCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.saveCallCount == 0)
   }
 
   @Test func alreadyActiveWithPendingCopyRequiresRecovery() {
-    let harness = Harness()
-    harness.markActivated()
+    let fixture = MigratorFixture()
+    fixture.markActivated()
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery for an activated store with no completion marker")
       return
     }
     #expect(cause as? AppStorageStartupError == .completedStoreMarkerMissing)
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func alreadyActiveWithLocationFailureRequiresRecovery() {
-    let harness = Harness()
-    harness.markActivated()
-    harness.sharedStorage.locationError = MigratorTestValueError()
+    let fixture = MigratorFixture()
+    fixture.markActivated()
+    fixture.sharedStorage.locationError = MigratorTestValueError()
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery when the App Group cannot open")
       return
     }
     #expect(cause as? MigratorTestValueError == MigratorTestValueError())
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func alreadyActiveWithKeychainFailureRequiresRecovery() {
-    let harness = Harness()
-    harness.markActivated()
-    harness.publishCompletedCopy([harness.makeServer("Home")])
-    harness.sharedStorage.keychainError = MigratorTestValueError()
+    let fixture = MigratorFixture()
+    fixture.markActivated()
+    fixture.publishCompletedCopy([fixture.makeServer("Home")])
+    fixture.sharedStorage.keychainError = MigratorTestValueError()
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery when the shared keychain cannot resolve")
       return
     }
     #expect(cause as? MigratorTestValueError == MigratorTestValueError())
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func alreadyActiveWriterRemovesBothCredentialCopies() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.markActivated()
-    harness.publishCompletedCopy([server], credentials: [server.id: "shared-secret"])
-    harness.legacyKeychain.storedCredentials[server.id.uuidString] = "legacy-secret"
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.markActivated()
+    fixture.publishCompletedCopy([server], credentials: [server.id: "shared-secret"])
+    fixture.legacyKeychain.storedCredentials[server.id.uuidString] = "legacy-secret"
 
-    guard case .alreadyActive(let storage) = try harness.migrator.runIfNeeded() else {
+    guard case .alreadyActive(let storage) = try fixture.migrator.runIfNeeded() else {
       Issue.record("Expected an already-active result")
       return
     }
@@ -236,23 +236,23 @@ struct StorageLegacyMigratorTests {
     try storage.removeServer(id: server.id)
 
     #expect(storage.loadServers().isEmpty)
-    #expect(harness.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
-    #expect(harness.legacyKeychain.storedCredentials[server.id.uuidString] == nil)
+    #expect(fixture.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
+    #expect(fixture.legacyKeychain.storedCredentials[server.id.uuidString] == nil)
   }
 
   @Test("Writer writes only to shared storage", arguments: MigratorWriterPath.allCases)
   func writerWritesOnlyToSharedStorage(path: MigratorWriterPath) throws {
-    let harness = Harness()
-    let existing = harness.makeServer("Home")
+    let fixture = MigratorFixture()
+    let existing = fixture.makeServer("Home")
     switch path {
     case .alreadyActive:
-      harness.markActivated()
-      harness.publishCompletedCopy([existing], credentials: [existing.id: "shared-secret"])
+      fixture.markActivated()
+      fixture.publishCompletedCopy([existing], credentials: [existing.id: "shared-secret"])
     case .firstActivation:
-      harness.storeLegacy([existing], credentials: [existing.id: "legacy-secret"])
+      fixture.storeLegacy([existing], credentials: [existing.id: "legacy-secret"])
     }
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
     let storage: any ConnectionStoring
     switch path {
     case .alreadyActive:
@@ -269,109 +269,109 @@ struct StorageLegacyMigratorTests {
       storage = writer
     }
 
-    let legacyServerIDsBefore = Defaults[.servers(suite: harness.legacy.suite)].map(\.id)
-    let legacySaveCountBefore = harness.legacyKeychain.saveCallCount
-    let newServer = harness.makeServer("New")
+    let legacyServerIDsBefore = Defaults[.servers(suite: fixture.legacy.suite)].map(\.id)
+    let legacySaveCountBefore = fixture.legacyKeychain.saveCallCount
+    let newServer = fixture.makeServer("New")
 
     storage.saveServers([newServer])
     try storage.saveCredential("written-secret", for: newServer.id)
 
-    #expect(Defaults[.servers(suite: harness.shared.suite)].map(\.id) == [newServer.id])
-    #expect(harness.sharedKeychain.storedCredentials[newServer.id.uuidString] == "written-secret")
-    #expect(!Defaults[.servers(suite: harness.legacy.suite)].contains { $0.id == newServer.id })
-    #expect(Defaults[.servers(suite: harness.legacy.suite)].map(\.id) == legacyServerIDsBefore)
-    #expect(harness.legacyKeychain.storedCredentials[newServer.id.uuidString] == nil)
-    #expect(harness.legacyKeychain.saveCallCount == legacySaveCountBefore)
+    #expect(Defaults[.servers(suite: fixture.shared.suite)].map(\.id) == [newServer.id])
+    #expect(fixture.sharedKeychain.storedCredentials[newServer.id.uuidString] == "written-secret")
+    #expect(!Defaults[.servers(suite: fixture.legacy.suite)].contains { $0.id == newServer.id })
+    #expect(Defaults[.servers(suite: fixture.legacy.suite)].map(\.id) == legacyServerIDsBefore)
+    #expect(fixture.legacyKeychain.storedCredentials[newServer.id.uuidString] == nil)
+    #expect(fixture.legacyKeychain.saveCallCount == legacySaveCountBefore)
   }
 
   // MARK: - Unreadable history
 
   @Test func unreadableHistoryRepairsOnlyAfterTheKeychainResolves() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: harness.legacy.suite).name
-    harness.legacy.suite.set("current", forKey: activationKey)
-    harness.publishCompletedCopy([server], credentials: [server.id: "shared-secret"])
-    let legacyServer = harness.makeServer("Legacy")
-    harness.storeLegacy([legacyServer], credentials: [legacyServer.id: "legacy-secret"])
-    harness.sharedStorage.keychainError = MigratorTestValueError()
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: fixture.legacy.suite).name
+    fixture.legacy.suite.set("current", forKey: activationKey)
+    fixture.publishCompletedCopy([server], credentials: [server.id: "shared-secret"])
+    let legacyServer = fixture.makeServer("Legacy")
+    fixture.storeLegacy([legacyServer], credentials: [legacyServer.id: "legacy-secret"])
+    fixture.sharedStorage.keychainError = MigratorTestValueError()
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery while the keychain is unavailable")
       return
     }
     #expect(cause as? MigratorTestValueError == MigratorTestValueError())
-    #expect(harness.legacy.suite.string(forKey: activationKey) == "current")
+    #expect(fixture.legacy.suite.string(forKey: activationKey) == "current")
 
-    harness.sharedStorage.keychainError = nil
-    let result = try harness.migrator.runIfNeeded()
+    fixture.sharedStorage.keychainError = nil
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow(let storage) = result else {
       Issue.record("Expected a repaired activation")
       return
     }
     #expect(storage.loadServers().map(\.id) == [server.id], "repair keeps the existing shared copy")
-    #expect(Defaults[.servers(suite: harness.legacy.suite)].map(\.id) == [legacyServer.id])
-    #expect(harness.activationRecord == SharedStorageValidation.currentVersion)
-    #expect(harness.legacyKeychain.readCallCount == 0, "repair never imports legacy data")
+    #expect(Defaults[.servers(suite: fixture.legacy.suite)].map(\.id) == [legacyServer.id])
+    #expect(fixture.activationRecord == SharedStorageValidation.currentVersion)
+    #expect(fixture.legacyKeychain.readCallCount == 0, "repair never imports legacy data")
   }
 
   @Test func unreadableHistoryWithPendingCopyRequiresRecovery() {
-    let harness = Harness()
-    let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: harness.legacy.suite).name
-    harness.legacy.suite.set("current", forKey: activationKey)
+    let fixture = MigratorFixture()
+    let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: fixture.legacy.suite).name
+    fixture.legacy.suite.set("current", forKey: activationKey)
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery for unreadable history with a pending copy")
       return
     }
     #expect(cause as? SharedStorageMigrationError == .malformedActivationRecord)
-    #expect(harness.sharedMarker == 0)
-    #expect(harness.legacy.suite.string(forKey: activationKey) == "current")
+    #expect(fixture.sharedMarker == 0)
+    #expect(fixture.legacy.suite.string(forKey: activationKey) == "current")
   }
 
   @Test func negativeActivationRecordWithoutCopyRequiresRecovery() {
-    let harness = Harness()
-    let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: harness.legacy.suite).name
-    harness.legacy.suite.set(-1, forKey: activationKey)
+    let fixture = MigratorFixture()
+    let activationKey = Defaults.Keys.sharedStorageActivatedVersion(suite: fixture.legacy.suite).name
+    fixture.legacy.suite.set(-1, forKey: activationKey)
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery for a negative activation record with no valid copy")
       return
     }
     #expect(cause as? SharedStorageMigrationError == .malformedActivationRecord)
-    #expect(harness.activationRecord == -1, "the unreadable record stays as evidence")
-    #expect(harness.sharedMarker == 0)
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(fixture.activationRecord == -1, "the unreadable record stays as evidence")
+    #expect(fixture.sharedMarker == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func positiveFutureActivationIsPriorCutoverHistory() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.legacy.suite.set(
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.legacy.suite.set(
       SharedStorageValidation.currentVersion + 3,
-      forKey: Defaults.Keys.sharedStorageActivatedVersion(suite: harness.legacy.suite).name
+      forKey: Defaults.Keys.sharedStorageActivatedVersion(suite: fixture.legacy.suite).name
     )
-    harness.publishCompletedCopy([server])
+    fixture.publishCompletedCopy([server])
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .alreadyActive(let storage) = result else {
       Issue.record("Expected a positive activation value to mean prior cutover")
       return
     }
     #expect(storage.loadServers().map(\.id) == [server.id])
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   // MARK: - First activation
 
   @Test func firstActivationImportsAndRecordsActivationLast() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow(let storage) = result else {
       Issue.record("Expected a first activation")
@@ -379,9 +379,9 @@ struct StorageLegacyMigratorTests {
     }
     #expect(storage.loadServers().map(\.id) == [server.id])
     #expect(try storage.readCredential(for: server.id) == "legacy-secret")
-    #expect(harness.sharedMarker == SharedStorageValidation.currentVersion)
-    #expect(harness.activationRecord == SharedStorageValidation.currentVersion)
-    #expect(try harness.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(fixture.sharedMarker == SharedStorageValidation.currentVersion)
+    #expect(fixture.activationRecord == SharedStorageValidation.currentVersion)
+    #expect(try fixture.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
   }
 
   @Test func activationIsWrittenOnlyAfterCompletionPublishesAndCredentialsCopy() throws {
@@ -423,21 +423,21 @@ struct StorageLegacyMigratorTests {
   }
 
   @Test func completedCopyWithoutActivationRefreshesCurrentLegacyState() throws {
-    let harness = Harness()
-    let original = harness.makeServer("Old", version: .v5)
-    let removed = harness.makeServer("Removed")
-    harness.storeLegacy(
+    let fixture = MigratorFixture()
+    let original = fixture.makeServer("Old", version: .v5)
+    let removed = fixture.makeServer("Removed")
+    fixture.storeLegacy(
       [original, removed],
       credentials: [original.id: "old-secret", removed.id: "removed-secret"]
     )
-    try harness.completeCopyWithoutActivation()
-    harness.sharedKeychain.storedCredentials[removed.id.uuidString] = "removed-secret"
+    try fixture.completeCopyWithoutActivation()
+    fixture.sharedKeychain.storedCredentials[removed.id.uuidString] = "removed-secret"
 
     let edited = ServerConfig(id: original.id, label: "Updated", url: "https://updated.local", version: .v6)
-    let added = harness.makeServer("Added")
-    harness.storeLegacy([edited, added], credentials: [original.id: "updated-secret", added.id: "added-secret"])
+    let added = fixture.makeServer("Added")
+    fixture.storeLegacy([edited, added], credentials: [original.id: "updated-secret", added.id: "added-secret"])
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow(let storage) = result else {
       Issue.record("Expected the completed copy to refresh and activate")
@@ -448,173 +448,173 @@ struct StorageLegacyMigratorTests {
     #expect(servers.first?.label == "Updated")
     #expect(try storage.readCredential(for: edited.id) == "updated-secret")
     #expect(try storage.readCredential(for: added.id) == "added-secret")
-    #expect(harness.sharedKeychain.storedCredentials[removed.id.uuidString] == nil)
-    #expect(harness.activationRecord == SharedStorageValidation.currentVersion)
+    #expect(fixture.sharedKeychain.storedCredentials[removed.id.uuidString] == nil)
+    #expect(fixture.activationRecord == SharedStorageValidation.currentVersion)
   }
 
   @Test func firstActivationWithPendingCopyImportsAndActivates() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
 
-    _ = try harness.migrator.runIfNeeded()
+    _ = try fixture.migrator.runIfNeeded()
 
-    #expect(Defaults[.servers(suite: harness.shared.suite)].map(\.id) == [server.id])
-    #expect(try harness.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(Defaults[.servers(suite: fixture.shared.suite)].map(\.id) == [server.id])
+    #expect(try fixture.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
   }
 
   @Test func keychainResolutionFailurePermitsFallbackWithoutWrites() {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
-    harness.publishCompletedCopy([server])
-    harness.sharedStorage.keychainError = MigratorTestValueError()
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    fixture.publishCompletedCopy([server])
+    fixture.sharedStorage.keychainError = MigratorTestValueError()
 
-    guard case .beforeActivation(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .beforeActivation(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected fallback eligibility when the shared keychain cannot resolve")
       return
     }
     #expect(cause as? MigratorTestValueError == MigratorTestValueError())
-    #expect(harness.sharedMarker == SharedStorageValidation.currentVersion)
-    #expect(harness.activationRecord == 0)
-    #expect(harness.sharedKeychain.storedCredentials.isEmpty)
+    #expect(fixture.sharedMarker == SharedStorageValidation.currentVersion)
+    #expect(fixture.activationRecord == 0)
+    #expect(fixture.sharedKeychain.storedCredentials.isEmpty)
   }
 
   @Test func locationFailurePermitsFallbackWithoutWrites() {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
-    harness.sharedStorage.locationError = MigratorTestValueError()
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    fixture.sharedStorage.locationError = MigratorTestValueError()
 
-    guard case .beforeActivation(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .beforeActivation(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected fallback eligibility when the App Group cannot open")
       return
     }
     #expect(cause as? MigratorTestValueError == MigratorTestValueError())
-    #expect(harness.sharedMarker == 0)
-    #expect(harness.activationRecord == 0)
+    #expect(fixture.sharedMarker == 0)
+    #expect(fixture.activationRecord == 0)
   }
 
   @Test func malformedSharedEvidenceRequiresRecoveryWithoutRewritingIt() {
-    let harness = Harness()
-    harness.storeLegacy([harness.makeServer("Legacy")])
-    let key = Defaults.Keys.servers(suite: harness.shared.suite)
+    let fixture = MigratorFixture()
+    fixture.storeLegacy([fixture.makeServer("Legacy")])
+    let key = Defaults.Keys.servers(suite: fixture.shared.suite)
     let malformed: [String] = ["not-json"]
     setRawDefaultsValue(malformed, for: key)
-    Defaults[.sharedStorageMigrationVersion(suite: harness.shared.suite)] = SharedStorageValidation.currentVersion
+    Defaults[.sharedStorageMigrationVersion(suite: fixture.shared.suite)] = SharedStorageValidation.currentVersion
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery for malformed shared evidence")
       return
     }
     #expect(cause as? SharedStorageReadinessError == .malformedServerConfiguration)
     #expect(rawDefaultsValue(for: key) as? [String] == malformed)
-    #expect(harness.activationRecord == 0)
+    #expect(fixture.activationRecord == 0)
   }
 
   @Test func unsupportedSharedMarkerRequiresRecovery() {
-    let harness = Harness()
-    harness.storeLegacy([harness.makeServer("Legacy")])
+    let fixture = MigratorFixture()
+    fixture.storeLegacy([fixture.makeServer("Legacy")])
     let unsupported = SharedStorageValidation.currentVersion + 1
-    Defaults[.sharedStorageMigrationVersion(suite: harness.shared.suite)] = unsupported
+    Defaults[.sharedStorageMigrationVersion(suite: fixture.shared.suite)] = unsupported
 
-    guard case .recoveryRequired(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected recovery for an unsupported shared marker")
       return
     }
     #expect(cause as? SharedStorageReadinessError == .unsupportedCompletionVersion(unsupported))
-    #expect(harness.activationRecord == 0)
-    #expect(harness.sharedStorage.keychainCallCount == 0)
+    #expect(fixture.activationRecord == 0)
+    #expect(fixture.sharedStorage.keychainCallCount == 0)
   }
 
   @Test func malformedPriorSharedListPermitsFallbackWhileCompletionIsZero() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
-    let key = Defaults.Keys.servers(suite: harness.shared.suite)
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    let key = Defaults.Keys.servers(suite: fixture.shared.suite)
     let malformed: [String] = ["not-json"]
     setRawDefaultsValue(malformed, for: key)
 
-    guard case .beforeActivation(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .beforeActivation(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected fallback eligibility for an unpublished malformed prior list")
       return
     }
     #expect(cause as? SharedStorageReadinessError == .malformedServerConfiguration)
     #expect(rawDefaultsValue(for: key) as? [String] == malformed)
-    #expect(harness.sharedMarker == 0)
-    #expect(harness.activationRecord == 0)
-    #expect(try harness.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(fixture.sharedMarker == 0)
+    #expect(fixture.activationRecord == 0)
+    #expect(try fixture.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
   }
 
   @Test func malformedLegacyOnlyPermitsStartupFallbackValidation() {
-    let harness = Harness()
-    setRawDefaultsValue("not-an-array", for: Defaults.Keys.servers(suite: harness.legacy.suite))
+    let fixture = MigratorFixture()
+    setRawDefaultsValue("not-an-array", for: Defaults.Keys.servers(suite: fixture.legacy.suite))
 
-    guard case .beforeActivation(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .beforeActivation(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected fallback eligibility for a malformed legacy list")
       return
     }
     #expect(cause as? SharedStorageMigrationError == .malformedLegacyConfiguration)
-    #expect(harness.sharedMarker == 0)
-    #expect(harness.activationRecord == 0)
-    #expect(harness.sharedKeychain.storedCredentials.isEmpty)
+    #expect(fixture.sharedMarker == 0)
+    #expect(fixture.activationRecord == 0)
+    #expect(fixture.sharedKeychain.storedCredentials.isEmpty)
   }
 
   @Test func credentialCopyFailureStaysRetryable() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
-    harness.sharedKeychain.saveErrorStub = MigratorTestValueError()
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    fixture.sharedKeychain.saveErrorStub = MigratorTestValueError()
 
-    guard case .beforeActivation(let cause)? = harness.failure(try harness.migrator.runIfNeeded()) else {
+    guard case .beforeActivation(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
       Issue.record("Expected fallback eligibility when the credential copy fails")
       return
     }
     #expect(cause as? MigratorTestValueError == MigratorTestValueError())
-    #expect(harness.sharedMarker == 0)
-    #expect(harness.activationRecord == 0)
-    #expect(try harness.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(fixture.sharedMarker == 0)
+    #expect(fixture.activationRecord == 0)
+    #expect(try fixture.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
 
-    harness.sharedKeychain.saveErrorStub = nil
-    let result = try harness.migrator.runIfNeeded()
+    fixture.sharedKeychain.saveErrorStub = nil
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow(let storage) = result else {
       Issue.record("Expected the retry to activate")
       return
     }
     #expect(try storage.readCredential(for: server.id) == "legacy-secret")
-    #expect(harness.activationRecord == SharedStorageValidation.currentVersion)
+    #expect(fixture.activationRecord == SharedStorageValidation.currentVersion)
   }
 
   @Test func repeatCallsReturnAlreadyActiveWithoutImportingLegacy() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
-    _ = try harness.migrator.runIfNeeded()
-    let legacyReadsAfterActivation = harness.legacyKeychain.readCallCount
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    _ = try fixture.migrator.runIfNeeded()
+    let legacyReadsAfterActivation = fixture.legacyKeychain.readCallCount
 
-    let late = harness.makeServer("Late")
-    harness.legacyKeychain.storedCredentials[late.id.uuidString] = "late-secret"
-    Defaults[.servers(suite: harness.legacy.suite)] = [server, late]
+    let late = fixture.makeServer("Late")
+    fixture.legacyKeychain.storedCredentials[late.id.uuidString] = "late-secret"
+    Defaults[.servers(suite: fixture.legacy.suite)] = [server, late]
 
-    let repeatResult = try harness.migrator.runIfNeeded()
+    let repeatResult = try fixture.migrator.runIfNeeded()
 
     guard case .alreadyActive(let storage) = repeatResult else {
       Issue.record("Expected the second call to report an already-active store")
       return
     }
     #expect(storage.loadServers().map(\.id) == [server.id])
-    #expect(harness.legacyKeychain.readCallCount == legacyReadsAfterActivation)
-    #expect(harness.activationRecord == SharedStorageValidation.currentVersion)
+    #expect(fixture.legacyKeychain.readCallCount == legacyReadsAfterActivation)
+    #expect(fixture.activationRecord == SharedStorageValidation.currentVersion)
   }
 
   @Test func restoredWriterClearingAPasswordKeepsTheLegacyCopy() throws {
-    let harness = Harness()
-    let server = harness.makeServer("Home")
-    harness.storeLegacy([server], credentials: [server.id: "legacy-secret"])
-    harness.legacyKeychain.storedCredentials[server.id.uuidString] = "legacy-secret"
+    let fixture = MigratorFixture()
+    let server = fixture.makeServer("Home")
+    fixture.storeLegacy([server], credentials: [server.id: "legacy-secret"])
+    fixture.legacyKeychain.storedCredentials[server.id.uuidString] = "legacy-secret"
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
     guard case .activatedNow(let storage) = result else {
       Issue.record("Expected a first activation")
       return
@@ -622,7 +622,7 @@ struct StorageLegacyMigratorTests {
 
     try storage.deleteCredential(for: server.id)
 
-    #expect(harness.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
-    #expect(harness.legacyKeychain.storedCredentials[server.id.uuidString] == "legacy-secret")
+    #expect(fixture.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
+    #expect(fixture.legacyKeychain.storedCredentials[server.id.uuidString] == "legacy-secret")
   }
 }
