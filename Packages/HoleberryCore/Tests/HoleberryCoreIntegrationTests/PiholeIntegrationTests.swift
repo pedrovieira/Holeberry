@@ -87,22 +87,26 @@ struct PiholeIntegrationTests {
       defer { defaults.removePersistentDomain(forName: suiteName) }
 
       let keychain = IntegrationKeychain()
-      let manager = PiholeServerManager(
-        connectionStore: ConcreteConnectionStore(
+      let factory = ConcretePiholeServiceFactory(
+        authSessionFactory: ConcreteAuthSessionFactory(),
+        tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
+      )
+      let registry = ServerRegistry()
+      let lifecycle = ServerLifecycleCoordinator(
+        registry: registry,
+        connections: ConcreteConnectionStore(
           serversSuite: defaults,
           keychain: keychain
         ),
-        serviceFactory: ConcretePiholeServiceFactory(
-          authSessionFactory: ConcreteAuthSessionFactory(),
-          tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
-        ),
+        builder: ClientBuilder(factory: factory, urlSessionFactory: ConcreteURLSessionFactory()),
         versionDetector: PiholeVersionDetector(),
-        urlSessionFactory: ConcreteURLSessionFactory()
+        allowsServerChanges: true
       )
+      lifecycle.start()
 
       var thrown: (any Error)?
       do {
-        try await manager.addServer(
+        try await lifecycle.addServer(
           label: "v5 wrong token",
           url: context.config.url,
           credential: "definitely-wrong-token"
@@ -111,10 +115,10 @@ struct PiholeIntegrationTests {
         thrown = error
       }
       #expect((thrown as? PiholeError) == .unauthorized)
-      #expect(manager.servers.isEmpty)
+      #expect(registry.servers.isEmpty)
       #expect(keychain.storedCount == 0)
 
-      await manager.closeAll()
+      await lifecycle.closeAll()
     }
   }
 

@@ -1,0 +1,948 @@
+import Defaults
+import Foundation
+import Testing
+
+@testable import HoleberryCore
+
+@MainActor
+@Suite("ServerLifecycleCoordinator")
+struct ServerLifecycleCoordinatorTests {
+  private let storage = MockConnectionStore()
+  private let serviceFactory = MockPiholeServiceFactory()
+  private let versionDetector = MockPiholeVersionDetector()
+
+  private func makeStack(start: Bool = true) -> ServerStack {
+    makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      start: start
+    )
+  }
+
+  private func makeLoadedStack() -> ServerStack {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    return makeStack()
+  }
+
+  @Test("starts empty")
+  func startsEmpty() {
+    let stack = makeStack()
+
+    #expect(stack.registry.servers.isEmpty)
+  }
+
+  @Test("delete server removes it")
+  func deleteServer() {
+    let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [server]
+    let stack = makeStack()
+
+    stack.lifecycle.deleteServer(id: server.id)
+
+    #expect(stack.registry.servers.isEmpty)
+  }
+
+  @Test("update server changes properties")
+  func updateServer() {
+    let server = ServerConfig(label: "Old", url: "http://old.com", version: .v6)
+    storage.servers = [server]
+    let stack = makeStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+
+    stack.lifecycle.updateServer(id: id, label: "New", url: "http://new.com", credential: nil)
+
+    #expect(stack.registry.servers[0].label == "New")
+    #expect(stack.registry.servers[0].url == "http://new.com")
+  }
+
+  @Test("update server with credential saves to keychain")
+  func updateServerWithCredential() {
+    let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [server]
+    let stack = makeStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+
+    stack.lifecycle.updateServer(id: id, label: "Updated", url: "http://test.com", credential: "new-password")
+
+    #expect(storage.credentials[id] == "new-password")
+  }
+
+  @Test("updateServer rejects an invalid URL before any state or persistence change")
+  func updateServerRejectsInvalidURL() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let savesBefore = storage.saveServersCallCount
+    let credentialSavesBefore = storage.saveCredentialCallCount
+    let credentialDeletesBefore = storage.deleteCredentialCallCount
+    let revisionBefore = stack.registry.servers.first?.connectionRevision
+
+    let updated = stack.lifecycle.updateServer(
+      id: id, label: "Changed", url: "ftp://host", credential: "new-password")
+
+    #expect(updated == false)
+    #expect(stack.registry.servers.first?.url == "http://test.com")
+    #expect(stack.registry.servers.first?.connectionRevision == revisionBefore)
+    #expect(storage.credentials[id] == "old-password")
+    #expect(storage.saveServersCallCount == savesBefore)
+    #expect(storage.saveCredentialCallCount == credentialSavesBefore)
+    #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
+  }
+
+  @Test("delete server removes credential from keychain")
+  func deleteServerRemovesCredential() {
+    let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [server]
+    storage.credentials[server.id] = "secret"
+    let stack = makeStack()
+    #expect(storage.credentials[server.id] != nil)
+
+    stack.lifecycle.deleteServer(id: server.id)
+
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.credentials[server.id] == nil)
+  }
+
+  @Test("max 2 servers enforced")
+  func maxServersEnforced() async {
+    let server1 = ServerConfig(label: "A", url: "http://a.com", version: .v6)
+    let server2 = ServerConfig(label: "B", url: "http://b.com", version: .v6)
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      start: false
+    )
+    // Seed the registry without saving, so the rejected add's persistence is observable.
+    stack.registry.replaceAll([server1, server2], handles: [:])
+    let buildsBefore = serviceFactory.buildServiceCallCount
+    let detectsBefore = versionDetector.detectCallCount
+
+    let error = await #expect(throws: HoleberryError.self) {
+      try await stack.lifecycle.addServer(label: "C", url: "http://c.com", credential: "secret")
+    }
+
+    #expect(error == .maxServersReached(max: 2))
+    #expect(stack.registry.servers.map(\.id) == [server1.id, server2.id])
+    #expect(
+      serviceFactory.buildServiceCallCount == buildsBefore,
+      "the limit is enforced before any version detection or service build")
+    #expect(versionDetector.detectCallCount == detectsBefore, "the limit is enforced before version detection")
+    #expect(storage.servers.isEmpty, "the rejected add persists nothing")
+  }
+
+  @Test("addServer rejects non-HTTP URLs before version detection")
+  func addServerRejectsInvalidURLBeforeDetection() async {
+    let stack = makeStack()
+    let detectCallsBefore = versionDetector.detectCallCount
+
+    let error = await #expect(throws: PiholeError.self) {
+      try await stack.lifecycle.addServer(label: "Bad", url: "ftp://host", credential: "secret")
+    }
+
+    #expect(error == .invalidServerURL)
+    #expect(versionDetector.detectCallCount == detectCallsBefore)
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+  }
+
+  @Test("addServer registers server and stores credential in keychain")
+  func addServerSuccess() async throws {
+    let stack = makeStack()
+
+    try await stack.lifecycle.addServer(label: "Test", url: "http://test.com", credential: "secret")
+
+    #expect(stack.registry.servers.count == 1)
+    #expect(stack.registry.servers[0].label == "Test")
+    #expect(stack.registry.servers[0].version == .v6)
+    #expect(storage.credentials[stack.registry.servers[0].id] == "secret")
+    #expect(serviceFactory.buildServiceCallCount == 1)
+  }
+
+  @Test("addServer accepts an empty credential for password-less instances")
+  func addServerWithEmptyCredential() async throws {
+    let stack = makeStack()
+
+    try await stack.lifecycle.addServer(label: "Open", url: "http://test.com", credential: "")
+
+    #expect(stack.registry.servers.count == 1)
+    #expect(stack.registry.servers[0].version == .v6)
+    #expect(
+      storage.credentials[stack.registry.servers[0].id] == nil,
+      "password-less servers store no credential in the keychain"
+    )
+  }
+
+  @Test("addServer stores no credential when the server reports password-less")
+  func addServerStoresNoCredentialWhenServerReportsPasswordless() async throws {
+    let stack = makeStack()
+    let service = MockPiholeService(url: "http://test.com", version: .v6)
+    service.isPasswordless = true
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+
+    try await stack.lifecycle.addServer(label: "Open", url: "http://test.com", credential: "junk")
+
+    #expect(stack.registry.servers.count == 1)
+    #expect(
+      storage.credentials[stack.registry.servers[0].id] == nil,
+      "junk credential must not be stored for password-less servers"
+    )
+  }
+
+  @Test("addServer throws and leaves nothing registered when credential save fails")
+  func addServerKeychainFailureLeavesNoPartialState() async {
+    let stack = makeStack()
+    storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+
+    await #expect(throws: PiholeError.self) {
+      try await stack.lifecycle.addServer(label: "Test", url: "http://test.com", credential: "secret")
+    }
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+    #expect(storage.credentials.isEmpty)
+  }
+
+  @Test("addServer checks the credential with one status call")
+  func addServerChecksCredentialWithStatusCall() async throws {
+    let stack = makeStack()
+    let service = MockPiholeService(url: "http://test.com", version: .v6)
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+
+    try await stack.lifecycle.addServer(label: "Home", url: "http://test.com", credential: "pw")
+
+    #expect(service.checkStatusCallCount == 1)
+    #expect(storage.credentials[stack.registry.servers[0].id] == "pw")
+  }
+
+  @Test("addServer saves nothing when the status check fails")
+  func addServerStatusFailureSavesNothing() async {
+    let stack = makeStack()
+    let service = MockPiholeService(url: "http://test.com", version: .v6)
+    service.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+
+    await #expect(throws: PiholeError.invalidCredentials) {
+      try await stack.lifecycle.addServer(label: "Home", url: "http://test.com", credential: "pw")
+    }
+
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.credentials.isEmpty)
+    #expect(service.closeCallCount == 1)
+  }
+
+  @Test("addServer with a wrong v5 token fails and saves nothing")
+  func addServerV5WrongTokenFailsAndSavesNothing() async {
+    let stack = makeStack()
+    versionDetector.detectStub = .success(.v5)
+    let service = MockPiholeService(url: "http://test.com", version: .v5)
+    service.checkStatusStub = .failure(PiholeError.unauthorized)
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+
+    await #expect(throws: PiholeError.unauthorized) {
+      try await stack.lifecycle.addServer(label: "Old", url: "http://test.com", credential: "wrong")
+    }
+
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.credentials.isEmpty)
+    #expect(service.closeCallCount == 1)
+  }
+
+  @Test("verifyCredential uses the status call only")
+  func verifyCredentialUsesStatusCallOnly() async throws {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    serviceFactory.buildClientStub = probe
+
+    _ = try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
+    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.closeCallCount == 1)
+
+    let failingProbe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    failingProbe.checkStatusStub = .failure(PiholeError.unauthorized)
+    serviceFactory.buildClientStub = failingProbe
+
+    await #expect(throws: PiholeError.unauthorized) {
+      try await stack.lifecycle.verifyCredential(id: id, credential: "wrong")
+    }
+    #expect(failingProbe.checkStatusCallCount == 1)
+    #expect(failingProbe.closeCallCount == 1)
+  }
+
+  @Test("verifyCredential rejects a saved server with an invalid URL before building a client")
+  func verifyCredentialRejectsInvalidStoredURL() async {
+    let server = ServerConfig(label: "Bad", url: "ftp://host", version: .v6)
+    storage.servers = [server]
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildClientCallCount
+
+    await #expect(throws: PiholeError.invalidServerURL) {
+      try await stack.lifecycle.verifyCredential(id: server.id, credential: "secret")
+    }
+
+    #expect(serviceFactory.buildClientCallCount == buildsBefore)
+  }
+
+  @Test("loading servers starts no background work")
+  func loadServersStartsNoBackgroundLogin() async {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "secret"
+    let service = MockPiholeService(id: config.id, url: config.url, version: config.version)
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+
+    let stack = makeStack()
+    await settle()
+
+    #expect(stack.registry.servers.count == 1)
+    #expect(service.checkStatusCallCount == 0)
+    #expect(service.setBlockingCallCount == 0)
+    #expect(service.getRecentBlockedCallCount == 0)
+    #expect(service.getQuerySummaryCallCount == 0)
+    #expect(service.updateGravityCallCount == 0)
+    #expect(service.addDomainCallCount == 0)
+    #expect(service.deleteDomainCallCount == 0)
+    #expect(service.getDomainsCallCount == 0)
+    #expect(service.getDomainCallCount == 0)
+    #expect(service.closeCallCount == 0)
+  }
+
+  @Test("loadServers builds a service even without a stored credential")
+  func loadServersBuildsServiceWithoutCredential() {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+
+    _ = makeStack()
+
+    #expect(serviceFactory.buildServiceCallCount == 1, "service must be built so the UI can offer re-auth")
+    #expect(serviceFactory.buildServiceLastCredential == "", "an absent credential becomes an empty one")
+  }
+
+  @Test("loadServers builds a service with an empty credential when the read throws")
+  func loadServersBuildsServiceWhenCredentialReadThrows() {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "stored"
+    storage.readCredentialStub = .failure(PiholeError.unknown("keychain unreadable"))
+
+    _ = makeStack()
+
+    #expect(serviceFactory.buildServiceCallCount == 1)
+    #expect(
+      serviceFactory.buildServiceLastCredential == "",
+      "an unreadable credential still yields a service so the UI can offer re-authentication")
+  }
+
+  @Test("update server with the same credential still swaps and invalidates the connection")
+  func updateServerWithSameCredentialSwapsAndInvalidates() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let buildsBefore = serviceFactory.buildServiceCallCount
+    let revisionBefore = stack.registry.servers.first?.connectionRevision
+    #expect(buildsBefore == 1, "loadServers built the service")
+
+    stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "old-password")
+
+    #expect(serviceFactory.buildServiceCallCount == buildsBefore)
+    #expect(
+      serviceFactory.buildClientCallCount == 1,
+      "an explicit credential is an edit even when the strings compare equal")
+    #expect(stack.registry.servers.first?.connectionRevision != revisionBefore)
+    #expect(storage.credentials[id] == "old-password")
+  }
+
+  @Test("update server with empty credential clears the stored credential")
+  func updateServerWithEmptyCredentialClears() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    #expect(storage.credentials[id] == "old-password")
+    let buildsBefore = serviceFactory.buildServiceCallCount
+    #expect(buildsBefore == 1, "loadServers built the service")
+
+    stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "")
+
+    #expect(
+      storage.credentials[id] == nil,
+      "clearing the credential removes it from the keychain"
+    )
+    #expect(serviceFactory.buildServiceCallCount == buildsBefore)
+    #expect(serviceFactory.buildClientCallCount == 1, "credential change swaps the client")
+    #expect(storage.deleteCredentialLastServerID == id)
+  }
+
+  @Test("update server with a nil credential leaves the stored credential untouched")
+  func updateServerWithNilCredentialLeavesCredential() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let savesBefore = storage.saveCredentialCallCount
+    let deletesBefore = storage.deleteCredentialCallCount
+
+    stack.lifecycle.updateServer(id: id, label: "Renamed", url: "http://test.com", credential: nil)
+
+    #expect(storage.credentials[id] == "old-password")
+    #expect(storage.saveCredentialCallCount == savesBefore)
+    #expect(storage.deleteCredentialCallCount == deletesBefore)
+    #expect(stack.registry.servers.first?.label == "Renamed")
+    #expect(storage.servers.first?.label == "Renamed", "the label change persists")
+  }
+
+  @Test("update server with a replacement credential saves it")
+  func updateServerWithReplacementCredentialSaves() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+
+    stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "replacement")
+
+    #expect(storage.credentials[id] == "replacement")
+    #expect(storage.saveCredentialLastArgs?.credential == "replacement")
+    #expect(storage.saveCredentialLastArgs?.serverID == id)
+  }
+
+  @Test("update server with changed credential swaps the connection")
+  func updateServerWithChangedCredentialSwapsConnection() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let buildsBefore = serviceFactory.buildServiceCallCount
+    #expect(buildsBefore == 1, "loadServers built the service")
+    let handle = stack.registry.handle(for: id) as? MockPiholeService
+    #expect(handle != nil)
+
+    var replacement: (any PiholeAPIProviding)?
+    serviceFactory.buildClientHandler = { config in
+      #expect(storage.credentials[id] == "old-password", "build the replacement client before persisting")
+      let client = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
+      replacement = client
+      return client
+    }
+    #expect(stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "new-password"))
+    #expect(serviceFactory.buildServiceCallCount == buildsBefore, "an edit must not rebuild the decorator")
+    #expect(serviceFactory.buildClientCallCount == 1, "an explicit credential builds a replacement client")
+    #expect(storage.credentials[id] == "new-password")
+    #expect(stack.registry.handle(for: id) === handle, "the registry keeps the same handle")
+    #expect(handle?.replaceConnectionCallCount == 1, "the handle adopts the replacement client")
+    #expect(handle?.replaceConnectionLastClient === replacement, "the handle points at the new client")
+  }
+
+  @Test("update server without a built service saves the credential and configuration")
+  func updateServerWithoutServicePersists() {
+    let config = ServerConfig(label: "Loose", url: "http://loose.local", version: .v5)
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      start: false
+    )
+    stack.registry.replaceAll([config], handles: [:])
+
+    stack.lifecycle.updateServer(id: config.id, label: "Loose Renamed", url: "http://loose.local", credential: "saved")
+
+    #expect(storage.credentials[config.id] == "saved")
+    #expect(storage.servers.first?.label == "Loose Renamed")
+    #expect(storage.servers.first?.id == config.id)
+  }
+
+  @Test("a credential read failure while attaching a new handle changes nothing")
+  func credentialReadFailureDuringAttachChangesNothing() {
+    let config = ServerConfig(label: "Loose", icon: "star", url: "http://loose.local", version: .v5)
+    let revision = config.connectionRevision
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      start: false
+    )
+    storage.servers = [config]
+    storage.credentials[config.id] = "stored"
+    stack.registry.replaceAll([config], handles: [:])
+    storage.readCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Renamed", url: "http://new.local", credential: nil)
+
+    #expect(updated == false)
+    #expect(serviceFactory.buildServiceCallCount == 0, "no handle may be built")
+    #expect(stack.registry.handle(for: config.id) == nil, "no handle may be attached")
+    #expect(stack.registry.servers.first?.label == "Loose")
+    #expect(stack.registry.servers.first?.url == "http://loose.local")
+    #expect(stack.registry.servers.first?.connectionRevision == revision)
+    #expect(storage.servers.first?.label == "Loose")
+    #expect(storage.servers.first?.url == "http://loose.local")
+    #expect(storage.saveServersCallCount == 0)
+    #expect(storage.credentials[config.id] == "stored")
+    #expect(storage.saveCredentialCallCount == 0)
+    #expect(storage.deleteCredentialCallCount == 0)
+  }
+
+  @Test("addServer forwards the credential and saves the configuration")
+  func addServerForwardsCredentialAndSaves() async throws {
+    let stack = makeStack()
+
+    try await stack.lifecycle.addServer(label: "Test", url: "http://test.com", credential: "secret")
+
+    #expect(serviceFactory.buildServiceLastCredential == "secret")
+    #expect(storage.servers.count == 1)
+  }
+
+  @Test("delete server removes the configuration and its credential")
+  func deleteServerRemovesConfigurationAndCredential() {
+    let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [server]
+    storage.credentials[server.id] = "secret"
+    let stack = makeStack()
+
+    stack.lifecycle.deleteServer(id: server.id)
+
+    #expect(storage.servers.isEmpty)
+    #expect(storage.credentials[server.id] == nil)
+  }
+
+  @Test("verifyCredential builds a bare client with the probe credential")
+  func verifyCredentialBuildsBareClient() async throws {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    serviceFactory.buildClientStub = probe
+
+    _ = try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
+
+    #expect(serviceFactory.buildClientCallCount == 1)
+    #expect(serviceFactory.buildServiceCallCount == 1, "only loadServers builds the decorated service")
+    #expect(serviceFactory.buildClientLastCredential == "fresh-password")
+    #expect(serviceFactory.buildClientLastConfig?.id == id)
+    #expect(probe.closeCallCount == 1)
+  }
+
+  @Test("delete keeps the connection when credential cleanup fails")
+  func deleteCredentialFailureKeepsConnectionForRetry() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    storage.deleteCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+
+    #expect(stack.lifecycle.deleteServer(id: id) == false)
+
+    #expect(storage.deleteCredentialCallCount > 0)
+    #expect(stack.registry.servers.map(\.id) == [id])
+    #expect(storage.servers.map(\.id) == [id], "the UUID stays saved for cleanup retry")
+    #expect(
+      storage.credentials[id] == "old-password",
+      "a failed credential delete keeps the stored credential")
+  }
+
+  @Test("verifyCredential succeeds and closes the probe service")
+  func verifyCredentialSucceeds() async throws {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    serviceFactory.buildClientStub = probe
+
+    let result = try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
+    #expect(result == false, "a real credential on a protected server reports password-protected")
+    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.closeCallCount == 1)
+  }
+
+  @Test("verifyCredential succeeds with an empty credential (password-less)")
+  func verifyCredentialWithEmptyCredential() async throws {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    probe.isPasswordless = true
+    serviceFactory.buildClientStub = probe
+
+    let result = try await stack.lifecycle.verifyCredential(id: id, credential: "")
+    #expect(result == true, "a password-less server must report password-less")
+    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.closeCallCount == 1)
+  }
+
+  @Test("verifyCredential throws on invalid credentials")
+  func verifyCredentialThrowsOnInvalid() async {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    probe.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    serviceFactory.buildClientStub = probe
+
+    await #expect(throws: PiholeError.self) {
+      try await stack.lifecycle.verifyCredential(id: id, credential: "wrong")
+    }
+  }
+
+  @Test("verifyCredential closes the probe even when the probe fails mid-way")
+  func verifyCredentialClosesOnProbeFailure() async {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    // A failed status probe must still close the probe.
+    let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
+    probe.checkStatusStub = .failure(PiholeError.network("blip"))
+    serviceFactory.buildClientStub = probe
+
+    await #expect(throws: PiholeError.self) {
+      try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
+    }
+    #expect(probe.closeCallCount == 1, "probe must not leak a session")
+  }
+
+  @Test("failed credential writes keep the live connection and publish no changes", arguments: ["replacement", ""])
+  func failedCredentialWriteKeepsLiveConnection(credential: String) async throws {
+    let revision = UUID()
+    let config = ServerConfig(
+      label: "Original", icon: "house", url: "http://test.com", version: .v6, connectionRevision: revision)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let original = MockPiholeService(id: config.id, label: config.label, url: config.url, version: config.version)
+    serviceFactory.buildServiceStub = original
+    var changes = 0
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      persistentChangeHandler: { changes += 1 }
+    )
+    serviceFactory.buildServiceStub = nil
+    let failure = PiholeError.unknown("keychain unavailable")
+    storage.saveCredentialStub = .failure(failure)
+    storage.deleteCredentialStub = .failure(failure)
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Renamed", icon: "moon", url: "http://changed.com", credential: credential, version: .v5)
+    await settle()
+
+    #expect(!updated)
+
+    #expect(storage.credentials[config.id] == "old-password")
+    #expect(storage.saveServersCallCount == 0)
+    #expect(storage.servers.first?.label == config.label)
+    #expect(storage.servers.first?.icon == config.icon)
+    #expect(storage.servers.first?.hasSameConnection(as: config) == true)
+    #expect(stack.registry.servers.first?.label == config.label)
+    #expect(stack.registry.servers.first?.icon == config.icon)
+    #expect(stack.registry.servers.first?.hasSameConnection(as: config) == true)
+    #expect(serviceFactory.buildServiceCallCount == 1)
+    #expect(original.closeCallCount == 0)
+    #expect(changes == 0)
+    _ = await stack.operations.checkServer(id: config.id)
+    #expect(original.checkStatusCallCount == 1)
+  }
+
+  @Test("failed credential writes also reject edits without a live service", arguments: ["replacement", ""])
+  func failedCredentialWriteWithoutLiveService(credential: String) async {
+    let config = ServerConfig(label: "Original", url: "http://test.com", version: .v6, connectionRevision: UUID())
+    var changes = 0
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      persistentChangeHandler: { changes += 1 },
+      start: false
+    )
+    stack.registry.replaceAll([config], handles: [:])
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let built = MockPiholeService(url: "http://test.com", version: .v6)
+    serviceFactory.buildServiceStub = built
+    let failure = PiholeError.unknown("keychain unavailable")
+    storage.saveCredentialStub = .failure(failure)
+    storage.deleteCredentialStub = .failure(failure)
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Renamed", url: "http://changed.com", credential: credential)
+    await settle()
+
+    #expect(!updated)
+    #expect(storage.credentials[config.id] == "old-password")
+    #expect(storage.saveServersCallCount == 0)
+    #expect(storage.servers.first?.label == config.label)
+    #expect(stack.registry.servers.first?.label == config.label)
+    #expect(stack.registry.servers.first?.hasSameConnection(as: config) == true)
+    #expect(serviceFactory.buildServiceCallCount == 1)
+    #expect(built.closeCallCount == 1)
+    #expect(changes == 0)
+  }
+
+  // MARK: - Lifecycle start
+
+  @Test("A lifecycle has no side effects before start")
+  func noSideEffectsBeforeStart() {
+    let stack = makeStack(start: false)
+
+    #expect(storage.loadServersCallCount == 0)
+    #expect(storage.readCredentialCallCount == 0)
+    #expect(storage.saveServersCallCount == 0)
+    #expect(storage.saveCredentialCallCount == 0)
+    #expect(storage.deleteCredentialCallCount == 0)
+    #expect(stack.registry.servers.isEmpty)
+  }
+
+  @Test("start is idempotent and sends no requests")
+  func startIsIdempotentAndSendsNoRequests() {
+    let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
+    let second = ServerConfig(label: "B", url: "http://b.local", version: .v6)
+    storage.servers = [first, second]
+    let session = MockURLSession()
+    let sessionFactory = MockURLSessionFactory()
+    sessionFactory.makeSessionHandler = { session }
+
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      urlSessionFactory: sessionFactory
+    )
+    stack.lifecycle.start()
+
+    #expect(serviceFactory.buildServiceCallCount == 2)
+    #expect(session.requests.isEmpty)
+  }
+
+  @Test("start after add changes nothing")
+  func startAfterAddChangesNothing() async throws {
+    let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
+    storage.servers = [first]
+    let stack = makeStack()
+    let firstHandle = stack.registry.handle(for: first.id)
+
+    try await stack.lifecycle.addServer(label: "B", url: "http://b.local", credential: "")
+    let second = try #require(stack.registry.servers.last)
+    let secondHandle = stack.registry.handle(for: second.id)
+
+    stack.lifecycle.start()
+
+    #expect(stack.registry.servers.count == 2)
+    #expect(stack.registry.handle(for: first.id) === firstHandle)
+    #expect(stack.registry.handle(for: second.id) === secondHandle)
+    #expect(serviceFactory.buildServiceCallCount == 2)
+  }
+
+  @Test("start with saved unblocks reconciles as today")
+  func startWithSavedUnblocksReconcilesAsToday() async {
+    let suite = TestDefaults.makeSuite()
+    let tempStore = makeTestTempUnblockStore(suite: suite)
+    let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
+    let second = ServerConfig(label: "B", url: "http://b.local", version: .v6)
+    storage.servers = [first, second]
+    let firstAPI = MockPiholeAPI(id: first.id, label: first.label, url: first.url, version: first.version)
+    let secondAPI = MockPiholeAPI(id: second.id, label: second.label, url: second.url, version: second.version)
+    firstAPI.getDomainsStub = .success([])
+    let factory = MockPiholeServiceFactory()
+    factory.buildServiceHandler = { config in
+      TemporaryUnblockPiholeServiceDecorator(
+        service: config.id == first.id ? firstAPI : secondAPI,
+        storage: tempStore,
+        sleep: { _ in }
+      )
+    }
+    let record = TempUnblockRecord(
+      domain: "stale.com",
+      uuid: "uuid-1",
+      startDateUTC: Date(),
+      durationSeconds: 3600
+    )
+    tempStore.saveTemporaryUnblocks([record], for: first.id)
+
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: factory,
+      versionDetector: versionDetector,
+      start: false
+    )
+    stack.lifecycle.start()
+    await waitUntil { tempStore.loadTemporaryUnblocks(for: first.id).isEmpty }
+
+    #expect(firstAPI.getDomainsCallCount == 1, "Reconciliation should fetch domains")
+    #expect(firstAPI.deleteDomainCallCount == 0)
+    #expect(firstAPI.addDomainCallCount == 0)
+    #expect(secondAPI.getDomainsCallCount == 0)
+    #expect(secondAPI.deleteDomainCallCount == 0)
+    #expect(secondAPI.addDomainCallCount == 0)
+  }
+
+  @Test("edit revives a server without a handle")
+  func editRevivesServerWithoutHandle() async {
+    let config = ServerConfig(label: "Broken", url: "not a url", version: .v6)
+    storage.servers = [config]
+    let stack = makeStack()
+    #expect(stack.registry.handle(for: config.id) == nil)
+
+    #expect(stack.lifecycle.updateServer(id: config.id, label: nil, url: "http://ok.local", credential: nil))
+    #expect(stack.registry.handle(for: config.id) != nil)
+    #expect(serviceFactory.buildServiceCallCount == 1)
+    let status = await stack.operations.getBlockingStatus(scope: .server(config.id))
+    #expect(status[config.id] == .success(.enabled))
+
+    #expect(stack.lifecycle.updateServer(id: config.id, label: nil, url: "also bad", credential: nil) == false)
+    #expect(stack.registry.servers.first?.url == "http://ok.local")
+  }
+
+  @Test("edit revives a server without a handle and closes the new handle when the credential save fails")
+  func editRevivesServerWithoutHandleClosesHandleOnCredentialFailure() async {
+    let config = ServerConfig(label: "Broken", url: "not a url", version: .v6)
+    storage.servers = [config]
+    let stack = makeStack()
+    let service = MockPiholeService(url: "http://ok.local", version: .v6)
+    serviceFactory.buildServiceStub = service
+    storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: nil, url: "http://ok.local", credential: "secret")
+    await settle()
+
+    #expect(updated == false)
+    #expect(stack.registry.handle(for: config.id) == nil)
+    #expect(stack.registry.servers.first?.url == "not a url")
+    #expect(service.closeCallCount == 1)
+  }
+
+  @Test("concurrent adds cannot exceed the limit")
+  func concurrentAddsCannotExceedLimit() async throws {
+    let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
+    storage.servers = [first]
+    let gate = CallGate()
+    versionDetector.detectHandler = {
+      // Park only the first add. If the slot guard is broken, the over-limit
+      // add reaches detection and fails the expectations instead of hanging.
+      if versionDetector.detectCallCount == 1 {
+        await gate.wait()
+      }
+      return .v6
+    }
+    let stack = makeStack()
+    defer { gate.releaseAll() }
+
+    let firstAdd = Task {
+      try await stack.lifecycle.addServer(label: "B", url: "http://b.local", credential: "")
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    try #require(gate.waitingCount == 1, "the first add must be parked in version detection")
+
+    let error = await #expect(throws: HoleberryError.self) {
+      try await stack.lifecycle.addServer(label: "C", url: "http://c.local", credential: "")
+    }
+    #expect(error == .maxServersReached(max: 2))
+
+    gate.releaseAll()
+    try await firstAdd.value
+    #expect(stack.registry.servers.count == 2)
+  }
+
+  @Test("a failed add releases its reserved slot")
+  func failedAddReleasesReservedSlot() async throws {
+    let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
+    storage.servers = [first]
+    let stack = makeStack()
+    let failing = MockPiholeService(url: "http://b.local", version: .v6)
+    failing.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    serviceFactory.buildServiceStub = failing
+
+    await #expect(throws: PiholeError.invalidCredentials) {
+      try await stack.lifecycle.addServer(label: "B", url: "http://b.local", credential: "secret")
+    }
+
+    serviceFactory.buildServiceStub = nil
+    try await stack.lifecycle.addServer(label: "C", url: "http://c.local", credential: "")
+    #expect(stack.registry.servers.count == 2)
+  }
+
+  // MARK: - Storage integration
+
+  @Test("update and save preserve icons and order across reloads")
+  func updatePreservesIconAndOrder() throws {
+    let suite = TestDefaults.makeSuite()
+    let keychain = MockKeychainManager()
+    let first = ServerConfig(label: "A", icon: "star", url: "http://a.local", version: .v6)
+    let second = ServerConfig(label: "B", icon: "bolt", url: "http://b.local", version: .v6)
+    Defaults[.servers(suite: suite)] = [first, second]
+    try keychain.saveCredential("a-secret", for: first.id)
+    try keychain.saveCredential("b-secret", for: second.id)
+    let storage = makeTestConnectionStore(sharedData: suite, keychain: keychain)
+    let factory = MockPiholeServiceFactory()
+    factory.buildServiceHandler = { config in
+      MockPiholeService(id: config.id, label: config.label, url: config.url, version: config.version)
+    }
+    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    let buildsBefore = factory.buildServiceCallCount
+
+    stack.lifecycle.updateServer(
+      id: second.id, label: "B2", icon: "moon", url: "http://b2.local", credential: nil)
+
+    #expect(factory.buildServiceCallCount == buildsBefore, "an edit must not rebuild the decorator")
+    #expect(factory.buildClientCallCount == 1, "a URL change builds a replacement client")
+    #expect(factory.buildClientLastCredential == "b-secret", "nil means no credential change")
+
+    #expect(stack.registry.servers.map(\.id) == [first.id, second.id], "update keeps the stored order")
+    #expect(stack.registry.servers.first?.icon == "star", "the untouched server keeps its icon")
+    #expect(stack.registry.servers.last?.label == "B2")
+    #expect(stack.registry.servers.last?.icon == "moon")
+    #expect(stack.registry.servers.last?.url == "http://b2.local")
+
+    let persisted = storage.loadServers()
+    #expect(persisted.map(\.id) == [first.id, second.id])
+    #expect(persisted.first?.icon == "star")
+    #expect(persisted.last?.label == "B2")
+    #expect(persisted.last?.icon == "moon")
+    #expect(persisted.last?.url == "http://b2.local")
+
+    // A relaunch over the same backing stores sees the saved order and fields.
+    let relaunched = makeServerStack(
+      connections: makeTestConnectionStore(sharedData: suite, keychain: keychain),
+      serviceFactory: factory
+    )
+    #expect(relaunched.registry.servers.map(\.id) == [first.id, second.id])
+    #expect(relaunched.registry.servers.first?.icon == "star")
+    #expect(relaunched.registry.servers.last?.label == "B2")
+    #expect(relaunched.registry.servers.last?.icon == "moon")
+    #expect(relaunched.registry.servers.last?.url == "http://b2.local")
+  }
+}

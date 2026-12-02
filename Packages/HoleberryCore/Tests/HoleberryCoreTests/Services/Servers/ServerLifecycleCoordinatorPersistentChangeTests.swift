@@ -6,9 +6,9 @@ import Testing
 
 private struct PersistentChangeTestError: Error {}
 
-@Suite("PiholeServerManager persistent changes")
+@Suite("ServerLifecycleCoordinator persistent changes")
 @MainActor
-struct PiholeServerManagerPersistentChangeTests {
+struct ServerLifecycleCoordinatorPersistentChangeTests {
   @Test func unreadablePasswordsDoNotBlockCredentialDeletion() throws {
     let suite = TestDefaults.makeSuite()
     let legacy = MockKeychainManager()
@@ -17,22 +17,22 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try legacy.saveCredential("original-secret", for: server.id)
     try shared.saveCredential("shared-secret", for: server.id)
-    let manager = PiholeServerManager(
-      connectionStore: ConcreteConnectionStore(
-        serversSuite: suite,
-        keychain: shared,
-        legacyKeychain: legacy
-      ),
+    let storage = ConcreteConnectionStore(
+      serversSuite: suite,
+      keychain: shared,
+      legacyKeychain: legacy
+    )
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
     legacy.readErrorStub = PersistentChangeTestError()
     shared.readErrorStub = PersistentChangeTestError()
 
-    #expect(manager.deleteServer(id: server.id))
+    #expect(stack.lifecycle.deleteServer(id: server.id))
 
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
     #expect(Defaults[.servers(suite: suite)].isEmpty)
     #expect(legacy.storedCredentials[server.id.uuidString] == nil)
     #expect(shared.storedCredentials[server.id.uuidString] == nil)
@@ -53,26 +53,25 @@ struct PiholeServerManagerPersistentChangeTests {
       legacyKeychain: legacy
     )
     var changes = 0
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory(),
       persistentChangeHandler: { changes += 1 }
     )
     let denied = failingStore == "legacy" ? legacy : shared
     denied.errorStub = PersistentChangeTestError()
 
-    #expect(manager.deleteServer(id: server.id) == false)
+    #expect(stack.lifecycle.deleteServer(id: server.id) == false)
 
-    #expect(manager.servers.map(\.id) == [server.id])
+    #expect(stack.registry.servers.map(\.id) == [server.id])
     #expect(storage.loadServers().map(\.id) == [server.id])
     #expect(changes == 0)
 
     denied.errorStub = nil
-    #expect(manager.deleteServer(id: server.id))
+    #expect(stack.lifecycle.deleteServer(id: server.id))
 
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
     #expect(storage.loadServers().isEmpty)
     #expect(try legacy.readCredential(for: server.id) == nil)
     #expect(try shared.readCredential(for: server.id) == nil)
@@ -92,14 +91,13 @@ struct PiholeServerManagerPersistentChangeTests {
       keychain: sharedKeychain,
       legacyKeychain: legacyKeychain
     )
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
 
-    manager.deleteServer(id: server.id)
+    stack.lifecycle.deleteServer(id: server.id)
 
     #expect(storage.loadServers().isEmpty)
     #expect(try sharedKeychain.readCredential(for: server.id) == nil)
@@ -113,7 +111,7 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
     var snapshots: [PersistentChangeSnapshot] = []
-    let manager = makeManager(suite: suite, keychain: keychain) {
+    let stack = makeStack(suite: suite, keychain: keychain) {
       snapshots.append(
         PersistentChangeSnapshot(
           credential: try? keychain.readCredential(for: server.id),
@@ -122,7 +120,7 @@ struct PiholeServerManagerPersistentChangeTests {
       )
     }
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -141,7 +139,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let server = ServerConfig(id: UUID(), label: "Old", url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     var snapshots: [PersistentChangeSnapshot] = []
-    let manager = makeManager(suite: suite, keychain: keychain) {
+    let stack = makeStack(suite: suite, keychain: keychain) {
       snapshots.append(
         PersistentChangeSnapshot(
           credential: try? keychain.readCredential(for: server.id),
@@ -150,7 +148,7 @@ struct PiholeServerManagerPersistentChangeTests {
       )
     }
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: "New",
       icon: "house",
@@ -167,7 +165,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let suite = TestDefaults.makeSuite()
     let keychain = MockKeychainManager()
     var snapshots: [PersistentChangeSnapshot] = []
-    let manager = makeManager(suite: suite, keychain: keychain) {
+    let stack = makeStack(suite: suite, keychain: keychain) {
       let servers = Defaults[.servers(suite: suite)]
       snapshots.append(
         PersistentChangeSnapshot(
@@ -177,7 +175,7 @@ struct PiholeServerManagerPersistentChangeTests {
       )
     }
 
-    try await manager.addServer(label: "Home", url: "http://pihole.local", credential: "secret")
+    try await stack.lifecycle.addServer(label: "Home", url: "http://pihole.local", credential: "secret")
 
     #expect(snapshots.count == 1)
     #expect(snapshots.first?.credential == "secret")
@@ -191,7 +189,7 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("secret", for: server.id)
     var snapshots: [PersistentChangeSnapshot] = []
-    let manager = makeManager(suite: suite, keychain: keychain) {
+    let stack = makeStack(suite: suite, keychain: keychain) {
       snapshots.append(
         PersistentChangeSnapshot(
           credential: try? keychain.readCredential(for: server.id),
@@ -200,7 +198,7 @@ struct PiholeServerManagerPersistentChangeTests {
       )
     }
 
-    manager.deleteServer(id: server.id)
+    stack.lifecycle.deleteServer(id: server.id)
 
     #expect(snapshots.count == 1)
     #expect(snapshots.first?.credential == nil)
@@ -212,16 +210,16 @@ struct PiholeServerManagerPersistentChangeTests {
     let keychain = MockKeychainManager()
     keychain.saveErrorStub = PersistentChangeTestError()
     var fireCount = 0
-    let manager = makeManager(suite: suite, keychain: keychain) {
+    let stack = makeStack(suite: suite, keychain: keychain) {
       fireCount += 1
     }
 
     await #expect(throws: PersistentChangeTestError.self) {
-      try await manager.addServer(label: "Home", url: "http://pihole.local", credential: "secret")
+      try await stack.lifecycle.addServer(label: "Home", url: "http://pihole.local", credential: "secret")
     }
 
     #expect(fireCount == 0)
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
   }
 
   @Test func passwordlessAddWhileChangesDisabledFailsBeforeVersionDetection() async {
@@ -229,7 +227,7 @@ struct PiholeServerManagerPersistentChangeTests {
     let keychain = MockKeychainManager()
     let detector = MockPiholeVersionDetector()
     var fireCount = 0
-    let manager = makeManager(
+    let stack = makeStack(
       suite: suite,
       keychain: keychain,
       versionDetector: detector,
@@ -239,11 +237,11 @@ struct PiholeServerManagerPersistentChangeTests {
     }
 
     await #expect(throws: HoleberryError.storageUnavailable) {
-      try await manager.addServer(label: "Home", url: "http://pihole.local", credential: "")
+      try await stack.lifecycle.addServer(label: "Home", url: "http://pihole.local", credential: "")
     }
 
     #expect(detector.detectCallCount == 0)
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
     #expect(Defaults[.servers(suite: suite)].isEmpty)
     #expect(fireCount == 0)
   }
@@ -255,11 +253,11 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("old-secret", for: server.id)
     var fireCount = 0
-    let manager = makeManager(suite: suite, keychain: keychain, allowsServerChanges: false) {
+    let stack = makeStack(suite: suite, keychain: keychain, allowsServerChanges: false) {
       fireCount += 1
     }
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: "New",
       icon: "house",
@@ -267,8 +265,8 @@ struct PiholeServerManagerPersistentChangeTests {
       credential: "new-secret"
     )
 
-    #expect(manager.servers.map(\.id) == [server.id])
-    #expect(manager.servers.first?.url == "http://pihole.local")
+    #expect(stack.registry.servers.map(\.id) == [server.id])
+    #expect(stack.registry.servers.first?.url == "http://pihole.local")
     #expect(Defaults[.servers(suite: suite)].first?.label == "Old")
     #expect(Defaults[.servers(suite: suite)].first?.icon == nil)
     #expect(try keychain.readCredential(for: server.id) == "old-secret")
@@ -282,13 +280,13 @@ struct PiholeServerManagerPersistentChangeTests {
     Defaults[.servers(suite: suite)] = [server]
     try keychain.saveCredential("secret", for: server.id)
     var fireCount = 0
-    let manager = makeManager(suite: suite, keychain: keychain, allowsServerChanges: false) {
+    let stack = makeStack(suite: suite, keychain: keychain, allowsServerChanges: false) {
       fireCount += 1
     }
 
-    manager.deleteServer(id: server.id)
+    stack.lifecycle.deleteServer(id: server.id)
 
-    #expect(manager.servers.map(\.id) == [server.id])
+    #expect(stack.registry.servers.map(\.id) == [server.id])
     #expect(Defaults[.servers(suite: suite)].map(\.id) == [server.id])
     #expect(try keychain.readCredential(for: server.id) == "secret")
     #expect(fireCount == 0)
@@ -304,11 +302,10 @@ struct PiholeServerManagerPersistentChangeTests {
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
     var snapshots: [PersistentChangeSnapshot] = []
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory(),
       persistentChangeHandler: {
         snapshots.append(
           PersistentChangeSnapshot(
@@ -319,7 +316,7 @@ struct PiholeServerManagerPersistentChangeTests {
       }
     )
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -333,7 +330,7 @@ struct PiholeServerManagerPersistentChangeTests {
     #expect(persisted.connectionRevision != nil)
     #expect(persisted.connectionRevision != previous.connectionRevision)
     #expect(!previous.hasSameConnection(as: persisted))
-    #expect(manager.servers.first?.connectionRevision == persisted.connectionRevision)
+    #expect(stack.registry.servers.first?.connectionRevision == persisted.connectionRevision)
   }
 
   @Test func credentialOnlyEditRejectsABatchThatFailedWithTheOldCredential() throws {
@@ -344,11 +341,10 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential("rejected-secret", for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
     // Simulate an authentication failure from before the credential edit.
     let inFlightConfigs = storage.loadServers()
@@ -367,7 +363,7 @@ struct PiholeServerManagerPersistentChangeTests {
     )
     #expect(staleBatch.availability(at: checkedAt) == .noneAvailable)
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -390,14 +386,13 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential("old-secret", for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -421,14 +416,13 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential("secret", for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: "New",
       icon: "house",
@@ -453,14 +447,13 @@ struct PiholeServerManagerPersistentChangeTests {
     keychain.saveErrorStub = PersistentChangeTestError()
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -470,7 +463,7 @@ struct PiholeServerManagerPersistentChangeTests {
 
     let persisted = try #require(storage.loadServers().first)
     #expect(persisted.connectionRevision == revision)
-    #expect(manager.servers.first?.connectionRevision == revision)
+    #expect(stack.registry.servers.first?.connectionRevision == revision)
     #expect(try keychain.readCredential(for: server.id) == "old-secret")
   }
 
@@ -482,17 +475,16 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential("old-secret", for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
     let inFlightConfigs = storage.loadServers()
     // Deletion can succeed even when reading the credential fails.
     keychain.readErrorStub = PersistentChangeTestError()
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -516,15 +508,14 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential("old-secret", for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
     let readsAfterInitialization = keychain.readCredentialCallCount
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: "New",
       icon: "house",
@@ -551,15 +542,14 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential(precomposed, for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: factory,
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
     let inFlightConfigs = storage.loadServers()
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -584,15 +574,14 @@ struct PiholeServerManagerPersistentChangeTests {
     try keychain.saveCredential("same-secret", for: server.id)
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
     let previousRevision = storage.loadServers().first?.connectionRevision
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -617,14 +606,13 @@ struct PiholeServerManagerPersistentChangeTests {
     keychain.deleteErrorStub = PersistentChangeTestError()
     let storage = makeTestConnectionStore(
       sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: MockPiholeVersionDetector()
     )
 
-    manager.updateServer(
+    stack.lifecycle.updateServer(
       id: server.id,
       label: server.label,
       icon: server.icon,
@@ -634,40 +622,8 @@ struct PiholeServerManagerPersistentChangeTests {
 
     let persisted = try #require(storage.loadServers().first)
     #expect(persisted.connectionRevision == revision)
-    #expect(manager.servers.first?.connectionRevision == revision)
+    #expect(stack.registry.servers.first?.connectionRevision == revision)
     #expect(keychain.storedCredentials[server.id.uuidString] == "old-secret")
-  }
-
-  @Test func reloadAndVersionSyncPreserveTheConnectionRevision() throws {
-    let suite = TestDefaults.makeSuite()
-    let keychain = MockKeychainManager()
-    let server = ServerConfig(id: UUID(), label: "Home", url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: suite)] = [server]
-    try keychain.saveCredential("old-secret", for: server.id)
-    let storage = makeTestConnectionStore(
-      sharedData: suite, keychain: keychain)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
-      serviceFactory: MockPiholeServiceFactory(),
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
-    )
-    manager.updateServer(
-      id: server.id,
-      label: server.label,
-      icon: server.icon,
-      url: server.url,
-      credential: "new-secret"
-    )
-    let revision = try #require(storage.loadServers().first?.connectionRevision)
-
-    manager.reloadServers()
-    #expect(manager.servers.first?.connectionRevision == revision)
-
-    manager.updateServerVersion(id: server.id, version: .v5)
-    let persisted = try #require(storage.loadServers().first)
-    #expect(persisted.connectionRevision == revision)
-    #expect(persisted.version == .v5)
   }
 
   private struct PersistentChangeSnapshot {
@@ -675,19 +631,19 @@ struct PiholeServerManagerPersistentChangeTests {
     let servers: [ServerConfig]
   }
 
-  private func makeManager(
+  private func makeStack(
     suite: UserDefaults,
     keychain: MockKeychainManager,
     versionDetector: MockPiholeVersionDetector = MockPiholeVersionDetector(),
     allowsServerChanges: Bool = true,
     persistentChangeHandler: @escaping () -> Void = {}
-  ) -> PiholeServerManager {
-    PiholeServerManager(
-      connectionStore: makeTestConnectionStore(
-        sharedData: suite, keychain: keychain),
+  ) -> ServerStack {
+    makeServerStack(
+      connections: makeTestConnectionStore(
+        sharedData: suite,
+        keychain: keychain),
       serviceFactory: MockPiholeServiceFactory(),
       versionDetector: versionDetector,
-      urlSessionFactory: MockURLSessionFactory(),
       allowsServerChanges: allowsServerChanges,
       persistentChangeHandler: persistentChangeHandler
     )

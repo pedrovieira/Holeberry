@@ -2,7 +2,7 @@ import Foundation
 
 /// Builds an application-facing Pi-hole service for a given server configuration.
 ///
-/// Extracted so `PiholeServerManager` depends on the seam and tests can inject
+/// Extracted so `ServerLifecycleCoordinator` depends on the seam and tests can inject
 /// a mock; the production implementation is `ConcretePiholeServiceFactory`.
 @MainActor
 public protocol PiholeServiceFactory: PiholeClientFactory {

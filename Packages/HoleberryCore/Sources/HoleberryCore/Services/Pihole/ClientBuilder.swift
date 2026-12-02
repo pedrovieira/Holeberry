@@ -3,11 +3,46 @@ import Foundation
 /// Builds a bare client or a decorated service for one server, owning the
 /// transport session for the duration of the build.
 @MainActor
-struct ClientBuilder {
+public struct ClientBuilder {
   private let urlSessionFactory: any URLSessionFactory
+  private let factory: (any PiholeServiceFactory)?
+
+  public init(factory: any PiholeServiceFactory, urlSessionFactory: any URLSessionFactory) {
+    self.factory = factory
+    self.urlSessionFactory = urlSessionFactory
+  }
 
   init(urlSessionFactory: any URLSessionFactory) {
+    self.factory = nil
     self.urlSessionFactory = urlSessionFactory
+  }
+
+  /// Builds a bare client for `config` with the factory supplied at init.
+  func buildClient(
+    config: ServerConfig,
+    credential: String
+  ) throws -> any PiholeAPIProviding {
+    guard let factory else {
+      throw PiholeError.unknown("Client builder has no service factory")
+    }
+    return try buildClient(using: factory, config: config, credential: credential)
+  }
+
+  /// Builds a decorated service for `config` with the factory supplied at init.
+  func buildService(
+    config: ServerConfig,
+    credential: String
+  ) throws -> any PiholeServiceProviding {
+    guard let factory else {
+      throw PiholeError.unknown("Client builder has no service factory")
+    }
+    return try buildService(using: factory, config: config, credential: credential)
+  }
+
+  /// Builds the transport for a version probe. The caller invalidates it.
+  func makeDetectionSession(for urlString: String) -> any HTTPRequestable {
+    urlSessionFactory.makeSession(
+      configuration: .ephemeral, trustedHosts: trustedHosts(for: urlString))
   }
 
   /// Builds a bare client for `config`, discarding the session when construction fails.

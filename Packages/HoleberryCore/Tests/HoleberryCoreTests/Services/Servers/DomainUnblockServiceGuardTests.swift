@@ -5,13 +5,13 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
-@Suite("PiholeServerManager in-progress unblocks")
-struct PiholeServerManagerUnblockGuardTests {
+@Suite("DomainUnblockService in-progress unblocks")
+struct DomainUnblockServiceGuardTests {
   private let storage = MockConnectionStore()
 
-  private func makeManager(
+  private func makeStack(
     services: [any PiholeServiceProviding]
-  ) -> PiholeServerManager {
+  ) -> ServerStack {
     storage.servers = services.map {
       ServerConfig(id: $0.id, url: $0.url, version: $0.version)
     }
@@ -19,18 +19,13 @@ struct PiholeServerManagerUnblockGuardTests {
     factory.buildServiceHandler = { config in
       services.first { $0.id == config.id }!
     }
-    return PiholeServerManager(
-      connectionStore: storage,
-      serviceFactory: factory,
-      versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
-    )
+    return makeServerStack(connections: storage, serviceFactory: factory)
   }
 
   @Test("Overlapping temporary and permanent requests skip a normalized domain", arguments: [ServerVersion.v5, .v6])
   func overlappingRequests(version: ServerVersion) async throws {
     let service = MockPiholeService(version: version)
-    let manager = makeManager(services: [service])
+    let stack = makeStack(services: [service])
     var pending: CheckedContinuation<Void, Never>?
     service.unblockDomainHandler = { _, _ in
       if service.unblockDomainCallCount == 1 {
@@ -39,12 +34,12 @@ struct PiholeServerManagerUnblockGuardTests {
       }
       return .alreadyPresent(enabled: true)
     }
-    let first = Task { try await manager.unblock(domain: "www.example.com", duration: 60) }
+    let first = Task { try await stack.unblocks.unblock(domain: "www.example.com", duration: 60) }
     await waitUntil { pending != nil }
     defer { pending?.resume() }
 
-    let duplicate = try await manager.unblock(domain: "EXAMPLE.COM", duration: 300)
-    let permanent = await manager.addToAllowlist(domain: "WWW.EXAMPLE.COM")
+    let duplicate = try await stack.unblocks.unblock(domain: "EXAMPLE.COM", duration: 300)
+    let permanent = await stack.unblocks.addToAllowlist(domain: "WWW.EXAMPLE.COM")
     #expect(service.unblockDomainCallCount == 1, "Duplicates must not reach Pi-hole")
     #expect(duplicate[service.id] == .inProgress, "A duplicate must not trigger a no-op notification")
     #expect(permanent[service.id] == .inProgress)
@@ -53,13 +48,13 @@ struct PiholeServerManagerUnblockGuardTests {
     pending = nil
     #expect(try await first.value[service.id] == .added)
     service.unblockDomainHandler = nil
-    #expect(try await manager.unblock(domain: "example.com", duration: 300)[service.id] == .added)
+    #expect(try await stack.unblocks.unblock(domain: "example.com", duration: 300)[service.id] == .added)
   }
 
   @Test("A different domain can unblock while one is running")
   func independentDomains() async throws {
     let service = MockPiholeService()
-    let manager = makeManager(services: [service])
+    let stack = makeStack(services: [service])
     var pending: CheckedContinuation<Void, Never>?
     service.unblockDomainHandler = { domain, _ in
       if domain == "example.com" {
@@ -67,11 +62,11 @@ struct PiholeServerManagerUnblockGuardTests {
       }
       return .added
     }
-    let first = Task { try await manager.unblock(domain: "example.com", duration: 60) }
+    let first = Task { try await stack.unblocks.unblock(domain: "example.com", duration: 60) }
     await waitUntil { pending != nil }
     defer { pending?.resume() }
 
-    #expect(try await manager.unblock(domain: "other.com", duration: 60)[service.id] == .added)
+    #expect(try await stack.unblocks.unblock(domain: "other.com", duration: 60)[service.id] == .added)
     pending?.resume()
     pending = nil
     _ = try await first.value
@@ -81,9 +76,11 @@ struct PiholeServerManagerUnblockGuardTests {
   func independentServers() async throws {
     let busy = MockPiholeService()
     let available = MockPiholeService()
-    let manager = makeManager(services: [busy, available])
-    let configs = manager.servers
-    manager.servers = configs.filter { $0.id == busy.id }
+    let stack = makeStack(services: [busy, available])
+    let configs = stack.registry.servers
+    stack.registry.replaceAll(
+      configs.filter { $0.id == busy.id },
+      handles: [busy.id: busy as any PiholeServiceProviding])
     var pending: CheckedContinuation<Void, Never>?
     busy.unblockDomainHandler = { _, _ in
       if busy.unblockDomainCallCount == 1 {
@@ -91,12 +88,17 @@ struct PiholeServerManagerUnblockGuardTests {
       }
       return .added
     }
-    let first = Task { try await manager.unblock(domain: "example.com", duration: 60) }
+    let first = Task { try await stack.unblocks.unblock(domain: "example.com", duration: 60) }
     await waitUntil { pending != nil }
     defer { pending?.resume() }
 
-    manager.servers = configs
-    let duplicate = try await manager.unblock(domain: "example.com", duration: 60)
+    stack.registry.replaceAll(
+      configs,
+      handles: [
+        busy.id: busy as any PiholeServiceProviding,
+        available.id: available as any PiholeServiceProviding
+      ])
+    let duplicate = try await stack.unblocks.unblock(domain: "example.com", duration: 60)
     #expect(duplicate[busy.id] == .inProgress)
     #expect(duplicate[available.id] == .added)
     #expect(busy.unblockDomainCallCount == 1)
@@ -109,14 +111,14 @@ struct PiholeServerManagerUnblockGuardTests {
   @Test("Failed and cancelled operations allow a subsequent unblock", arguments: [false, true])
   func releaseAfterFailure(cancel: Bool) async throws {
     let service = MockPiholeService()
-    let manager = makeManager(services: [service])
+    let stack = makeStack(services: [service])
     var pending: CheckedContinuation<Void, Never>?
     service.unblockDomainHandler = { _, _ in
       await withCheckedContinuation { pending = $0 }
       try Task.checkCancellation()
       throw PiholeError.invalidCredentials
     }
-    let first = Task { try await manager.unblock(domain: "example.com", duration: 60) }
+    let first = Task { try await stack.unblocks.unblock(domain: "example.com", duration: 60) }
     await waitUntil { pending != nil }
     if cancel { first.cancel() }
     pending?.resume()
@@ -124,7 +126,7 @@ struct PiholeServerManagerUnblockGuardTests {
     await #expect(throws: (any Error).self) { try await first.value }
 
     service.unblockDomainHandler = nil
-    #expect(try await manager.unblock(domain: "example.com", duration: 60)[service.id] == .added)
+    #expect(try await stack.unblocks.unblock(domain: "example.com", duration: 60)[service.id] == .added)
   }
 
   /// Separate instances control mutation backoff, expiry, and completion independently.
@@ -193,12 +195,12 @@ struct PiholeServerManagerUnblockGuardTests {
       }
       return outcome
     }
-    let manager = makeManager(services: [managed])
-    let first = Task { try await manager.unblock(domain: "example.com", duration: 60) }
+    let stack = makeStack(services: [managed])
+    let first = Task { try await stack.unblocks.unblock(domain: "example.com", duration: 60) }
     await waitUntil { backoff.waitingCount == 1 }
 
-    #expect(try await manager.unblock(domain: "www.example.com", duration: 300)[raw.id] == .inProgress)
-    #expect(await manager.addToAllowlist(domain: "EXAMPLE.COM")[raw.id] == .inProgress)
+    #expect(try await stack.unblocks.unblock(domain: "www.example.com", duration: 300)[raw.id] == .inProgress)
+    #expect(await stack.unblocks.addToAllowlist(domain: "EXAMPLE.COM")[raw.id] == .inProgress)
     #expect(managed.unblockDomainCallCount == 1)
     #expect(raw.addDomainCallCount == 1)
 
@@ -208,7 +210,7 @@ struct PiholeServerManagerUnblockGuardTests {
       await waitUntil { persisted.waitingCount == 1 }
       #expect(raw.addDomainCallCount == 2)
       #expect(Defaults[.tempUnblocks(for: raw.id, suite: suite)].count == 1)
-      #expect(try await manager.unblock(domain: "example.com", duration: 60)[raw.id] == .inProgress)
+      #expect(try await stack.unblocks.unblock(domain: "example.com", duration: 60)[raw.id] == .inProgress)
       #expect(managed.unblockDomainCallCount == 1)
       persisted.release()
       #expect(try await first.value[raw.id] == .added)
@@ -225,7 +227,7 @@ struct PiholeServerManagerUnblockGuardTests {
     }
 
     raw.addDomainStub = .success(.added)
-    #expect(try await manager.unblock(domain: "example.com", duration: 300)[raw.id] == .added)
+    #expect(try await stack.unblocks.unblock(domain: "example.com", duration: 300)[raw.id] == .added)
     #expect(managed.unblockDomainCallCount == 2, "The completed call must release the manager guard")
     #expect(Defaults[.tempUnblocks(for: raw.id, suite: suite)].count == 1)
     try await decorator.deleteDomain("example.com", from: .allow)
@@ -249,8 +251,8 @@ struct PiholeServerManagerUnblockGuardTests {
       }
       return service
     }
-    let manager = makeManager(services: managed)
-    let outcomes = try await manager.unblock(domain: "example.com", duration: 60)
+    let stack = makeStack(services: managed)
+    let outcomes = try await stack.unblocks.unblock(domain: "example.com", duration: 60)
     #expect(outcomes.count == 2)
     #expect(outcomes.values.allSatisfy { $0 == .added })
     let firstToken = try #require(rawServices[0].addDomainLastComment)

@@ -4,8 +4,8 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
-@Suite("PiholeServerManager URL sessions")
-struct PiholeServerManagerURLSessionTests {
+@Suite("ServerLifecycleCoordinator URL sessions")
+struct ServerLifecycleCoordinatorURLSessionTests {
   private let storage = MockConnectionStore()
   private let serviceFactory = MockPiholeServiceFactory()
   private let versionDetector = MockPiholeVersionDetector()
@@ -17,8 +17,8 @@ struct PiholeServerManagerURLSessionTests {
     storage.servers = [first, second]
     let factory = MockURLSessionFactory()
 
-    _ = PiholeServerManager(
-      connectionStore: storage,
+    _ = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
@@ -37,15 +37,15 @@ struct PiholeServerManagerURLSessionTests {
     let first = ServerConfig(label: "A", url: "https://a.local", version: .v6)
     storage.servers = [first]
     let factory = MockURLSessionFactory()
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
     #expect(factory.trustedHostsHistory == [["a.local"]])
 
-    try await manager.addServer(label: "B", url: "https://b.local", credential: "secret")
+    try await stack.lifecycle.addServer(label: "B", url: "https://b.local", credential: "secret")
 
     // One detection session and one service session for the new server.
     #expect(factory.trustedHostsHistory == [["a.local"], ["b.local"], ["b.local"]])
@@ -60,14 +60,14 @@ struct PiholeServerManagerURLSessionTests {
       sessions.append(session)
       return session
     }
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
 
-    try await manager.addServer(label: "Test", url: "https://test.local", credential: "secret")
+    try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
 
     #expect(factory.makeSessionCallCount == 2, "one detection session and one service session")
     #expect(factory.trustedHostsHistory == [["test.local"], ["test.local"]])
@@ -89,8 +89,8 @@ struct PiholeServerManagerURLSessionTests {
       sessions.append(session)
       return session
     }
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
@@ -98,13 +98,13 @@ struct PiholeServerManagerURLSessionTests {
     serviceFactory.buildServiceError = URLSessionFactoryTestError.buildFailed
 
     await #expect(throws: URLSessionFactoryTestError.self) {
-      try await manager.addServer(label: "Test", url: "https://test.local", credential: "secret")
+      try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
     try #require(sessions.count == 2, "one detection session and one service session")
     #expect(sessions[0].invalidateAndCancelCallCount == 1)
     #expect(sessions[1].invalidateAndCancelCallCount == 1, "the orphaned service session must be cancelled")
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
   }
 
   @Test("addServer closes the service when the status check fails")
@@ -112,19 +112,18 @@ struct PiholeServerManagerURLSessionTests {
     let service = MockPiholeService()
     service.checkStatusStub = .failure(URLSessionFactoryTestError.loginFailed)
     serviceFactory.buildServiceStub = service
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
-      versionDetector: versionDetector,
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: versionDetector
     )
 
     await #expect(throws: URLSessionFactoryTestError.self) {
-      try await manager.addServer(label: "Test", url: "https://test.local", credential: "secret")
+      try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
     #expect(service.closeCallCount == 1, "close is what tears down the service's session")
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
   }
 
   @Test("addServer closes the service when credential persistence fails")
@@ -133,20 +132,19 @@ struct PiholeServerManagerURLSessionTests {
     serviceFactory.buildServiceStub = service
     // The status check succeeds, so a v6 session may already exist server-side when the save fails.
     storage.saveCredentialStub = .failure(URLSessionFactoryTestError.saveFailed)
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
-      versionDetector: versionDetector,
-      urlSessionFactory: MockURLSessionFactory()
+      versionDetector: versionDetector
     )
 
     await #expect(throws: URLSessionFactoryTestError.self) {
-      try await manager.addServer(label: "Test", url: "https://test.local", credential: "secret")
+      try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
     #expect(service.checkStatusCallCount == 1)
     #expect(service.closeCallCount == 1, "a half-added server must not keep a server-side session")
-    #expect(manager.servers.isEmpty)
+    #expect(stack.registry.servers.isEmpty)
   }
 
   @Test("verifyCredential discards the probe session when construction fails")
@@ -159,18 +157,18 @@ struct PiholeServerManagerURLSessionTests {
       sessions.append(session)
       return session
     }
-    let manager = PiholeServerManager(
-      connectionStore: storage,
+    let stack = makeServerStack(
+      connections: storage,
       serviceFactory: serviceFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
     let sessionsAfterLoad = sessions.count
-    let id = try #require(manager.servers.first?.id)
+    let id = try #require(stack.registry.servers.first?.id)
     serviceFactory.buildClientError = URLSessionFactoryTestError.buildFailed
 
     await #expect(throws: URLSessionFactoryTestError.self) {
-      _ = try await manager.verifyCredential(id: id, credential: "secret")
+      _ = try await stack.lifecycle.verifyCredential(id: id, credential: "secret")
     }
 
     try #require(sessions.count == sessionsAfterLoad + 1)
