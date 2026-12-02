@@ -67,7 +67,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     }
 
     guard ServerConfig.validatedURL(url) != nil else {
-      throw PiholeError.unknown("Invalid URL format")
+      throw PiholeError.invalidServerURL
     }
 
     let version = try await detectVersion(url: url)
@@ -171,7 +171,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       throw PiholeError.unknown("Server not found")
     }
     guard ServerConfig.validatedURL(config.url) != nil else {
-      throw PiholeError.unknown("Invalid URL format")
+      throw PiholeError.invalidServerURL
     }
     let probe = try clientBuilder.buildClient(
       using: serviceFactory,
@@ -254,7 +254,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
 
   private func detectVersion(url urlString: String) async throws -> ServerVersion {
     guard let url = ServerConfig.validatedURL(urlString) else {
-      throw PiholeError.unknown("Invalid URL format")
+      throw PiholeError.invalidServerURL
     }
 
     let session = urlSessionFactory.makeSession(

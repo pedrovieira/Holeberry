@@ -117,7 +117,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return "rateLimited"
     case .reauthenticationFailed:
       return "reauthenticationFailed"
-    case .invalidDomain, .unknown, .unsupported:
+    case .invalidDomain, .invalidServerURL, .unknown, .unsupported:
       return "other"
     }
   }

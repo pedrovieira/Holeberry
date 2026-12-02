@@ -174,13 +174,13 @@ struct OnDemandQueryStatisticsClientTests {
   func badURLFailsOnlyThatServer() async {
     let fixture = StatisticsFixture()
     fixture.factory.buildClientHandler = { config in
-      if config.id == fixture.a.id { throw PiholeError.unknown("Invalid server URL") }
+      if config.id == fixture.a.id { throw PiholeError.invalidServerURL }
       return fixture.apiB
     }
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(batch.results[fixture.a.id] == .failure(.unknown("Invalid server URL")))
+    #expect(batch.results[fixture.a.id] == .failure(.invalidServerURL))
     #expect(batch.results[fixture.b.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
 

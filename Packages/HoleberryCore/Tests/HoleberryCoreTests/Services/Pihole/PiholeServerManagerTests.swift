@@ -132,7 +132,7 @@ struct PiholeServerManagerCRUDTests {
       try await manager.addServer(label: "Bad", url: "ftp://host", credential: "secret")
     }
 
-    #expect(error == .unknown("Invalid URL format"))
+    #expect(error == .invalidServerURL)
     #expect(mockVersionDetector.detectCallCount == detectCallsBefore)
     #expect(manager.servers.isEmpty)
     #expect(storage.servers.isEmpty)
@@ -273,7 +273,7 @@ struct PiholeServerManagerCRUDTests {
     manager.servers = [server]
     let buildsBefore = mockServiceFactory.buildClientCallCount
 
-    await #expect(throws: PiholeError.unknown("Invalid URL format")) {
+    await #expect(throws: PiholeError.invalidServerURL) {
       try await manager.verifyCredential(id: server.id, credential: "secret")
     }
 
