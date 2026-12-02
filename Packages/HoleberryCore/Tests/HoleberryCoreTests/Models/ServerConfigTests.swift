@@ -137,7 +137,9 @@ struct ServerConfigTests {
       ("http://192.168.1.2:8080/admin/login", "http://192.168.1.2:8080"),
       ("https://10.0.0.5/", "https://10.0.0.5"),
       ("http://192.168.1.2", "http://192.168.1.2"),
-      ("http://192.168.1.2/pihole/admin", "http://192.168.1.2/pihole")
+      ("http://192.168.1.2/pihole/admin", "http://192.168.1.2/pihole"),
+      ("https://pi.local/team%2Fhome/admin", "https://pi.local/team%2Fhome"),
+      ("\nhttp://pi.local/admin\n", "http://pi.local")
     ]
   )
   func normalizedURLStripsAdminPaths(input: String, expected: String) {

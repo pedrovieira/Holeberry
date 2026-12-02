@@ -65,19 +65,20 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
 
   /// Strips Pi-hole admin paths from the path only, never from the host.
   ///
-  /// Trims surrounding whitespace, then removes the first matching suffix of
-  /// `/admin/login/`, `/admin/login`, `/admin/`, `/admin`, or `/` when the
-  /// string parses into components with a host. Strings without a host are
-  /// returned trimmed and unchanged.
+  /// Trims surrounding whitespace and newlines, then removes the first matching
+  /// suffix of `/admin/login/`, `/admin/login`, `/admin/`, `/admin`, or `/` when
+  /// the string parses into components with a host. Matching uses the
+  /// percent-encoded path so existing encoding is preserved. Strings without a
+  /// host are returned trimmed and unchanged.
   public static func normalizedURL(_ string: String) -> String {
-    let trimmed = string.trimmingCharacters(in: .whitespaces)
+    let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
     guard var components = URLComponents(string: trimmed), components.host?.isEmpty == false else {
       return trimmed
     }
 
     let suffixes = ["/admin/login/", "/admin/login", "/admin/", "/admin", "/"]
-    for suffix in suffixes where components.path.hasSuffix(suffix) {
-      components.path = String(components.path.dropLast(suffix.count))
+    for suffix in suffixes where components.percentEncodedPath.hasSuffix(suffix) {
+      components.percentEncodedPath = String(components.percentEncodedPath.dropLast(suffix.count))
       break
     }
     return components.string ?? trimmed

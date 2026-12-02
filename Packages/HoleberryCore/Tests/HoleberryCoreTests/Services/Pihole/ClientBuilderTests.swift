@@ -65,4 +65,16 @@ struct ClientBuilderTests {
     _ = try builder.buildService(using: factory, config: config, credential: "x")
     #expect(urlSessionFactory.lastTrustedHosts == ["pi.example"])
   }
+
+  @Test("An invalid scheme trusts no hosts")
+  func invalidSchemeTrustsNoHosts() {
+    let config = ServerConfig(url: "ftp://host", version: .v6)
+    let urlSessionFactory = MockURLSessionFactory()
+    let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
+    let factory = MockPiholeServiceFactory()
+
+    _ = try? builder.buildClient(using: factory, config: config, credential: "x")
+
+    #expect(urlSessionFactory.lastTrustedHosts == [])
+  }
 }

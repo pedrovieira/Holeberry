@@ -54,6 +54,6 @@ struct ClientBuilder {
 
   /// The hosts this server's session may accept: only its own host, if the URL has one.
   private func trustedHosts(for urlString: String) -> Set<String> {
-    Set([URL(string: urlString)?.host].compactMap { $0 })
+    Set([ServerConfig.validatedURL(urlString)?.host].compactMap { $0 })
   }
 }

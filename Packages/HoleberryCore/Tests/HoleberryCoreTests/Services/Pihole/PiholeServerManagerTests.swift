@@ -65,6 +65,30 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.credentials[id] == "new-password")
   }
 
+  @Test("updateServer rejects an invalid URL before any state or persistence change")
+  func updateServerRejectsInvalidURL() {
+    let manager = makeManagerWithLoadedService()
+    guard let id = manager.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let savesBefore = storage.saveServersCallCount
+    let credentialSavesBefore = storage.saveCredentialCallCount
+    let credentialDeletesBefore = storage.deleteCredentialCallCount
+    let revisionBefore = manager.servers.first?.connectionRevision
+
+    let updated = manager.updateServer(
+      id: id, label: "Changed", url: "ftp://host", credential: "new-password")
+
+    #expect(updated == false)
+    #expect(manager.servers.first?.url == "http://test.com")
+    #expect(manager.servers.first?.connectionRevision == revisionBefore)
+    #expect(storage.credentials[id] == "old-password")
+    #expect(storage.saveServersCallCount == savesBefore)
+    #expect(storage.saveCredentialCallCount == credentialSavesBefore)
+    #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
+  }
+
   @Test("delete server removes credential from keychain")
   func deleteServerRemovesCredential() {
     let manager = makeManager()
@@ -240,6 +264,20 @@ struct PiholeServerManagerCRUDTests {
     }
     #expect(failingProbe.checkStatusCallCount == 1)
     #expect(failingProbe.closeCallCount == 1)
+  }
+
+  @Test("verifyCredential rejects a saved server with an invalid URL before building a client")
+  func verifyCredentialRejectsInvalidStoredURL() async {
+    let manager = makeManager()
+    let server = ServerConfig(label: "Bad", url: "ftp://host", version: .v6)
+    manager.servers = [server]
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    await #expect(throws: PiholeError.unknown("Invalid URL format")) {
+      try await manager.verifyCredential(id: server.id, credential: "secret")
+    }
+
+    #expect(mockServiceFactory.buildClientCallCount == buildsBefore)
   }
 
   @Test("loading servers starts no background work")

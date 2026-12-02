@@ -117,6 +117,8 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     credential: String?,
     version: ServerVersion? = nil
   ) -> Bool {
+    guard ServerConfig.validatedURL(url) != nil else { return false }
+
     guard allowsServerChanges, let idx = servers.firstIndex(where: { $0.id == id }) else { return false }
 
     if let credential, !persistCredentialChange(credential, for: id) {
@@ -168,7 +170,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     guard let config = servers.first(where: { $0.id == id }) else {
       throw PiholeError.unknown("Server not found")
     }
-    guard URL(string: config.url) != nil else {
+    guard ServerConfig.validatedURL(config.url) != nil else {
       throw PiholeError.unknown("Invalid URL format")
     }
     let probe = try clientBuilder.buildClient(
@@ -236,7 +238,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       url: url,
       version: existingService.version
     )
-    guard URL(string: url) != nil else { return }
+    guard ServerConfig.validatedURL(url) != nil else { return }
     do {
       let client = try clientBuilder.buildClient(
         using: serviceFactory,
@@ -251,7 +253,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
   }
 
   private func detectVersion(url urlString: String) async throws -> ServerVersion {
-    guard let url = URL(string: urlString) else {
+    guard let url = ServerConfig.validatedURL(urlString) else {
       throw PiholeError.unknown("Invalid URL format")
     }
 
@@ -562,7 +564,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       // one): the health check then fails as an auth error and the UI can
       // offer a "Re-authenticate" affordance instead of "unreachable".
       let credential = (try? connectionStore.readCredential(for: config.id)) ?? ""
-      guard URL(string: config.url) != nil else { continue }
+      guard ServerConfig.validatedURL(config.url) != nil else { continue }
       if let rebuilt = try? clientBuilder.buildService(
         using: serviceFactory,
         config: config,
