@@ -9,7 +9,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
   DomainUnblocking, ObservableObject
 {
   private static let maxServers = 2
-  @Published public var servers: [ServerConfig] = []
+  @Published public internal(set) var servers: [ServerConfig] = []
   public var serversPublisher: Published<[ServerConfig]>.Publisher { $servers }
   private let connectionStore: any ConnectionStoring
   private let serviceFactory: any PiholeServiceFactory
