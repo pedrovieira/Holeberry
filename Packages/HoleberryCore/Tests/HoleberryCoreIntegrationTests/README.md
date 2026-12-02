@@ -28,24 +28,52 @@ just
 # Start all three Pi-holes, wait for HTTP, build gravity from the local fixture
 just integration-up
 
-# Run the 18 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
+# Start one lane only (v5, v6 or v6-open)
+just integration-up v5
+
+# Run the 19 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
 just integration-test
+
+# Run only one lane's cases
+just integration-test v5
 
 # Remove the containers, network and volumes
 just integration-down
 ```
 
+`lane` defaults to `all`. Each lane starts only its own container; Compose also
+starts the fixture adlist server through `depends_on`. The seed step rebuilds
+gravity from that fixture.
+
+| Lane | Service | Port | Seed | Cases |
+| --- | --- | --- | --- | --- |
+| `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` | 6 |
+| `v6` | `pihole-v6` | `18086` | `pihole-FTL sqlite3` + `pihole -g` | 7 |
+| `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` | 6 |
+| `all` (default) | all three | all three | each lane's seed | 19 |
+
+`swift test list` shows test functions, not lanes. Use `just --list` and this
+README to discover the lanes.
+
 The single `justfile` lives at the repository root. Recipes always run from that
 directory, including when invoked from a subdirectory. `just test` runs only core
 unit tests and does not require Docker.
 
-`just integration-test` is equivalent to the following command from the repository root:
+`just integration-test v5` is equivalent to the following command from the repository root:
 
 ```bash
-TZ=UTC HOLEBERRY_INTEGRATION=1 swift test \
+TZ=UTC HOLEBERRY_INTEGRATION=1 \
+  HOLEBERRY_INTEGRATION_TARGETS='v5' \
+  swift test \
   --package-path Packages/HoleberryCore \
   --filter HoleberryCoreIntegrationTests
 ```
+
+The recipes set `HOLEBERRY_INTEGRATION_TARGETS` for you. Use it directly only to
+debug a single lane. `swift test` without it runs every lane, and a plain
+`swift test` still skips the container scenarios unless `HOLEBERRY_INTEGRATION=1`
+is set. An unknown lane value fails the `Integration support` suite with the
+list of valid lanes; it does not crash the runner.
 
 Compose publishes fixed URLs: `http://127.0.0.1:18085` (v5),
 `http://127.0.0.1:18086` (v6) and `http://127.0.0.1:18087` (password-less v6).
@@ -66,8 +94,8 @@ a minimal environment can still find it.
 ## What the tests cover
 
 The five shared scenarios run against all three targets. The `close` scenario runs
-against authenticated and password-less v6, and session recovery runs against
-authenticated v6, for 18 cases in total.
+against authenticated and password-less v6, session recovery runs against
+authenticated v6, and the wrong-token scenario runs against v5, for 19 cases in total.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |

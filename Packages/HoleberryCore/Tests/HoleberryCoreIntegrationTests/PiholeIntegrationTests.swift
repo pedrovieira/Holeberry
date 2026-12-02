@@ -20,7 +20,7 @@ struct PiholeIntegrationTests {
 
   // MARK: - Detection and authentication
 
-  @Test("detection", arguments: IntegrationTarget.allCases)
+  @Test("detection", arguments: IntegrationEnvironment.selectedTargets)
   func detection(_ target: IntegrationTarget) async throws {
     try await assertDetection(target)
   }
@@ -62,7 +62,10 @@ struct PiholeIntegrationTests {
     }
   }
 
-  @Test("v5 wrong token is unauthorized")
+  @Test(
+    "v5 wrong token is unauthorized",
+    .enabled(if: IntegrationEnvironment.isSelected(.v5))
+  )
   func v5WrongTokenIsUnauthorized() async throws {
     try await withContext(.v5) { context in
       let wrongService = PiholeV5Service(
@@ -118,7 +121,7 @@ struct PiholeIntegrationTests {
     }
   }
 
-  @Test("close", arguments: [IntegrationTarget.v6, .v6Open])
+  @Test("close", arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 || $0 == .v6Open })
   func close(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let before = try await context.cli.activeAPISessionIDs(context.container)
@@ -144,7 +147,10 @@ struct PiholeIntegrationTests {
     }
   }
 
-  @Test("revoked v6 session recovers automatically")
+  @Test(
+    "revoked v6 session recovers automatically",
+    .enabled(if: IntegrationEnvironment.isSelected(.v6))
+  )
   func revokedSessionRecovers() async throws {
     try await withContext(.v6) { context in
       let before = try await context.cli.activeAPISessionIDs(context.container)
@@ -178,7 +184,7 @@ struct PiholeIntegrationTests {
 
   // MARK: - Domain lists
 
-  @Test("domains", arguments: IntegrationTarget.allCases)
+  @Test("domains", arguments: IntegrationEnvironment.selectedTargets)
   func domains(_ target: IntegrationTarget) async throws {
     try await assertDomains(target)
   }
@@ -246,7 +252,7 @@ struct PiholeIntegrationTests {
 
   // MARK: - Blocking controls
 
-  @Test("blocking", arguments: IntegrationTarget.allCases)
+  @Test("blocking", arguments: IntegrationEnvironment.selectedTargets)
   func blocking(_ target: IntegrationTarget) async throws {
     try await assertBlocking(target)
   }
@@ -288,7 +294,7 @@ struct PiholeIntegrationTests {
 
   // MARK: - Managed temporary unblocks
 
-  @Test("managed unblock", arguments: IntegrationTarget.allCases)
+  @Test("managed unblock", arguments: IntegrationEnvironment.selectedTargets)
   func managedUnblock(_ target: IntegrationTarget) async throws {
     try await assertManagedUnblock(target)
   }
@@ -371,7 +377,7 @@ struct PiholeIntegrationTests {
 
   // MARK: - Query log and gravity
 
-  @Test("query and gravity", arguments: IntegrationTarget.allCases)
+  @Test("query and gravity", arguments: IntegrationEnvironment.selectedTargets)
   func queryAndGravity(_ target: IntegrationTarget) async throws {
     try await assertQueryAndGravity(target)
   }
