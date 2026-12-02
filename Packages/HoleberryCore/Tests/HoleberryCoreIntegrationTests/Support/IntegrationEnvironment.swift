@@ -39,11 +39,23 @@ enum IntegrationEnvironmentError: Error, LocalizedError, Equatable {
   }
 }
 
+enum IntegrationLaneError: Error, LocalizedError, Equatable {
+  case unknownLane(name: String, valid: [String])
+
+  var errorDescription: String? {
+    switch self {
+    case .unknownLane(let name, let valid):
+      return "Unknown lane in HOLEBERRY_INTEGRATION_TARGETS: \(name). Valid: \(valid.joined(separator: ", "))."
+    }
+  }
+}
+
 /// Local container settings shared by the integration suite.
 ///
 /// The suite is opt-in: a plain `swift test` compiles this target and skips it.
 enum IntegrationEnvironment {
   static let optInKey = "HOLEBERRY_INTEGRATION"
+  static let targetsKey = "HOLEBERRY_INTEGRATION_TARGETS"
   static let v5BaseURL = URL(string: "http://127.0.0.1:18085")!
   static let v6BaseURL = URL(string: "http://127.0.0.1:18086")!
   static let v6OpenBaseURL = URL(string: "http://127.0.0.1:18087")!
@@ -51,6 +63,44 @@ enum IntegrationEnvironment {
 
   static var isEnabled: Bool {
     ProcessInfo.processInfo.environment[optInKey] == "1"
+  }
+
+  /// Parses a comma-separated lane selection. Empty and `all` select every lane.
+  static func parseSelection(_ raw: String?) throws -> [IntegrationTarget] {
+    let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if trimmed.isEmpty || trimmed == "all" {
+      return IntegrationTarget.allCases
+    }
+
+    let valid = IntegrationTarget.allCases.map { $0.rawValue }
+    var selected = Set<IntegrationTarget>()
+    for name in trimmed.split(separator: ",") {
+      let lane = name.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let target = IntegrationTarget(rawValue: lane) else {
+        throw IntegrationLaneError.unknownLane(name: lane, valid: valid)
+      }
+      selected.insert(target)
+    }
+    return IntegrationTarget.allCases.filter { selected.contains($0) }
+  }
+
+  /// The selected lanes, or none when the value is invalid. Used at discovery.
+  static func selected(
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) -> [IntegrationTarget] {
+    (try? parseSelection(environment[targetsKey])) ?? []
+  }
+
+  static func validateSelection(
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) throws {
+    _ = try parseSelection(environment[targetsKey])
+  }
+
+  static let selectedTargets: [IntegrationTarget] = selected()
+
+  static func isSelected(_ target: IntegrationTarget) -> Bool {
+    selectedTargets.contains(target)
   }
 
   static func baseURL(

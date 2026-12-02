@@ -47,6 +47,73 @@ struct IntegrationSupportTests {
     }
   }
 
+  @Test("Absent, empty and all selections cover every lane", arguments: [nil, "", "   ", "all"])
+  func parseSelectionDefaults(raw: String?) throws {
+    #expect(try IntegrationEnvironment.parseSelection(raw) == IntegrationTarget.allCases)
+  }
+
+  @Test("A single lane parses to one target")
+  func parseSelectionSingleLane() throws {
+    #expect(try IntegrationEnvironment.parseSelection("v5") == [.v5])
+  }
+
+  @Test("A lane subset keeps declaration order and trims whitespace")
+  func parseSelectionSubset() throws {
+    #expect(try IntegrationEnvironment.parseSelection("v5,v6-open") == [.v5, .v6Open])
+    #expect(try IntegrationEnvironment.parseSelection(" v5 , v6 ") == [.v5, .v6])
+    #expect(try IntegrationEnvironment.parseSelection("v6-open, v5") == [.v5, .v6Open])
+  }
+
+  @Test("Duplicate lanes collapse to one target")
+  func parseSelectionCollapsesDuplicates() throws {
+    #expect(try IntegrationEnvironment.parseSelection("v5,v5") == [.v5])
+  }
+
+  @Test("An unknown lane names the value and the valid lanes")
+  func parseSelectionRejectsUnknownLane() {
+    do {
+      _ = try IntegrationEnvironment.parseSelection("v7")
+      Issue.record("v7 must not parse as a lane")
+    } catch {
+      #expect(error as? IntegrationLaneError == .unknownLane(name: "v7", valid: ["v5", "v6", "v6-open"]))
+      let description = error.localizedDescription
+      #expect(description.contains("v7"))
+      #expect(description.contains("v5, v6, v6-open"))
+    }
+  }
+
+  @Test("An unknown lane selects no targets for discovery")
+  func selectedRejectsUnknownLane() {
+    #expect(
+      IntegrationEnvironment.selected(environment: [IntegrationEnvironment.targetsKey: "v7"]).isEmpty
+    )
+    #expect(
+      IntegrationEnvironment.selected(environment: [IntegrationEnvironment.targetsKey: ""])
+        == IntegrationTarget.allCases
+    )
+  }
+
+  @Test("Validation rejects an unknown lane")
+  func validateSelectionRejectsUnknownLane() {
+    #expect(throws: IntegrationLaneError.unknownLane(name: "v7", valid: ["v5", "v6", "v6-open"])) {
+      try IntegrationEnvironment.validateSelection(
+        environment: [IntegrationEnvironment.targetsKey: "v7"]
+      )
+    }
+  }
+
+  @Test("Validation accepts a lane subset")
+  func validateSelectionAcceptsSubset() throws {
+    try IntegrationEnvironment.validateSelection(
+      environment: [IntegrationEnvironment.targetsKey: "v5,v6-open"]
+    )
+  }
+
+  @Test("The process environment names valid lanes")
+  func processEnvironmentIsValid() throws {
+    try IntegrationEnvironment.validateSelection()
+  }
+
   @Test("Polling observes a condition that becomes true at the deadline")
   func observesDeadline() async throws {
     let clock = ContinuousClock()
