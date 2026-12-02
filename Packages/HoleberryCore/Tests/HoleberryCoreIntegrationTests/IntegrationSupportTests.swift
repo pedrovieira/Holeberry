@@ -62,6 +62,15 @@ struct IntegrationSupportTests {
     #expect(try IntegrationEnvironment.parseSelection("v5,v6-open") == [.v5, .v6Open])
     #expect(try IntegrationEnvironment.parseSelection(" v5 , v6 ") == [.v5, .v6])
     #expect(try IntegrationEnvironment.parseSelection("v6-open, v5") == [.v5, .v6Open])
+    #expect(try IntegrationEnvironment.parseSelection("v5,") == [.v5])
+  }
+
+  @Test("A delimiter-only selection is rejected", arguments: [",", ",,,", " , "])
+  func parseSelectionRejectsDelimiterOnly(raw: String) {
+    let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    #expect(throws: IntegrationLaneError.unknownLane(name: name, valid: ["v5", "v6", "v6-open"])) {
+      try IntegrationEnvironment.parseSelection(raw)
+    }
   }
 
   @Test("Duplicate lanes collapse to one target")

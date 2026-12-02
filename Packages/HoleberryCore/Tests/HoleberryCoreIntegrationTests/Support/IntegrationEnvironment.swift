@@ -81,6 +81,9 @@ enum IntegrationEnvironment {
       }
       selected.insert(target)
     }
+    if selected.isEmpty {
+      throw IntegrationLaneError.unknownLane(name: trimmed, valid: valid)
+    }
     return IntegrationTarget.allCases.filter { selected.contains($0) }
   }
 
