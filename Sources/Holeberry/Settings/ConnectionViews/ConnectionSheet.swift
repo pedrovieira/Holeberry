@@ -67,14 +67,14 @@ struct ConnectionSheet: View {
   let onDismiss: () -> Void
   let onCancel: () -> Void
 
-  let serverManager: PiholeServerManager
+  let serverManager: any ServerLifecycleManaging
 
   init(
     mode: SheetMode,
     serverCount: Int = 0,
     onDismiss: @escaping () -> Void,
     onCancel: @escaping () -> Void,
-    serverManager: PiholeServerManager
+    serverManager: any ServerLifecycleManaging
   ) {
     self.mode = mode
     self.serverCount = serverCount
@@ -115,8 +115,7 @@ struct ConnectionSheet: View {
   }
 
   private var isValidURL: Bool {
-    let trimmed = url.trimmingCharacters(in: .whitespaces)
-    return URL(string: trimmed)?.host?.isEmpty == false
+    ServerConfig.validatedURL(ServerConfig.normalizedURL(url)) != nil
   }
 
   private var canCreate: Bool {
@@ -232,7 +231,7 @@ struct ConnectionSheet: View {
         if isTotpError {
           Spacer()
           Button("Open Pi-hole Web UI") {
-            let webURL = normalizedURL(from: url).trimmingCharacters(in: .whitespaces)
+            let webURL = ServerConfig.normalizedURL(url)
             if let nsURL = URL(string: webURL + "/admin") {
               NSWorkspace.shared.open(nsURL)
             }
@@ -402,7 +401,7 @@ struct ConnectionSheet: View {
     isCreating = true
     createError = nil
 
-    let serverURL = normalizedURL(from: url)
+    let serverURL = ServerConfig.normalizedURL(url)
     let isLabelEmpty = label.trimmingCharacters(in: .whitespaces).isEmpty
     let trimmedLabel = String((isLabelEmpty ? generatedLabel : label).prefix(Self.labelMaxLength))
 
@@ -472,7 +471,7 @@ struct TimeoutError: Error, LocalizedError {
 
 func withThrowingTimeout<T: Sendable>(
   seconds: TimeInterval,
-  operation: @escaping @Sendable () async throws -> T
+  operation: @escaping @MainActor @Sendable () async throws -> T
 ) async throws -> T {
   try await withThrowingTaskGroup(of: T.self) { group in
     group.addTask {
@@ -488,17 +487,6 @@ func withThrowingTimeout<T: Sendable>(
     group.cancelAll()
     return result
   }
-}
-
-func normalizedURL(from urlString: String) -> String {
-  let trimmed = urlString.trimmingCharacters(in: .whitespaces)
-  let suffixes = ["/admin/login/", "/admin/login", "/admin/", "/admin", "/"]
-  var result = trimmed
-  for suffix in suffixes where result.hasSuffix(suffix) {
-    result = String(result.dropLast(suffix.count))
-    break
-  }
-  return result
 }
 
 struct CredentialInfoPopover: View {

@@ -10,8 +10,8 @@ struct PiholeServerManagerURLSessionTests {
   private let serviceFactory = MockPiholeServiceFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
-  @Test("loadServers trusts every configured host")
-  func loadServersTrustsEveryConfiguredHost() {
+  @Test("loadServers trusts only each server's own host")
+  func loadServersTrustsOnlyEachServerHost() {
     let first = ServerConfig(label: "A", url: "https://a.local", version: .v6)
     let second = ServerConfig(label: "B", url: "https://b.local", version: .v6)
     storage.servers = [first, second]
@@ -27,9 +27,28 @@ struct PiholeServerManagerURLSessionTests {
     #expect(factory.makeSessionCallCount == 2)
     #expect(
       factory.trustedHostsHistory == [
-        ["a.local", "b.local"],
-        ["a.local", "b.local"]
+        ["a.local"],
+        ["b.local"]
       ])
+  }
+
+  @Test("addServer trusts only the new server's host, not the existing one's")
+  func addServerTrustsOnlyNewServerHost() async throws {
+    let first = ServerConfig(label: "A", url: "https://a.local", version: .v6)
+    storage.servers = [first]
+    let factory = MockURLSessionFactory()
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      urlSessionFactory: factory
+    )
+    #expect(factory.trustedHostsHistory == [["a.local"]])
+
+    try await manager.addServer(label: "B", url: "https://b.local", credential: "secret")
+
+    // One detection session and one service session for the new server.
+    #expect(factory.trustedHostsHistory == [["a.local"], ["b.local"], ["b.local"]])
   }
 
   @Test("addServer invalidates the detection session and keeps the service session")

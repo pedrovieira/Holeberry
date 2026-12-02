@@ -100,8 +100,7 @@ struct PiholeIntegrationTests {
           tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
         ),
         versionDetector: PiholeVersionDetector(),
-        urlSessionFactory: ConcreteURLSessionFactory(),
-        executionMode: .onDemand
+        urlSessionFactory: ConcreteURLSessionFactory()
       )
 
       var thrown: (any Error)?
@@ -616,8 +615,7 @@ struct PiholeIntegrationTests {
     ).buildService(
       config: config,
       credential: "wrong-credential",
-      session: session,
-      executionMode: .application
+      session: session
     )
     try await operation(service)
   }

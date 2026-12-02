@@ -1,13 +1,9 @@
-import Combine
 import Foundation
 
 /// Entry point for operations on configured servers managed by this instance;
 /// fan-out calls return per-server results keyed by id.
 @MainActor
-public protocol PiholeServerManaging: AnyObject, Sendable {
-  var servers: [ServerConfig] { get }
-  var serversPublisher: Published<[ServerConfig]>.Publisher { get }
-
+public protocol PiholeServerManaging: ServerCatalog, Sendable {
   func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, PiholeError>]
 
   /// Single-server health check. Returns nil for an unknown server id.

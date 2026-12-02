@@ -2,7 +2,7 @@ import HoleberryCore
 import SwiftUI
 
 struct ConnectionListView: View {
-  let serverManager: PiholeServerManager
+  let serverManager: any ServerLifecycleManaging
   @ObservedObject var discoveryService: PiholeDiscoveryService
   @ObservedObject var statusPoller: ServerStatusPoller
   @State private var sheetMode: SheetMode?

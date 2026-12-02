@@ -7,7 +7,7 @@ import OSLog
 public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
 
-  @Published public var servers: [ServerConfig] = []
+  @Published public private(set) var servers: [ServerConfig] = []
   @Published public var connectionStatuses: [UUID: ConnectionStatus] = [:]
   @Published public var blockingStatuses: [UUID: BlockingStatus] = [:]
   @Published public var querySummaries: [UUID: QuerySummary] = [:]

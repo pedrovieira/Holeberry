@@ -98,6 +98,58 @@ struct ServerConfigTests {
     #expect(ServerConfig(url: "http://pihole.local", version: .v6).connectionRevision == nil)
   }
 
+  @Test(
+    "Validated URL accepts http and https servers",
+    arguments: [
+      "http://192.168.1.2",
+      "https://pi.example:8443/admin",
+      "HTTP://pi.local",
+      "http://[fd00::1]"
+    ]
+  )
+  func validatedURLAcceptsHTTPServers(url: String) {
+    #expect(ServerConfig.validatedURL(url) != nil)
+  }
+
+  @Test(
+    "Validated URL rejects non-HTTP or hostless input",
+    arguments: ["ftp://host", "//host", "/pihole", "pihole.local", "192.168.1.2", ""]
+  )
+  func validatedURLRejectsInvalidServers(url: String) {
+    #expect(ServerConfig.validatedURL(url) == nil)
+  }
+
+  @Test(
+    "Normalized URL strips admin paths and preserves the host",
+    arguments: [
+      ("http://pi.local/admin", "http://pi.local"),
+      ("http://pi.local/admin/", "http://pi.local"),
+      ("https://pi.local:8443/admin/login", "https://pi.local:8443"),
+      ("http://pi.local/", "http://pi.local"),
+      ("http://pi.local", "http://pi.local"),
+      ("  http://pi.local/admin  ", "http://pi.local"),
+      ("http://admin", "http://admin"),
+      ("http://admin/admin", "http://admin"),
+      ("http://pi.local/pihole/admin", "http://pi.local/pihole"),
+      ("http://[fd00::1]/admin", "http://[fd00::1]"),
+      ("http://192.168.1.2/admin", "http://192.168.1.2"),
+      ("http://192.168.1.2/admin/", "http://192.168.1.2"),
+      ("http://192.168.1.2:8080/admin/login", "http://192.168.1.2:8080"),
+      ("https://10.0.0.5/", "https://10.0.0.5"),
+      ("http://192.168.1.2", "http://192.168.1.2"),
+      ("http://192.168.1.2/pihole/admin", "http://192.168.1.2/pihole"),
+      ("https://pi.local/team%2Fhome/admin", "https://pi.local/team%2Fhome"),
+      ("\nhttp://pi.local/admin\n", "http://pi.local")
+    ]
+  )
+  func normalizedURLStripsAdminPaths(input: String, expected: String) {
+    #expect(ServerConfig.normalizedURL(input) == expected)
+  }
+
+  @Test func normalizedURLKeepsHostsNamedAdminValid() {
+    #expect(ServerConfig.validatedURL(ServerConfig.normalizedURL("http://admin")) != nil)
+  }
+
   @Test func legacyJSONWithoutConnectionRevisionDecodes() throws {
     let id = UUID()
     let json = """

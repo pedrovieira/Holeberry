@@ -10,7 +10,7 @@ struct GravityOutcomeNotifier {
 
   init(
     notificationCoordinator: NotificationCoordinator,
-    serverManager: PiholeServerManager
+    serverManager: any ServerCatalog
   ) {
     self.notificationCoordinator = notificationCoordinator
     self.serverLabel = serverManager.displayLabel(for:)

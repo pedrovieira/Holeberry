@@ -7,7 +7,7 @@ import HoleberryCore
 /// (`onBlockingRestoredAutomatically`) — the poller is created in the composition root,
 /// so it can be wired directly. The domain-unblock event arrives as a
 /// `.domainUnblockExpired` NotificationCenter post, because the decorator that
-/// posts it is created deep inside `PiholeServerManager`. Both become
+/// posts it is created deep inside the server manager. Both become
 /// notification kinds; all user-facing delivery — settings gating, copy,
 /// categories — lives in `NotificationCoordinator`.
 @MainActor
@@ -18,7 +18,7 @@ final class UnblockEndedNotifier {
   private static let domainDedupeWindow: TimeInterval = 60
 
   private let statusMonitor: ServerStatusPoller
-  private let serverManager: PiholeServerManager
+  private let serverManager: any ServerCatalog
   private let notificationCoordinator: NotificationCoordinator
   private let notificationCenter: NotificationCenter
 
@@ -26,7 +26,7 @@ final class UnblockEndedNotifier {
 
   init(
     statusMonitor: ServerStatusPoller,
-    serverManager: PiholeServerManager,
+    serverManager: any ServerCatalog,
     notificationCoordinator: NotificationCoordinator,
     notificationCenter: NotificationCenter = .default
   ) {

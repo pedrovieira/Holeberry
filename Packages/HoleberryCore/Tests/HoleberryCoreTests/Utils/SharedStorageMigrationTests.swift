@@ -256,7 +256,7 @@ struct SharedStorageReadinessTests {
 struct SharedStorageMigrationTests {
   @Test func launchArgumentCannotReplacePersistedLegacyServers() throws {
     let legacy = TestDefaults.makeNamedSuite()
-    let harness = makeHarness(legacy: legacy)
+    let fixture = makeFixture(legacy: legacy)
     let server = ServerConfig(id: UUID(), url: "http://saved.local", version: .v6)
     let key = Defaults.Keys.servers(suite: legacy.suite)
     Defaults[key] = [server]
@@ -265,49 +265,49 @@ struct SharedStorageMigrationTests {
     legacy.suite.setVolatileDomain([key.name: [String]()], forName: UserDefaults.argumentDomain)
     #expect((legacy.suite.object(forKey: key.name) as? [String])?.isEmpty == true)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
     // Migration must read the persistent domain, not the argument domain.
     #expect(
-      try PersistedStartupValue.servers(in: harness.sharedSuite, suiteName: harness.sharedSuiteName)?
+      try PersistedStartupValue.servers(in: fixture.sharedSuite, suiteName: fixture.sharedSuiteName)?
         .map(\.id) == [server.id])
 
     legacy.suite.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     let storage = ConcreteConnectionStore(
-      serversSuite: harness.sharedSuite,
-      keychain: harness.sharedKeychain
+      serversSuite: fixture.sharedSuite,
+      keychain: fixture.sharedKeychain
     )
     #expect(storage.loadServers().map(\.id) == [server.id])
     let added = ServerConfig(id: UUID(), url: "http://added.local", version: .v6)
     storage.saveServers(storage.loadServers() + [added])
-    let saved = try PersistedStartupValue.servers(in: harness.sharedSuite, suiteName: harness.sharedSuiteName)
+    let saved = try PersistedStartupValue.servers(in: fixture.sharedSuite, suiteName: fixture.sharedSuiteName)
     #expect(saved?.map(\.id) == [server.id, added.id])
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
     let persisted = try PersistedStartupValue.servers(in: legacy.suite, suiteName: legacy.name)
     #expect(persisted?.map(\.id) == [server.id])
   }
 
   @Test func duplicateLegacyServerIDsRejectImportWithoutChangingEitherStore() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let first = ServerConfig(id: UUID(), url: "http://first.local", version: .v6)
     let duplicate = ServerConfig(id: first.id, url: "http://second.local", version: .v5)
-    Defaults[.servers(suite: harness.legacySuite)] = [first, duplicate]
-    try harness.legacyKeychain.saveCredential("legacy-secret", for: first.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [first, duplicate]
+    try fixture.legacyKeychain.saveCredential("legacy-secret", for: first.id)
 
     #expect(throws: SharedStorageMigrationError.malformedLegacyConfiguration) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
-    #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.url) == ["http://first.local", "http://second.local"])
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].isEmpty)
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
-    #expect(try harness.legacyKeychain.readCredential(for: first.id) == "legacy-secret")
-    #expect(try harness.sharedKeychain.readCredential(for: first.id) == nil)
+    #expect(Defaults[.servers(suite: fixture.legacySuite)].map(\.url) == ["http://first.local", "http://second.local"])
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].isEmpty)
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
+    #expect(try fixture.legacyKeychain.readCredential(for: first.id) == "legacy-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: first.id) == nil)
   }
 
   @Test func copiesEveryServerConfigField() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let first = ServerConfig(
       id: UUID(),
       label: "Primary",
@@ -316,11 +316,11 @@ struct SharedStorageMigrationTests {
       version: .v6
     )
     let second = ServerConfig(id: UUID(), url: "http://backup.local", version: .v5)
-    Defaults[.servers(suite: harness.legacySuite)] = [first, second]
+    Defaults[.servers(suite: fixture.legacySuite)] = [first, second]
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    let shared = Defaults[.servers(suite: harness.sharedSuite)]
+    let shared = Defaults[.servers(suite: fixture.sharedSuite)]
     try #require(shared.count == 2)
     #expect(shared[0].id == first.id)
     #expect(shared[0].label == "Primary")
@@ -333,12 +333,12 @@ struct SharedStorageMigrationTests {
     #expect(shared[1].url == "http://backup.local")
     #expect(shared[1].version == .v5)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
-    #expect(Defaults[.servers(suite: harness.legacySuite)].count == 2)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
+    #expect(Defaults[.servers(suite: fixture.legacySuite)].count == 2)
   }
 
   @Test func leavesTemporaryUnblockRecordsInAppLocalStorage() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let first = ServerConfig(id: UUID(), url: "http://first.local", version: .v6)
     let second = ServerConfig(id: UUID(), url: "http://second.local", version: .v6)
     let firstRecords = [
@@ -367,255 +367,255 @@ struct SharedStorageMigrationTests {
         retryCount: 1
       )
     ]
-    Defaults[.servers(suite: harness.legacySuite)] = [first, second]
-    Defaults[.tempUnblocks(for: first.id, suite: harness.legacySuite)] = firstRecords
-    Defaults[.tempUnblocks(for: second.id, suite: harness.legacySuite)] = secondRecords
+    Defaults[.servers(suite: fixture.legacySuite)] = [first, second]
+    Defaults[.tempUnblocks(for: first.id, suite: fixture.legacySuite)] = firstRecords
+    Defaults[.tempUnblocks(for: second.id, suite: fixture.legacySuite)] = secondRecords
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
     #expect(
-      harness.sharedSuite.persistentDomain(forName: harness.sharedSuiteName)?[
-        Defaults.Keys.tempUnblocks(for: first.id, suite: harness.sharedSuite).name] == nil)
+      fixture.sharedSuite.persistentDomain(forName: fixture.sharedSuiteName)?[
+        Defaults.Keys.tempUnblocks(for: first.id, suite: fixture.sharedSuite).name] == nil)
     #expect(
-      harness.sharedSuite.persistentDomain(forName: harness.sharedSuiteName)?[
-        Defaults.Keys.tempUnblocks(for: second.id, suite: harness.sharedSuite).name] == nil)
-    #expect(Defaults[.tempUnblocks(for: first.id, suite: harness.legacySuite)] == firstRecords)
-    #expect(Defaults[.tempUnblocks(for: second.id, suite: harness.legacySuite)] == secondRecords)
+      fixture.sharedSuite.persistentDomain(forName: fixture.sharedSuiteName)?[
+        Defaults.Keys.tempUnblocks(for: second.id, suite: fixture.sharedSuite).name] == nil)
+    #expect(Defaults[.tempUnblocks(for: first.id, suite: fixture.legacySuite)] == firstRecords)
+    #expect(Defaults[.tempUnblocks(for: second.id, suite: fixture.legacySuite)] == secondRecords)
   }
 
   @Test func copiesCredential() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    try harness.legacyKeychain.saveCredential("legacy-secret", for: server.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    try fixture.legacyKeychain.saveCredential("legacy-secret", for: server.id)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(try harness.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
-    #expect(try harness.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(try fixture.legacyKeychain.readCredential(for: server.id) == "legacy-secret")
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func passwordlessServerRemovesPriorPartialSharedCredential() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    try harness.sharedKeychain.saveCredential("partial-secret", for: server.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    try fixture.sharedKeychain.saveCredential("partial-secret", for: server.id)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(try harness.sharedKeychain.readCredential(for: server.id) == nil)
-    #expect(try harness.legacyKeychain.readCredential(for: server.id) == nil)
+    #expect(try fixture.sharedKeychain.readCredential(for: server.id) == nil)
+    #expect(try fixture.legacyKeychain.readCredential(for: server.id) == nil)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test(arguments: [false, true])
   func cleanupDeletesUnreadableSharedCredential(passwordless: Bool) throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = passwordless ? [server] : []
-    Defaults[.servers(suite: harness.sharedSuite)] = [server]
-    try harness.sharedKeychain.saveCredential("stale-secret", for: server.id)
-    harness.sharedKeychain.readErrorStub = URLError(.cannotDecodeContentData)
+    Defaults[.servers(suite: fixture.legacySuite)] = passwordless ? [server] : []
+    Defaults[.servers(suite: fixture.sharedSuite)] = [server]
+    try fixture.sharedKeychain.saveCredential("stale-secret", for: server.id)
+    fixture.sharedKeychain.readErrorStub = URLError(.cannotDecodeContentData)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(harness.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
-    #expect(harness.sharedKeychain.readCallCount == 0)
-    #expect(harness.sharedKeychain.deleteCallCount == 1)
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == (passwordless ? [server.id] : []))
+    #expect(fixture.sharedKeychain.storedCredentials[server.id.uuidString] == nil)
+    #expect(fixture.sharedKeychain.readCallCount == 0)
+    #expect(fixture.sharedKeychain.deleteCallCount == 1)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == (passwordless ? [server.id] : []))
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test(arguments: [false, true])
   func cleanupDeletionFailureKeepsMigrationPending(passwordless: Bool) throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = passwordless ? [server] : []
-    Defaults[.servers(suite: harness.sharedSuite)] = [server]
-    try harness.sharedKeychain.saveCredential("stale-secret", for: server.id)
-    harness.sharedKeychain.readErrorStub = URLError(.cannotDecodeContentData)
-    harness.sharedKeychain.deleteErrorStub = SharedStorageTestError()
+    Defaults[.servers(suite: fixture.legacySuite)] = passwordless ? [server] : []
+    Defaults[.servers(suite: fixture.sharedSuite)] = [server]
+    try fixture.sharedKeychain.saveCredential("stale-secret", for: server.id)
+    fixture.sharedKeychain.readErrorStub = URLError(.cannotDecodeContentData)
+    fixture.sharedKeychain.deleteErrorStub = SharedStorageTestError()
 
     #expect(throws: SharedStorageTestError.self) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
-    #expect(harness.sharedKeychain.storedCredentials[server.id.uuidString] == "stale-secret")
-    #expect(harness.sharedKeychain.readCallCount == 0)
-    #expect(harness.sharedKeychain.deleteCallCount == 1)
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [server.id])
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
+    #expect(fixture.sharedKeychain.storedCredentials[server.id.uuidString] == "stale-secret")
+    #expect(fixture.sharedKeychain.readCallCount == 0)
+    #expect(fixture.sharedKeychain.deleteCallCount == 1)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [server.id])
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
   }
 
   @Test func emptyConfigurationCompletesAndNeverResurrectsLaterLegacyServers() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
 
-    try harness.copy.refreshBeforeActivation()
-    StorageLegacyStore.markActivated(in: harness.legacySuite)
+    try fixture.copy.refreshBeforeActivation()
+    StorageLegacyStore.markActivated(in: fixture.legacySuite)
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].isEmpty)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].isEmpty)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
-    #expect(harness.legacyKeychain.readCallCount == 0)
-    #expect(harness.sharedKeychain.storedCredentials.isEmpty)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
+    #expect(fixture.sharedKeychain.storedCredentials.isEmpty)
 
     let late = ServerConfig(id: UUID(), url: "http://late.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [late]
-    try harness.legacyKeychain.saveCredential("late-secret", for: late.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [late]
+    try fixture.legacyKeychain.saveCredential("late-secret", for: late.id)
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
     guard case .alreadyActive = result else {
       Issue.record("Expected a positive activation to skip legacy import")
       return
     }
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].isEmpty)
-    #expect(try harness.sharedKeychain.readCredential(for: late.id) == nil)
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].isEmpty)
+    #expect(try fixture.sharedKeychain.readCredential(for: late.id) == nil)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func malformedLegacyServersThrowAndImportAfterRepair() throws {
-    let harness = makeHarness()
-    let key = Defaults.Keys.servers(suite: harness.legacySuite)
+    let fixture = makeFixture()
+    let key = Defaults.Keys.servers(suite: fixture.legacySuite)
     let malformed: [String] = ["not-json"]
     setRawDefaultsValue(malformed, for: key)
 
     #expect(throws: SharedStorageMigrationError.malformedLegacyConfiguration) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].isEmpty)
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].isEmpty)
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
     #expect(rawDefaultsValue(for: key) as? [String] == malformed)
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
 
     let repaired = ServerConfig(id: UUID(), url: "http://repaired.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [repaired]
-    try harness.legacyKeychain.saveCredential("repaired-secret", for: repaired.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [repaired]
+    try fixture.legacyKeychain.saveCredential("repaired-secret", for: repaired.id)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [repaired.id])
-    #expect(try harness.sharedKeychain.readCredential(for: repaired.id) == "repaired-secret")
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [repaired.id])
+    #expect(try fixture.sharedKeychain.readCredential(for: repaired.id) == "repaired-secret")
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func malformedLocalTemporaryRecordsDoNotBlockConfigurationMigration() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    let key = Defaults.Keys.tempUnblocks(for: server.id, suite: harness.legacySuite)
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    let key = Defaults.Keys.tempUnblocks(for: server.id, suite: fixture.legacySuite)
     let malformed: [String] = ["not-json"]
     setRawDefaultsValue(malformed, for: key)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [server.id])
-    #expect(Defaults[.tempUnblocks(for: server.id, suite: harness.sharedSuite)].isEmpty)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [server.id])
+    #expect(Defaults[.tempUnblocks(for: server.id, suite: fixture.sharedSuite)].isEmpty)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
     #expect(rawDefaultsValue(for: key) as? [String] == malformed)
-    #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.id) == [server.id])
+    #expect(Defaults[.servers(suite: fixture.legacySuite)].map(\.id) == [server.id])
   }
 
   @Test func sourceCredentialReadFailureThrowsAndKeepsPartialTarget() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    try harness.legacyKeychain.saveCredential("legacy-secret", for: server.id)
-    harness.legacyKeychain.readErrorStub = SharedStorageTestError()
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    try fixture.legacyKeychain.saveCredential("legacy-secret", for: server.id)
+    fixture.legacyKeychain.readErrorStub = SharedStorageTestError()
 
     #expect(throws: SharedStorageTestError.self) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [server.id])
-    #expect(try harness.sharedKeychain.readCredential(for: server.id) == nil)
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
-    #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.id) == [server.id])
-    #expect(harness.legacyKeychain.storedCredentials[server.id.uuidString] == "legacy-secret")
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [server.id])
+    #expect(try fixture.sharedKeychain.readCredential(for: server.id) == nil)
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
+    #expect(Defaults[.servers(suite: fixture.legacySuite)].map(\.id) == [server.id])
+    #expect(fixture.legacyKeychain.storedCredentials[server.id.uuidString] == "legacy-secret")
 
-    harness.legacyKeychain.readErrorStub = nil
+    fixture.legacyKeychain.readErrorStub = nil
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(try harness.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func midImportCredentialFailureKeepsCopiedConfigurationAndFirstCredential() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let first = ServerConfig(id: UUID(), url: "http://first.local", version: .v6)
     let second = ServerConfig(id: UUID(), url: "http://second.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [first, second]
-    try harness.legacyKeychain.saveCredential("first-secret", for: first.id)
-    try harness.legacyKeychain.saveCredential("second-secret", for: second.id)
-    harness.sharedKeychain.saveErrorsByServerID[second.id] = SharedStorageTestError()
+    Defaults[.servers(suite: fixture.legacySuite)] = [first, second]
+    try fixture.legacyKeychain.saveCredential("first-secret", for: first.id)
+    try fixture.legacyKeychain.saveCredential("second-secret", for: second.id)
+    fixture.sharedKeychain.saveErrorsByServerID[second.id] = SharedStorageTestError()
 
     #expect(throws: SharedStorageTestError.self) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [first.id, second.id])
-    #expect(try harness.sharedKeychain.readCredential(for: first.id) == "first-secret")
-    #expect(try harness.sharedKeychain.readCredential(for: second.id) == nil)
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
-    #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.id) == [first.id, second.id])
-    #expect(harness.legacyKeychain.storedCredentials[first.id.uuidString] == "first-secret")
-    #expect(harness.legacyKeychain.storedCredentials[second.id.uuidString] == "second-secret")
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [first.id, second.id])
+    #expect(try fixture.sharedKeychain.readCredential(for: first.id) == "first-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: second.id) == nil)
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
+    #expect(Defaults[.servers(suite: fixture.legacySuite)].map(\.id) == [first.id, second.id])
+    #expect(fixture.legacyKeychain.storedCredentials[first.id.uuidString] == "first-secret")
+    #expect(fixture.legacyKeychain.storedCredentials[second.id.uuidString] == "second-secret")
 
-    harness.sharedKeychain.saveErrorsByServerID.removeAll()
+    fixture.sharedKeychain.saveErrorsByServerID.removeAll()
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(try harness.sharedKeychain.readCredential(for: first.id) == "first-secret")
-    #expect(try harness.sharedKeychain.readCredential(for: second.id) == "second-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: first.id) == "first-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: second.id) == "second-secret")
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func retryImportsCurrentLegacyEdits() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let original = ServerConfig(id: UUID(), url: "http://original.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [original]
-    try harness.legacyKeychain.saveCredential("original-secret", for: original.id)
-    harness.sharedKeychain.saveErrorStub = SharedStorageTestError()
+    Defaults[.servers(suite: fixture.legacySuite)] = [original]
+    try fixture.legacyKeychain.saveCredential("original-secret", for: original.id)
+    fixture.sharedKeychain.saveErrorStub = SharedStorageTestError()
 
     #expect(throws: SharedStorageTestError.self) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
 
     var edited = original
     edited.label = "Renamed"
     edited.url = "http://edited.local"
     let added = ServerConfig(id: UUID(), url: "http://added.local", version: .v5)
-    Defaults[.servers(suite: harness.legacySuite)] = [edited, added]
-    try harness.legacyKeychain.saveCredential("added-secret", for: added.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [edited, added]
+    try fixture.legacyKeychain.saveCredential("added-secret", for: added.id)
 
-    harness.sharedKeychain.saveErrorStub = nil
+    fixture.sharedKeychain.saveErrorStub = nil
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    let shared = Defaults[.servers(suite: harness.sharedSuite)]
+    let shared = Defaults[.servers(suite: fixture.sharedSuite)]
     #expect(shared.count == 2)
     #expect(shared.map(\.id) == [original.id, added.id])
     #expect(shared.first?.label == "Renamed")
     #expect(shared.first?.url == "http://edited.local")
     #expect(shared.dropFirst().first?.version == .v5)
-    #expect(try harness.sharedKeychain.readCredential(for: original.id) == "original-secret")
-    #expect(try harness.sharedKeychain.readCredential(for: added.id) == "added-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: original.id) == "original-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: added.id) == "added-secret")
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func staleSharedServersFromPartialAttemptAreCleaned() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let kept = ServerConfig(id: UUID(), url: "http://kept.local", version: .v6)
     let removed = ServerConfig(id: UUID(), url: "http://removed.local", version: .v6)
     let staleRecord = TempUnblockRecord(
@@ -624,21 +624,21 @@ struct SharedStorageMigrationTests {
       startDateUTC: Date(timeIntervalSince1970: 1_000),
       durationSeconds: 300
     )
-    Defaults[.servers(suite: harness.legacySuite)] = [kept]
-    Defaults[.servers(suite: harness.sharedSuite)] = [kept, removed]
-    Defaults[.tempUnblocks(for: removed.id, suite: harness.sharedSuite)] = [staleRecord]
-    try harness.sharedKeychain.saveCredential("stale-secret", for: removed.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [kept]
+    Defaults[.servers(suite: fixture.sharedSuite)] = [kept, removed]
+    Defaults[.tempUnblocks(for: removed.id, suite: fixture.sharedSuite)] = [staleRecord]
+    try fixture.sharedKeychain.saveCredential("stale-secret", for: removed.id)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    let shared = Defaults[.servers(suite: harness.sharedSuite)]
+    let shared = Defaults[.servers(suite: fixture.sharedSuite)]
     try #require(shared.count == 1)
     #expect(shared[0].id == kept.id)
     #expect(shared[0].url == "http://kept.local")
-    #expect(Defaults[.tempUnblocks(for: removed.id, suite: harness.sharedSuite)] == [staleRecord])
-    #expect(try harness.sharedKeychain.readCredential(for: removed.id) == nil)
+    #expect(Defaults[.tempUnblocks(for: removed.id, suite: fixture.sharedSuite)] == [staleRecord])
+    #expect(try fixture.sharedKeychain.readCredential(for: removed.id) == nil)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   // MARK: - Shared snapshot reuse
@@ -649,18 +649,18 @@ struct SharedStorageMigrationTests {
     let completed = try persistedServersDomain([kept, removed], marker: SharedStorageValidation.currentVersion)
     let refreshed = try persistedServersDomain([kept], marker: SharedStorageValidation.currentVersion)
     let shared = try makeSequencedSuite([completed, completed, refreshed, refreshed])
-    let harness = makeHarness(shared: ("sequenced", shared))
-    Defaults[.servers(suite: harness.legacySuite)] = [kept]
-    try harness.sharedKeychain.saveCredential("stale-secret", for: removed.id)
+    let fixture = makeFixture(shared: ("sequenced", shared))
+    Defaults[.servers(suite: fixture.legacySuite)] = [kept]
+    try fixture.sharedKeychain.saveCredential("stale-secret", for: removed.id)
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow = result else {
       Issue.record("Expected the completed copy to refresh and activate")
       return
     }
-    #expect(try harness.sharedKeychain.readCredential(for: removed.id) == nil)
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [kept.id])
+    #expect(try fixture.sharedKeychain.readCredential(for: removed.id) == nil)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [kept.id])
     #expect(shared.persistentDomainCallCount == 3, "initial, pre-copy, and final checks only")
   }
 
@@ -670,18 +670,18 @@ struct SharedStorageMigrationTests {
     let pending = try persistedServersDomain([kept, removed], marker: 0)
     let refreshed = try persistedServersDomain([kept], marker: SharedStorageValidation.currentVersion)
     let shared = try makeSequencedSuite([pending, pending, refreshed, refreshed])
-    let harness = makeHarness(shared: ("sequenced", shared))
-    Defaults[.servers(suite: harness.legacySuite)] = [kept]
-    try harness.sharedKeychain.saveCredential("stale-secret", for: removed.id)
+    let fixture = makeFixture(shared: ("sequenced", shared))
+    Defaults[.servers(suite: fixture.legacySuite)] = [kept]
+    try fixture.sharedKeychain.saveCredential("stale-secret", for: removed.id)
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow = result else {
       Issue.record("Expected the pending copy to import and activate")
       return
     }
-    #expect(try harness.sharedKeychain.readCredential(for: removed.id) == nil)
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [kept.id])
+    #expect(try fixture.sharedKeychain.readCredential(for: removed.id) == nil)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [kept.id])
     #expect(shared.persistentDomainCallCount == 3, "initial, pre-copy, and final checks only")
   }
 
@@ -689,110 +689,110 @@ struct SharedStorageMigrationTests {
     let kept = ServerConfig(id: UUID(), url: "http://kept.local", version: .v6)
     let refreshed = try persistedServersDomain([kept], marker: SharedStorageValidation.currentVersion)
     let shared = try makeSequencedSuite([[:], [:], refreshed, refreshed])
-    let harness = makeHarness(shared: ("sequenced", shared))
-    Defaults[.servers(suite: harness.legacySuite)] = [kept]
+    let fixture = makeFixture(shared: ("sequenced", shared))
+    Defaults[.servers(suite: fixture.legacySuite)] = [kept]
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
 
     guard case .activatedNow = result else {
       Issue.record("Expected an absent shared list to be a valid empty copy")
       return
     }
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].map(\.id) == [kept.id])
-    #expect(harness.sharedKeychain.storedCredentials.isEmpty)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].map(\.id) == [kept.id])
+    #expect(fixture.sharedKeychain.storedCredentials.isEmpty)
     #expect(shared.persistentDomainCallCount == 3, "initial, pre-copy, and final checks only")
   }
 
   @Test func malformedPriorSharedServersBlockMigrationUntilRepaired() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let kept = ServerConfig(id: UUID(), url: "http://kept.local", version: .v6)
     let removed = ServerConfig(id: UUID(), url: "http://removed.local", version: .v6)
-    let key = Defaults.Keys.servers(suite: harness.sharedSuite)
+    let key = Defaults.Keys.servers(suite: fixture.sharedSuite)
     let encoded = try #require([ServerConfig].bridge.serialize([removed]))
     let malformed = encoded + ["not-json"]
-    Defaults[.servers(suite: harness.legacySuite)] = [kept]
+    Defaults[.servers(suite: fixture.legacySuite)] = [kept]
     setRawDefaultsValue(malformed, for: key)
-    try harness.sharedKeychain.saveCredential("stale-secret", for: removed.id)
+    try fixture.sharedKeychain.saveCredential("stale-secret", for: removed.id)
 
     #expect(throws: SharedStorageReadinessError.malformedServerConfiguration) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
     #expect(rawDefaultsValue(for: key) as? [String] == malformed)
-    #expect(Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == 0)
-    #expect(harness.sharedKeychain.deleteCallCount == 0)
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == 0)
+    #expect(fixture.sharedKeychain.deleteCallCount == 0)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
 
     Defaults[key] = [removed]
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
     #expect(Defaults[key].map(\.id) == [kept.id])
-    #expect(try harness.sharedKeychain.readCredential(for: removed.id) == nil)
+    #expect(try fixture.sharedKeychain.readCredential(for: removed.id) == nil)
   }
 
   @Test func completedMigrationDoesNotConsultLegacy() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    try harness.legacyKeychain.saveCredential("legacy-secret", for: server.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    try fixture.legacyKeychain.saveCredential("legacy-secret", for: server.id)
 
-    try harness.copy.refreshBeforeActivation()
-    StorageLegacyStore.markActivated(in: harness.legacySuite)
-    let legacyReadsAfterMigration = harness.legacyKeychain.readCallCount
-    harness.legacyKeychain.readErrorStub = SharedStorageTestError()
+    try fixture.copy.refreshBeforeActivation()
+    StorageLegacyStore.markActivated(in: fixture.legacySuite)
+    let legacyReadsAfterMigration = fixture.legacyKeychain.readCallCount
+    fixture.legacyKeychain.readErrorStub = SharedStorageTestError()
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
     guard case .alreadyActive = result else {
       Issue.record("Expected a positive activation to skip legacy reads")
       return
     }
-    #expect(harness.legacyKeychain.readCallCount == legacyReadsAfterMigration)
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].count == 1)
+    #expect(fixture.legacyKeychain.readCallCount == legacyReadsAfterMigration)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].count == 1)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func completedMigrationKeepsExistingSharedConfiguration() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let legacy = ServerConfig(id: UUID(), url: "http://legacy.local", version: .v5)
     let shared = ServerConfig(id: UUID(), url: "http://shared.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [legacy]
-    Defaults[.servers(suite: harness.sharedSuite)] = [shared]
-    Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] = SharedStorageValidation.currentVersion
-    StorageLegacyStore.markActivated(in: harness.legacySuite)
+    Defaults[.servers(suite: fixture.legacySuite)] = [legacy]
+    Defaults[.servers(suite: fixture.sharedSuite)] = [shared]
+    Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] = SharedStorageValidation.currentVersion
+    StorageLegacyStore.markActivated(in: fixture.legacySuite)
 
-    let result = try harness.migrator.runIfNeeded()
+    let result = try fixture.migrator.runIfNeeded()
     guard case .alreadyActive = result else {
       Issue.record("Expected a positive activation to keep the existing shared configuration")
       return
     }
 
-    let current = Defaults[.servers(suite: harness.sharedSuite)]
+    let current = Defaults[.servers(suite: fixture.sharedSuite)]
     try #require(current.count == 1)
     #expect(current[0].id == shared.id)
     #expect(current[0].url == "http://shared.local")
     #expect(current[0].version == .v6)
-    #expect(Defaults[.servers(suite: harness.legacySuite)].map(\.id) == [legacy.id])
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(Defaults[.servers(suite: fixture.legacySuite)].map(\.id) == [legacy.id])
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func newerCompletionVersionThrowsWithoutChangingEitherStore() throws {
     let legacy = TestDefaults.makeNamedSuite()
     let shared = TestDefaults.makeNamedSuite()
-    let harness = makeHarness(legacy: legacy, shared: shared)
+    let fixture = makeFixture(legacy: legacy, shared: shared)
     let legacyServer = ServerConfig(id: UUID(), url: "http://legacy.local", version: .v5)
     let sharedServer = ServerConfig(id: UUID(), url: "http://shared.local", version: .v6)
     let newer = SharedStorageValidation.currentVersion + 1
     Defaults[.servers(suite: legacy.suite)] = [legacyServer]
     Defaults[.servers(suite: shared.suite)] = [sharedServer]
     Defaults[.sharedStorageMigrationVersion(suite: shared.suite)] = newer
-    try harness.legacyKeychain.saveCredential("legacy-secret", for: legacyServer.id)
-    try harness.sharedKeychain.saveCredential("shared-secret", for: sharedServer.id)
+    try fixture.legacyKeychain.saveCredential("legacy-secret", for: legacyServer.id)
+    try fixture.sharedKeychain.saveCredential("shared-secret", for: sharedServer.id)
     let legacyDefaultsBefore = legacy.suite.persistentDomain(forName: legacy.name) ?? [:]
     let sharedDefaultsBefore = shared.suite.persistentDomain(forName: shared.name) ?? [:]
 
     #expect(throws: SharedStorageReadinessError.unsupportedCompletionVersion(newer)) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
     #expect(
@@ -803,14 +803,14 @@ struct SharedStorageMigrationTests {
       NSDictionary(dictionary: sharedDefaultsBefore).isEqual(
         to:
           shared.suite.persistentDomain(forName: shared.name) ?? [:]))
-    #expect(harness.legacyKeychain.storedCredentials == [legacyServer.id.uuidString: "legacy-secret"])
-    #expect(harness.sharedKeychain.storedCredentials == [sharedServer.id.uuidString: "shared-secret"])
-    #expect(harness.legacyKeychain.saveCallCount == 1)
-    #expect(harness.sharedKeychain.saveCallCount == 1)
-    #expect(harness.legacyKeychain.readCallCount == 0)
-    #expect(harness.sharedKeychain.readCallCount == 0)
-    #expect(harness.legacyKeychain.deleteCallCount == 0)
-    #expect(harness.sharedKeychain.deleteCallCount == 0)
+    #expect(fixture.legacyKeychain.storedCredentials == [legacyServer.id.uuidString: "legacy-secret"])
+    #expect(fixture.sharedKeychain.storedCredentials == [sharedServer.id.uuidString: "shared-secret"])
+    #expect(fixture.legacyKeychain.saveCallCount == 1)
+    #expect(fixture.sharedKeychain.saveCallCount == 1)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
+    #expect(fixture.sharedKeychain.readCallCount == 0)
+    #expect(fixture.legacyKeychain.deleteCallCount == 0)
+    #expect(fixture.sharedKeychain.deleteCallCount == 0)
   }
 
   @Test func activationRecordsCurrentVersionInLegacySuite() throws {
@@ -865,11 +865,11 @@ struct SharedStorageMigrationTests {
     let shared = TestDefaults.makeNamedSuite()
     let marker = Defaults.Keys.sharedStorageMigrationVersion(suite: shared.suite).name
     shared.suite.register(defaults: [marker: SharedStorageValidation.currentVersion])
-    let harness = makeHarness(shared: shared)
+    let fixture = makeFixture(shared: shared)
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
     #expect(Defaults[.servers(suite: shared.suite)].map(\.id) == [server.id])
     #expect(
@@ -879,19 +879,19 @@ struct SharedStorageMigrationTests {
   }
 
   @Test func negativeCompletionMarkerRejectsMigrationBeforeAnyWrites() {
-    let harness = makeHarness()
-    let markerKey = Defaults.Keys.sharedStorageMigrationVersion(suite: harness.sharedSuite)
+    let fixture = makeFixture()
+    let markerKey = Defaults.Keys.sharedStorageMigrationVersion(suite: fixture.sharedSuite)
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     Defaults[markerKey] = -1
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
 
     #expect(throws: SharedStorageReadinessError.unsupportedCompletionVersion(-1)) {
-      try harness.copy.refreshBeforeActivation()
+      try fixture.copy.refreshBeforeActivation()
     }
 
     #expect(Defaults[markerKey] == -1)
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].isEmpty)
-    #expect(harness.legacyKeychain.readCallCount == 0)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].isEmpty)
+    #expect(fixture.legacyKeychain.readCallCount == 0)
   }
 
   @Test func malformedCompletionMarkerRejectsMigrationBeforeAnyWrites() {
@@ -899,44 +899,44 @@ struct SharedStorageMigrationTests {
       let shared = TestDefaults.makeNamedSuite()
       let markerKey = Defaults.Keys.sharedStorageMigrationVersion(suite: shared.suite)
       setRawDefaultsValue(value, for: markerKey)
-      let harness = makeHarness(shared: shared)
+      let fixture = makeFixture(shared: shared)
 
       #expect(throws: SharedStorageReadinessError.malformedCompletionVersion) {
-        try harness.copy.refreshBeforeActivation()
+        try fixture.copy.refreshBeforeActivation()
       }
 
       #expect(Defaults[.servers(suite: shared.suite)].isEmpty)
-      #expect(harness.legacyKeychain.readCallCount == 0)
+      #expect(fixture.legacyKeychain.readCallCount == 0)
     }
   }
 
   @Test func explicitEmptyServerArrayMigratesNormally() throws {
-    let harness = makeHarness()
-    Defaults[.servers(suite: harness.legacySuite)] = []
+    let fixture = makeFixture()
+    Defaults[.servers(suite: fixture.legacySuite)] = []
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(Defaults[.servers(suite: harness.sharedSuite)].isEmpty)
+    #expect(Defaults[.servers(suite: fixture.sharedSuite)].isEmpty)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func emptyLocalTemporaryRecordsDoNotBlockMigration() throws {
-    let harness = makeHarness()
+    let fixture = makeFixture()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    Defaults[.tempUnblocks(for: server.id, suite: harness.legacySuite)] = []
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    Defaults[.tempUnblocks(for: server.id, suite: fixture.legacySuite)] = []
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
-    #expect(Defaults[.tempUnblocks(for: server.id, suite: harness.sharedSuite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: server.id, suite: fixture.sharedSuite)].isEmpty)
     #expect(
-      Defaults[.sharedStorageMigrationVersion(suite: harness.sharedSuite)] == SharedStorageValidation.currentVersion)
+      Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func completedMigrationCopiesConfigurationAndCredentialsWithoutTemporaryRecords() throws {
     let shared = TestDefaults.makeNamedSuite()
-    let harness = makeHarness(shared: shared)
+    let fixture = makeFixture(shared: shared)
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     let records = [
       TempUnblockRecord(
@@ -946,22 +946,22 @@ struct SharedStorageMigrationTests {
         durationSeconds: 300
       )
     ]
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    Defaults[.tempUnblocks(for: server.id, suite: harness.legacySuite)] = records
-    try harness.legacyKeychain.saveCredential("legacy-secret", for: server.id)
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    Defaults[.tempUnblocks(for: server.id, suite: fixture.legacySuite)] = records
+    try fixture.legacyKeychain.saveCredential("legacy-secret", for: server.id)
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
     #expect(Defaults[.servers(suite: shared.suite)].map(\.id) == [server.id])
     #expect(Defaults[.tempUnblocks(for: server.id, suite: shared.suite)].isEmpty)
-    #expect(try harness.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
+    #expect(try fixture.sharedKeychain.readCredential(for: server.id) == "legacy-secret")
     #expect(
       Defaults[.sharedStorageMigrationVersion(suite: shared.suite)] == SharedStorageValidation.currentVersion)
   }
 
   @Test func migrationNeverWritesSharedTemporaryUnblockRecords() throws {
     let shared = TestDefaults.makeNamedSuite()
-    let harness = makeHarness(shared: shared)
+    let fixture = makeFixture(shared: shared)
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     let records = [
       TempUnblockRecord(
@@ -971,15 +971,15 @@ struct SharedStorageMigrationTests {
         durationSeconds: 300
       )
     ]
-    Defaults[.servers(suite: harness.legacySuite)] = [server]
-    Defaults[.tempUnblocks(for: server.id, suite: harness.legacySuite)] = records
+    Defaults[.servers(suite: fixture.legacySuite)] = [server]
+    Defaults[.tempUnblocks(for: server.id, suite: fixture.legacySuite)] = records
 
-    try harness.copy.refreshBeforeActivation()
+    try fixture.copy.refreshBeforeActivation()
 
     let sharedKey = Defaults.Keys.tempUnblocks(for: server.id, suite: shared.suite).name
     #expect(shared.suite.persistentDomain(forName: shared.name)?[sharedKey] == nil)
     #expect(Defaults[.servers(suite: shared.suite)].map(\.id) == [server.id])
-    #expect(Defaults[.tempUnblocks(for: server.id, suite: harness.legacySuite)] == records)
+    #expect(Defaults[.tempUnblocks(for: server.id, suite: fixture.legacySuite)] == records)
     #expect(
       Defaults[.sharedStorageMigrationVersion(suite: shared.suite)] == SharedStorageValidation.currentVersion)
   }
@@ -1018,7 +1018,7 @@ struct SharedStorageMigrationTests {
     return suite
   }
 
-  private struct Harness {
+  private struct MigrationFixture {
     let legacySuite: UserDefaults
     let sharedSuite: UserDefaults
     let sharedSuiteName: String
@@ -1028,13 +1028,13 @@ struct SharedStorageMigrationTests {
     let migrator: StorageLegacyMigrator
   }
 
-  private func makeHarness(
+  private func makeFixture(
     legacy: (name: String, suite: UserDefaults) = TestDefaults.makeNamedSuite(),
     shared: (name: String, suite: UserDefaults) = TestDefaults.makeNamedSuite()
-  ) -> Harness {
+  ) -> MigrationFixture {
     let legacyKeychain = MockKeychainManager()
     let sharedKeychain = MockKeychainManager()
-    return Harness(
+    return MigrationFixture(
       legacySuite: legacy.suite,
       sharedSuite: shared.suite,
       sharedSuiteName: shared.name,
