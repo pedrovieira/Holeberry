@@ -10,6 +10,10 @@ final class MockPiholeServerManager: PiholeServerManaging {
   @Published var servers: [ServerConfig] = []
   var serversPublisher: Published<[ServerConfig]>.Publisher { $servers }
 
+  func displayLabel(for id: UUID) -> String? {
+    servers.first { $0.id == id }?.displayName
+  }
+
   var getBlockingStatusStub: [UUID: Result<BlockingStatus, PiholeError>] = [:]
   private(set) var getBlockingStatusCallCount = 0
   /// One-shot: the next `getBlockingStatus()` awaits this before returning.

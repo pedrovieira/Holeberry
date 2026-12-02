@@ -25,6 +25,7 @@ class MockPiholeAPI: PiholeAPIProviding {
   private(set) var getRecentBlockedCallCount = 0
 
   var getQuerySummaryStub: Result<QuerySummary, any Error> = .success(QuerySummary(totalQueries: 0, totalBlocked: 0))
+  var getQuerySummaryHandler: (() async throws -> QuerySummary)?
   private(set) var getQuerySummaryCallCount = 0
 
   var updateGravityStub: Result<Void, any Error> = .success(())
@@ -90,6 +91,7 @@ class MockPiholeAPI: PiholeAPIProviding {
 
   func getQuerySummary() async throws -> QuerySummary {
     getQuerySummaryCallCount += 1
+    if let getQuerySummaryHandler { return try await getQuerySummaryHandler() }
     return try getQuerySummaryStub.get()
   }
 

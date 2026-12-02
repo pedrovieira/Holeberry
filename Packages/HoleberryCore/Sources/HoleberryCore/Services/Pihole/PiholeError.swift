@@ -7,6 +7,7 @@ public enum PiholeError: Error, LocalizedError, Equatable {
   case server(Int, String?)
   case tlsUntrusted
   case invalidDomain(String)
+  case invalidServerURL
   case decoding(String)
   case totpRequired
   case invalidCredentials
@@ -32,6 +33,8 @@ public enum PiholeError: Error, LocalizedError, Equatable {
       return "Untrusted TLS certificate"
     case .invalidDomain(let name):
       return "Not a valid domain: \(name)"
+    case .invalidServerURL:
+      return "Invalid server URL. Use an http or https address."
     case .decoding(let description):
       return "Failed to parse response: \(description)"
     case .totpRequired:

@@ -139,8 +139,7 @@ final class IntegrationContext {
       ).buildService(
         config: config,
         credential: credential,
-        session: session,
-        executionMode: .application
+        session: session
       )
       return IntegrationContext(
         target: target,

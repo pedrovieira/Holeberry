@@ -5,15 +5,17 @@ import OSLog
 // swiftlint:disable file_length type_body_length
 
 @MainActor
-public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
+public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleManaging,
+  DomainUnblocking, ObservableObject
+{
   private static let maxServers = 2
-  @Published public var servers: [ServerConfig] = []
+  @Published public internal(set) var servers: [ServerConfig] = []
   public var serversPublisher: Published<[ServerConfig]>.Publisher { $servers }
   private let connectionStore: any ConnectionStoring
   private let serviceFactory: any PiholeServiceFactory
   private let versionDetector: any PiholeVersionDetecting
   private let urlSessionFactory: any URLSessionFactory
-  private let executionMode: ServiceExecutionMode
+  private let clientBuilder: ClientBuilder
   private let allowsServerChanges: Bool
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "server-manager")
   /// Called after a persisted server or credential change.
@@ -30,7 +32,6 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     serviceFactory: any PiholeServiceFactory,
     versionDetector: any PiholeVersionDetecting,
     urlSessionFactory: any URLSessionFactory,
-    executionMode: ServiceExecutionMode = .application,
     allowsServerChanges: Bool = true,
     persistentChangeHandler: @escaping () -> Void = {}
   ) {
@@ -38,7 +39,7 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     self.serviceFactory = serviceFactory
     self.versionDetector = versionDetector
     self.urlSessionFactory = urlSessionFactory
-    self.executionMode = executionMode
+    self.clientBuilder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.allowsServerChanges = allowsServerChanges
     self.persistentChangeHandler = persistentChangeHandler
     self.servers = []
@@ -65,8 +66,8 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       throw HoleberryError.maxServersReached(max: Self.maxServers)
     }
 
-    guard let serverURL = URL(string: url) else {
-      throw PiholeError.unknown("Invalid URL format")
+    guard ServerConfig.validatedURL(url) != nil else {
+      throw PiholeError.invalidServerURL
     }
 
     let version = try await detectVersion(url: url)
@@ -77,8 +78,11 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       url: url,
       version: version
     )
-    let session = makeSession(trusting: serverURL)
-    let service = try buildService(config: config, credential: credential, session: session)
+    let service = try clientBuilder.buildService(
+      using: serviceFactory,
+      config: config,
+      credential: credential
+    )
 
     do {
       _ = try await service.checkStatus()
@@ -113,6 +117,8 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     credential: String?,
     version: ServerVersion? = nil
   ) -> Bool {
+    guard ServerConfig.validatedURL(url) != nil else { return false }
+
     guard allowsServerChanges, let idx = servers.firstIndex(where: { $0.id == id }) else { return false }
 
     if let credential, !persistCredentialChange(credential, for: id) {
@@ -164,11 +170,14 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
     guard let config = servers.first(where: { $0.id == id }) else {
       throw PiholeError.unknown("Server not found")
     }
-    guard let serverURL = URL(string: config.url) else {
-      throw PiholeError.unknown("Invalid URL format")
+    guard ServerConfig.validatedURL(config.url) != nil else {
+      throw PiholeError.invalidServerURL
     }
-    let session = makeSession(trusting: serverURL)
-    let probe = try buildClient(config: config, credential: credential, session: session)
+    let probe = try clientBuilder.buildClient(
+      using: serviceFactory,
+      config: config,
+      credential: credential
+    )
     do {
       _ = try await probe.checkStatus()
     } catch {
@@ -229,68 +238,27 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       url: url,
       version: existingService.version
     )
-    guard let serverURL = URL(string: url) else { return }
-    let session = makeSession(trusting: serverURL)
+    guard ServerConfig.validatedURL(url) != nil else { return }
     do {
-      let client = try serviceFactory.buildClient(
-        config: config, credential: currentCredential, session: session)
+      let client = try clientBuilder.buildClient(
+        using: serviceFactory,
+        config: config,
+        credential: currentCredential
+      )
       existingService.replaceConnection(with: client)
     } catch {
-      session.invalidateAndCancel()
       logger.error(
         "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
     }
   }
 
-  /// Builds a service for `config`, discarding `session` when construction fails.
-  ///
-  /// The transport is owned by whoever holds it: the returned service releases
-  /// it on `close()` (for v6, through its session actor). No one else keeps the
-  /// session, so a failed build must tear it down here or the orphaned session
-  /// outlives the attempt.
-  private func buildService(
-    config: ServerConfig,
-    credential: String,
-    session: any HTTPRequestable
-  ) throws -> any PiholeServiceProviding {
-    do {
-      return try serviceFactory.buildService(
-        config: config,
-        credential: credential,
-        session: session,
-        executionMode: executionMode
-      )
-    } catch {
-      session.invalidateAndCancel()
-      throw error
-    }
-  }
-
-  /// Builds a bare client for `config`, discarding `session` when construction fails.
-  private func buildClient(
-    config: ServerConfig,
-    credential: String,
-    session: any HTTPRequestable
-  ) throws -> any PiholeAPIProviding {
-    do {
-      return try serviceFactory.buildClient(config: config, credential: credential, session: session)
-    } catch {
-      session.invalidateAndCancel()
-      throw error
-    }
-  }
-
-  private func makeSession(trusting url: URL) -> any HTTPRequestable {
-    let hosts = Set(servers.compactMap { URL(string: $0.url)?.host } + [url.host].compactMap { $0 })
-    return urlSessionFactory.makeSession(configuration: .ephemeral, trustedHosts: hosts)
-  }
-
   private func detectVersion(url urlString: String) async throws -> ServerVersion {
-    guard let url = URL(string: urlString) else {
-      throw PiholeError.unknown("Invalid URL format")
+    guard let url = ServerConfig.validatedURL(urlString) else {
+      throw PiholeError.invalidServerURL
     }
 
-    let session = makeSession(trusting: url)
+    let session = urlSessionFactory.makeSession(
+      configuration: .ephemeral, trustedHosts: Set([url.host].compactMap { $0 }))
     defer { session.invalidateAndCancel() }
 
     return try await versionDetector.detect(baseURL: url, session: session)
@@ -596,9 +564,12 @@ public final class PiholeServerManager: PiholeServerManaging, ObservableObject {
       // one): the health check then fails as an auth error and the UI can
       // offer a "Re-authenticate" affordance instead of "unreachable".
       let credential = (try? connectionStore.readCredential(for: config.id)) ?? ""
-      guard let serverURL = URL(string: config.url) else { continue }
-      let session = makeSession(trusting: serverURL)
-      if let rebuilt = try? buildService(config: config, credential: credential, session: session) {
+      guard ServerConfig.validatedURL(config.url) != nil else { continue }
+      if let rebuilt = try? clientBuilder.buildService(
+        using: serviceFactory,
+        config: config,
+        credential: credential
+      ) {
         services[config.id] = rebuilt
       }
     }

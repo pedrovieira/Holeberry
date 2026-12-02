@@ -8,7 +8,8 @@ import OSLog
 @MainActor
 final class ShortcutController {
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "shortcuts")
-  private let serverManager: PiholeServerManager
+  private let serverManager: any ServerCatalog
+  private let domainUnblocker: any DomainUnblocking
   private let browserTabCoordinator: BrowserTabCoordinator
   private let statusMonitor: ServerStatusPoller
   private let notificationCoordinator: NotificationCoordinator
@@ -18,13 +19,15 @@ final class ShortcutController {
   private var cancellables = Set<AnyCancellable>()
 
   init(
-    serverManager: PiholeServerManager,
+    serverManager: any ServerCatalog,
+    domainUnblocker: any DomainUnblocking,
     browserTabCoordinator: BrowserTabCoordinator,
     statusMonitor: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator,
     defaultsSuite: UserDefaults = .standard
   ) {
     self.serverManager = serverManager
+    self.domainUnblocker = domainUnblocker
     self.browserTabCoordinator = browserTabCoordinator
     self.statusMonitor = statusMonitor
     self.notificationCoordinator = notificationCoordinator
@@ -173,7 +176,7 @@ final class ShortcutController {
 
     if let duration {
       do {
-        let outcomes = try await serverManager.unblock(domain: domain, duration: duration)
+        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
         )
@@ -189,7 +192,7 @@ final class ShortcutController {
     } else {
       // Indefinite: the same non-expiring unblock the menu's "Add to
       // allowlist" action performs (allowlist add, no record, no expiry task).
-      let outcomes = await serverManager.addToAllowlist(domain: domain)
+      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
       )

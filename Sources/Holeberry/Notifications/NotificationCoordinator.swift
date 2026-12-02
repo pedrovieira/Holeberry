@@ -313,6 +313,8 @@ extension PiholeError {
       return "untrusted certificate"
     case .invalidDomain:
       return "invalid domain"
+    case .invalidServerURL:
+      return "invalid server URL"
     case .decoding:
       return "response parsing"
     case .totpRequired:

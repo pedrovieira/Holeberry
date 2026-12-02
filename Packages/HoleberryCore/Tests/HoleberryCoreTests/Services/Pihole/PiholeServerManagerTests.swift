@@ -65,6 +65,30 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.credentials[id] == "new-password")
   }
 
+  @Test("updateServer rejects an invalid URL before any state or persistence change")
+  func updateServerRejectsInvalidURL() {
+    let manager = makeManagerWithLoadedService()
+    guard let id = manager.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+    let savesBefore = storage.saveServersCallCount
+    let credentialSavesBefore = storage.saveCredentialCallCount
+    let credentialDeletesBefore = storage.deleteCredentialCallCount
+    let revisionBefore = manager.servers.first?.connectionRevision
+
+    let updated = manager.updateServer(
+      id: id, label: "Changed", url: "ftp://host", credential: "new-password")
+
+    #expect(updated == false)
+    #expect(manager.servers.first?.url == "http://test.com")
+    #expect(manager.servers.first?.connectionRevision == revisionBefore)
+    #expect(storage.credentials[id] == "old-password")
+    #expect(storage.saveServersCallCount == savesBefore)
+    #expect(storage.saveCredentialCallCount == credentialSavesBefore)
+    #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
+  }
+
   @Test("delete server removes credential from keychain")
   func deleteServerRemovesCredential() {
     let manager = makeManager()
@@ -97,6 +121,21 @@ struct PiholeServerManagerCRUDTests {
       mockServiceFactory.buildServiceCallCount == buildsBefore,
       "the limit is enforced before any version detection or service build")
     #expect(storage.servers.isEmpty, "the rejected add persists nothing")
+  }
+
+  @Test("addServer rejects non-HTTP URLs before version detection")
+  func addServerRejectsInvalidURLBeforeDetection() async {
+    let manager = makeManager()
+    let detectCallsBefore = mockVersionDetector.detectCallCount
+
+    let error = await #expect(throws: PiholeError.self) {
+      try await manager.addServer(label: "Bad", url: "ftp://host", credential: "secret")
+    }
+
+    #expect(error == .invalidServerURL)
+    #expect(mockVersionDetector.detectCallCount == detectCallsBefore)
+    #expect(manager.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
   }
 
   @Test("addServer registers server and stores credential in keychain")
@@ -227,6 +266,20 @@ struct PiholeServerManagerCRUDTests {
     #expect(failingProbe.closeCallCount == 1)
   }
 
+  @Test("verifyCredential rejects a saved server with an invalid URL before building a client")
+  func verifyCredentialRejectsInvalidStoredURL() async {
+    let manager = makeManager()
+    let server = ServerConfig(label: "Bad", url: "ftp://host", version: .v6)
+    manager.servers = [server]
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    await #expect(throws: PiholeError.invalidServerURL) {
+      try await manager.verifyCredential(id: server.id, credential: "secret")
+    }
+
+    #expect(mockServiceFactory.buildClientCallCount == buildsBefore)
+  }
+
   @Test("loading servers starts no background work")
   func loadServersStartsNoBackgroundLogin() async {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
@@ -240,8 +293,7 @@ struct PiholeServerManagerCRUDTests {
       connectionStore: storage,
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
-      urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .application
+      urlSessionFactory: MockURLSessionFactory()
     )
     await settle()
 
@@ -496,7 +548,6 @@ struct PiholeServerManagerCRUDTests {
       serviceFactory: mockServiceFactory,
       versionDetector: mockVersionDetector,
       urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .onDemand,
       persistentChangeHandler: { changes += 1 }
     )
     mockServiceFactory.buildServiceStub = nil
@@ -756,13 +807,11 @@ struct PiholeServerManagerCRUDTests {
       connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .onDemand
+      urlSessionFactory: MockURLSessionFactory()
     )
     manager.reloadServers()
     await settle()
     #expect(service.checkStatusCallCount == 0)
-    #expect(factory.buildServiceExecutionModes == [.onDemand, .onDemand])
     let status = await manager.getBlockingStatus(scope: .server(service.id))
     #expect(try status[service.id]?.get() == .enabled)
     #expect(service.checkStatusCallCount == 1)

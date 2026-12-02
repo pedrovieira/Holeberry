@@ -38,6 +38,7 @@ swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
 ## Architecture
 
 - **Pi-hole services** — `PiholeV5Service` (v5 web API: static token, `/admin/api.php`, JSON responses including domain lists) and `PiholeV6Service` (v6 REST `/api`, session auth via `actor AuthV6SessionProvider` — login is lazy (first request; there is no explicit `login()`), a stale `401` re-logs in at most once per session generation, and `close()` is final (later API requests throw `CancellationError`; repeated `close()` is a no-op)). `PiholeVersionDetector` probes `/admin/api.php?version` to pick. `PiholeServiceFactory` wraps every service in `TemporaryUnblockPiholeServiceDecorator` — never bypass the decorator.
+- **Widget statistics** — the widget fetches through `OnDemandQueryStatisticsClient` over the read-only `ConnectionReading`, and builds only bare clients (no decorator, no manager).
 - **Menu state** — `ServerStatusPoller` (30s default) is the single source of truth; blocking toggles MUST flow through `applyBlockingChange`. Time control is abstracted by `PollScheduler` (`TaskPollScheduler` in prod, `MockPollScheduler` in tests) — no raw `Task.sleep` in production code.
 - **Browser tab detection** — `BrowserTabCoordinator` state machine; WebKit/Chromium via AppleScript (`-1743` error = permission denied), Firefox/Zen via `sessionstore.jsonlz4` parsing; permission checks via Carbon `AEDeterminePermissionToAutomateTarget`. Keep the strategy seams (`BrowserActiveUrlFetchingStrategyFactory`).
 - **Persistence** — typed `Defaults` keys centralized in `HoleberryCore/Utils/App+Defaults.swift`; secrets via `KeychainManager` (keyed by server UUID) — never plaintext on disk.
@@ -59,7 +60,7 @@ swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
 - Swift Testing (`@Suite` / `@Test` / `#expect`) — NOT XCTest. Suites are `@MainActor`.
 - Test doubles live in `Tests/HoleberryCoreTests/TestSupport/`: `MockXxx` for configurable fakes (`xxxStub` as `Result`, `xxxCallCount`, `xxxLastArgs`, optional `xxxHandler`) and `StubXxx` for fixed ones. Add a mock for every new protocol.
 - Isolated defaults via `TestDefaults.makeSuite()`; async helpers `waitUntil` / `settle` (`Tests/.../Utils/TestHelpers.swift`).
-- Run: `cd Packages/HoleberryCore && swift test`. There is no app-target test bundle.
+- Run: `cd Packages/HoleberryCore && swift test` for Core only. `HoleberryWidgetsTests` (entry, configuration intent, footer) runs via `xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry`.
 
 ### Integration tests
 

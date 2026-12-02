@@ -44,8 +44,7 @@ private final class ConnectionSwapManagerFixture {
       storage: tempStore,
       notificationCenter: notificationCenter,
       retrySleep: { _ in await retryGate.wait() },
-      sleep: { _ in await expiryGate.wait() },
-      executionMode: .onDemand
+      sleep: { _ in await expiryGate.wait() }
     )
     self.decorator = decorator
     let factory = MockPiholeServiceFactory()
@@ -65,8 +64,7 @@ private final class ConnectionSwapManagerFixture {
       connectionStore: storage,
       serviceFactory: factory,
       versionDetector: MockPiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory(),
-      executionMode: .onDemand
+      urlSessionFactory: MockURLSessionFactory()
     )
   }
 
