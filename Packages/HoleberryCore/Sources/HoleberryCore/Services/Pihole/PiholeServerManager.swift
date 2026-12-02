@@ -66,7 +66,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       throw HoleberryError.maxServersReached(max: Self.maxServers)
     }
 
-    guard URL(string: url) != nil else {
+    guard ServerConfig.validatedURL(url) != nil else {
       throw PiholeError.unknown("Invalid URL format")
     }
 

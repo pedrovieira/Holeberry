@@ -99,6 +99,21 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.servers.isEmpty, "the rejected add persists nothing")
   }
 
+  @Test("addServer rejects non-HTTP URLs before version detection")
+  func addServerRejectsInvalidURLBeforeDetection() async {
+    let manager = makeManager()
+    let detectCallsBefore = mockVersionDetector.detectCallCount
+
+    let error = await #expect(throws: PiholeError.self) {
+      try await manager.addServer(label: "Bad", url: "ftp://host", credential: "secret")
+    }
+
+    #expect(error == .unknown("Invalid URL format"))
+    #expect(mockVersionDetector.detectCallCount == detectCallsBefore)
+    #expect(manager.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+  }
+
   @Test("addServer registers server and stores credential in keychain")
   func addServerSuccess() async throws {
     let manager = makeManager()

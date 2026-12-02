@@ -115,8 +115,7 @@ struct ConnectionSheet: View {
   }
 
   private var isValidURL: Bool {
-    let trimmed = url.trimmingCharacters(in: .whitespaces)
-    return ServerConfig.validatedURL(trimmed) != nil
+    ServerConfig.validatedURL(ServerConfig.normalizedURL(url)) != nil
   }
 
   private var canCreate: Bool {
@@ -232,7 +231,7 @@ struct ConnectionSheet: View {
         if isTotpError {
           Spacer()
           Button("Open Pi-hole Web UI") {
-            let webURL = normalizedURL(from: url).trimmingCharacters(in: .whitespaces)
+            let webURL = ServerConfig.normalizedURL(url)
             if let nsURL = URL(string: webURL + "/admin") {
               NSWorkspace.shared.open(nsURL)
             }
@@ -402,7 +401,7 @@ struct ConnectionSheet: View {
     isCreating = true
     createError = nil
 
-    let serverURL = normalizedURL(from: url)
+    let serverURL = ServerConfig.normalizedURL(url)
     let isLabelEmpty = label.trimmingCharacters(in: .whitespaces).isEmpty
     let trimmedLabel = String((isLabelEmpty ? generatedLabel : label).prefix(Self.labelMaxLength))
 
@@ -488,17 +487,6 @@ func withThrowingTimeout<T: Sendable>(
     group.cancelAll()
     return result
   }
-}
-
-func normalizedURL(from urlString: String) -> String {
-  let trimmed = urlString.trimmingCharacters(in: .whitespaces)
-  let suffixes = ["/admin/login/", "/admin/login", "/admin/", "/admin", "/"]
-  var result = trimmed
-  for suffix in suffixes where result.hasSuffix(suffix) {
-    result = String(result.dropLast(suffix.count))
-    break
-  }
-  return result
 }
 
 struct CredentialInfoPopover: View {

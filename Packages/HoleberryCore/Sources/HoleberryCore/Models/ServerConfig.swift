@@ -63,6 +63,26 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     return url
   }
 
+  /// Strips Pi-hole admin paths from the path only, never from the host.
+  ///
+  /// Trims surrounding whitespace, then removes the first matching suffix of
+  /// `/admin/login/`, `/admin/login`, `/admin/`, `/admin`, or `/` when the
+  /// string parses into components with a host. Strings without a host are
+  /// returned trimmed and unchanged.
+  public static func normalizedURL(_ string: String) -> String {
+    let trimmed = string.trimmingCharacters(in: .whitespaces)
+    guard var components = URLComponents(string: trimmed), components.host?.isEmpty == false else {
+      return trimmed
+    }
+
+    let suffixes = ["/admin/login/", "/admin/login", "/admin/", "/admin", "/"]
+    for suffix in suffixes where components.path.hasSuffix(suffix) {
+      components.path = String(components.path.dropLast(suffix.count))
+      break
+    }
+    return components.string ?? trimmed
+  }
+
   /// Compares connection settings and credential revision, ignoring display metadata.
   public func hasSameConnection(as other: ServerConfig) -> Bool {
     id == other.id && url == other.url && version == other.version

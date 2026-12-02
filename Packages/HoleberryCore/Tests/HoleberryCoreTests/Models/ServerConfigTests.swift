@@ -119,6 +119,35 @@ struct ServerConfigTests {
     #expect(ServerConfig.validatedURL(url) == nil)
   }
 
+  @Test(
+    "Normalized URL strips admin paths and preserves the host",
+    arguments: [
+      ("http://pi.local/admin", "http://pi.local"),
+      ("http://pi.local/admin/", "http://pi.local"),
+      ("https://pi.local:8443/admin/login", "https://pi.local:8443"),
+      ("http://pi.local/", "http://pi.local"),
+      ("http://pi.local", "http://pi.local"),
+      ("  http://pi.local/admin  ", "http://pi.local"),
+      ("http://admin", "http://admin"),
+      ("http://admin/admin", "http://admin"),
+      ("http://pi.local/pihole/admin", "http://pi.local/pihole"),
+      ("http://[fd00::1]/admin", "http://[fd00::1]"),
+      ("http://192.168.1.2/admin", "http://192.168.1.2"),
+      ("http://192.168.1.2/admin/", "http://192.168.1.2"),
+      ("http://192.168.1.2:8080/admin/login", "http://192.168.1.2:8080"),
+      ("https://10.0.0.5/", "https://10.0.0.5"),
+      ("http://192.168.1.2", "http://192.168.1.2"),
+      ("http://192.168.1.2/pihole/admin", "http://192.168.1.2/pihole")
+    ]
+  )
+  func normalizedURLStripsAdminPaths(input: String, expected: String) {
+    #expect(ServerConfig.normalizedURL(input) == expected)
+  }
+
+  @Test func normalizedURLKeepsHostsNamedAdminValid() {
+    #expect(ServerConfig.validatedURL(ServerConfig.normalizedURL("http://admin")) != nil)
+  }
+
   @Test func legacyJSONWithoutConnectionRevisionDecodes() throws {
     let id = UUID()
     let json = """
