@@ -13,14 +13,17 @@ private func v6Response(statusCode: Int = 200) -> HTTPURLResponse? {
 final class PiholeV6ServiceTests {
   private let mockSession = MockURLSession()
 
-  private func makeService(authSession: (any AuthSessionProviding)? = nil) -> PiholeV6Service {
+  private func makeService(
+    authSession: (any AuthSessionProviding)? = nil,
+    baseURL: String = "http://192.168.1.100"
+  ) -> PiholeV6Service {
     let mockAuth = authSession ?? MockAuthSessionProvider()
     return PiholeV6Service(
       id: UUID(),
       label: "Test v6",
-      url: "http://192.168.1.100",
+      url: baseURL,
       version: .v6,
-      baseURL: URL(string: "http://192.168.1.100")!,
+      baseURL: URL(string: baseURL)!,
       urlSession: mockSession,
       authSession: mockAuth
     )
@@ -917,6 +920,23 @@ final class PiholeV6ServiceTests {
     ]
     let blocked = try await makeService().getRecentBlocked(
       forClientIp: "192.168.1.50",
+      interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    )
+    #expect(blocked.isEmpty)
+  }
+
+  @Test("getRecentBlocked keeps a base sub-path")
+  func getRecentBlockedKeepsBaseSubPath() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/pihole/api/queries")
+        #expect(request.httpMethod == "GET")
+        let response = try #require(v6Response())
+        return (Data(#"{"queries":[]}"#.utf8), response)
+      }
+    ]
+    let blocked = try await makeService(baseURL: "http://192.168.1.100/pihole").getRecentBlocked(
+      forClientIp: nil,
       interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
     )
     #expect(blocked.isEmpty)

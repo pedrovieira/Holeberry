@@ -139,7 +139,15 @@ struct ServerConfigTests {
       ("http://192.168.1.2", "http://192.168.1.2"),
       ("http://192.168.1.2/pihole/admin", "http://192.168.1.2/pihole"),
       ("https://pi.local/team%2Fhome/admin", "https://pi.local/team%2Fhome"),
-      ("\nhttp://pi.local/admin\n", "http://pi.local")
+      ("\nhttp://pi.local/admin\n", "http://pi.local"),
+      ("http://pi.hole/admin/settings/dhcp", "http://pi.hole"),
+      ("http://pi.hole/admin/settings/dhcp/", "http://pi.hole"),
+      ("http://pi.hole/pihole/admin/settings/dhcp", "http://pi.hole/pihole"),
+      ("http://pi.hole/admin/index.php?tab=sysadmin#top", "http://pi.hole"),
+      ("https://pi.hole:8443/Admin/queries", "https://pi.hole:8443"),
+      ("http://pi.hole/administrator", "http://pi.hole/administrator"),
+      ("http://pi.hole/pihole/", "http://pi.hole/pihole"),
+      ("http://pi.hole/?foo=bar", "http://pi.hole")
     ]
   )
   func normalizedURLStripsAdminPaths(input: String, expected: String) {

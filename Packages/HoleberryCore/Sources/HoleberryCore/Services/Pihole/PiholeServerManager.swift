@@ -66,16 +66,17 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       throw HoleberryError.maxServersReached(max: Self.maxServers)
     }
 
-    guard ServerConfig.validatedURL(url) != nil else {
+    let normalizedURL = ServerConfig.normalizedURL(url)
+    guard ServerConfig.validatedURL(normalizedURL) != nil else {
       throw PiholeError.invalidServerURL
     }
 
-    let version = try await detectVersion(url: url)
+    let version = try await detectVersion(url: normalizedURL)
 
     let config = ServerConfig(
       label: label,
       icon: icon,
-      url: url,
+      url: normalizedURL,
       version: version
     )
     let service = try clientBuilder.buildService(
@@ -117,9 +118,13 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     credential: String?,
     version: ServerVersion? = nil
   ) -> Bool {
-    guard ServerConfig.validatedURL(url) != nil else { return false }
-
     guard allowsServerChanges, let idx = servers.firstIndex(where: { $0.id == id }) else { return false }
+
+    // Keep an unchanged URL verbatim: a label/icon edit, a re-authentication, or surrounding
+    // whitespace must not rewrite a legacy stored URL.
+    let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedURL = trimmedURL == servers[idx].url ? servers[idx].url : ServerConfig.normalizedURL(url)
+    guard ServerConfig.validatedURL(resolvedURL) != nil else { return false }
 
     if let credential, !persistCredentialChange(credential, for: id) {
       return false
@@ -128,20 +133,20 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     // nil keeps the credential; "" clears it. Explicit values always trigger an edit.
     // Avoid keychain reads and Unicode-normalized string comparisons.
     if let existingService = services[id] {
-      let urlChanged = url != existingService.url
+      let urlChanged = resolvedURL != existingService.url
 
       if let label { existingService.label = label }
       servers[idx].icon = icon
-      existingService.url = url
+      existingService.url = resolvedURL
       if let version { existingService.version = version }
 
       if urlChanged || credential != nil {
-        reconnectExistingService(existingService, id: id, url: url, credential: credential)
+        reconnectExistingService(existingService, id: id, url: resolvedURL, credential: credential)
       }
     } else {
       if let label { servers[idx].label = label }
       servers[idx].icon = icon
-      servers[idx].url = url
+      servers[idx].url = resolvedURL
       if let version { servers[idx].version = version }
     }
 
@@ -152,7 +157,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
 
     syncConfigs()
     saveServers()
-    logger.info("Updated server: \(label ?? url, privacy: .public)")
+    logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true
   }
