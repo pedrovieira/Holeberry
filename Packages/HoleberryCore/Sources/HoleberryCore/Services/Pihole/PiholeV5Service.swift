@@ -47,12 +47,18 @@ public final class PiholeV5Service: PiholeAPIProviding {
   }
 
   public func verifyCredential() async throws {
-    // `getQueryTypes` is auth-gated on every v5 web version; `status` is ungated before v5.18.
+    // One request is enough: `getQueryTypes` is auth-gated on every v5 web version,
+    // while `status` is ungated before v5.18 and adds no auth proof.
     let response: V5CredentialProbeResponse = try await send(
       params: ["getQueryTypes": nil], context: "Credential check")
     if response.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
-    guard response.querytypes != nil else { throw PiholeError.unauthorized }
-    _ = try await checkStatus()
+    // AdminLTE answers HTTP 200 with an `error` message when it cannot reach FTL.
+    if let error = response.error { throw PiholeError.server(200, error) }
+    // A valid token always gets a `querytypes` key; a rejected one answers `[]`, which
+    // `throwIfAuthenticationRejected` already handles. Any other reply is unexpected.
+    guard response.querytypes != nil else {
+      throw PiholeError.unexpectedResponse("missing querytypes key")
+    }
   }
 
   public func checkStatus() async throws -> BlockingStatus {

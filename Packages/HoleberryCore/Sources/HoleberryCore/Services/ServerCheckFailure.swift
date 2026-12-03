@@ -24,7 +24,7 @@ public enum ServerCheckFailure: Equatable, Sendable {
       return .auth(.sessionLimitReached)
     case .unsupported:
       return .unsupported
-    case .network, .tlsUntrusted, .decoding, .unknown, .invalidDomain, .invalidServerURL:
+    case .network, .tlsUntrusted, .decoding, .unexpectedResponse, .unknown, .invalidDomain, .invalidServerURL:
       // `.invalidDomain` and `.invalidServerURL` are caller input, not a server
       // state; a health check never produces them, and this bucket is a formality.
       return .unreachable

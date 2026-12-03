@@ -109,7 +109,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return "server-\(code)"
     case .network, .tlsUntrusted:
       return "network"
-    case .decoding:
+    case .decoding, .unexpectedResponse:
       return "decoding"
     case .totpRequired:
       return "totpRequired"

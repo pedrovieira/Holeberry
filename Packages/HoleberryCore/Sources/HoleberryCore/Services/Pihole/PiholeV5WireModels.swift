@@ -68,13 +68,16 @@ struct V5GravityLastUpdated: Decodable {
 
 /// A v5 credential probe reply. `querytypes` exists only when the token passes;
 /// it can be an object or an empty array, so its contents are not decoded.
+/// `error` carries an FTL failure that the web layer reports with HTTP 200.
 struct V5CredentialProbeResponse: Decodable {
   let querytypes: V5PresentJSONValue?
   let ftlNotRunning: Bool?
+  let error: String?
 
   enum CodingKeys: String, CodingKey {
     case querytypes
     case ftlNotRunning = "FTLnotrunning"
+    case error
   }
 }
 
