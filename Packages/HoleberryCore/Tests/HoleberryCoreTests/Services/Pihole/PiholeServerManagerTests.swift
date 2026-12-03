@@ -89,6 +89,144 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
   }
 
+  @Test("updateServer normalizes a pasted admin URL and reconnects to the base")
+  func updateServerNormalizesAdminURLAndReconnects() {
+    let config = ServerConfig(label: "Old", url: "http://old.hole", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(
+      id: config.id, label: "Old", url: "http://new.hole/admin/settings/dhcp", credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == "http://new.hole")
+    #expect(storage.servers.first?.url == "http://new.hole")
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore + 1,
+      "a new base URL builds a replacement client")
+    #expect(
+      mockServiceFactory.buildClientLastConfig?.url == "http://new.hole",
+      "the replacement client uses the normalized base URL")
+  }
+
+  @Test("updateServer treats a pasted admin URL of the same base as unchanged")
+  func updateServerSameBaseAdminURLDoesNotReconnect() {
+    let config = ServerConfig(label: "Home", url: "http://pi.hole", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(
+      id: config.id, label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == "http://pi.hole")
+    #expect(storage.servers.first?.url == "http://pi.hole")
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore,
+      "the pasted admin path must not count as a URL change")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim")
+  func updateServerKeepsLegacyURLOnLabelOnlyEdit() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore,
+      "an unchanged URL must not reconnect")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim on re-authentication")
+  func updateServerKeepsLegacyURLOnReauthentication() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+
+    let updated = manager.updateServer(id: config.id, label: "Proxy", url: legacyURL, credential: "new-password")
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(mockServiceFactory.buildClientCallCount == 1, "a new credential reconnects")
+    #expect(
+      mockServiceFactory.buildClientLastConfig?.url == legacyURL,
+      "the rebuilt client keeps the unchanged stored URL")
+  }
+
+  @Test("updateServer ignores surrounding whitespace on an unchanged stored URL")
+  func updateServerIgnoresSurroundingWhitespace() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(
+      id: config.id, label: "Renamed", url: "  https://proxy/admin/pihole\n", credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore,
+      "surrounding whitespace must not reconnect")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim without a loaded service")
+  func updateServerKeepsLegacyURLWithoutService() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v5)
+    let manager = makeManager()
+    manager.servers = [config]
+
+    let updated = manager.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+  }
+
   @Test("delete server removes credential from keychain")
   func deleteServerRemovesCredential() {
     let manager = makeManager()
@@ -148,6 +286,21 @@ struct PiholeServerManagerCRUDTests {
     #expect(manager.servers[0].version == .v6)
     #expect(storage.credentials[manager.servers[0].id] == "secret")
     #expect(mockServiceFactory.buildServiceCallCount == 1)
+  }
+
+  @Test("addServer normalizes a pasted admin URL before detection and storage")
+  func addServerNormalizesAdminURL() async throws {
+    let manager = makeManager()
+
+    try await manager.addServer(
+      label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: "secret")
+
+    #expect(manager.servers.count == 1)
+    #expect(manager.servers[0].url == "http://pi.hole")
+    #expect(storage.servers.first?.url == "http://pi.hole")
+    #expect(
+      mockVersionDetector.detectLastBaseURL?.absoluteString == "http://pi.hole",
+      "version detection must use the normalized base URL")
   }
 
   @Test("addServer accepts an empty credential for password-less instances")

@@ -83,10 +83,10 @@ public final class PiholeV6Service: PiholeAPIProviding {
   }
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
-    guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+    let queriesURL = baseURL.appendingPathComponent("/api/queries")
+    guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
       throw PiholeError.unknown("Invalid base URL")
     }
-    components.path = "/api/queries"
     var queryItems: [URLQueryItem] = [
       URLQueryItem(name: "status", value: Self.blockedStatus),
       URLQueryItem(name: "length", value: String(Self.queryLimit)),
