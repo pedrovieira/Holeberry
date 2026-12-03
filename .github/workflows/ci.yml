@@ -20,6 +20,23 @@ jobs:
       - name: Run tests
         run: cd Packages/HoleberryCore && swift test
 
+  app-tests:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+      - name: Install just
+        run: brew install just
+      - name: Run app and widget tests
+        run: just app-test
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-tests-xcresult
+          path: .build/xcode/Logs/Test/*.xcresult
+
   lint:
     runs-on: xcode-27
     steps:
@@ -30,6 +47,8 @@ jobs:
         run: brew install swiftlint
       - name: Run SwiftLint
         run: swiftlint --strict Sources/ Packages/HoleberryCore/Sources/
+      - name: Run SwiftLint on test bundles
+        run: swiftlint --strict Tests/
 
   swift-format:
     runs-on: xcode-27
@@ -42,3 +61,4 @@ jobs:
           FORMAT_BIN=$(xcrun --find swift-format)
           "$FORMAT_BIN" lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
           "$FORMAT_BIN" lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
+          "$FORMAT_BIN" lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/

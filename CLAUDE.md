@@ -28,12 +28,23 @@ open Holeberry.xcodeproj
 # Core tests (Swift Testing, not XCTest)
 cd Packages/HoleberryCore && swift test
 
+# App + widget test bundles, unsigned (needs Xcode; no signing certificate)
+just app-test
+
+# All unit tests: core, then the app and widget bundles
+just test-all
+
 # Lint + format (also run by pre-build scripts in strict mode; violations FAIL the build)
 swiftlint --strict Sources/ Packages/HoleberryCore/Sources/
 swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
+
+# Relaxed configs: package tests and the Xcode test bundles
+swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
+swiftlint --strict Tests/
+swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/
 ```
 
-`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/HoleberryCoreTests/`.
+`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/HoleberryCoreTests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
 
 ## Architecture
 
@@ -58,9 +69,18 @@ swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
 ## Testing
 
 - Swift Testing (`@Suite` / `@Test` / `#expect`) — NOT XCTest. Suites are `@MainActor`.
-- Test doubles live in `Tests/HoleberryCoreTests/TestSupport/`: `MockXxx` for configurable fakes (`xxxStub` as `Result`, `xxxCallCount`, `xxxLastArgs`, optional `xxxHandler`) and `StubXxx` for fixed ones. Add a mock for every new protocol.
-- Isolated defaults via `TestDefaults.makeSuite()`; async helpers `waitUntil` / `settle` (`Tests/.../Utils/TestHelpers.swift`).
-- Run: `cd Packages/HoleberryCore && swift test` for Core only. `HoleberryWidgetsTests` (entry, configuration intent, footer) runs via `xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry`.
+- Test doubles live in `Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/` (library product `HoleberryCoreTestSupport`; `public`; plain `import HoleberryCore`, no `@testable`): `MockXxx` for configurable fakes (`xxxStub` as `Result`, `xxxCallCount`, `xxxLastArgs`, optional `xxxHandler`) and `StubXxx` for fixed ones. Add a mock for every new protocol. App-only mocks go in `Tests/HoleberryAppTests/TestSupport/`.
+- Isolated defaults via `TestDefaults.makeSuite()`; async helpers `waitUntil` / `settle` (`Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/TestHelpers.swift`).
+- Three test homes:
+
+  | Home | Runs with | What goes there |
+  | --- | --- | --- |
+  | `Packages/HoleberryCore/Tests/HoleberryCoreTests/` | `swift test` (`just test`) | Core logic, incl. pure logic extracted from the app. Default home. |
+  | `Tests/HoleberryAppTests/` (unhosted; compiles app sources minus `App/HoleberryApp.swift`) | `just app-test` | Logic that needs AppKit types, and menu structure tests. |
+  | `Tests/HoleberryWidgetsTests/` | `just app-test` | Widget provider and widget-only logic. |
+
+  `just test-all` runs all three; CI job `app-tests` runs `just app-test`.
+- After adding or removing files under `Sources/` or `Tests/`, run `HOLEBERRY_TEAM_ID=5UN5GTF749 HOLEBERRY_CODE_SIGN_IDENTITY="Apple Development" xcodegen generate` and commit the regenerated project (Project Drift CI fails otherwise); on a `project.pbxproj` rebase conflict, never hand-merge — take either side and regenerate.
 
 ### Integration tests
 
