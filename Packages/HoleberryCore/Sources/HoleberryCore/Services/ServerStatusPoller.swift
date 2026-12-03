@@ -8,13 +8,13 @@ public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
 
   @Published public private(set) var servers: [ServerConfig] = []
-  @Published public var connectionStatuses: [UUID: ConnectionStatus] = [:]
-  @Published public var blockingStatuses: [UUID: BlockingStatus] = [:]
-  @Published public var querySummaries: [UUID: QuerySummary] = [:]
-  @Published public var lastPollError: String?
-  @Published public var recentBlocked: [BlockedDomain] = []
-  @Published public var connectionStates: [UUID: ServerConnectionState] = [:]
-  @Published public var checkingServerIDs: Set<UUID> = []
+  @Published public private(set) var connectionStatuses: [UUID: ConnectionStatus] = [:]
+  @Published public private(set) var blockingStatuses: [UUID: BlockingStatus] = [:]
+  @Published public private(set) var querySummaries: [UUID: QuerySummary] = [:]
+  @Published public private(set) var lastPollError: String?
+  @Published public private(set) var recentBlocked: [BlockedDomain] = []
+  @Published public private(set) var connectionStates: [UUID: ServerConnectionState] = [:]
+  @Published public private(set) var checkingServerIDs: Set<UUID> = []
 
   /// Fired when a poll observes blocking flip `.disabled` → `.enabled` without
   /// a manual action (manual toggles reflect locally and never trigger this).
