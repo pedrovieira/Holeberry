@@ -89,6 +89,57 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
   }
 
+  @Test("updateServer normalizes a pasted admin URL and reconnects to the base")
+  func updateServerNormalizesAdminURLAndReconnects() {
+    let config = ServerConfig(label: "Old", url: "http://old.hole", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(
+      id: config.id, label: "Old", url: "http://new.hole/admin/settings/dhcp", credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == "http://new.hole")
+    #expect(storage.servers.first?.url == "http://new.hole")
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore + 1,
+      "a new base URL builds a replacement client")
+    #expect(
+      mockServiceFactory.buildClientLastConfig?.url == "http://new.hole",
+      "the replacement client uses the normalized base URL")
+  }
+
+  @Test("updateServer treats a pasted admin URL of the same base as unchanged")
+  func updateServerSameBaseAdminURLDoesNotReconnect() {
+    let config = ServerConfig(label: "Home", url: "http://pi.hole", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(
+      id: config.id, label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == "http://pi.hole")
+    #expect(storage.servers.first?.url == "http://pi.hole")
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore,
+      "the pasted admin path must not count as a URL change")
+  }
+
   @Test("delete server removes credential from keychain")
   func deleteServerRemovesCredential() {
     let manager = makeManager()
@@ -148,6 +199,21 @@ struct PiholeServerManagerCRUDTests {
     #expect(manager.servers[0].version == .v6)
     #expect(storage.credentials[manager.servers[0].id] == "secret")
     #expect(mockServiceFactory.buildServiceCallCount == 1)
+  }
+
+  @Test("addServer normalizes a pasted admin URL before detection and storage")
+  func addServerNormalizesAdminURL() async throws {
+    let manager = makeManager()
+
+    try await manager.addServer(
+      label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: "secret")
+
+    #expect(manager.servers.count == 1)
+    #expect(manager.servers[0].url == "http://pi.hole")
+    #expect(storage.servers.first?.url == "http://pi.hole")
+    #expect(
+      mockVersionDetector.detectLastBaseURL?.absoluteString == "http://pi.hole",
+      "version detection must use the normalized base URL")
   }
 
   @Test("addServer accepts an empty credential for password-less instances")

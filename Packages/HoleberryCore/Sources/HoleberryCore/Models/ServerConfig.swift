@@ -63,25 +63,13 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     return url
   }
 
-  /// Strips Pi-hole admin paths from the path only, never from the host.
+  /// Returns the Pi-hole server base URL for a pasted web-UI address.
   ///
-  /// Trims surrounding whitespace and newlines, then removes the first matching
-  /// suffix of `/admin/login/`, `/admin/login`, `/admin/`, `/admin`, or `/` when
-  /// the string parses into components with a host. Matching uses the
-  /// percent-encoded path so existing encoding is preserved. Strings without a
-  /// host are returned trimmed and unchanged.
+  /// Delegates to `PiholeURLNormalizer`, which trims surrounding whitespace,
+  /// drops the first `/admin` path segment and everything after it, removes
+  /// trailing slashes and any query or fragment, and never changes the host.
   public static func normalizedURL(_ string: String) -> String {
-    let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard var components = URLComponents(string: trimmed), components.host?.isEmpty == false else {
-      return trimmed
-    }
-
-    let suffixes = ["/admin/login/", "/admin/login", "/admin/", "/admin", "/"]
-    for suffix in suffixes where components.percentEncodedPath.hasSuffix(suffix) {
-      components.percentEncodedPath = String(components.percentEncodedPath.dropLast(suffix.count))
-      break
-    }
-    return components.string ?? trimmed
+    PiholeURLNormalizer.normalizedURL(string)
   }
 
   /// Compares connection settings and credential revision, ignoring display metadata.
