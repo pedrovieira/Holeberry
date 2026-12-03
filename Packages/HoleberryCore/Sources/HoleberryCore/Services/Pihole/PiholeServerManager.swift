@@ -85,7 +85,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     )
 
     do {
-      _ = try await service.checkStatus()
+      try await service.verifyCredential()
 
       if await service.isPasswordless || credential.isEmpty {
         try? connectionStore.deleteCredential(for: config.id)
@@ -158,7 +158,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
   }
 
   /// Validates a new credential against the server without persisting anything.
-  /// checkStatus() probes both versions: v6 logs in lazily on that request
+  /// verifyCredential() probes both versions: v6 logs in lazily on that request
   /// (throws .totpRequired / .invalidCredentials) and v5 checks the token
   /// (throws .unauthorized for a wrong or missing token).  The probe service
   /// is always closed — including when the probe fails mid-way — so no
@@ -179,7 +179,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
       credential: credential
     )
     do {
-      _ = try await probe.checkStatus()
+      try await probe.verifyCredential()
     } catch {
       await probe.close()
       throw error

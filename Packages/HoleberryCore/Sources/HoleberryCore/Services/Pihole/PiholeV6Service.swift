@@ -57,6 +57,10 @@ public final class PiholeV6Service: PiholeAPIProviding {
     await authSession.close()
   }
 
+  public func verifyCredential() async throws {
+    _ = try await checkStatus()
+  }
+
   public func checkStatus() async throws -> BlockingStatus {
     let status: V6BlockingResponse = try await send(
       url: baseURL.appendingPathComponent("/api/dns/blocking"), context: "Blocking status")

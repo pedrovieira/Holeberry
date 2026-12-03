@@ -269,20 +269,20 @@ struct PiholeServerManagerConnectionSwapTests {
     #expect(fixture.factory.buildClientCallCount == 1)
     #expect(fixture.factory.buildServiceCallCount == builds)
     #expect(fixture.factory.buildClientLastCredential == "fresh")
-    #expect(firstProbe.checkStatusCallCount == 1)
+    #expect(firstProbe.verifyCredentialCallCount == 1)
     #expect(firstProbe.closeCallCount == 1)
-    #expect(secondProbe.checkStatusCallCount == 0)
+    #expect(secondProbe.verifyCredentialCallCount == 0)
     #expect(secondProbe.closeCallCount == 0)
 
-    secondProbe.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    secondProbe.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
     await #expect(throws: PiholeError.invalidCredentials) {
       _ = try await fixture.manager.verifyCredential(id: fixture.server.id, credential: "wrong")
     }
     #expect(fixture.factory.buildClientCallCount == 2)
     #expect(fixture.factory.buildServiceCallCount == builds)
-    #expect(firstProbe.checkStatusCallCount == 1, "the first probe must not be reused")
+    #expect(firstProbe.verifyCredentialCallCount == 1, "the first probe must not be reused")
     #expect(firstProbe.closeCallCount == 1, "the first probe must not be closed again")
-    #expect(secondProbe.checkStatusCallCount == 1)
+    #expect(secondProbe.verifyCredentialCallCount == 1)
     #expect(secondProbe.closeCallCount == 1)
 
     #expect(fixture.records == before)

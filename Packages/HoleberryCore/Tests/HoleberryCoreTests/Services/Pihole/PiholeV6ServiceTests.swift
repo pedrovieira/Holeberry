@@ -43,6 +43,20 @@ final class PiholeV6ServiceTests {
     #expect(mockSession.requests.count == 1)
   }
 
+  @Test("verifyCredential succeeds on a valid status flow")
+  func verifyCredentialSucceeds() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        #expect(request.httpMethod == "GET")
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"enabled"}"#.utf8), response)
+      }
+    ]
+    try await makeService().verifyCredential()
+    #expect(mockSession.requests.count == 1)
+  }
+
   @Test("checkStatus returns disabled with timer")
   func checkStatusDisabledWithTimer() async throws {
     mockSession.handlers = [

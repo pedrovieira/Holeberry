@@ -100,6 +100,7 @@ final class PiholeV5ServiceTests {
   /// A rejected token returns a top-level `[]` for every JSON endpoint.
   enum AuthGatedJSONCall: String, CaseIterable, Sendable {
     case checkStatus
+    case verifyCredential
     case getQuerySummary
     case setBlockingEnabled
     case setBlockingDisabled
@@ -109,6 +110,8 @@ final class PiholeV5ServiceTests {
       switch self {
       case .checkStatus:
         _ = try await service.checkStatus()
+      case .verifyCredential:
+        try await service.verifyCredential()
       case .getQuerySummary:
         _ = try await service.getQuerySummary()
       case .setBlockingEnabled:
@@ -199,6 +202,87 @@ final class PiholeV5ServiceTests {
     let status = try await passwordlessService.checkStatus()
     #expect(status == .enabled)
     #expect(await passwordlessService.isPasswordless == true)
+  }
+
+  // MARK: - verifyCredential
+
+  @Test("verifyCredential rejects a token on a getQueryTypes rejection without checking status")
+  func verifyCredentialWrongToken() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.query?.contains("getQueryTypes") == true)
+        return (Data("[]".utf8), try #require(v5Response()))
+      }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await makeService().verifyCredential()
+    }
+    #expect(mockSession.requests.count == 1, "status is not requested after a rejection")
+    #expect(mockSession.requests.allSatisfy { $0.url?.query?.contains("status") != true })
+  }
+
+  @Test("verifyCredential rejects an empty reply without a querytypes key")
+  func verifyCredentialMissingQueryTypes() async throws {
+    mockSession.handlers = [
+      { _ in (Data("{}".utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.unauthorized) {
+      try await makeService().verifyCredential()
+    }
+    #expect(mockSession.requests.count == 1)
+  }
+
+  @Test("verifyCredential reports a stopped FTL daemon as a server error")
+  func verifyCredentialFTLNotRunning() async throws {
+    mockSession.handlers = [
+      { _ in (Data(#"{"FTLnotrunning":true}"#.utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.server(200, "FTL not running")) {
+      try await makeService().verifyCredential()
+    }
+    #expect(mockSession.requests.count == 1)
+  }
+
+  @Test("verifyCredential accepts a valid token and then checks status")
+  func verifyCredentialValidToken() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.query?.contains("getQueryTypes") == true)
+        #expect(request.url?.query?.contains("auth=test-token") == true)
+        return (Data(#"{"querytypes":{"A (IPv4)":50.0}}"#.utf8), try #require(v5Response()))
+      },
+      { request in
+        #expect(request.url?.query?.contains("status") == true)
+        #expect(request.url?.query?.contains("auth=test-token") == true)
+        return (Data(#"{"status":"enabled"}"#.utf8), try #require(v5Response()))
+      }
+    ]
+    try await makeService().verifyCredential()
+    #expect(mockSession.requests.count == 2)
+    #expect(mockSession.requests[0].url?.query?.contains("getQueryTypes") == true)
+    #expect(mockSession.requests[1].url?.query?.contains("status") == true)
+  }
+
+  @Test("verifyCredential surfaces a status failure after a valid token")
+  func verifyCredentialStatusFailureAfterValidToken() async throws {
+    mockSession.handlers = [
+      { _ in (Data(#"{"querytypes":{"A (IPv4)":50.0}}"#.utf8), try #require(v5Response())) },
+      { _ in (Data(#"{"FTLnotrunning":true}"#.utf8), try #require(v5Response())) }
+    ]
+    await #expect(throws: PiholeError.server(200, "FTL not running")) {
+      try await makeService().verifyCredential()
+    }
+    #expect(mockSession.requests.count == 2)
+  }
+
+  @Test("verifyCredential accepts an empty querytypes array")
+  func verifyCredentialEmptyQueryTypes() async throws {
+    mockSession.handlers = [
+      { _ in (Data(#"{"querytypes":[]}"#.utf8), try #require(v5Response())) },
+      { _ in (Data(#"{"status":"enabled"}"#.utf8), try #require(v5Response())) }
+    ]
+    try await makeService().verifyCredential()
+    #expect(mockSession.requests.count == 2)
   }
 
   // MARK: - setBlocking

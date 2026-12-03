@@ -18,6 +18,9 @@ public protocol PiholeAPIProviding: AnyObject, Sendable {
 
   // MARK: - Status & queries
 
+  /// Proves the current credential is accepted and the server is reachable.
+  /// May cost more than `checkStatus()`; use it for credential checks only, not polling.
+  func verifyCredential() async throws
   func checkStatus() async throws -> BlockingStatus
   func getQuerySummary() async throws -> QuerySummary
   func setBlocking(enabled: Bool, duration: TimeInterval?) async throws

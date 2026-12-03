@@ -193,8 +193,8 @@ struct PiholeServerManagerCRUDTests {
     #expect(storage.credentials.isEmpty)
   }
 
-  @Test("addServer checks the credential with one status call")
-  func addServerChecksCredentialWithStatusCall() async throws {
+  @Test("addServer checks the credential with one verify call")
+  func addServerChecksCredentialWithVerifyCall() async throws {
     let manager = makeManager()
     let service = MockPiholeService(url: "http://test.com", version: .v6)
     mockServiceFactory.buildServiceStub = service
@@ -202,15 +202,16 @@ struct PiholeServerManagerCRUDTests {
 
     try await manager.addServer(label: "Home", url: "http://test.com", credential: "pw")
 
-    #expect(service.checkStatusCallCount == 1)
+    #expect(service.verifyCredentialCallCount == 1)
+    #expect(service.checkStatusCallCount == 0)
     #expect(storage.credentials[manager.servers[0].id] == "pw")
   }
 
-  @Test("addServer saves nothing when the status check fails")
-  func addServerStatusFailureSavesNothing() async {
+  @Test("addServer saves nothing when the credential check fails")
+  func addServerCredentialFailureSavesNothing() async {
     let manager = makeManager()
     let service = MockPiholeService(url: "http://test.com", version: .v6)
-    service.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    service.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
     mockServiceFactory.buildServiceStub = service
     defer { mockServiceFactory.buildServiceStub = nil }
 
@@ -228,7 +229,7 @@ struct PiholeServerManagerCRUDTests {
     let manager = makeManager()
     mockVersionDetector.detectStub = .success(.v5)
     let service = MockPiholeService(url: "http://test.com", version: .v5)
-    service.checkStatusStub = .failure(PiholeError.unauthorized)
+    service.verifyCredentialStub = .failure(PiholeError.unauthorized)
     mockServiceFactory.buildServiceStub = service
     defer { mockServiceFactory.buildServiceStub = nil }
 
@@ -241,8 +242,8 @@ struct PiholeServerManagerCRUDTests {
     #expect(service.closeCallCount == 1)
   }
 
-  @Test("verifyCredential uses the status call only")
-  func verifyCredentialUsesStatusCallOnly() async throws {
+  @Test("verifyCredential uses the credential probe only")
+  func verifyCredentialUsesCredentialProbeOnly() async throws {
     let manager = makeManagerWithLoadedService()
     guard let id = manager.servers.first?.id else {
       Issue.record("No server")
@@ -252,17 +253,19 @@ struct PiholeServerManagerCRUDTests {
     mockServiceFactory.buildClientStub = probe
 
     _ = try await manager.verifyCredential(id: id, credential: "fresh-password")
-    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.verifyCredentialCallCount == 1)
+    #expect(probe.checkStatusCallCount == 0)
     #expect(probe.closeCallCount == 1)
 
     let failingProbe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    failingProbe.checkStatusStub = .failure(PiholeError.unauthorized)
+    failingProbe.verifyCredentialStub = .failure(PiholeError.unauthorized)
     mockServiceFactory.buildClientStub = failingProbe
 
     await #expect(throws: PiholeError.unauthorized) {
       try await manager.verifyCredential(id: id, credential: "wrong")
     }
-    #expect(failingProbe.checkStatusCallCount == 1)
+    #expect(failingProbe.verifyCredentialCallCount == 1)
+    #expect(failingProbe.checkStatusCallCount == 0)
     #expect(failingProbe.closeCallCount == 1)
   }
 
@@ -530,6 +533,7 @@ struct PiholeServerManagerCRUDTests {
     #expect(mockServiceFactory.buildServiceCallCount == 1, "only loadServers builds the decorated service")
     #expect(mockServiceFactory.buildClientLastCredential == "fresh-password")
     #expect(mockServiceFactory.buildClientLastConfig?.id == id)
+    #expect(probe.verifyCredentialCallCount == 1)
     #expect(probe.closeCallCount == 1)
   }
 
@@ -638,7 +642,8 @@ struct PiholeServerManagerCRUDTests {
 
     let result = try await manager.verifyCredential(id: id, credential: "fresh-password")
     #expect(result == false, "a real credential on a protected server reports password-protected")
-    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.verifyCredentialCallCount == 1)
+    #expect(probe.checkStatusCallCount == 0)
     #expect(probe.closeCallCount == 1)
   }
 
@@ -655,7 +660,8 @@ struct PiholeServerManagerCRUDTests {
 
     let result = try await manager.verifyCredential(id: id, credential: "")
     #expect(result == true, "a password-less server must report password-less")
-    #expect(probe.checkStatusCallCount == 1)
+    #expect(probe.verifyCredentialCallCount == 1)
+    #expect(probe.checkStatusCallCount == 0)
     #expect(probe.closeCallCount == 1)
   }
 
@@ -667,7 +673,7 @@ struct PiholeServerManagerCRUDTests {
       return
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    probe.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    probe.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
     mockServiceFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
@@ -682,9 +688,9 @@ struct PiholeServerManagerCRUDTests {
       Issue.record("No server")
       return
     }
-    // A failed status probe must still close the probe.
+    // A failed credential probe must still close the probe.
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    probe.checkStatusStub = .failure(PiholeError.network("blip"))
+    probe.verifyCredentialStub = .failure(PiholeError.network("blip"))
     mockServiceFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
