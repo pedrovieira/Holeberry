@@ -5,17 +5,25 @@ import Foundation
 /// One disposable Pi-hole lane.
 enum IntegrationTarget: String, CaseIterable, Sendable {
   case v5
+  case v5Legacy = "v5-legacy"
   case v6
   case v6Open = "v6-open"
 
   var version: ServerVersion {
-    self == .v5 ? .v5 : .v6
+    isV5 ? .v5 : .v6
+  }
+
+  /// Both v5 lanes use the legacy static-token web API.
+  var isV5: Bool {
+    self == .v5 || self == .v5Legacy
   }
 
   var container: ContainerService {
     switch self {
     case .v5:
       return .v5
+    case .v5Legacy:
+      return .v5Legacy
     case .v6:
       return .v6
     case .v6Open:
@@ -57,6 +65,7 @@ enum IntegrationEnvironment {
   static let optInKey = "HOLEBERRY_INTEGRATION"
   static let targetsKey = "HOLEBERRY_INTEGRATION_TARGETS"
   static let v5BaseURL = URL(string: "http://127.0.0.1:18085")!
+  static let v5LegacyBaseURL = URL(string: "http://127.0.0.1:18088")!
   static let v6BaseURL = URL(string: "http://127.0.0.1:18086")!
   static let v6OpenBaseURL = URL(string: "http://127.0.0.1:18087")!
   static let v6Password = "holeberry-integration"
@@ -116,6 +125,9 @@ enum IntegrationEnvironment {
     case .v5:
       key = "HOLEBERRY_V5_URL"
       fallback = v5BaseURL
+    case .v5Legacy:
+      key = "HOLEBERRY_V5_LEGACY_URL"
+      fallback = v5LegacyBaseURL
     case .v6:
       key = "HOLEBERRY_V6_URL"
       fallback = v6BaseURL
