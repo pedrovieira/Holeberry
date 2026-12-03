@@ -10,6 +10,12 @@ struct ClientBuilder {
     self.urlSessionFactory = urlSessionFactory
   }
 
+  /// Builds the transport for a version probe. The caller invalidates it.
+  func makeDetectionSession(for urlString: String) -> any HTTPRequestable {
+    urlSessionFactory.makeSession(
+      configuration: .ephemeral, trustedHosts: trustedHosts(for: urlString))
+  }
+
   /// Builds a bare client for `config`, discarding the session when construction fails.
   ///
   /// The session trusts only `config.url`'s host: each session talks to one server.

@@ -1,0 +1,141 @@
+import Combine
+import Foundation
+import OSLog
+
+/// The app's read and blocking surface over the configured servers.
+///
+/// Catalog members forward to `ServerRegistry`; fan-out calls snapshot the
+/// selected servers through `FleetExecutor` and return one result per server.
+@MainActor
+public final class FleetOperations: PiholeServerManaging {
+  private let registry: ServerRegistry
+  private let connections: any ConnectionReading
+  private let executor: FleetExecutor
+  private let logger = Logger(subsystem: Logger.appSubsystem, category: "fleet-operations")
+
+  public init(registry: ServerRegistry, connections: any ConnectionReading) {
+    self.registry = registry
+    self.connections = connections
+    self.executor = FleetExecutor(registry: registry)
+  }
+
+  public var servers: [ServerConfig] { registry.servers }
+  public var serversPublisher: Published<[ServerConfig]>.Publisher { registry.serversPublisher }
+
+  public func displayLabel(for id: UUID) -> String? { registry.displayLabel(for: id) }
+
+  /// Returns blocking status for the selected servers. Each entry carries the typed
+  /// error when that server's check failed (after its own retries).
+  public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, PiholeError>] {
+    await executor.run(scope) { try await $0.checkStatus() }
+  }
+
+  /// Single-server health check. Returns nil for an unknown server id.
+  public func checkServer(id: UUID) async -> Result<BlockingStatus, PiholeError>? {
+    guard let service = registry.handle(for: id) else { return nil }
+    do {
+      let status = try await service.checkStatus()
+      return .success(status)
+    } catch {
+      let piholeError = error as? PiholeError ?? PiholeError.unknown(error.localizedDescription)
+      if isCredentialFailure(piholeError) && !hasStoredCredential(id: id) {
+        // No saved credential (never stored, or the keychain is unreadable):
+        // surface "re-authenticate" instead of "password may have changed".
+        return .failure(.missingCredential)
+      }
+      return .failure(piholeError)
+    }
+  }
+
+  /// Toggle blocking on the selected servers. Returns per-server success/failure.
+  public func setBlocking(enabled: Bool, duration: TimeInterval?, scope: ServerScope) async -> [UUID: Bool] {
+    let results = await executor.run(scope) { service in
+      try await withRetry(.destructive) {
+        try await service.setBlocking(enabled: enabled, duration: duration)
+      }
+    }
+    return results.mapValues { result in
+      if case .success = result { return true }
+      return false
+    }
+  }
+
+  public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, PiholeError>] {
+    await executor.run(scope) { try await $0.getQuerySummary() }
+  }
+
+  /// Triggers a gravity update on the selected servers; unsupported ones are skipped.
+  public func updateGravity(scope: ServerScope) async -> [UUID: Result<Void, PiholeError>] {
+    let results = await executor.run(scope) { try await $0.updateGravity() }
+    return results.filter { entry in
+      if case .failure(PiholeError.unsupported) = entry.value { return false }
+      return true
+    }
+  }
+
+  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
+    let configs = registry.servers
+    let log = logger
+    let allBlocked: [BlockedDomain] = try await withThrowingTaskGroup(
+      of: [BlockedDomain].self
+    ) { group in
+      for config in configs {
+        guard let service = registry.handle(for: config.id) else { continue }
+        let label = config.label ?? config.url
+        group.addTask {
+          do {
+            return try await service.getRecentBlocked(forClientIp: forClientIp, interval: interval)
+          } catch is CancellationError {
+            throw CancellationError()
+          } catch {
+            log.warning(
+              "getRecentBlocked failed on \(label): \(error.localizedDescription, privacy: .public)")
+            return []
+          }
+        }
+      }
+
+      var allBlocked: [BlockedDomain] = []
+      for try await result in group {
+        try Task.checkCancellation()
+        allBlocked.append(contentsOf: result)
+      }
+      return allBlocked
+    }
+    try Task.checkCancellation()
+    return Self.mergeRecentBlocked(allBlocked)
+  }
+
+  /// Merges recent-blocked entries by domain, keeping the newest timestamp,
+  /// counting the occurrences, and sorting newest first.
+  static func mergeRecentBlocked(_ entries: [BlockedDomain]) -> [BlockedDomain] {
+    Dictionary(grouping: entries, by: \.domain)
+      .mapValues { occurrences in
+        let mostRecent = occurrences.max { $0.timestamp < $1.timestamp } ?? occurrences[0]
+        return BlockedDomain(
+          domain: mostRecent.domain,
+          timestamp: mostRecent.timestamp,
+          count: occurrences.count,
+          fromClientIp: mostRecent.fromClientIp)
+      }
+      .values
+      .sorted { $0.timestamp > $1.timestamp }
+  }
+
+  /// Whether the error means "the credential we tried was rejected" (as
+  /// opposed to TOTP, rate limiting, or network problems).
+  private func isCredentialFailure(_ error: PiholeError) -> Bool {
+    switch error {
+    case .invalidCredentials, .unauthorized:
+      return true
+    case .server(let code, _) where code == 401:
+      return true
+    default:
+      return false
+    }
+  }
+
+  private func hasStoredCredential(id: UUID) -> Bool {
+    (try? connections.readCredential(for: id)) != nil
+  }
+}

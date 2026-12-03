@@ -24,6 +24,7 @@ public final class MockPiholeServerManager: PiholeServerManaging {
   public private(set) var setBlockingCallCount = 0
   public var setBlockingLastEnabled: Bool?
   public var setBlockingLastDuration: TimeInterval?
+  public private(set) var setBlockingLastScope: ServerScope?
 
   public var getQuerySummaryStub: [UUID: Result<QuerySummary, PiholeError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
@@ -33,6 +34,7 @@ public final class MockPiholeServerManager: PiholeServerManaging {
 
   public var updateGravityStub: [UUID: Result<Void, PiholeError>] = [:]
   public private(set) var updateGravityCallCount = 0
+  public private(set) var updateGravityLastScope: ServerScope?
   /// One-shot: the next `updateGravity()` awaits this before returning.
   public var updateGravityGate: (@MainActor () async -> Void)?
 
@@ -65,10 +67,11 @@ public final class MockPiholeServerManager: PiholeServerManaging {
     return checkServerStub[id]
   }
 
-  public func setBlocking(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
+  public func setBlocking(enabled: Bool, duration: TimeInterval?, scope: ServerScope) async -> [UUID: Bool] {
     setBlockingCallCount += 1
     setBlockingLastEnabled = enabled
     setBlockingLastDuration = duration
+    setBlockingLastScope = scope
     return setBlockingStub
   }
 
@@ -104,8 +107,9 @@ public final class MockPiholeServerManager: PiholeServerManaging {
     }
   }
 
-  public func updateGravity() async -> [UUID: Result<Void, PiholeError>] {
+  public func updateGravity(scope: ServerScope) async -> [UUID: Result<Void, PiholeError>] {
     updateGravityCallCount += 1
+    updateGravityLastScope = scope
     if let gate = updateGravityGate {
       updateGravityGate = nil
       await gate()

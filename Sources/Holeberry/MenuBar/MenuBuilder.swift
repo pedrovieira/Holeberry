@@ -7,7 +7,7 @@ import HoleberryCore
 ///
 /// Receives all data and actions as parameters; returns a fully-built
 /// `MainStatusBarMenu` whose items target the shared `MenuActionTarget`.
-/// No dependencies on `PiholeServerManager`, `TimerManager`, or `SPUUpdater`.
+/// No dependencies on `FleetOperations`, `TimerManager`, or `SPUUpdater`.
 @MainActor
 struct MenuBuilder {
   /// Retained here so duration submenus keep their delegate alive.

@@ -76,16 +76,20 @@ struct DefaultsPersistenceTests {
       authSessionFactory: MockAuthSessionFactory(),
       tempUnblockStore: MockTempUnblockStore()
     )
-    let manager = PiholeServerManager(
-      connectionStore: ConcreteConnectionStore(
+    let registry = ServerRegistry()
+    let lifecycle = ServerLifecycleCoordinator(
+      registry: registry,
+      connections: ConcreteConnectionStore(
         serversSuite: suite,
         keychain: MockKeychainManager()
       ),
       serviceFactory: mockFactory,
+      urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      allowsServerChanges: true
     )
-    #expect(manager.servers.isEmpty)
+    lifecycle.start()
+    #expect(registry.servers.isEmpty)
   }
 
   @Test func sharedStorageMigrationVersionDefaultsToZero() {

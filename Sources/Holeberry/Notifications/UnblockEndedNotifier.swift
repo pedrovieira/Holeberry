@@ -18,7 +18,7 @@ final class UnblockEndedNotifier {
   private static let domainDedupeWindow: TimeInterval = 60
 
   private let statusMonitor: ServerStatusPoller
-  private let serverManager: any ServerCatalog
+  private let serverCatalog: any ServerCatalog
   private let notificationCoordinator: NotificationCoordinator
   private let notificationCenter: NotificationCenter
 
@@ -26,12 +26,12 @@ final class UnblockEndedNotifier {
 
   init(
     statusMonitor: ServerStatusPoller,
-    serverManager: any ServerCatalog,
+    serverCatalog: any ServerCatalog,
     notificationCoordinator: NotificationCoordinator,
     notificationCenter: NotificationCenter = .default
   ) {
     self.statusMonitor = statusMonitor
-    self.serverManager = serverManager
+    self.serverCatalog = serverCatalog
     self.notificationCoordinator = notificationCoordinator
     self.notificationCenter = notificationCenter
 
@@ -55,10 +55,10 @@ final class UnblockEndedNotifier {
   private func notifyUnblockEnded(serverIDs: Set<UUID>) {
     // A single instance needs no name in the notification.
     let names =
-      serverManager.servers.count > 1
-      ? serverManager.servers
+      serverCatalog.servers.count > 1
+      ? serverCatalog.servers
         .filter { serverIDs.contains($0.id) }
-        .compactMap { serverManager.displayLabel(for: $0.id) }
+        .compactMap { serverCatalog.displayLabel(for: $0.id) }
       : []
     notificationCoordinator.schedule(.unblockEnded(serverNames: names))
   }

@@ -176,7 +176,7 @@ public final class LiveGravityUpdater: GravityUpdating {
     do {
       return try await withThrowingTaskGroup(of: [UUID: Result<Void, PiholeError>].self) { group in
         // Via `self` so the non-Sendable manager stays off the `@Sendable` child.
-        group.addTask { await self.manager.updateGravity() }
+        group.addTask { await self.manager.updateGravity(scope: .all) }
         group.addTask {
           try await self.sleepForGravityTimeout(timeout)
           throw PiholeError.unknown(

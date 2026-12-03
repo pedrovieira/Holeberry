@@ -91,10 +91,10 @@ struct PiholeIntegrationTests {
       }
 
       // Full add path: version detection, credential probe, failure, no persistence.
-      try await withServerManager { manager, keychain, defaults in
+      try await withLifecycle { lifecycle, registry, keychain, defaults in
         var thrown: (any Error)?
         do {
-          try await manager.addServer(
+          try await lifecycle.addServer(
             label: "\(target.rawValue) wrong token",
             url: context.config.url,
             credential: "definitely-wrong-token"
@@ -103,7 +103,7 @@ struct PiholeIntegrationTests {
           thrown = error
         }
         #expect((thrown as? PiholeError) == .unauthorized)
-        #expect(manager.servers.isEmpty)
+        #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
         let persisted = ConcreteConnectionStore(
           serversSuite: defaults, keychain: keychain
@@ -143,21 +143,21 @@ struct PiholeIntegrationTests {
   func v5ValidCredentialAddsServer(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let credential = try await context.cli.v5Token(on: context.container)
-      try await withServerManager { manager, keychain, defaults in
-        try await manager.addServer(
+      try await withLifecycle { lifecycle, registry, keychain, defaults in
+        try await lifecycle.addServer(
           label: "\(target.rawValue) valid token",
           url: context.config.url,
           credential: credential
         )
 
-        #expect(manager.servers.count == 1)
-        let server = try #require(manager.servers.first)
+        #expect(registry.servers.count == 1)
+        let server = try #require(registry.servers.first)
         #expect(server.version == .v5)
         #expect(keychain.storedCount == 1)
         #expect(keychain.credential(for: server.id) == credential)
 
         // An independent store must see the saved configuration, not just the
-        // manager's in-memory array.
+        // registry's in-memory array.
         let persisted = ConcreteConnectionStore(
           serversSuite: defaults, keychain: keychain
         ).loadServers()
@@ -167,8 +167,8 @@ struct PiholeIntegrationTests {
         #expect(persistedServer.url == server.url)
         #expect(persistedServer.version == .v5)
 
-        #expect(manager.deleteServer(id: server.id))
-        #expect(manager.servers.isEmpty)
+        #expect(lifecycle.deleteServer(id: server.id))
+        #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
         let afterDelete = ConcreteConnectionStore(
           serversSuite: defaults, keychain: keychain
@@ -185,25 +185,25 @@ struct PiholeIntegrationTests {
   func v5ReauthenticationVerifiesCredential(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let credential = try await context.cli.v5Token(on: context.container)
-      try await withServerManager { manager, keychain, defaults in
-        try await manager.addServer(
+      try await withLifecycle { lifecycle, registry, keychain, defaults in
+        try await lifecycle.addServer(
           label: "\(target.rawValue) re-authentication",
           url: context.config.url,
           credential: credential
         )
-        let server = try #require(manager.servers.first)
+        let server = try #require(registry.servers.first)
 
-        let isPasswordless = try await manager.verifyCredential(
+        let isPasswordless = try await lifecycle.verifyCredential(
           id: server.id, credential: credential)
         #expect(isPasswordless == false)
 
         await #expect(throws: PiholeError.unauthorized) {
-          _ = try await manager.verifyCredential(
+          _ = try await lifecycle.verifyCredential(
             id: server.id, credential: "definitely-wrong-token")
         }
 
         // The rejected probe must not disturb the saved server or credential.
-        #expect(manager.servers.count == 1)
+        #expect(registry.servers.count == 1)
         #expect(keychain.storedCount == 1)
         #expect(keychain.credential(for: server.id) == credential)
         let persisted = ConcreteConnectionStore(
@@ -212,8 +212,8 @@ struct PiholeIntegrationTests {
         #expect(persisted.count == 1)
         #expect(persisted.first?.id == server.id)
 
-        #expect(manager.deleteServer(id: server.id))
-        #expect(manager.servers.isEmpty)
+        #expect(lifecycle.deleteServer(id: server.id))
+        #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
       }
     }
@@ -718,10 +718,13 @@ struct PiholeIntegrationTests {
     try await operation(service)
   }
 
-  /// Runs a manager scenario with isolated persistence and always closes its
+  /// Runs a lifecycle scenario with isolated persistence and always closes its
   /// services. The scenario removes any server and credential it adds.
-  private func withServerManager(
-    _ operation: @MainActor (PiholeServerManager, IntegrationKeychain, UserDefaults) async throws -> Void
+  private func withLifecycle(
+    _ operation:
+      @MainActor (
+        ServerLifecycleCoordinator, ServerRegistry, IntegrationKeychain, UserDefaults
+      ) async throws -> Void
   ) async throws {
     let suiteName = "com.holeberry.integration.manager.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -731,8 +734,10 @@ struct PiholeIntegrationTests {
     defer { defaults.removePersistentDomain(forName: suiteName) }
 
     let keychain = IntegrationKeychain()
-    let manager = PiholeServerManager(
-      connectionStore: ConcreteConnectionStore(
+    let registry = ServerRegistry()
+    let lifecycle = ServerLifecycleCoordinator(
+      registry: registry,
+      connections: ConcreteConnectionStore(
         serversSuite: defaults,
         keychain: keychain
       ),
@@ -740,16 +745,18 @@ struct PiholeIntegrationTests {
         authSessionFactory: ConcreteAuthSessionFactory(),
         tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
       ),
+      urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
-      urlSessionFactory: ConcreteURLSessionFactory()
+      allowsServerChanges: true
     )
+    lifecycle.start()
     do {
-      try await operation(manager, keychain, defaults)
+      try await operation(lifecycle, registry, keychain, defaults)
     } catch {
       let operationError = error
-      await manager.closeAll()
+      await lifecycle.closeAll()
       throw operationError
     }
-    await manager.closeAll()
+    await lifecycle.closeAll()
   }
 }
