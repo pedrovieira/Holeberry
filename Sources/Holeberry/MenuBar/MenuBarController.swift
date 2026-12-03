@@ -9,7 +9,7 @@ import Sparkle
 final class MenuBarController: NSObject {
   private let statusItem: NSStatusItem
   private let timerManager: TimerManager
-  private let serverManager: any PiholeServerManaging
+  private let serverOperator: any ServerOperating
   private let domainUnblocker: any DomainUnblocking
   private let reachability: ReachabilityMonitor
   private let statusMonitor: ServerStatusPoller
@@ -43,7 +43,7 @@ final class MenuBarController: NSObject {
 
   init(
     timerManager: TimerManager,
-    serverManager: any PiholeServerManaging,
+    serverOperator: any ServerOperating,
     domainUnblocker: any DomainUnblocking,
     reachability: ReachabilityMonitor,
     statusMonitor: ServerStatusPoller,
@@ -56,7 +56,7 @@ final class MenuBarController: NSObject {
     settingsWindowController: SettingsWindowController
   ) {
     self.timerManager = timerManager
-    self.serverManager = serverManager
+    self.serverOperator = serverOperator
     self.domainUnblocker = domainUnblocker
     self.reachability = reachability
     self.statusMonitor = statusMonitor
@@ -102,8 +102,8 @@ final class MenuBarController: NSObject {
     let gravityState: GravityMenuState
     if !Defaults[.showGravityMenuItem(suite: defaultsSuite)] {
       gravityState = .hidden
-    } else if !serverManager.servers.isEmpty,
-      serverManager.servers.allSatisfy({ $0.version == .v5 })
+    } else if !serverOperator.servers.isEmpty,
+      serverOperator.servers.allSatisfy({ $0.version == .v5 })
     {
       // No instance can update gravity via the API (v5-only); show a
       // "last updated" row instead.
@@ -118,8 +118,8 @@ final class MenuBarController: NSObject {
       actions: MenuActions(
         openAppSettings: { [settingsWindowController] in settingsWindowController.showWindow() },
         checkForUpdates: { [updater] in updater.checkForUpdates() },
-        disableBlocking: { [serverManager, statusMonitor] duration in
-          guard !serverManager.servers.isEmpty else { return }
+        disableBlocking: { [serverOperator, statusMonitor] duration in
+          guard !serverOperator.servers.isEmpty else { return }
           Task {
             await statusMonitor.applyBlockingChange(enabled: false, duration: duration)
           }
@@ -159,7 +159,7 @@ final class MenuBarController: NSObject {
       blockingStatuses: statusMonitor.blockingStatuses,
       gravityState: gravityState,
       querySummaries: statusMonitor.querySummaries,
-      servers: serverManager.servers,
+      servers: serverOperator.servers,
       browserTabStatus: browserTabStatus,
       browserIcon: browserIcon
     )
@@ -249,9 +249,9 @@ final class MenuBarController: NSObject {
   // MARK: - Initial Status
 
   private func pollInitialStatus() {
-    guard let server = serverManager.servers.first else { return }
+    guard let server = serverOperator.servers.first else { return }
     Task {
-      let statuses = await serverManager.getBlockingStatus(scope: .all)
+      let statuses = await serverOperator.getBlockingStatus(scope: .all)
       if case .success(let status) = statuses[server.id] {
         switch status {
         case .enabled:
@@ -282,7 +282,7 @@ final class MenuBarController: NSObject {
       do {
         let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
         notificationCoordinator.scheduleDomainUnblockNoOps(
-          outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
+          outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
         )
       } catch {
         notificationCoordinator.schedule(
@@ -304,7 +304,7 @@ final class MenuBarController: NSObject {
     Task {
       let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
       notificationCoordinator.scheduleDomainUnblockNoOps(
-        outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
+        outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
       )
     }
   }
