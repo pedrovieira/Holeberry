@@ -91,7 +91,7 @@ struct PiholeIntegrationTests {
       }
 
       // Full add path: version detection, credential probe, failure, no persistence.
-      try await withServerManager { manager, keychain in
+      try await withServerManager { manager, keychain, defaults in
         var thrown: (any Error)?
         do {
           try await manager.addServer(
@@ -105,6 +105,10 @@ struct PiholeIntegrationTests {
         #expect((thrown as? PiholeError) == .unauthorized)
         #expect(manager.servers.isEmpty)
         #expect(keychain.storedCount == 0)
+        let persisted = ConcreteConnectionStore(
+          serversSuite: defaults, keychain: keychain
+        ).loadServers()
+        #expect(persisted.isEmpty)
       }
     }
   }
@@ -139,7 +143,7 @@ struct PiholeIntegrationTests {
   func v5ValidCredentialAddsServer(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let credential = try await context.cli.v5Token(on: context.container)
-      try await withServerManager { manager, keychain in
+      try await withServerManager { manager, keychain, defaults in
         try await manager.addServer(
           label: "\(target.rawValue) valid token",
           url: context.config.url,
@@ -152,9 +156,24 @@ struct PiholeIntegrationTests {
         #expect(keychain.storedCount == 1)
         #expect(keychain.credential(for: server.id) == credential)
 
+        // An independent store must see the saved configuration, not just the
+        // manager's in-memory array.
+        let persisted = ConcreteConnectionStore(
+          serversSuite: defaults, keychain: keychain
+        ).loadServers()
+        #expect(persisted.count == 1)
+        let persistedServer = try #require(persisted.first)
+        #expect(persistedServer.id == server.id)
+        #expect(persistedServer.url == server.url)
+        #expect(persistedServer.version == .v5)
+
         #expect(manager.deleteServer(id: server.id))
         #expect(manager.servers.isEmpty)
         #expect(keychain.storedCount == 0)
+        let afterDelete = ConcreteConnectionStore(
+          serversSuite: defaults, keychain: keychain
+        ).loadServers()
+        #expect(afterDelete.isEmpty)
       }
     }
   }
@@ -166,7 +185,7 @@ struct PiholeIntegrationTests {
   func v5ReauthenticationVerifiesCredential(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let credential = try await context.cli.v5Token(on: context.container)
-      try await withServerManager { manager, keychain in
+      try await withServerManager { manager, keychain, defaults in
         try await manager.addServer(
           label: "\(target.rawValue) re-authentication",
           url: context.config.url,
@@ -187,6 +206,11 @@ struct PiholeIntegrationTests {
         #expect(manager.servers.count == 1)
         #expect(keychain.storedCount == 1)
         #expect(keychain.credential(for: server.id) == credential)
+        let persisted = ConcreteConnectionStore(
+          serversSuite: defaults, keychain: keychain
+        ).loadServers()
+        #expect(persisted.count == 1)
+        #expect(persisted.first?.id == server.id)
 
         #expect(manager.deleteServer(id: server.id))
         #expect(manager.servers.isEmpty)
@@ -697,7 +721,7 @@ struct PiholeIntegrationTests {
   /// Runs a manager scenario with isolated persistence and always closes its
   /// services. The scenario removes any server and credential it adds.
   private func withServerManager(
-    _ operation: (PiholeServerManager, IntegrationKeychain) async throws -> Void
+    _ operation: @MainActor (PiholeServerManager, IntegrationKeychain, UserDefaults) async throws -> Void
   ) async throws {
     let suiteName = "com.holeberry.integration.manager.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -720,7 +744,7 @@ struct PiholeIntegrationTests {
       urlSessionFactory: ConcreteURLSessionFactory()
     )
     do {
-      try await operation(manager, keychain)
+      try await operation(manager, keychain, defaults)
     } catch {
       let operationError = error
       await manager.closeAll()
