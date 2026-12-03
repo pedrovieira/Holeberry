@@ -10,7 +10,7 @@ private final class TestClock {
   var now = Date(timeIntervalSince1970: 1_700_000_000)
 }
 
-/// Resumable sleep seam: records requested intervals and suspends until the
+/// Resumable sleep hook: records requested intervals and suspends until the
 /// test fires the continuation.
 @MainActor
 private final class SleepSpy {
@@ -108,7 +108,7 @@ struct GravityCadenceSchedulerTests {
     Defaults[.gravityUpdateCadence(suite: suite)] = .daily
     Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-3 * 24 * 3600)
     scheduler.start()
-    // Wait for the spawned update task to reach the trigger seam before completing it.
+    // Wait for the spawned update task to reach the trigger point before completing it.
     await waitUntil { trigger.callCount == 1 }
     trigger.completeNext()
     await waitUntil {
@@ -133,7 +133,7 @@ struct GravityCadenceSchedulerTests {
     Defaults[.gravityUpdateCadence(suite: suite)] = .weekly
     Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-1)
     scheduler.checkNow()
-    // Wait for the spawned update task to reach the trigger seam before completing it.
+    // Wait for the spawned update task to reach the trigger point before completing it.
     await waitUntil { trigger.callCount == 1 }
     trigger.completeNext()
     await waitUntil { reported.count == 1 }
@@ -174,7 +174,7 @@ struct GravityCadenceSchedulerTests {
     Defaults[.gravityUpdateCadence(suite: suite)] = .daily
     Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-1)
     scheduler.checkNow()
-    // Wait for the spawned update task to reach the trigger seam before checking re-entrancy.
+    // Wait for the spawned update task to reach the trigger point before checking re-entrancy.
     await waitUntil { trigger.callCount == 1 }
     scheduler.checkNow()  // in flight — must be a no-op
     #expect(trigger.callCount == 1)
@@ -198,7 +198,7 @@ struct GravityCadenceSchedulerTests {
     Defaults[.gravityUpdateCadence(suite: suite)] = .daily
     Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-1)
     scheduler.checkNow()
-    // Wait for the spawned update task to reach the trigger seam.
+    // Wait for the spawned update task to reach the trigger point.
     await waitUntil { trigger.callCount == 1 }
     // User changes the cadence while the update is in flight.
     Defaults[.gravityUpdateCadence(suite: suite)] = .weekly
@@ -224,7 +224,7 @@ struct GravityCadenceSchedulerTests {
     Defaults[.gravityUpdateCadence(suite: suite)] = .daily
     Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-1)
     scheduler.checkNow()
-    // Wait for the spawned update task to reach the trigger seam.
+    // Wait for the spawned update task to reach the trigger point.
     await waitUntil { trigger.callCount == 1 }
     // User disables the cadence while the update is in flight.
     Defaults[.gravityUpdateCadence(suite: suite)] = .never
@@ -246,7 +246,7 @@ struct GravityCadenceSchedulerTests {
     Defaults[.gravityUpdateCadence(suite: suite)] = .every12Hours
     scheduler.cadenceDidChange()
     clock.now = clock.now.addingTimeInterval(12 * 3600)
-    // Yield until the armed one-shot reaches the sleep seam before firing it.
+    // Yield until the armed one-shot reaches the sleep point before firing it.
     await waitUntil { sleep.intervals.count == 1 }
     sleep.fireNext()
     await waitUntil { trigger.callCount == 1 }

@@ -2,8 +2,9 @@ import Foundation
 
 /// Builds an application-facing Pi-hole service for a given server configuration.
 ///
-/// Extracted so `ServerLifecycleCoordinator` depends on the seam and tests can inject
-/// a mock; the production implementation is `ConcretePiholeServiceFactory`.
+/// The protocol lets tests inject a mock; the production implementation is
+/// `ConcretePiholeServiceFactory`, which wraps each service in
+/// `TemporaryUnblockPiholeServiceDecorator`.
 @MainActor
 public protocol PiholeServiceFactory: PiholeClientFactory {
   func buildService(

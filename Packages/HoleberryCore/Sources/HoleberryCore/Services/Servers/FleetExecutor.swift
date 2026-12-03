@@ -2,10 +2,9 @@ import Foundation
 
 /// Runs one operation against the servers selected by a scope.
 ///
-/// This is the old manager's `performOnServers` moved, now shared by
-/// `FleetOperations` and `DomainUnblockService`: the targets are snapshotted
-/// before the operation awaits, a missing handle is a "Server not found"
-/// failure, and a non-`PiholeError` error is wrapped as `.unknown`. The
+/// Shared by `FleetOperations` and `DomainUnblockService`: the targets are
+/// snapshotted before the operation awaits, a missing handle is a "Server not
+/// found" failure, and a non-`PiholeError` error is wrapped as `.unknown`. The
 /// executor never retries an operation.
 @MainActor
 struct FleetExecutor {

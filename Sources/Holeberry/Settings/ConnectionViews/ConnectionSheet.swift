@@ -67,25 +67,25 @@ struct ConnectionSheet: View {
   let onDismiss: () -> Void
   let onCancel: () -> Void
 
-  let serverManager: any ServerLifecycleManaging
+  let serverLifecycle: any ServerLifecycleManaging
 
   init(
     mode: SheetMode,
     serverCount: Int = 0,
     onDismiss: @escaping () -> Void,
     onCancel: @escaping () -> Void,
-    serverManager: any ServerLifecycleManaging
+    serverLifecycle: any ServerLifecycleManaging
   ) {
     self.mode = mode
     self.serverCount = serverCount
     self.onDismiss = onDismiss
     self.onCancel = onCancel
-    self.serverManager = serverManager
+    self.serverLifecycle = serverLifecycle
     _label = State(initialValue: mode.existingLabel ?? "")
     _iconName = State(initialValue: mode.existingIcon ?? "")
     if case .edit(let config) = mode {
       // No stored credential = password-less.
-      hasStoredCredential = serverManager.hasStoredCredential(id: config.id)
+      hasStoredCredential = serverLifecycle.hasStoredCredential(id: config.id)
     } else {
       hasStoredCredential = true
     }
@@ -364,13 +364,13 @@ struct ConnectionSheet: View {
     let serverID = server.id
     do {
       let isPasswordless = try await withThrowingTimeout(seconds: 10) {
-        try await serverManager.verifyCredential(id: serverID, credential: credential)
+        try await serverLifecycle.verifyCredential(id: serverID, credential: credential)
       }
       let serverLabel =
         label.isEmpty
         ? server.label.map { String($0.prefix(Self.labelMaxLength)) }
         : String(label.prefix(Self.labelMaxLength))
-      let updated = serverManager.updateServer(
+      let updated = serverLifecycle.updateServer(
         id: server.id,
         label: serverLabel,
         icon: iconName.isEmpty ? nil : iconName,
@@ -416,7 +416,7 @@ struct ConnectionSheet: View {
     if isAdd {
       do {
         try await withThrowingTimeout(seconds: 10) {
-          _ = try await serverManager.addServer(
+          _ = try await serverLifecycle.addServer(
             label: trimmedLabel,
             icon: iconName.isEmpty ? nil : iconName,
             url: serverURL,
@@ -442,7 +442,7 @@ struct ConnectionSheet: View {
       }
     } else {
       guard case .edit(let server) = mode else { return }
-      let updated = serverManager.updateServer(
+      let updated = serverLifecycle.updateServer(
         id: server.id,
         label: trimmedLabel,
         icon: iconName.isEmpty ? nil : iconName,

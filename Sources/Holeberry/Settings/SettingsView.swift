@@ -43,7 +43,7 @@ struct SettingsView: View {
   @State private var requiresApproval = false
   @State private var selectedTab: SettingsTab
 
-  let serverManager: any ServerLifecycleManaging
+  let serverLifecycle: any ServerLifecycleManaging
   let updater: SPUUpdater?
   let discoveryService: PiholeDiscoveryService
   let statusPoller: ServerStatusPoller
@@ -55,7 +55,7 @@ struct SettingsView: View {
   private let defaultsSuite: UserDefaults
 
   init(
-    serverManager: any ServerLifecycleManaging,
+    serverLifecycle: any ServerLifecycleManaging,
     initialTab: SettingsTab = .servers,
     startupStatus: AppStorageStartupStatus,
     updater: SPUUpdater? = nil,
@@ -64,7 +64,7 @@ struct SettingsView: View {
     statusPoller: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator
   ) {
-    self.serverManager = serverManager
+    self.serverLifecycle = serverLifecycle
     self.startupStatus = startupStatus
     self.updater = updater
     self.discoveryService = discoveryService
@@ -104,7 +104,7 @@ struct SettingsView: View {
         Form {
           if startupStatus != .recovery {
             ConnectionListView(
-              serverManager: serverManager,
+              serverLifecycle: serverLifecycle,
               discoveryService: discoveryService,
               statusPoller: statusPoller
             )

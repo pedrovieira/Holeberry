@@ -120,7 +120,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     self.notificationCoordinator = notificationCoordinator
     let gravityOutcomeNotifier = GravityOutcomeNotifier(
       notificationCoordinator: notificationCoordinator,
-      serverManager: serverRegistry
+      serverCatalog: serverRegistry
     )
 
     let gravityCadenceScheduler = LiveGravityCadenceScheduler(
@@ -164,7 +164,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     self.updaterController = updaterController
 
     let settingsWindowController = SettingsWindowController(
-      serverManager: serverLifecycle,
+      serverLifecycle: serverLifecycle,
       updater: updaterController.updater,
       discoveryService: discoveryService,
       statusPoller: statusPoller,
@@ -206,7 +206,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       settingsWindowController: settingsWindowController
     )
     shortcutController = ShortcutController(
-      serverManager: serverRegistry,
+      serverCatalog: serverRegistry,
       domainUnblocker: domainUnblocks,
       browserTabCoordinator: browserTabCoordinator,
       statusMonitor: statusPoller,
@@ -214,7 +214,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
     unblockEndedNotifier = UnblockEndedNotifier(
       statusMonitor: statusPoller,
-      serverManager: serverRegistry,
+      serverCatalog: serverRegistry,
       notificationCoordinator: notificationCoordinator
     )
   }

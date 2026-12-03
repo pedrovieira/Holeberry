@@ -2,7 +2,7 @@ import HoleberryCore
 import SwiftUI
 
 struct ConnectionListView: View {
-  let serverManager: any ServerLifecycleManaging
+  let serverLifecycle: any ServerLifecycleManaging
   @ObservedObject var discoveryService: PiholeDiscoveryService
   @ObservedObject var statusPoller: ServerStatusPoller
   @State private var sheetMode: SheetMode?
@@ -147,13 +147,13 @@ struct ConnectionListView: View {
         serverCount: statusPoller.servers.count,
         onDismiss: { sheetMode = nil },
         onCancel: { sheetMode = nil },
-        serverManager: serverManager
+        serverLifecycle: serverLifecycle
       )
     }
     .alert("Delete Connection", isPresented: $showDeleteConfirmation, presenting: serverToDelete) { server in
       Button("Cancel", role: .cancel) { serverToDelete = nil }
       Button("Delete", role: .destructive) {
-        showDeleteError = !serverManager.deleteServer(id: server.id)
+        showDeleteError = !serverLifecycle.deleteServer(id: server.id)
         serverToDelete = nil
       }
     } message: { server in

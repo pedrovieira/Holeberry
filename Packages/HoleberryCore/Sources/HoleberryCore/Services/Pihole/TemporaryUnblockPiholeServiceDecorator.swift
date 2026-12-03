@@ -206,7 +206,7 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     }
   }
 
-  /// Test seam: number of background closes still tracked.
+  /// Test hook: number of background closes still tracked.
   var pendingCloseCount: Int { pendingCloses.count }
 
   // MARK: - Unblock

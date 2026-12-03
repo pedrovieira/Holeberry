@@ -3,8 +3,8 @@ import OSLog
 
 /// Multi-server domain unblocking over the configured servers.
 ///
-/// This is the interim home for the manager's domain actions until phase 4
-/// replaces it with per-server coordinators.
+/// Applies a domain change to every configured server and reports a per-server
+/// outcome, so one failing server does not hide the others' results.
 @MainActor
 public final class DomainUnblockService: DomainUnblocking {
   private let registry: ServerRegistry

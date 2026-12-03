@@ -21,6 +21,7 @@ public final class FleetOperations: PiholeServerManaging {
 
   public var servers: [ServerConfig] { registry.servers }
   public var serversPublisher: Published<[ServerConfig]>.Publisher { registry.serversPublisher }
+
   public func displayLabel(for id: UUID) -> String? { registry.displayLabel(for: id) }
 
   /// Returns blocking status for the selected servers. Each entry carries the typed

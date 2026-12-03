@@ -10,10 +10,10 @@ struct GravityOutcomeNotifier {
 
   init(
     notificationCoordinator: NotificationCoordinator,
-    serverManager: any ServerCatalog
+    serverCatalog: any ServerCatalog
   ) {
     self.notificationCoordinator = notificationCoordinator
-    self.serverLabel = serverManager.displayLabel(for:)
+    self.serverLabel = serverCatalog.displayLabel(for:)
   }
 
   func notify(_ outcomes: [UUID: GravityUpdateOutcome]) {
