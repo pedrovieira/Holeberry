@@ -721,9 +721,10 @@ struct PiholeIntegrationTests {
   /// Runs a lifecycle scenario with isolated persistence and always closes its
   /// services. The scenario removes any server and credential it adds.
   private func withLifecycle(
-    _ operation: @MainActor (
-      ServerLifecycleCoordinator, ServerRegistry, IntegrationKeychain, UserDefaults
-    ) async throws -> Void
+    _ operation:
+      @MainActor (
+        ServerLifecycleCoordinator, ServerRegistry, IntegrationKeychain, UserDefaults
+      ) async throws -> Void
   ) async throws {
     let suiteName = "com.holeberry.integration.manager.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else {
