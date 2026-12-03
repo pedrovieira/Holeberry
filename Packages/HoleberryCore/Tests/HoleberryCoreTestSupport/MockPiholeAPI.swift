@@ -1,0 +1,167 @@
+import Foundation
+import HoleberryCore
+
+/// Configurable mock implementing `PiholeAPIProviding` with stub injection, call-count tracking, and failure injection.
+@MainActor
+public class MockPiholeAPI: PiholeAPIProviding {
+  public let id: UUID
+  public var label: String?
+  public var url: String
+  public var version: ServerVersion
+  /// Simulated password-less state reported to the manager.
+  public var isPasswordless = false
+
+  public var checkStatusStub: Result<BlockingStatus, any Error> = .success(.enabled)
+  public var checkStatusHandler: (() async throws -> BlockingStatus)?
+  public private(set) var checkStatusCallCount = 0
+
+  public var verifyCredentialStub: Result<Void, any Error> = .success(())
+  public var verifyCredentialHandler: (() async throws -> Void)?
+  public private(set) var verifyCredentialCallCount = 0
+
+  public var setBlockingStub: Result<Void, any Error> = .success(())
+  public private(set) var setBlockingCallCount = 0
+  public var setBlockingLastEnabled: Bool?
+  public var setBlockingLastDuration: TimeInterval?
+
+  public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
+  public private(set) var getRecentBlockedCallCount = 0
+
+  public var getQuerySummaryStub: Result<QuerySummary, any Error> = .success(
+    QuerySummary(totalQueries: 0, totalBlocked: 0)
+  )
+  public var getQuerySummaryHandler: (() async throws -> QuerySummary)?
+  public private(set) var getQuerySummaryCallCount = 0
+
+  public var updateGravityStub: Result<Void, any Error> = .success(())
+  public private(set) var updateGravityCallCount = 0
+
+  public var addDomainStub: Result<DomainAddOutcome, any Error> = .success(.added)
+  public var addDomainHandler: ((String, DomainListType, String?) async throws -> DomainAddOutcome)?
+  public var addDomainStubQueue: [Result<DomainAddOutcome, any Error>] = []
+  public private(set) var addDomainComments: [String?] = []
+  public private(set) var addDomainCallCount = 0
+  public var addDomainLastDomain: String?
+  public var addDomainLastList: DomainListType?
+  public var addDomainLastComment: String?
+
+  public var deleteDomainStub: Result<Void, any Error> = .success(())
+  public var deleteDomainHandler: ((String, DomainListType) async throws -> Void)?
+  public private(set) var deleteDomainCallCount = 0
+  public var deleteDomainLastDomain: String?
+  public var deleteDomainLastList: DomainListType?
+
+  public var getDomainsStub: Result<[DomainEntry], any Error> = .success([])
+  public var getDomainsHandler: ((DomainListType) async throws -> [DomainEntry])?
+  /// Consumed before `getDomainsStub` when non-empty, so a test can answer
+  /// successive reads differently.
+  public var getDomainsStubQueue: [Result<[DomainEntry], any Error>] = []
+  public private(set) var getDomainsCallCount = 0
+  /// List passed to the most recent `getDomains(from:)` call.
+  public var getDomainsLastList: DomainListType?
+
+  public var getDomainStub: Result<DomainEntry?, any Error> = .success(nil)
+  public var getDomainHandler: ((String) async throws -> DomainEntry?)?
+  public private(set) var getDomainCallCount = 0
+  public var getDomainLastDomain: String?
+  public var getDomainLastList: DomainListType?
+
+  public var closeHandler: (() async -> Void)?
+  public private(set) var closeCallCount = 0
+
+  public init(
+    id: UUID = UUID(),
+    label: String? = nil,
+    url: String = "http://test.local",
+    version: ServerVersion = .v6
+  ) {
+    self.id = id
+    self.label = label
+    self.url = url
+    self.version = version
+  }
+
+  public func checkStatus() async throws -> BlockingStatus {
+    checkStatusCallCount += 1
+    if let checkStatusHandler { return try await checkStatusHandler() }
+    return try checkStatusStub.get()
+  }
+
+  public func verifyCredential() async throws {
+    verifyCredentialCallCount += 1
+    if let verifyCredentialHandler { return try await verifyCredentialHandler() }
+    try verifyCredentialStub.get()
+  }
+
+  public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
+    setBlockingCallCount += 1
+    setBlockingLastEnabled = enabled
+    setBlockingLastDuration = duration
+    try setBlockingStub.get()
+  }
+
+  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
+    getRecentBlockedCallCount += 1
+    return try getRecentBlockedStub.get()
+  }
+
+  public func getQuerySummary() async throws -> QuerySummary {
+    getQuerySummaryCallCount += 1
+    if let getQuerySummaryHandler { return try await getQuerySummaryHandler() }
+    return try getQuerySummaryStub.get()
+  }
+
+  public func updateGravity() async throws {
+    updateGravityCallCount += 1
+    try updateGravityStub.get()
+  }
+
+  public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
+    addDomainCallCount += 1
+    addDomainLastDomain = domain
+    addDomainLastList = list
+    addDomainLastComment = comment
+    addDomainComments.append(comment)
+    if let addDomainHandler { return try await addDomainHandler(domain, list, comment) }
+    if !addDomainStubQueue.isEmpty { return try addDomainStubQueue.removeFirst().get() }
+    return try addDomainStub.get()
+  }
+
+  public func deleteDomain(_ domain: String, from list: DomainListType) async throws {
+    deleteDomainCallCount += 1
+    deleteDomainLastDomain = domain
+    deleteDomainLastList = list
+    if let deleteDomainHandler { return try await deleteDomainHandler(domain, list) }
+    try deleteDomainStub.get()
+  }
+
+  public func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
+    getDomainsLastList = list
+    if let getDomainsHandler {
+      getDomainsCallCount += 1
+      return try await getDomainsHandler(list)
+    }
+    return try nextGetDomainsResult()
+  }
+
+  public func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
+    getDomainCallCount += 1
+    getDomainLastDomain = domain
+    getDomainLastList = list
+    if let getDomainHandler { return try await getDomainHandler(domain) }
+    return try getDomainStub.get()
+  }
+
+  private func nextGetDomainsResult() throws -> [DomainEntry] {
+    getDomainsCallCount += 1
+    if !getDomainsStubQueue.isEmpty {
+      return try getDomainsStubQueue.removeFirst().get()
+    }
+    return try getDomainsStub.get()
+  }
+
+  public func close() async {
+    closeCallCount += 1
+    await closeHandler?()
+  }
+}

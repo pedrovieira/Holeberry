@@ -1,6 +1,7 @@
 import Defaults
 import Foundation
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 /// Mutable test clock so tests can advance time deterministically.

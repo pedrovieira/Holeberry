@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore

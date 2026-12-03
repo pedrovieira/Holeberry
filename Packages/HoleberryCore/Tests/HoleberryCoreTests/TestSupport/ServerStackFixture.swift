@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 
 @testable import HoleberryCore
 

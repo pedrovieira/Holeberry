@@ -1,5 +1,6 @@
 import Defaults
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore

@@ -9,6 +9,10 @@ let package = Package(
             name: "HoleberryCore",
             targets: ["HoleberryCore"]
         ),
+        .library(
+            name: "HoleberryCoreTestSupport",
+            targets: ["HoleberryCoreTestSupport"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/auth0/SimpleKeychain", from: "1.3.0"),
@@ -26,9 +30,20 @@ let package = Package(
                 .enableUpcomingFeature("ExistentialAny"),
             ]
         ),
+        .target(
+            name: "HoleberryCoreTestSupport",
+            dependencies: [
+                "HoleberryCore",
+                .product(name: "Defaults", package: "Defaults"),
+            ],
+            path: "Tests/HoleberryCoreTestSupport",
+            swiftSettings: [
+                .enableUpcomingFeature("ExistentialAny"),
+            ]
+        ),
         .testTarget(
             name: "HoleberryCoreTests",
-            dependencies: ["HoleberryCore"],
+            dependencies: ["HoleberryCore", "HoleberryCoreTestSupport"],
             exclude: ["TestSupport/Fixtures"],
             swiftSettings: [
                 .enableUpcomingFeature("ExistentialAny"),
