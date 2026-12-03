@@ -1,7 +1,7 @@
 # Pi-hole integration tests
 
 End-to-end tests for the production service layer against disposable Pi-hole v5,
-v6 and password-less v6 containers. The container suite runs only when
+pre-v5.18 v5, v6 and password-less v6 containers. The container suite runs only when
 `HOLEBERRY_INTEGRATION=1` is set, regardless of Docker availability. A plain
 `swift test` compiles it and skips the container scenarios; support-helper tests
 still run without Docker.
@@ -14,7 +14,7 @@ still run without Docker.
 - [just](https://just.systems/), installed with `brew install just`.
 - About 2.5 GB of disk for the pinned Pi-hole images.
 
-The containers are disposable. The v5 and v6 lanes use the public fixture
+The containers are disposable. The v5, v5-legacy and v6 lanes use the public fixture
 password `holeberry-integration`; the third v6 lane has no password. Do not
 reuse their volumes for a real Pi-hole.
 
@@ -25,13 +25,13 @@ reuse their volumes for a real Pi-hole.
 # List the available commands
 just
 
-# Start all three Pi-holes, wait for HTTP, build gravity from the local fixture
+# Start all four Pi-holes, wait for HTTP, build gravity from the local fixture
 just integration-up
 
-# Start one lane only (v5, v6 or v6-open)
+# Start one lane only (v5, v5-legacy, v6 or v6-open)
 just integration-up v5
 
-# Run the 19 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
+# Run the 31 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
 just integration-test
 
 # Run only one lane's cases
@@ -47,10 +47,11 @@ gravity from that fixture.
 
 | Lane | Service | Port | Seed | Cases |
 | --- | --- | --- | --- | --- |
-| `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` | 6 |
+| `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` | 9 |
+| `v5-legacy` | `pihole-v5-legacy` | `18088` | `sqlite3` + `pihole -g` + `pihole restartdns` | 9 |
 | `v6` | `pihole-v6` | `18086` | `pihole-FTL sqlite3` + `pihole -g` | 7 |
 | `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` | 6 |
-| `all` (default) | all three | all three | each lane's seed | 19 |
+| `all` (default) | all four | all four | each lane's seed | 31 |
 
 `swift test list` shows test functions, not lanes. Use `just --list` and this
 README to discover the lanes.
@@ -76,14 +77,16 @@ is set. An unknown lane value fails the `Integration support` suite with the
 list of valid lanes; it does not crash the runner.
 
 Compose publishes fixed URLs: `http://127.0.0.1:18085` (v5),
-`http://127.0.0.1:18086` (v6) and `http://127.0.0.1:18087` (password-less v6).
+`http://127.0.0.1:18088` (pre-v5.18 v5), `http://127.0.0.1:18086` (v6) and
+`http://127.0.0.1:18087` (password-less v6).
 These ports must be free before running `just integration-up`.
 
-`HOLEBERRY_V5_URL`, `HOLEBERRY_V6_URL` and `HOLEBERRY_V6_OPEN_URL` override only
+`HOLEBERRY_V5_URL`, `HOLEBERRY_V5_LEGACY_URL`, `HOLEBERRY_V6_URL` and
+`HOLEBERRY_V6_OPEN_URL` override only
 the Swift HTTP endpoints; they do not change Compose's published ports or
 `just integration-up`'s readiness checks. Use them only with manual forwarding to the same
 Compose containers, because CLI and DNS checks still run inside those containers.
-The v5 API token is read from the container's `setupVars.conf`; the v6 password
+The v5 token is read from each v5 container's `setupVars.conf`; the v6 password
 is the fixture password in `Containers/compose.yml`; the password-less lane uses an empty
 credential.
 
@@ -93,15 +96,20 @@ a minimal environment can still find it.
 
 ## What the tests cover
 
-The five shared scenarios run against all three targets. The `close` scenario runs
+The five shared scenarios run against all four targets. The `close` scenario runs
 against authenticated and password-less v6, session recovery runs against
-authenticated v6, and the wrong-token scenario runs against v5, for 19 cases in total.
+authenticated v6, and the four credential scenarios run against both v5 lanes,
+for 31 cases in total.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |
 | `detection` | `dig example.com` for query-log data | Version detection, enabled blocking, positive summary count, wrong credential cannot add a domain; the password-less lane asserts `isPasswordless` instead |
 | `close` (v6 only) | Container-local admin observer: `GET /api/auth/sessions` | Login creates one app session; `close` revokes the app's API session and preserves pre-existing sessions. Password-less v6 creates no session. The observer's own session is excluded. |
 | `revoked v6 session recovers automatically` (authenticated v6 only) | Revoke the app session through an independent admin-authenticated `DELETE /api/auth/session/{id}` | The same service recovers without an explicit login, creates one replacement session, preserves pre-existing sessions and reuses the replacement on the next request |
+| `v5 wrong token is unauthorized` (both v5 lanes) | Wrong token; `status` is not auth-gated on Web < v5.18 | On `v5`, `checkStatus()` throws `.unauthorized`; on `v5-legacy` it succeeds and reports enabled, documenting the ungated endpoint (PED-8). The full `addServer` path throws `.unauthorized` on both and persists no server or credential |
+| `v5 credential probe rejects a wrong token` (both v5 lanes) | Wrong token | The production `verifyCredential()` probe (`getQueryTypes`, auth-gated on every v5 web version) throws `.unauthorized` |
+| `valid v5 credential adds the server` (both v5 lanes) | Token from the container's `setupVars.conf` | `addServer` succeeds, stores one v5 server and one credential; deleting the server clears both |
+| `v5 re-authentication verifies the token` (both v5 lanes) | A saved server | `verifyCredential(id:credential:)` returns `false` for the valid token and throws `.unauthorized` for a wrong token, without changing the saved server or credential |
 | `domains` | CLI: allow, deny, IDN and regex entries | Exact lists contain the seeded entries; regex stays out of them; add with comment, duplicate add, delete twice; the CLI lists agree after add and delete |
 | `blocking` | CLI deny entries | DNS oracle: a denied domain resolves to `0.0.0.0` while blocking is enabled, stops doing so while disabled, and does so again after enable and after a 10-second timed disable |
 | `managed unblock` | CLI deny for `unblock.holeberry.test`; Compose maps it to `192.0.2.123` locally | DNS changes from blocked to the exact local IP during a 20-second allowance, then back to blocked after expiry; the ownership comment and local record exist, then disappear with the allowance; a pre-existing allowance keeps its comment |
@@ -118,7 +126,7 @@ The split is deliberate:
 
 ## How the fixtures work
 
-`Containers/compose.yml` runs three Pi-holes plus a `python:3.13-alpine` server that serves
+`Containers/compose.yml` runs four Pi-holes plus a `python:3.13-alpine` server that serves
 `Containers/fixtures/hosts`, which contains `0.0.0.0 gravity.holeberry.test`. `just integration-up`
 registers that URL as the only enabled adlist and rebuilds gravity on every
 lane, so the gravity test does not depend on public blocklists. DNS queries are
@@ -149,11 +157,15 @@ The password-less lane uses `FTLCONF_webserver_api_password: ""`; an empty
 string is a real empty password, while omitting the key means unset. Its
 `/api/auth` response reports `"message":"no password set"`.
 
-All containers, the network and the three volumes use the fixed Compose project
+All containers, the network and the four volumes use the fixed Compose project
 `holeberry-integration`. `just integration-down` removes only that project.
 
 ## Limitations
 
+- `v5-legacy` pins Pi-hole Web v5.17 (`pihole/pihole:2022.11.2`), where `api.php?status`
+  answers for any token. Production `verifyCredential()` probes the auth-gated
+  `getQueryTypes` endpoint instead, so the wrong-token add and re-authentication
+  cases still reject it.
 - v5 uses a static API token and has no server-side API session to revoke, so the `close` scenario runs on v6 only.
 - The suite is serialized: blocking state, lists and gravity are shared server
   state.

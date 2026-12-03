@@ -20,6 +20,7 @@ struct IntegrationSupportTests {
       for: target,
       environment: [
         "HOLEBERRY_V5_URL": "http://localhost:19085",
+        "HOLEBERRY_V5_LEGACY_URL": "http://localhost:19088",
         "HOLEBERRY_V6_URL": "https://localhost:19086/api",
         "HOLEBERRY_V6_OPEN_URL": "http://localhost:19087"
       ]
@@ -27,6 +28,8 @@ struct IntegrationSupportTests {
     switch target {
     case .v5:
       #expect(url.absoluteString == "http://localhost:19085")
+    case .v5Legacy:
+      #expect(url.absoluteString == "http://localhost:19088")
     case .v6:
       #expect(url.absoluteString == "https://localhost:19086/api")
     case .v6Open:
@@ -40,6 +43,8 @@ struct IntegrationSupportTests {
     switch target {
     case .v5:
       #expect(url.absoluteString == "http://127.0.0.1:18085")
+    case .v5Legacy:
+      #expect(url.absoluteString == "http://127.0.0.1:18088")
     case .v6:
       #expect(url.absoluteString == "http://127.0.0.1:18086")
     case .v6Open:
@@ -55,6 +60,7 @@ struct IntegrationSupportTests {
   @Test("A single lane parses to one target")
   func parseSelectionSingleLane() throws {
     #expect(try IntegrationEnvironment.parseSelection("v5") == [.v5])
+    #expect(try IntegrationEnvironment.parseSelection("v5-legacy") == [.v5Legacy])
   }
 
   @Test("A lane subset keeps declaration order and trims whitespace")
@@ -62,13 +68,16 @@ struct IntegrationSupportTests {
     #expect(try IntegrationEnvironment.parseSelection("v5,v6-open") == [.v5, .v6Open])
     #expect(try IntegrationEnvironment.parseSelection(" v5 , v6 ") == [.v5, .v6])
     #expect(try IntegrationEnvironment.parseSelection("v6-open, v5") == [.v5, .v6Open])
+    #expect(try IntegrationEnvironment.parseSelection("v5-legacy, v5") == [.v5, .v5Legacy])
     #expect(try IntegrationEnvironment.parseSelection("v5,") == [.v5])
   }
 
   @Test("A delimiter-only selection is rejected", arguments: [",", ",,,", " , "])
   func parseSelectionRejectsDelimiterOnly(raw: String) {
     let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-    #expect(throws: IntegrationLaneError.unknownLane(name: name, valid: ["v5", "v6", "v6-open"])) {
+    #expect(
+      throws: IntegrationLaneError.unknownLane(name: name, valid: ["v5", "v5-legacy", "v6", "v6-open"])
+    ) {
       try IntegrationEnvironment.parseSelection(raw)
     }
   }
@@ -84,10 +93,13 @@ struct IntegrationSupportTests {
       _ = try IntegrationEnvironment.parseSelection("v7")
       Issue.record("v7 must not parse as a lane")
     } catch {
-      #expect(error as? IntegrationLaneError == .unknownLane(name: "v7", valid: ["v5", "v6", "v6-open"]))
+      #expect(
+        error as? IntegrationLaneError
+          == .unknownLane(name: "v7", valid: ["v5", "v5-legacy", "v6", "v6-open"])
+      )
       let description = error.localizedDescription
       #expect(description.contains("v7"))
-      #expect(description.contains("v5, v6, v6-open"))
+      #expect(description.contains("v5, v5-legacy, v6, v6-open"))
     }
   }
 
@@ -104,7 +116,10 @@ struct IntegrationSupportTests {
 
   @Test("Validation rejects an unknown lane")
   func validateSelectionRejectsUnknownLane() {
-    #expect(throws: IntegrationLaneError.unknownLane(name: "v7", valid: ["v5", "v6", "v6-open"])) {
+    #expect(
+      throws: IntegrationLaneError.unknownLane(
+        name: "v7", valid: ["v5", "v5-legacy", "v6", "v6-open"])
+    ) {
       try IntegrationEnvironment.validateSelection(
         environment: [IntegrationEnvironment.targetsKey: "v7"]
       )
@@ -114,7 +129,7 @@ struct IntegrationSupportTests {
   @Test("Validation accepts a lane subset")
   func validateSelectionAcceptsSubset() throws {
     try IntegrationEnvironment.validateSelection(
-      environment: [IntegrationEnvironment.targetsKey: "v5,v6-open"]
+      environment: [IntegrationEnvironment.targetsKey: "v5,v5-legacy,v6-open"]
     )
   }
 

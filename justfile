@@ -7,7 +7,7 @@ compose := "docker compose --file " + integration + "/Containers/compose.yml"
 default:
     @just --list
     @echo
-    @echo "Tip: run one Pi-hole lane (v5, v6, v6-open) instead of all three:"
+    @echo "Tip: run one Pi-hole lane (v5, v5-legacy, v6, v6-open) instead of all four:"
     @echo "  just integration-up v5"
     @echo "  just integration-test v5"
     @echo "  just integration-down"
@@ -23,9 +23,9 @@ integration-up lane="all":
 
     lane="{{ lane }}"
     case "$lane" in
-      v5|v6|v6-open|all) ;;
+      v5|v5-legacy|v6|v6-open|all) ;;
       *)
-        echo "Unknown lane: $lane. Valid lanes: v5, v6, v6-open, all." >&2
+        echo "Unknown lane: $lane. Valid lanes: v5, v5-legacy, v6, v6-open, all." >&2
         exit 1
         ;;
     esac
@@ -55,25 +55,28 @@ integration-up lane="all":
 
     case "$lane" in
       v5) wait_for_http http://127.0.0.1:18085 ;;
+      v5-legacy) wait_for_http http://127.0.0.1:18088 ;;
       v6) wait_for_http http://127.0.0.1:18086 ;;
       v6-open) wait_for_http http://127.0.0.1:18087 ;;
       all)
         wait_for_http http://127.0.0.1:18085
+        wait_for_http http://127.0.0.1:18088
         wait_for_http http://127.0.0.1:18086
         wait_for_http http://127.0.0.1:18087
         ;;
     esac
 
     seed_v5_gravity() {
+      local service="$1"
       # Replace the default blocklists with the local fixture.
-      {{ compose }} exec -T pihole-v5 sqlite3 /etc/pihole/gravity.db <<'SQL'
+      {{ compose }} exec -T "$service" sqlite3 /etc/pihole/gravity.db <<'SQL'
     UPDATE adlist SET enabled = 0;
     DELETE FROM adlist WHERE address = 'http://fixture:8080/hosts';
     INSERT INTO adlist (address, enabled, comment)
     VALUES ('http://fixture:8080/hosts', 1, 'holeberry integration fixture');
     SQL
-      {{ compose }} exec -T pihole-v5 pihole -g
-      {{ compose }} exec -T pihole-v5 pihole restartdns
+      {{ compose }} exec -T "$service" pihole -g
+      {{ compose }} exec -T "$service" pihole restartdns
     }
 
     seed_v6_gravity() {
@@ -88,7 +91,10 @@ integration-up lane="all":
     }
 
     if [[ "$lane" == "v5" || "$lane" == "all" ]]; then
-      seed_v5_gravity
+      seed_v5_gravity pihole-v5
+    fi
+    if [[ "$lane" == "v5-legacy" || "$lane" == "all" ]]; then
+      seed_v5_gravity pihole-v5-legacy
     fi
     if [[ "$lane" == "v6" || "$lane" == "all" ]]; then
       seed_v6_gravity pihole-v6
@@ -100,9 +106,10 @@ integration-up lane="all":
     if [[ "$lane" == "all" ]]; then
       cat <<'EOF'
     Pi-hole integration containers are ready.
-      v5:      http://127.0.0.1:18085
-      v6:      http://127.0.0.1:18086 (password: holeberry-integration)
-      v6-open: http://127.0.0.1:18087 (password: none)
+      v5:        http://127.0.0.1:18085
+      v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)
+      v6:        http://127.0.0.1:18086 (password: holeberry-integration)
+      v6-open:   http://127.0.0.1:18087 (password: none)
     Run the suite:
       just integration-test
     Stop and remove the containers and volumes:
@@ -111,9 +118,10 @@ integration-up lane="all":
     else
       echo "Pi-hole integration container is ready."
       case "$lane" in
-        v5) echo "  v5:      http://127.0.0.1:18085" ;;
-        v6) echo "  v6:      http://127.0.0.1:18086 (password: holeberry-integration)" ;;
-        v6-open) echo "  v6-open: http://127.0.0.1:18087 (password: none)" ;;
+        v5) echo "  v5:        http://127.0.0.1:18085" ;;
+        v5-legacy) echo "  v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)" ;;
+        v6) echo "  v6:        http://127.0.0.1:18086 (password: holeberry-integration)" ;;
+        v6-open) echo "  v6-open:   http://127.0.0.1:18087 (password: none)" ;;
       esac
       echo "Run the suite:"
       echo "  just integration-test $lane"
@@ -121,7 +129,7 @@ integration-up lane="all":
       echo "  just integration-down"
     fi
 
-# Run the 19 opt-in cases against the running containers.
+# Run the 31 opt-in cases against the running containers.
 integration-test lane="all":
     TZ=UTC HOLEBERRY_INTEGRATION=1 HOLEBERRY_INTEGRATION_TARGETS='{{ lane }}' swift test --package-path Packages/HoleberryCore --filter HoleberryCoreIntegrationTests
 

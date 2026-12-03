@@ -37,6 +37,11 @@ final class IntegrationKeychain: KeychainManaging, @unchecked Sendable {
   var storedCount: Int {
     credentials.count
   }
+
+  /// The stored credential for a server, without touching the real Keychain.
+  func credential(for serverID: UUID) -> String? {
+    credentials[serverID]
+  }
 }
 
 /// Preserves the test failure when cleanup also fails.
@@ -111,8 +116,8 @@ final class IntegrationContext {
 
     let credential: String
     switch target {
-    case .v5:
-      credential = try await cli.v5Token()
+    case .v5, .v5Legacy:
+      credential = try await cli.v5Token(on: target.container)
     case .v6:
       credential = IntegrationEnvironment.v6Password
     case .v6Open:

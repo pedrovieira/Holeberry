@@ -20,6 +20,26 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Web v5.17: `api.php?status` is not auth-gated before v5.18 (PED-8).
+  pihole-v5-legacy:
+    image: pihole/pihole:2022.11.2
+    environment:
+      TZ: UTC
+      WEBPASSWORD: holeberry-integration
+      DNSMASQ_LISTENING: all
+      # Gravity is built explicitly by `up` from the local fixture adlist.
+      SKIPGRAVITYONBOOT: "1"
+    ports:
+      - "127.0.0.1:18088:80"
+    extra_hosts:
+      - "unblock.holeberry.test:192.0.2.123"
+    volumes:
+      - pihole-v5-legacy-data:/etc/pihole
+    depends_on:
+      fixture:
+        condition: service_healthy
+    restart: "no"
+
   pihole-v6:
     image: pihole/pihole:2026.11.0
     environment:
@@ -83,5 +103,6 @@ services:
 
 volumes:
   pihole-v5-data:
+  pihole-v5-legacy-data:
   pihole-v6-data:
   pihole-v6-open-data:
