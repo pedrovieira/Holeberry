@@ -2,10 +2,10 @@ import Combine
 import Foundation
 import HoleberryCore
 
-/// Configurable mock implementing `PiholeServerManaging` with stub injection and
+/// Configurable mock implementing `ServerOperating` with stub injection and
 /// call-count tracking.
 @MainActor
-public final class MockPiholeServerManager: PiholeServerManaging {
+public final class MockServerOperator: ServerOperating {
   @Published public var servers: [ServerConfig] = []
   public var serversPublisher: Published<[ServerConfig]>.Publisher { $servers }
 

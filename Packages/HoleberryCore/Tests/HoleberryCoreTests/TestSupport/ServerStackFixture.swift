@@ -9,7 +9,7 @@ import HoleberryCoreTestSupport
 struct ServerStack {
   let registry: ServerRegistry
   let lifecycle: ServerLifecycleCoordinator
-  let operations: FleetOperations
+  let operations: ServerOperator
   let unblocks: DomainUnblockService
 }
 
@@ -41,7 +41,7 @@ func makeServerStack(
   return ServerStack(
     registry: registry,
     lifecycle: lifecycle,
-    operations: FleetOperations(registry: registry, connections: connections),
+    operations: ServerOperator(registry: registry, connections: connections),
     unblocks: DomainUnblockService(registry: registry)
   )
 }

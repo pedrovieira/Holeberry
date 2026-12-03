@@ -41,7 +41,7 @@ public final class LiveGravityUpdater: GravityUpdating {
   private var operationInFlight = false
 
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "gravity")
-  private let manager: any PiholeServerManaging
+  private let serverOperator: any ServerOperating
   private let sleep: (TimeInterval) async throws -> Void
   /// Hard cap: URLSession's timeout is idle-only. Above the v6 request's 900s
   /// timeout, so the watchdog catches only slow-but-alive streams.
@@ -50,11 +50,11 @@ public final class LiveGravityUpdater: GravityUpdating {
   private static let gravityVerificationDelay: TimeInterval = 2
 
   public init(
-    manager: any PiholeServerManaging,
+    serverOperator: any ServerOperating,
     sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
     gravityTriggerTimeout: TimeInterval = 16 * 60
   ) {
-    self.manager = manager
+    self.serverOperator = serverOperator
     self.sleep = sleep
     self.gravityTriggerTimeout = gravityTriggerTimeout
   }
@@ -65,11 +65,11 @@ public final class LiveGravityUpdater: GravityUpdating {
     operationInFlight = true
     defer { operationInFlight = false }
 
-    let serverIDs = Set(manager.servers.map(\.id))
+    let serverIDs = Set(serverOperator.servers.map(\.id))
     guard !serverIDs.isEmpty else { return [:] }
 
     // Fresh before-snapshot
-    let beforeSummaries = (await manager.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
+    let beforeSummaries = (await serverOperator.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
 
     isUpdating = true
     defer { isUpdating = false }
@@ -98,7 +98,7 @@ public final class LiveGravityUpdater: GravityUpdating {
     }
 
     // Re-fetch summaries so outcomes compare against post-run data.
-    var afterSummaries = (await manager.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
+    var afterSummaries = (await serverOperator.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
 
     // FTL can lag; re-check once after a short delay when movement isn't confirmed.
     if needsGravityRecheck(
@@ -107,7 +107,7 @@ public final class LiveGravityUpdater: GravityUpdating {
       afterSummaries: afterSummaries
     ) {
       try? await sleep(Self.gravityVerificationDelay)
-      let refreshed = (await manager.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
+      let refreshed = (await serverOperator.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
       for (id, summary) in refreshed {
         afterSummaries[id] = summary
       }
@@ -175,8 +175,8 @@ public final class LiveGravityUpdater: GravityUpdating {
   ) async -> [UUID: Result<Void, PiholeError>] {
     do {
       return try await withThrowingTaskGroup(of: [UUID: Result<Void, PiholeError>].self) { group in
-        // Via `self` so the non-Sendable manager stays off the `@Sendable` child.
-        group.addTask { await self.manager.updateGravity(scope: .all) }
+        // Via `self` so the non-Sendable operations object stays off the `@Sendable` child.
+        group.addTask { await self.serverOperator.updateGravity(scope: .all) }
         group.addTask {
           try await self.sleepForGravityTimeout(timeout)
           throw PiholeError.unknown(

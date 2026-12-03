@@ -67,14 +67,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       WidgetCenter.shared.reloadAllTimelines()
     }
   }()
-  private lazy var fleetOperations = FleetOperations(registry: serverRegistry, connections: connectionStore)
+  private lazy var serverOperator = ServerOperator(registry: serverRegistry, connections: connectionStore)
   private lazy var domainUnblocks = DomainUnblockService(registry: serverRegistry)
   private lazy var localIPResolver = LocalIPAddressResolver()
   private lazy var dnsServerResolver = EffectiveDNSServerResolver()
   private lazy var pollScheduler = TaskPollScheduler()
-  private lazy var gravityUpdater = LiveGravityUpdater(manager: fleetOperations)
+  private lazy var gravityUpdater = LiveGravityUpdater(serverOperator: serverOperator)
   private lazy var statusPoller = ServerStatusPoller(
-    manager: fleetOperations,
+    serverOperator: serverOperator,
     networkInterface: localIPResolver,
     pollingInterval: 30,
     scheduler: pollScheduler,
@@ -194,7 +194,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     menuBarController = MenuBarController(
       timerManager: timerManager,
-      serverManager: fleetOperations,
+      serverOperator: serverOperator,
       domainUnblocker: domainUnblocks,
       reachability: reachability,
       statusMonitor: statusPoller,

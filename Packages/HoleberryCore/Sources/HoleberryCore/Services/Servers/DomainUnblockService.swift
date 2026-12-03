@@ -8,7 +8,7 @@ import OSLog
 @MainActor
 public final class DomainUnblockService: DomainUnblocking {
   private let registry: ServerRegistry
-  private let executor: FleetExecutor
+  private let executor: ServerOperationExecutor
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "domain-unblock")
   private struct UnblockKey: Hashable {
     let serverID: UUID
@@ -18,7 +18,7 @@ public final class DomainUnblockService: DomainUnblocking {
 
   public init(registry: ServerRegistry) {
     self.registry = registry
-    self.executor = FleetExecutor(registry: registry)
+    self.executor = ServerOperationExecutor(registry: registry)
   }
 
   /// Unblock a domain on all servers, preserving per-server changes, skips, and errors.
@@ -28,7 +28,7 @@ public final class DomainUnblockService: DomainUnblocking {
   ) async -> [UUID: Result<DomainUnblockOutcome, any Error>] {
     let identity = PiholeDomain.identity(domain)
     let stripped = identity.hasPrefix("www.") ? String(identity.dropFirst(4)) : identity
-    // Keep each server's original error: FleetExecutor wraps non-PiholeError
+    // Keep each server's original error: ServerOperationExecutor wraps non-PiholeError
     // values, but callers observe the raw error (including CancellationError).
     let results = await executor.run(.all) { service -> Result<DomainUnblockOutcome, any Error> in
       do {
