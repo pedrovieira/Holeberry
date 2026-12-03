@@ -1,5 +1,26 @@
 import Foundation
 
+enum V5QueryStatus: String, CaseIterable {
+  case gravity = "1"
+  case wildcard = "4"
+  case exactBlocklist = "5"
+  case regexBlocklist = "6"
+
+  /// Status codes that indicate a query was blocked.
+  static let blocked: Set<String> = Set(V5QueryStatus.allCases.map(\.rawValue))
+}
+
+/// A v5 status reply. `FTLnotrunning` is the wire spelling for a stopped FTL daemon.
+struct V5StatusResponse: Decodable {
+  let status: String?
+  let ftlNotRunning: Bool?
+
+  enum CodingKeys: String, CodingKey {
+    case status
+    case ftlNotRunning = "FTLnotrunning"
+  }
+}
+
 /// `/admin/api.php?list=…` response — v5 wraps the domain rows in a `data` array.
 struct V5DomainsResponse: Decodable {
   let data: [DomainEntry]
@@ -43,6 +64,26 @@ struct V5GravityLastUpdated: Decodable {
     case fileExists = "file_exists"
     case absolute
   }
+}
+
+/// A v5 credential probe reply. `querytypes` exists only when the token passes;
+/// it can be an object or an empty array, so its contents are not decoded.
+/// `error` carries an FTL failure that the web layer reports with HTTP 200.
+struct V5CredentialProbeResponse: Decodable {
+  let querytypes: V5PresentJSONValue?
+  let ftlNotRunning: Bool?
+  let error: String?
+
+  enum CodingKeys: String, CodingKey {
+    case querytypes
+    case ftlNotRunning = "FTLnotrunning"
+    case error
+  }
+}
+
+/// Decodes any JSON value. Used only to detect that a key is present.
+struct V5PresentJSONValue: Decodable {
+  init(from decoder: any Decoder) throws {}
 }
 
 /// `/admin/api.php?getAllQueries` response. The web layer wraps the rows

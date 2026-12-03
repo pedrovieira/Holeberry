@@ -1,27 +1,6 @@
 import Foundation
 import OSLog
 
-private enum V5QueryStatus: String, CaseIterable {
-  case gravity = "1"
-  case wildcard = "4"
-  case exactBlocklist = "5"
-  case regexBlocklist = "6"
-
-  /// Status codes that indicate a query was blocked.
-  static let blocked: Set<String> = Set(V5QueryStatus.allCases.map(\.rawValue))
-}
-
-/// A v5 status reply. `FTLnotrunning` is the wire spelling for a stopped FTL daemon.
-private struct V5StatusResponse: Decodable {
-  let status: String?
-  let ftlNotRunning: Bool?
-
-  enum CodingKeys: String, CodingKey {
-    case status
-    case ftlNotRunning = "FTLnotrunning"
-  }
-}
-
 /// Pi-hole v5 API implementation using static token auth and query-string endpoints.
 public final class PiholeV5Service: PiholeAPIProviding {
   // MARK: - Identity & Config
@@ -65,6 +44,21 @@ public final class PiholeV5Service: PiholeAPIProviding {
   public func close() async {
     // v5 has no session-based auth — just tear down the session
     session.invalidateAndCancel()
+  }
+
+  public func verifyCredential() async throws {
+    // One request is enough: `getQueryTypes` is auth-gated on every v5 web version,
+    // while `status` is ungated before v5.18 and adds no auth proof.
+    let response: V5CredentialProbeResponse = try await send(
+      params: ["getQueryTypes": nil], context: "Credential check")
+    if response.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
+    // AdminLTE answers HTTP 200 with an `error` message when it cannot reach FTL.
+    if let error = response.error { throw PiholeError.server(200, error) }
+    // A valid token always gets a `querytypes` key; a rejected one answers `[]`, which
+    // `throwIfAuthenticationRejected` already handles. Any other reply is unexpected.
+    guard response.querytypes != nil else {
+      throw PiholeError.unexpectedResponse("missing querytypes key")
+    }
   }
 
   public func checkStatus() async throws -> BlockingStatus {

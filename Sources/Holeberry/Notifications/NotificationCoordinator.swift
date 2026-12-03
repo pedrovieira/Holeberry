@@ -317,6 +317,8 @@ extension PiholeError {
       return "invalid server URL"
     case .decoding:
       return "response parsing"
+    case .unexpectedResponse:
+      return "unexpected response"
     case .totpRequired:
       return "2FA required"
     case .missingCredential:

@@ -16,6 +16,10 @@ class MockPiholeAPI: PiholeAPIProviding {
   var checkStatusHandler: (() async throws -> BlockingStatus)?
   private(set) var checkStatusCallCount = 0
 
+  var verifyCredentialStub: Result<Void, any Error> = .success(())
+  var verifyCredentialHandler: (() async throws -> Void)?
+  private(set) var verifyCredentialCallCount = 0
+
   var setBlockingStub: Result<Void, any Error> = .success(())
   private(set) var setBlockingCallCount = 0
   var setBlockingLastEnabled: Bool?
@@ -75,6 +79,12 @@ class MockPiholeAPI: PiholeAPIProviding {
     checkStatusCallCount += 1
     if let checkStatusHandler { return try await checkStatusHandler() }
     return try checkStatusStub.get()
+  }
+
+  func verifyCredential() async throws {
+    verifyCredentialCallCount += 1
+    if let verifyCredentialHandler { return try await verifyCredentialHandler() }
+    try verifyCredentialStub.get()
   }
 
   func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {

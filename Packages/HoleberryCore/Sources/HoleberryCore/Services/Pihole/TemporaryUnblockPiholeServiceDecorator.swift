@@ -142,6 +142,10 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
     cancelRecords(for: identity)
   }
 
+  public func verifyCredential() async throws {
+    try await withClient { try await $0.verifyCredential() }
+  }
+
   public func checkStatus() async throws -> BlockingStatus {
     try await withClient { try await $0.checkStatus() }
   }
