@@ -41,7 +41,8 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   private var expiryTasks: [String: Task<Void, Never>] = [:]
   private var retryTasks: [String: Task<Void, Never>] = [:]
   private var reconcileTask: Task<Void, Never>?
-  /// Set by `close()`. Background work stops for good; later saves are ignored.
+  /// Set by `close()`. Background work stops for good; a user call that finishes
+  /// later still saves its outcome for the next launch.
   private var isClosed = false
   // A present key holds the domain across network awaits, with FIFO waiters.
   private var domainWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
@@ -177,8 +178,9 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   /// flight, and waits for closes already started for replaced clients.  An
   /// in-flight call on a retired client may fail after this.
   ///
-  /// Close is final: pending expiry, retry, and reconciliation work is cancelled,
-  /// and later record saves are ignored. Repeated calls are no-ops.
+  /// Close is final: pending expiry, retry, and reconciliation work is cancelled.
+  /// A user call that completes after close still records its outcome for the next
+  /// launch. Repeated calls are no-ops.
   public func close() async {
     guard !isClosed else { return }
     isClosed = true
@@ -342,7 +344,6 @@ public final class TemporaryUnblockPiholeServiceDecorator: PiholeServiceProvidin
   }
 
   private func saveRecords() {
-    guard !isClosed else { return }
     storage.saveTemporaryUnblocks(activeRecords, for: wrapped.id)
   }
 

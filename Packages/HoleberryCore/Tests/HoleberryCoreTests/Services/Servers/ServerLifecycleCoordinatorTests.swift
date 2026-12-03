@@ -910,6 +910,49 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.servers.first?.id == saved.id)
   }
 
+  @Test("closeAll during an in-flight add rejects the add and closes the candidate")
+  func closeAllDuringAddRejectsAdd() async {
+    var changes = 0
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      persistentChangeHandler: { changes += 1 }
+    )
+    let gate = CallGate()
+    let candidate = MockPiholeService(url: "http://new.local", version: .v6)
+    candidate.checkStatusHandler = {
+      await gate.wait()
+      return .enabled
+    }
+    serviceFactory.buildServiceStub = candidate
+    defer { gate.releaseAll() }
+
+    let add = Task {
+      try await stack.lifecycle.addServer(label: "New", url: "http://new.local", credential: "secret")
+    }
+    await waitUntil { gate.waitingCount == 1 }
+
+    await stack.lifecycle.closeAll()
+    gate.releaseAll()
+
+    let error = await #expect(throws: HoleberryError.self) {
+      try await add.value
+    }
+    await settle()
+
+    #expect(error == .storageUnavailable)
+    #expect(candidate.checkStatusCallCount == 1)
+    #expect(candidate.closeCallCount == 1, "the half-added service must close")
+    #expect(stack.registry.servers.isEmpty)
+    #expect(stack.registry.snapshot(.all).isEmpty, "no handle may be attached")
+    #expect(storage.servers.isEmpty)
+    #expect(storage.saveServersCallCount == 0)
+    #expect(storage.credentials.isEmpty)
+    #expect(storage.saveCredentialCallCount == 0)
+    #expect(changes == 0)
+  }
+
   @Test("concurrent adds cannot exceed the limit")
   func concurrentAddsCannotExceedLimit() async throws {
     let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)

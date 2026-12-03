@@ -240,6 +240,16 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     var domains: [String] = []
   }
 
+  /// State captured when a follow-up user call enters the wrapped client. The
+  /// expiry task has already returned by then; the follow-up call's own writes
+  /// have not happened yet.
+  private final class ExpiryStateSnapshot: @unchecked Sendable {
+    var secondDeleteEntered = false
+    var postedDomains: [String] = []
+    var saveCallCount = 0
+    var storedRecords: [TempUnblockRecord] = []
+  }
+
   @Test("Auto-expiry posts domainUnblockExpired")
   func autoExpiryPostsNotification() async throws {
     let mock = MockPiholeAPI()
@@ -535,6 +545,134 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(
       store.loadTemporaryUnblocks(for: mock.id) == [record],
       "reconciliation must not drop records after close")
+  }
+
+  @Test("a user unblock that finishes after close still records its outcome")
+  func unblockFinishingAfterCloseSavesRecord() async throws {
+    let mock = MockPiholeAPI(version: .v5)
+    let store = MockTempUnblockStore()
+    let addGate = CallGate()
+    let expiryGate = CallGate()
+    mock.addDomainHandler = { _, _, _ in
+      await addGate.wait()
+      return .added
+    }
+    mock.getDomainStub = .success(
+      DomainEntry(id: 1, domain: "late.com", type: 0, comment: "uuid-late"))
+    mock.deleteDomainStub = .success(())
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, storage: store, sleep: { _ in await expiryGate.wait() })
+    defer {
+      addGate.releaseAll()
+      expiryGate.releaseAll()
+    }
+
+    let unblock = Task { try await decorator.unblockDomain("late.com", duration: 300) }
+    await waitUntil { addGate.waitingCount == 1 }
+
+    await decorator.close()
+    addGate.releaseAll()
+    _ = try await unblock.value
+    await settle()
+
+    let saved = store.loadTemporaryUnblocks(for: mock.id)
+    #expect(saved.map(\.domain) == ["late.com"], "the late unblock must save its record")
+    #expect(expiryGate.waitingCount == 0, "close must not leave an expiry timer")
+    expiryGate.releaseAll()
+    await settle()
+    #expect(mock.deleteDomainCallCount == 0, "no expiry may run after close")
+
+    let restoredMock = MockPiholeAPI(id: mock.id, version: .v5)
+    restoredMock.getDomainsStub = .success([
+      DomainEntry(id: 1, domain: "late.com", type: 0, comment: saved.first?.uuid)
+    ])
+    restoredMock.getDomainStub = .success(
+      DomainEntry(id: 1, domain: "late.com", type: 0, comment: saved.first?.uuid))
+    restoredMock.deleteDomainStub = .success(())
+    let restoredExpiryGate = CallGate()
+    let restored = TemporaryUnblockPiholeServiceDecorator(
+      service: restoredMock, storage: store, sleep: { _ in await restoredExpiryGate.wait() })
+    await waitUntil { restoredMock.getDomainsCallCount == 1 }
+    #expect(
+      store.loadTemporaryUnblocks(for: mock.id).map(\.domain) == ["late.com"],
+      "a new decorator must restore the saved record")
+
+    // Release the restored expiry and wait for its final store write. The
+    // record can only be dropped by the restored decorator's expiry path.
+    await waitUntil { restoredExpiryGate.waitingCount == 1 }
+    restoredExpiryGate.releaseAll()
+    await waitUntil { store.loadTemporaryUnblocks(for: mock.id).isEmpty }
+
+    #expect(restoredMock.deleteDomainCallCount == 1, "the restored record must expire once")
+    #expect(restoredMock.deleteDomainLastDomain == "late.com")
+    #expect(
+      store.loadTemporaryUnblocks(for: mock.id).isEmpty,
+      "the restored decorator must clear the expired record")
+    await restored.close()
+  }
+
+  @Test("close during an expiry delete stops the cleanup")
+  func closeDuringExpiryDeleteStopsCleanup() async {
+    let mock = MockPiholeAPI(version: .v5)
+    let store = MockTempUnblockStore()
+    let record = TempUnblockRecord(
+      domain: "expiring.com", uuid: "uuid-expiry", startDateUTC: Date(), durationSeconds: 0.5)
+    store.saveTemporaryUnblocks([record], for: mock.id)
+    mock.getDomainsStub = .success([
+      DomainEntry(id: 1, domain: "expiring.com", type: 0, comment: nil)
+    ])
+    mock.getDomainStub = .success(
+      DomainEntry(id: 1, domain: "expiring.com", type: 0, comment: "uuid-expiry"))
+    let deleteGate = CallGate()
+    let snapshot = ExpiryStateSnapshot()
+    let center = NotificationCenter()
+    let posted = PostedDomainsBox()
+    let token = center.addObserver(forName: .domainUnblockExpired, object: nil, queue: nil) { notification in
+      if let domain = notification.userInfo?["domain"] as? String {
+        posted.domains.append(domain)
+      }
+    }
+    mock.deleteDomainHandler = { _, _ in
+      // The expiry call is the first one and parks. A later call only starts
+      // after the expiry task released the domain gate, so capturing here sees
+      // every expiry side effect and none of the later call's own writes.
+      guard mock.deleteDomainCallCount > 1 else {
+        await deleteGate.wait()
+        return
+      }
+      snapshot.secondDeleteEntered = true
+      snapshot.postedDomains = posted.domains
+      snapshot.saveCallCount = store.saveTemporaryUnblocksCallCount
+      snapshot.storedRecords = store.loadTemporaryUnblocks(for: mock.id)
+    }
+    defer {
+      center.removeObserver(token)
+      deleteGate.releaseAll()
+    }
+
+    let decorator = TemporaryUnblockPiholeServiceDecorator(
+      service: mock, storage: store, notificationCenter: center, sleep: { _ in })
+    await waitUntil { deleteGate.waitingCount == 1 }
+
+    await decorator.close()
+    let savesAfterClose = store.saveTemporaryUnblocksCallCount
+
+    // A second user call on the same domain queues on the domain gate held by
+    // the expiry task. Its arrival at the wrapped client proves that
+    // `removeExpired` returned, so the absence assertions cannot miss late work.
+    let followUp = Task { try? await decorator.deleteDomain("expiring.com", from: .allow) }
+    await waitUntil { decorator.domainWaiterCount(for: "expiring.com") == 1 }
+    deleteGate.releaseAll()
+    await followUp.value
+
+    #expect(snapshot.secondDeleteEntered, "the follow-up call must reach the wrapped client")
+    #expect(snapshot.postedDomains.isEmpty, "close must suppress the expiry notification")
+    #expect(
+      snapshot.saveCallCount == savesAfterClose,
+      "close must stop the expiry from writing records")
+    #expect(
+      snapshot.storedRecords == [record],
+      "the expired-looking record must stay for the next launch")
   }
 
   @Test("identity delegates to wrapped service")
