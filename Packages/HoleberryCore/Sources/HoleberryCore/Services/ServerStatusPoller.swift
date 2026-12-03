@@ -146,7 +146,7 @@ public final class ServerStatusPoller: ObservableObject {
     // Invalidate any in-flight status fetch so a manual toggle can't be
     // misattributed as an automatic re-enable.
     blockingChangeGeneration += 1
-    let results = await manager.setBlocking(enabled: enabled, duration: duration)
+    let results = await manager.setBlocking(enabled: enabled, duration: duration, scope: .all)
     for (id, success) in results {
       if success {
         let status: BlockingStatus = enabled ? .enabled : .disabled(remainingSeconds: duration)
@@ -171,7 +171,7 @@ public final class ServerStatusPoller: ObservableObject {
 
   /// Triggers a gravity update on all servers via the injected
   /// `gravityUpdater` and reports per-server outcomes. The funnel for gravity
-  /// updates — prefer this over calling `manager.updateGravity()` directly.
+  /// updates — prefer this over calling `manager.updateGravity(scope:)` directly.
   @discardableResult
   public func applyGravityUpdate() async -> [UUID: GravityUpdateOutcome] {
     await gravityUpdater.applyUpdate()

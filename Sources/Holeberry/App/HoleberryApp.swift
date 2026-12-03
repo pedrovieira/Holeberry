@@ -53,13 +53,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var urlSessionFactory = ConcreteURLSessionFactory()
   private lazy var connectionStore: any ConnectionStoring = appStorage.storage ?? UnavailableConnectionStore()
   private lazy var serverRegistry = ServerRegistry()
-  private lazy var clientBuilder = ClientBuilder(factory: serviceFactory, urlSessionFactory: urlSessionFactory)
   private lazy var serverLifecycle: ServerLifecycleCoordinator = {
     let writesSharedStore = appStorage.status == .shared
     return ServerLifecycleCoordinator(
       registry: serverRegistry,
       connections: connectionStore,
-      builder: clientBuilder,
+      serviceFactory: serviceFactory,
+      urlSessionFactory: urlSessionFactory,
       versionDetector: versionDetector,
       allowsServerChanges: appStorage.status != .recovery
     ) {

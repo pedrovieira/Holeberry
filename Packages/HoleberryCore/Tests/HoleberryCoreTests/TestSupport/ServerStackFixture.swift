@@ -28,7 +28,8 @@ func makeServerStack(
   let lifecycle = ServerLifecycleCoordinator(
     registry: registry,
     connections: connections,
-    builder: ClientBuilder(factory: serviceFactory, urlSessionFactory: urlSessionFactory),
+    serviceFactory: serviceFactory,
+    urlSessionFactory: urlSessionFactory,
     versionDetector: versionDetector,
     allowsServerChanges: allowsServerChanges,
     persistentChangeHandler: persistentChangeHandler

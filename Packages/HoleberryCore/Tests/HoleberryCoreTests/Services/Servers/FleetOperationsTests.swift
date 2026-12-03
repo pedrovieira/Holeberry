@@ -205,21 +205,6 @@ struct FleetOperationsTests {
     #expect(serviceB.updateGravityCallCount == 1)
   }
 
-  @Test("The default protocol shapes target every server")
-  func defaultScopeIsAll() async {
-    let stack = makeStackWithTwoServers()
-
-    let blocking = await stack.operations.setBlocking(enabled: false, duration: nil)
-    let gravity = await stack.operations.updateGravity()
-
-    #expect(Set(blocking.keys) == [serviceA.id, serviceB.id])
-    #expect(Set(gravity.keys) == [serviceA.id, serviceB.id])
-    #expect(serviceA.setBlockingCallCount == 1)
-    #expect(serviceB.setBlockingCallCount == 1)
-    #expect(serviceA.updateGravityCallCount == 1)
-    #expect(serviceB.updateGravityCallCount == 1)
-  }
-
   @Test("An unknown blocking target fails without calling any server")
   func setBlockingUnknownServerReturnsFalse() async {
     let stack = makeStackWithTwoServers()
@@ -286,7 +271,7 @@ struct FleetOperationsTests {
     )
     v6Service.updateGravityStub = .success(())
 
-    let results = await stack.operations.updateGravity()
+    let results = await stack.operations.updateGravity(scope: .all)
 
     #expect(results.count == 1)
     guard case .success = results[v6ID] else {
@@ -307,7 +292,7 @@ struct FleetOperationsTests {
     let v6ID = try #require(stack.registry.servers.first?.id)
     service.updateGravityStub = .failure(PiholeError.network("down"))
 
-    let results = await stack.operations.updateGravity()
+    let results = await stack.operations.updateGravity(scope: .all)
 
     guard case .failure(let error) = results[v6ID] else {
       Issue.record("expected failure, got \(String(describing: results[v6ID]))")

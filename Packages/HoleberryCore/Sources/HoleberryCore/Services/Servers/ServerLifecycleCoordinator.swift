@@ -10,6 +10,7 @@ import OSLog
 public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let registry: ServerRegistry
   let connections: any ConnectionStoring
+  let serviceFactory: any PiholeServiceFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
   private let allowsServerChanges: Bool
@@ -26,7 +27,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   public init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
-    builder: ClientBuilder,
+    serviceFactory: any PiholeServiceFactory,
+    urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
@@ -34,7 +36,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   ) {
     self.registry = registry
     self.connections = connections
-    self.builder = builder
+    self.serviceFactory = serviceFactory
+    self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
     self.allowsServerChanges = allowsServerChanges
     self.maxServers = maxServers
@@ -62,7 +65,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       // offer a "Re-authenticate" affordance instead of "unreachable".
       let credential = (try? connections.readCredential(for: config.id)) ?? ""
       guard ServerConfig.validatedURL(config.url) != nil else { continue }
-      if let handle = try? builder.buildService(config: config, credential: credential) {
+      if let handle = try? builder.buildService(using: serviceFactory, config: config, credential: credential) {
         handles[config.id] = handle
       }
     }
@@ -105,7 +108,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       url: normalizedURL,
       version: version
     )
-    let service = try builder.buildService(config: config, credential: credential)
+    let service = try builder.buildService(using: serviceFactory, config: config, credential: credential)
 
     do {
       _ = try await service.checkStatus()

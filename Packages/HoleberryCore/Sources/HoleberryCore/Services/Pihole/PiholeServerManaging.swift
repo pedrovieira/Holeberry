@@ -15,13 +15,3 @@ public protocol PiholeServerManaging: ServerCatalog, Sendable {
   func updateGravity(scope: ServerScope) async -> [UUID: Result<Void, PiholeError>]
   func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain]
 }
-
-extension PiholeServerManaging {
-  public func setBlocking(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
-    await setBlocking(enabled: enabled, duration: duration, scope: .all)
-  }
-
-  public func updateGravity() async -> [UUID: Result<Void, PiholeError>] {
-    await updateGravity(scope: .all)
-  }
-}

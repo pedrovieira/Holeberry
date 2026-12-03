@@ -82,7 +82,8 @@ struct DefaultsPersistenceTests {
         serversSuite: suite,
         keychain: MockKeychainManager()
       ),
-      builder: ClientBuilder(factory: mockFactory, urlSessionFactory: MockURLSessionFactory()),
+      serviceFactory: mockFactory,
+      urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       allowsServerChanges: true
     )

@@ -101,7 +101,8 @@ struct PiholeIntegrationTests {
           serversSuite: defaults,
           keychain: keychain
         ),
-        builder: ClientBuilder(factory: factory, urlSessionFactory: ConcreteURLSessionFactory()),
+        serviceFactory: factory,
+        urlSessionFactory: ConcreteURLSessionFactory(),
         versionDetector: PiholeVersionDetector(),
         allowsServerChanges: true
       )

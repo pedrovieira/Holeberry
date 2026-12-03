@@ -3,40 +3,11 @@ import Foundation
 /// Builds a bare client or a decorated service for one server, owning the
 /// transport session for the duration of the build.
 @MainActor
-public struct ClientBuilder {
+struct ClientBuilder {
   private let urlSessionFactory: any URLSessionFactory
-  private let factory: (any PiholeServiceFactory)?
-
-  public init(factory: any PiholeServiceFactory, urlSessionFactory: any URLSessionFactory) {
-    self.factory = factory
-    self.urlSessionFactory = urlSessionFactory
-  }
 
   init(urlSessionFactory: any URLSessionFactory) {
-    self.factory = nil
     self.urlSessionFactory = urlSessionFactory
-  }
-
-  /// Builds a bare client for `config` with the factory supplied at init.
-  func buildClient(
-    config: ServerConfig,
-    credential: String
-  ) throws -> any PiholeAPIProviding {
-    guard let factory else {
-      throw PiholeError.unknown("Client builder has no service factory")
-    }
-    return try buildClient(using: factory, config: config, credential: credential)
-  }
-
-  /// Builds a decorated service for `config` with the factory supplied at init.
-  func buildService(
-    config: ServerConfig,
-    credential: String
-  ) throws -> any PiholeServiceProviding {
-    guard let factory else {
-      throw PiholeError.unknown("Client builder has no service factory")
-    }
-    return try buildService(using: factory, config: config, credential: credential)
   }
 
   /// Builds the transport for a version probe. The caller invalidates it.
