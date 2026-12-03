@@ -837,8 +837,8 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.servers.first?.label == config.label)
     #expect(stack.registry.servers.first?.label == config.label)
     #expect(stack.registry.servers.first?.hasSameConnection(as: config) == true)
-    #expect(serviceFactory.buildServiceCallCount == 1)
-    #expect(built.closeCallCount == 1)
+    #expect(serviceFactory.buildServiceCallCount == 0, "a failed save must not build a service")
+    #expect(built.closeCallCount == 0)
     #expect(changes == 0)
   }
 
@@ -861,20 +861,35 @@ struct ServerLifecycleCoordinatorTests {
     let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
     let second = ServerConfig(label: "B", url: "http://b.local", version: .v6)
     storage.servers = [first, second]
-    let session = MockURLSession()
-    let sessionFactory = MockURLSessionFactory()
-    sessionFactory.makeSessionHandler = { session }
+    var builtServices: [MockPiholeService] = []
+    serviceFactory.buildServiceHandler = { config in
+      let service = MockPiholeService(id: config.id, url: config.url, version: config.version)
+      builtServices.append(service)
+      return service
+    }
 
     let stack = makeServerStack(
       connections: storage,
       serviceFactory: serviceFactory,
-      versionDetector: versionDetector,
-      urlSessionFactory: sessionFactory
+      versionDetector: versionDetector
     )
     stack.lifecycle.start()
+    stack.lifecycle.start()
 
-    #expect(serviceFactory.buildServiceCallCount == 2)
-    #expect(session.requests.isEmpty)
+    #expect(serviceFactory.buildServiceCallCount == 2, "a second start must not rebuild a handle")
+    #expect(builtServices.count == 2)
+    for service in builtServices {
+      #expect(service.checkStatusCallCount == 0)
+      #expect(service.setBlockingCallCount == 0)
+      #expect(service.getRecentBlockedCallCount == 0)
+      #expect(service.getQuerySummaryCallCount == 0)
+      #expect(service.updateGravityCallCount == 0)
+      #expect(service.addDomainCallCount == 0)
+      #expect(service.deleteDomainCallCount == 0)
+      #expect(service.getDomainsCallCount == 0)
+      #expect(service.getDomainCallCount == 0)
+      #expect(service.closeCallCount == 0)
+    }
   }
 
   @Test("start after add changes nothing")
@@ -956,8 +971,8 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.url == "http://ok.local")
   }
 
-  @Test("edit revives a server without a handle and closes the new handle when the credential save fails")
-  func editRevivesServerWithoutHandleClosesHandleOnCredentialFailure() async {
+  @Test("edit revives a server without a handle and builds nothing when the credential save fails")
+  func editRevivesServerWithoutHandleSkipsBuildOnCredentialFailure() {
     let config = ServerConfig(label: "Broken", url: "not a url", version: .v6)
     storage.servers = [config]
     let stack = makeStack()
@@ -967,36 +982,49 @@ struct ServerLifecycleCoordinatorTests {
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: nil, url: "http://ok.local", credential: "secret")
-    await settle()
 
     #expect(updated == false)
     #expect(stack.registry.handle(for: config.id) == nil)
     #expect(stack.registry.servers.first?.url == "not a url")
-    #expect(service.closeCallCount == 1)
+    #expect(serviceFactory.buildServiceCallCount == 0, "a failed save must not build a handle")
+    #expect(service.closeCallCount == 0)
   }
 
-  @Test("a discarded handle leaves saved temporary unblocks untouched")
-  func discardedHandleLeavesSavedUnblocksUntouched() async {
+  @Test("a failed build after a successful save restores the previous credential")
+  func failedBuildRestoresPreviousCredential() {
+    let config = ServerConfig(label: "Broken", url: "not a url", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeServerStack(
+      connections: storage,
+      serviceFactory: serviceFactory,
+      versionDetector: versionDetector,
+      start: false
+    )
+    serviceFactory.buildServiceError = PiholeError.unknown("build failed")
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: nil, url: "http://ok.local", credential: "new-password")
+
+    #expect(updated == false)
+    #expect(storage.credentials[config.id] == "old-password")
+    #expect(storage.saveServersCallCount == 0)
+    #expect(stack.registry.servers.first?.url == "not a url")
+    #expect(stack.registry.handle(for: config.id) == nil)
+    #expect(storage.saveCredentialCallCount == 2, "the save and its rollback")
+  }
+
+  @Test("a failed credential save builds no handle and leaves saved temporary unblocks untouched")
+  func failedCredentialSaveLeavesSavedUnblocksUntouched() {
     let tempStore = MockTempUnblockStore()
     let config = ServerConfig(label: "Broken", url: "not a url", version: .v5)
     storage.servers = [config]
     let record = TempUnblockRecord(
       domain: "tracker.com", uuid: "uuid-discarded", startDateUTC: Date(), durationSeconds: 3600)
     tempStore.saveTemporaryUnblocks([record], for: config.id)
+    let savesBefore = tempStore.saveTemporaryUnblocksCallCount
 
-    let gate = CallGate()
-    let session = MockURLSession()
-    session.asyncHandler = { request in
-      await gate.wait()
-      guard let url = request.url,
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
-      else {
-        throw URLError(.badURL)
-      }
-      return (Data(#"{"data":[]}"#.utf8), response)
-    }
     let sessionFactory = MockURLSessionFactory()
-    sessionFactory.makeSessionHandler = { session }
     let serviceFactory = ConcretePiholeServiceFactory(
       authSessionFactory: MockAuthSessionFactory(),
       tempUnblockStore: tempStore
@@ -1012,19 +1040,12 @@ struct ServerLifecycleCoordinatorTests {
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: nil, url: "http://live.local", credential: "secret")
-    let savesAfterBuild = tempStore.saveTemporaryUnblocksCallCount
-    await settle()
-    gate.releaseAll()
-    await settle()
 
     #expect(updated == false)
-    #expect(session.invalidateAndCancelCallCount == 1, "the discarded handle must close its session")
-    #expect(
-      tempStore.loadTemporaryUnblocks(for: config.id) == [record],
-      "a discarded handle must not overwrite the saved records")
-    #expect(
-      tempStore.saveTemporaryUnblocksCallCount == savesAfterBuild,
-      "a discarded handle must not save records after close")
+    #expect(sessionFactory.makeSessionCallCount == 0, "a failed save must not build a handle")
+    #expect(tempStore.loadTemporaryUnblocksCallCount == 0, "the decorator must not be built")
+    #expect(tempStore.saveTemporaryUnblocksCallCount == savesBefore)
+    #expect(tempStore.temporaryUnblocks[config.id] == [record])
   }
 
   @Test("addServer starts the lifecycle before it reads the saved servers")
@@ -1144,11 +1165,14 @@ struct ServerLifecycleCoordinatorTests {
     }
     await waitUntil { closeGate.waitingCount == 1 }
 
+    let secondStarted = CompletionFlag()
     let secondFinished = CompletionFlag()
     let second = Task {
+      secondStarted.isSet = true
       await stack.lifecycle.closeAll()
       secondFinished.isSet = true
     }
+    await waitUntil { secondStarted.isSet }
     await settle()
     #expect(
       secondFinished.isSet == false,
@@ -1161,6 +1185,45 @@ struct ServerLifecycleCoordinatorTests {
     #expect(firstFinished.isSet)
     #expect(secondFinished.isSet)
     #expect(service.closeCallCount == 1, "the handle closes exactly once")
+  }
+
+  @Test("cancelling closeAll cancels the shared drain")
+  func cancellingCloseAllCancelsDrain() async {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    let service = MockPiholeService(id: config.id, url: config.url, version: config.version)
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+    let stack = makeStack()
+
+    let closeGate = CallGate()
+    defer { closeGate.releaseAll() }
+    let closeObservedCancellation = CompletionFlag()
+    service.closeHandler = {
+      await withTaskCancellationHandler {
+        await closeGate.wait()
+      } onCancel: {
+        Task { @MainActor in
+          closeObservedCancellation.isSet = true
+          closeGate.releaseAll()
+        }
+      }
+    }
+
+    let closeAllFinished = CompletionFlag()
+    let closeAll = Task {
+      await stack.lifecycle.closeAll()
+      closeAllFinished.isSet = true
+    }
+    await waitUntil { closeGate.waitingCount == 1 }
+
+    closeAll.cancel()
+    await waitUntil { closeAllFinished.isSet }
+
+    #expect(closeAllFinished.isSet)
+    #expect(closeObservedCancellation.isSet, "the drain must observe the caller's cancellation")
+    #expect(closeGate.waitingCount == 0)
+    #expect(service.closeCallCount == 1)
   }
 
   @Test("concurrent adds cannot exceed the limit")

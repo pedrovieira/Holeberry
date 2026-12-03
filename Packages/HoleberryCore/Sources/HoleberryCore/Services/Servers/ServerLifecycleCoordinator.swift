@@ -211,7 +211,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
   /// Closes every handle concurrently. The saved configurations stay.
   /// Shutdown is final: later edits are refused. Overlapping calls wait for the
-  /// same drain.
+  /// same drain. Cancelling the caller cancels the shared drain.
   public func closeAll() async {
     isClosing = true
     if closeAllTask == nil {
@@ -225,6 +225,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         }
       }
     }
-    await closeAllTask?.value
+    guard let drainTask = closeAllTask else { return }
+    await withTaskCancellationHandler {
+      await drainTask.value
+    } onCancel: {
+      drainTask.cancel()
+    }
   }
 }

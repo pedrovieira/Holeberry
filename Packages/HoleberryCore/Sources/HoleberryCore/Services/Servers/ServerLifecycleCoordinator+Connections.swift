@@ -87,8 +87,22 @@ extension ServerLifecycleCoordinator {
   ) -> Bool {
     var updated = config
     let newCredential: String
+    var previousCredential: String?
     if let credential {
       newCredential = credential
+      do {
+        // Capture the old credential first: a successful save followed by a
+        // failed build is rolled back to this value.
+        previousCredential = try connections.readCredential(for: updated.id)
+      } catch {
+        logger.error("Credential read failed: \(error.localizedDescription, privacy: .public)")
+        return false
+      }
+      // Persist before building: the decorator's init rewrites the stored
+      // temporary unblocks, so a discarded build must not outlive a failed save.
+      guard persistCredentialChange(credential, for: updated.id) else {
+        return false
+      }
     } else {
       do {
         // A keychain read failure must fail the edit: attaching a handle with
@@ -100,11 +114,9 @@ extension ServerLifecycleCoordinator {
       }
     }
     guard let newHandle = makeReplacementService(id: updated.id, config: updated, credential: newCredential) else {
-      return false
-    }
-
-    if let credential, !persistCredentialChange(credential, for: updated.id) {
-      Task { await newHandle.close() }
+      if credential != nil {
+        restoreCredential(previousCredential, for: updated.id)
+      }
       return false
     }
 
@@ -114,6 +126,21 @@ extension ServerLifecycleCoordinator {
     registry.update(updated)
     registry.attachHandle(newHandle, for: updated.id)
     return true
+  }
+
+  /// Restores the credential stored before a successful save whose replacement
+  /// build then failed. Best effort: the save already succeeded, so a restore
+  /// failure leaves the new credential in place.
+  func restoreCredential(_ credential: String?, for id: UUID) {
+    do {
+      if let credential {
+        try connections.saveCredential(credential, for: id)
+      } else {
+        try connections.deleteCredential(for: id)
+      }
+    } catch {
+      logger.error("Credential restore failed: \(error.localizedDescription, privacy: .public)")
+    }
   }
 
   /// Saves or clears the credential; returns false on failure.
