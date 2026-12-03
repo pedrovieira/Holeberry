@@ -8,6 +8,7 @@ import OSLog
 @MainActor
 public final class DomainUnblockService: DomainUnblocking {
   private let registry: ServerRegistry
+  private let executor: FleetExecutor
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "domain-unblock")
   private struct UnblockKey: Hashable {
     let serverID: UUID
@@ -17,36 +18,28 @@ public final class DomainUnblockService: DomainUnblocking {
 
   public init(registry: ServerRegistry) {
     self.registry = registry
+    self.executor = FleetExecutor(registry: registry)
   }
 
   /// Unblock a domain on all servers, preserving per-server changes, skips, and errors.
   private func unblockOnAllServers(
     _ domain: String,
-    duration: TimeInterval?,
-    targets: [(id: UUID, handle: (any PiholeServiceProviding)?)]
+    duration: TimeInterval?
   ) async -> [UUID: Result<DomainUnblockOutcome, any Error>] {
     let identity = PiholeDomain.identity(domain)
     let stripped = identity.hasPrefix("www.") ? String(identity.dropFirst(4)) : identity
-    return await withTaskGroup(of: (UUID, Result<DomainUnblockOutcome, any Error>).self) { group in
-      for target in targets {
-        let id = target.id
-        let svc = target.handle
-        group.addTask {
-          do {
-            guard let svc else { return (id, .failure(PiholeError.unknown("Server not found"))) }
-            let outcome = try await self.unblockOnServer(stripped, duration: duration, serverID: id, service: svc)
-            return (id, .success(outcome))
-          } catch {
-            return (id, .failure(error))
-          }
-        }
+    // Keep each server's original error: FleetExecutor wraps non-PiholeError
+    // values, but callers observe the raw error (including CancellationError).
+    let results = await executor.run(.all) { service -> Result<DomainUnblockOutcome, any Error> in
+      do {
+        let outcome = try await self.unblockOnServer(
+          stripped, duration: duration, serverID: service.id, service: service)
+        return .success(outcome)
+      } catch {
+        return .failure(error)
       }
-      var results: [UUID: Result<DomainUnblockOutcome, any Error>] = [:]
-      for await (id, result) in group {
-        results[id] = result
-      }
-      return results
     }
+    return results.mapValues { $0.mapError { $0 as any Error }.flatMap { $0 } }
   }
 
   private func unblockOnServer(
@@ -67,7 +60,7 @@ public final class DomainUnblockService: DomainUnblocking {
     let targets = registry.snapshot(.all)
     guard !targets.isEmpty else { throw PiholeError.unknown("No configured Pi-hole instance") }
 
-    let results = await unblockOnAllServers(domain, duration: duration, targets: targets)
+    let results = await unblockOnAllServers(domain, duration: duration)
     let outcomes = results.compactMapValues { try? $0.get() }
     guard !outcomes.isEmpty else {
       // The pre-await snapshot decides which failure surfaces, so a server
@@ -83,7 +76,7 @@ public final class DomainUnblockService: DomainUnblocking {
   }
 
   public func addToAllowlist(domain: String) async -> [UUID: DomainUnblockOutcome] {
-    let results = await unblockOnAllServers(domain, duration: nil, targets: registry.snapshot(.all))
+    let results = await unblockOnAllServers(domain, duration: nil)
     for (configId, result) in results {
       if case .failure(let error) = result {
         let label = registry.servers.first { $0.id == configId }?.label ?? configId.uuidString
