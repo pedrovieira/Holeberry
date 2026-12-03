@@ -100,6 +100,123 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
   }
 
+  @Test("updateServer normalizes a pasted admin URL and reconnects to the base")
+  func updateServerNormalizesAdminURLAndReconnects() {
+    let config = ServerConfig(label: "Old", url: "http://old.hole", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildClientCallCount
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Old", url: "http://new.hole/admin/settings/dhcp", credential: nil)
+
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == "http://new.hole")
+    #expect(storage.servers.first?.url == "http://new.hole")
+    #expect(
+      serviceFactory.buildClientCallCount == buildsBefore + 1,
+      "a new base URL builds a replacement client")
+    #expect(
+      serviceFactory.buildClientLastConfig?.url == "http://new.hole",
+      "the replacement client uses the normalized base URL")
+  }
+
+  @Test("updateServer treats a pasted admin URL of the same base as unchanged")
+  func updateServerSameBaseAdminURLDoesNotReconnect() {
+    let config = ServerConfig(label: "Home", url: "http://pi.hole", version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildClientCallCount
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: nil)
+
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == "http://pi.hole")
+    #expect(storage.servers.first?.url == "http://pi.hole")
+    #expect(
+      serviceFactory.buildClientCallCount == buildsBefore,
+      "the pasted admin path must not count as a URL change")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim")
+  func updateServerKeepsLegacyURLOnLabelOnlyEdit() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildClientCallCount
+
+    let updated = stack.lifecycle.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
+
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(
+      serviceFactory.buildClientCallCount == buildsBefore,
+      "an unchanged URL must not reconnect")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim on re-authentication")
+  func updateServerKeepsLegacyURLOnReauthentication() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeStack()
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Proxy", url: legacyURL, credential: "new-password")
+
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(serviceFactory.buildClientCallCount == 1, "a new credential reconnects")
+    #expect(
+      serviceFactory.buildClientLastConfig?.url == legacyURL,
+      "the rebuilt client keeps the unchanged stored URL")
+  }
+
+  @Test("updateServer ignores surrounding whitespace on an unchanged stored URL")
+  func updateServerIgnoresSurroundingWhitespace() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildClientCallCount
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Renamed", url: "  https://proxy/admin/pihole\n", credential: nil)
+
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(
+      serviceFactory.buildClientCallCount == buildsBefore,
+      "surrounding whitespace must not reconnect")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim without a loaded service")
+  func updateServerKeepsLegacyURLWithoutService() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v5)
+    storage.servers = [config]
+    serviceFactory.buildServiceError = PiholeError.unknown("service not built at start")
+    let stack = makeStack()
+    #expect(stack.registry.handle(for: config.id) == nil, "start could not build a handle")
+    serviceFactory.buildServiceError = nil
+
+    let updated = stack.lifecycle.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
+
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+  }
+
   @Test("delete server removes credential from keychain")
   func deleteServerRemovesCredential() {
     let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
@@ -168,6 +285,21 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers[0].version == .v6)
     #expect(storage.credentials[stack.registry.servers[0].id] == "secret")
     #expect(serviceFactory.buildServiceCallCount == 1)
+  }
+
+  @Test("addServer normalizes a pasted admin URL before detection and storage")
+  func addServerNormalizesAdminURL() async throws {
+    let stack = makeStack()
+
+    try await stack.lifecycle.addServer(
+      label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: "secret")
+
+    #expect(stack.registry.servers.count == 1)
+    #expect(stack.registry.servers[0].url == "http://pi.hole")
+    #expect(storage.servers.first?.url == "http://pi.hole")
+    #expect(
+      versionDetector.detectLastBaseURL?.absoluteString == "http://pi.hole",
+      "version detection must use the normalized base URL")
   }
 
   @Test("addServer accepts an empty credential for password-less instances")

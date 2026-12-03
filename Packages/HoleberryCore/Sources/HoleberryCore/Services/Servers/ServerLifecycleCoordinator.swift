@@ -88,11 +88,12 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     reservedSlots += 1
     defer { reservedSlots -= 1 }
 
-    guard ServerConfig.validatedURL(url) != nil else {
+    let normalizedURL = ServerConfig.normalizedURL(url)
+    guard ServerConfig.validatedURL(normalizedURL) != nil else {
       throw PiholeError.invalidServerURL
     }
 
-    let version = try await detectVersion(url: url)
+    let version = try await detectVersion(url: normalizedURL)
 
     guard !isClosing else {
       throw HoleberryError.storageUnavailable
@@ -101,7 +102,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let config = ServerConfig(
       label: label,
       icon: icon,
-      url: url,
+      url: normalizedURL,
       version: version
     )
     let service = try builder.buildService(config: config, credential: credential)
@@ -145,11 +146,16 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   ) -> Bool {
     start()
     guard !isClosing else { return false }
-    guard ServerConfig.validatedURL(url) != nil else { return false }
 
     guard allowsServerChanges, let current = registry.servers.first(where: { $0.id == id }) else {
       return false
     }
+
+    // Keep an unchanged URL verbatim: a label/icon edit, a re-authentication, or surrounding
+    // whitespace must not rewrite a legacy stored URL.
+    let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedURL = trimmedURL == current.url ? current.url : ServerConfig.normalizedURL(url)
+    guard ServerConfig.validatedURL(resolvedURL) != nil else { return false }
 
     let existingHandle = registry.handle(for: id)
 
@@ -157,7 +163,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       id: current.id,
       label: label ?? current.label,
       icon: icon,
-      url: url,
+      url: resolvedURL,
       version: version ?? current.version,
       connectionRevision: current.connectionRevision
     )
@@ -173,7 +179,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     }
 
     saveServers()
-    logger.info("Updated server: \(label ?? url, privacy: .public)")
+    logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true
   }
@@ -238,11 +244,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     if closeAllTask == nil {
       closeAllTask = Task { [registry] in
         await withTaskGroup(of: Void.self) { group in
-          for handle in registry.removeAllHandles() {
-            group.addTask {
-              await handle.close()
-            }
-          }
+          for handle in registry.removeAllHandles() { group.addTask { await handle.close() } }
         }
       }
     }
