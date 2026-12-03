@@ -118,10 +118,12 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     credential: String?,
     version: ServerVersion? = nil
   ) -> Bool {
-    let normalizedURL = ServerConfig.normalizedURL(url)
-    guard ServerConfig.validatedURL(normalizedURL) != nil else { return false }
-
     guard allowsServerChanges, let idx = servers.firstIndex(where: { $0.id == id }) else { return false }
+
+    // Keep an unchanged URL verbatim: a label/icon edit or a re-authentication that
+    // never touched the field must not rewrite a legacy stored URL.
+    let resolvedURL = url == servers[idx].url ? url : ServerConfig.normalizedURL(url)
+    guard ServerConfig.validatedURL(resolvedURL) != nil else { return false }
 
     if let credential, !persistCredentialChange(credential, for: id) {
       return false
@@ -130,20 +132,20 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
     // nil keeps the credential; "" clears it. Explicit values always trigger an edit.
     // Avoid keychain reads and Unicode-normalized string comparisons.
     if let existingService = services[id] {
-      let urlChanged = normalizedURL != existingService.url
+      let urlChanged = resolvedURL != existingService.url
 
       if let label { existingService.label = label }
       servers[idx].icon = icon
-      existingService.url = normalizedURL
+      existingService.url = resolvedURL
       if let version { existingService.version = version }
 
       if urlChanged || credential != nil {
-        reconnectExistingService(existingService, id: id, url: normalizedURL, credential: credential)
+        reconnectExistingService(existingService, id: id, url: resolvedURL, credential: credential)
       }
     } else {
       if let label { servers[idx].label = label }
       servers[idx].icon = icon
-      servers[idx].url = normalizedURL
+      servers[idx].url = resolvedURL
       if let version { servers[idx].version = version }
     }
 
@@ -154,7 +156,7 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
 
     syncConfigs()
     saveServers()
-    logger.info("Updated server: \(label ?? normalizedURL, privacy: .public)")
+    logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true
   }

@@ -140,6 +140,68 @@ struct PiholeServerManagerCRUDTests {
       "the pasted admin path must not count as a URL change")
   }
 
+  @Test("updateServer keeps an unchanged stored URL verbatim")
+  func updateServerKeepsLegacyURLOnLabelOnlyEdit() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore,
+      "an unchanged URL must not reconnect")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim on re-authentication")
+  func updateServerKeepsLegacyURLOnReauthentication() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+
+    let updated = manager.updateServer(id: config.id, label: "Proxy", url: legacyURL, credential: "new-password")
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(mockServiceFactory.buildClientCallCount == 1, "a new credential reconnects")
+    #expect(
+      mockServiceFactory.buildClientLastConfig?.url == legacyURL,
+      "the rebuilt client keeps the unchanged stored URL")
+  }
+
+  @Test("updateServer keeps an unchanged stored URL verbatim without a loaded service")
+  func updateServerKeepsLegacyURLWithoutService() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v5)
+    let manager = makeManager()
+    manager.servers = [config]
+
+    let updated = manager.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+  }
+
   @Test("delete server removes credential from keychain")
   func deleteServerRemovesCredential() {
     let manager = makeManager()

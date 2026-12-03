@@ -401,7 +401,9 @@ struct ConnectionSheet: View {
     isCreating = true
     createError = nil
 
-    let serverURL = ServerConfig.normalizedURL(url)
+    // Core normalizes add and changed-update URLs; pass the field verbatim so an
+    // untouched legacy URL is preserved.
+    let serverURL = url
     let isLabelEmpty = label.trimmingCharacters(in: .whitespaces).isEmpty
     let trimmedLabel = String((isLabelEmpty ? generatedLabel : label).prefix(Self.labelMaxLength))
 
