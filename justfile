@@ -35,12 +35,6 @@ integration-up lane="all":
       exit 1
     fi
 
-    if [[ "$lane" == "all" ]]; then
-      {{ compose }} up -d
-    else
-      {{ compose }} up -d "pihole-$lane"
-    fi
-
     wait_for_http() {
       local base="$1"
       for _ in $(seq 1 180); do
@@ -53,54 +47,87 @@ integration-up lane="all":
       return 1
     }
 
-    case "$lane" in
-      v5) wait_for_http http://127.0.0.1:18085 ;;
-      v5-legacy) wait_for_http http://127.0.0.1:18088 ;;
-      v6) wait_for_http http://127.0.0.1:18086 ;;
-      v6-open) wait_for_http http://127.0.0.1:18087 ;;
-      all)
-        wait_for_http http://127.0.0.1:18085
-        wait_for_http http://127.0.0.1:18088
-        wait_for_http http://127.0.0.1:18086
-        wait_for_http http://127.0.0.1:18087
-        ;;
-    esac
-
     seed_v5_gravity() {
       local service="$1"
       # Replace the default blocklists with the local fixture.
-      {{ compose }} exec -T "$service" sqlite3 /etc/pihole/gravity.db <<'SQL'
+      {{ compose }} exec -T "$service" sqlite3 /etc/pihole/gravity.db <<'SQL' || return 1
     UPDATE adlist SET enabled = 0;
     DELETE FROM adlist WHERE address = 'http://fixture:8080/hosts';
     INSERT INTO adlist (address, enabled, comment)
     VALUES ('http://fixture:8080/hosts', 1, 'holeberry integration fixture');
     SQL
-      {{ compose }} exec -T "$service" pihole -g
-      {{ compose }} exec -T "$service" pihole restartdns
+      {{ compose }} exec -T "$service" pihole -g || return 1
+      {{ compose }} exec -T "$service" pihole restartdns || return 1
     }
 
     seed_v6_gravity() {
       local service="$1"
-      {{ compose }} exec -T "$service" pihole-FTL sqlite3 /etc/pihole/gravity.db <<'SQL'
+      {{ compose }} exec -T "$service" pihole-FTL sqlite3 /etc/pihole/gravity.db <<'SQL' || return 1
     UPDATE adlist SET enabled = 0;
     INSERT INTO adlist (address, enabled, comment)
     VALUES ('http://fixture:8080/hosts', 1, 'holeberry integration fixture')
     ON CONFLICT(address, type) DO UPDATE SET enabled = 1, comment = excluded.comment;
     SQL
-      {{ compose }} exec -T "$service" pihole -g
+      {{ compose }} exec -T "$service" pihole -g || return 1
     }
 
-    if [[ "$lane" == "v5" || "$lane" == "all" ]]; then
-      seed_v5_gravity pihole-v5
+    lane_port() {
+      case "$1" in
+        v5) echo 18085 ;;
+        v5-legacy) echo 18088 ;;
+        v6) echo 18086 ;;
+        v6-open) echo 18087 ;;
+      esac
+    }
+
+    seed_lane() {
+      case "$1" in
+        v5|v5-legacy) seed_v5_gravity "pihole-$1" ;;
+        v6|v6-open) seed_v6_gravity "pihole-$1" ;;
+      esac
+    }
+
+    if [[ "$lane" == "all" ]]; then
+      lanes=(v5 v5-legacy v6 v6-open)
+    else
+      lanes=("$lane")
     fi
-    if [[ "$lane" == "v5-legacy" || "$lane" == "all" ]]; then
-      seed_v5_gravity pihole-v5-legacy
-    fi
-    if [[ "$lane" == "v6" || "$lane" == "all" ]]; then
-      seed_v6_gravity pihole-v6
-    fi
-    if [[ "$lane" == "v6-open" || "$lane" == "all" ]]; then
-      seed_v6_gravity pihole-v6-open
+
+    failed=()
+    started=()
+    ready=()
+    for current_lane in "${lanes[@]}"; do
+      if ! {{ compose }} up -d "pihole-$current_lane"; then
+        echo "Lane $current_lane failed at start" >&2
+        failed+=("$current_lane")
+        continue
+      fi
+      started+=("$current_lane")
+    done
+
+    for current_lane in ${started[@]+"${started[@]}"}; do
+      if ! wait_for_http "http://127.0.0.1:$(lane_port "$current_lane")"; then
+        echo "Lane $current_lane failed at wait" >&2
+        failed+=("$current_lane")
+        continue
+      fi
+      if ! seed_lane "$current_lane"; then
+        echo "Lane $current_lane failed at seed" >&2
+        failed+=("$current_lane")
+        continue
+      fi
+      ready+=("$current_lane")
+    done
+
+    if [[ ${#failed[@]} -gt 0 ]]; then
+      echo "Failed lanes: ${failed[*]}" >&2
+      if [[ ${#ready[@]} -gt 0 ]]; then
+        echo "Ready lanes: ${ready[*]}" >&2
+        echo "Test a ready lane with: just integration-test <lane>" >&2
+      else
+        echo "No lane is ready." >&2
+      fi
+      exit 1
     fi
 
     if [[ "$lane" == "all" ]]; then
