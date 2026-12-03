@@ -20,6 +20,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   private var started = false
   /// Set by `closeAll()`. Shutdown is final: no mutator may attach or build a handle.
   private var isClosing = false
+  /// The single drain started by the first `closeAll()`. Overlapping callers await it.
+  private var closeAllTask: Task<Void, Never>?
 
   public init(
     registry: ServerRegistry,
@@ -91,6 +93,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     }
 
     let version = try await detectVersion(url: url)
+
+    guard !isClosing else {
+      throw HoleberryError.storageUnavailable
+    }
 
     let config = ServerConfig(
       label: label,
@@ -225,16 +231,22 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   }
 
   /// Closes every handle concurrently. The saved configurations stay.
-  /// Shutdown is final: later edits are refused.
+  /// Shutdown is final: later edits are refused. Overlapping calls wait for the
+  /// same drain.
   public func closeAll() async {
     isClosing = true
-    await withTaskGroup(of: Void.self) { group in
-      for handle in registry.removeAllHandles() {
-        group.addTask {
-          await handle.close()
+    if closeAllTask == nil {
+      closeAllTask = Task { [registry] in
+        await withTaskGroup(of: Void.self) { group in
+          for handle in registry.removeAllHandles() {
+            group.addTask {
+              await handle.close()
+            }
+          }
         }
       }
     }
+    await closeAllTask?.value
   }
 
   // MARK: - Helpers

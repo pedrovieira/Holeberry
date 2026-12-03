@@ -953,6 +953,84 @@ struct ServerLifecycleCoordinatorTests {
     #expect(changes == 0)
   }
 
+  @Test("closeAll during version detection rejects the add before building a service")
+  func closeAllDuringVersionDetectionRejectsAddBeforeBuild() async {
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildServiceCallCount
+    #expect(buildsBefore == 0, "the empty stack builds nothing at start")
+    let gate = CallGate()
+    versionDetector.detectHandler = {
+      await gate.wait()
+      return .v6
+    }
+    defer { gate.releaseAll() }
+
+    let add = Task {
+      try await stack.lifecycle.addServer(label: "New", url: "http://new.local", credential: "secret")
+    }
+    await waitUntil { gate.waitingCount == 1 }
+
+    await stack.lifecycle.closeAll()
+    gate.releaseAll()
+
+    let error = await #expect(throws: HoleberryError.self) {
+      try await add.value
+    }
+    await settle()
+
+    #expect(error == .storageUnavailable)
+    #expect(serviceFactory.buildServiceCallCount == buildsBefore, "shutdown must win before the service build")
+    #expect(serviceFactory.buildClientCallCount == 0)
+    #expect(stack.registry.servers.isEmpty)
+    #expect(stack.registry.snapshot(.all).isEmpty, "no handle may be attached")
+    #expect(storage.servers.isEmpty)
+    #expect(storage.saveServersCallCount == 0)
+    #expect(storage.credentials.isEmpty)
+    #expect(storage.saveCredentialCallCount == 0)
+  }
+
+  @Test("overlapping closeAll calls wait for the same drain")
+  func overlappingCloseAllWaitsForDrain() async {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    let service = MockPiholeService(id: config.id, url: config.url, version: config.version)
+    serviceFactory.buildServiceStub = service
+    defer { serviceFactory.buildServiceStub = nil }
+    let stack = makeStack()
+    #expect(serviceFactory.buildServiceCallCount == 1, "start built the one handle")
+
+    let closeGate = CallGate()
+    service.closeHandler = {
+      await closeGate.wait()
+    }
+    defer { closeGate.releaseAll() }
+
+    let firstFinished = CompletionFlag()
+    let first = Task {
+      await stack.lifecycle.closeAll()
+      firstFinished.isSet = true
+    }
+    await waitUntil { closeGate.waitingCount == 1 }
+
+    let secondFinished = CompletionFlag()
+    let second = Task {
+      await stack.lifecycle.closeAll()
+      secondFinished.isSet = true
+    }
+    await settle()
+    #expect(
+      secondFinished.isSet == false,
+      "an overlapping closeAll must wait for the first call's drain")
+
+    closeGate.releaseAll()
+    await first.value
+    await second.value
+
+    #expect(firstFinished.isSet)
+    #expect(secondFinished.isSet)
+    #expect(service.closeCallCount == 1, "the handle closes exactly once")
+  }
+
   @Test("concurrent adds cannot exceed the limit")
   func concurrentAddsCannotExceedLimit() async throws {
     let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
