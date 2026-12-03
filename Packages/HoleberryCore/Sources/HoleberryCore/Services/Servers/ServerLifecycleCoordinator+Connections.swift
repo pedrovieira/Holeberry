@@ -1,0 +1,178 @@
+import Foundation
+import OSLog
+
+/// Connection building, credential persistence, and verification helpers for `ServerLifecycleCoordinator`.
+extension ServerLifecycleCoordinator {
+  /// Validates a new credential against the server without persisting anything.
+  /// checkStatus() probes both versions: v6 logs in lazily on that request
+  /// (throws .totpRequired / .invalidCredentials) and v5 checks the token
+  /// (throws .unauthorized for a wrong or missing token).  The probe service
+  /// is always closed — including when the probe fails mid-way — so no
+  /// server-side session leaks accumulate (v6 has a session limit).
+  ///
+  /// - Returns: true when the server reports no password is set (v6 signal:
+  ///   HTTP 200 with a null SID, even if a credential was supplied).
+  public func verifyCredential(id: UUID, credential: String) async throws -> Bool {
+    guard let config = registry.servers.first(where: { $0.id == id }) else {
+      throw PiholeError.unknown("Server not found")
+    }
+    guard ServerConfig.validatedURL(config.url) != nil else {
+      throw PiholeError.invalidServerURL
+    }
+    let probe = try builder.buildClient(config: config, credential: credential)
+    do {
+      _ = try await probe.checkStatus()
+    } catch {
+      await probe.close()
+      throw error
+    }
+    await probe.close()
+    return await probe.isPasswordless
+  }
+
+  // MARK: - Helpers
+
+  func updateExistingHandle(
+    _ handle: any PiholeServiceProviding,
+    current: ServerConfig,
+    updated config: ServerConfig,
+    credential: String?
+  ) -> Bool {
+    var updated = config
+    let needsNewClient = updated.url != current.url || credential != nil
+    var newClient: (any PiholeAPIProviding)?
+    if needsNewClient {
+      let newCredential: String
+      if let credential {
+        newCredential = credential
+      } else {
+        do {
+          // A keychain read failure must fail the edit: building an
+          // unauthenticated client would silently drop the stored credential.
+          newCredential = try connections.readCredential(for: updated.id) ?? ""
+        } catch {
+          logger.error("Credential read failed: \(error.localizedDescription, privacy: .public)")
+          return false
+        }
+      }
+      guard let client = makeReplacementClient(id: updated.id, config: updated, credential: newCredential) else {
+        return false
+      }
+      newClient = client
+    }
+
+    if let credential, !persistCredentialChange(credential, for: updated.id) {
+      if let newClient {
+        Task { await newClient.close() }
+      }
+      return false
+    }
+
+    if credential != nil {
+      updated.connectionRevision = UUID()
+    }
+    registry.update(updated)
+    handle.label = updated.label
+    handle.url = updated.url
+    handle.version = updated.version
+    if let newClient {
+      handle.replaceConnection(with: newClient)
+    }
+    return true
+  }
+
+  func attachNewHandle(
+    config: ServerConfig,
+    credential: String?
+  ) -> Bool {
+    var updated = config
+    let newCredential: String
+    if let credential {
+      newCredential = credential
+    } else {
+      do {
+        // A keychain read failure must fail the edit: attaching a handle with
+        // an empty credential would silently drop the stored one.
+        newCredential = try connections.readCredential(for: updated.id) ?? ""
+      } catch {
+        logger.error("Credential read failed: \(error.localizedDescription, privacy: .public)")
+        return false
+      }
+    }
+    guard let newHandle = makeReplacementService(id: updated.id, config: updated, credential: newCredential) else {
+      return false
+    }
+
+    if let credential, !persistCredentialChange(credential, for: updated.id) {
+      Task { await newHandle.close() }
+      return false
+    }
+
+    if credential != nil {
+      updated.connectionRevision = UUID()
+    }
+    registry.update(updated)
+    registry.attachHandle(newHandle, for: updated.id)
+    return true
+  }
+
+  /// Saves or clears the credential; returns false on failure.
+  func persistCredentialChange(_ credential: String, for id: UUID) -> Bool {
+    do {
+      if credential.isEmpty {
+        try connections.deleteCredential(for: id)
+      } else {
+        try connections.saveCredential(credential, for: id)
+      }
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  func makeReplacementClient(
+    id: UUID,
+    config: ServerConfig,
+    credential: String
+  ) -> (any PiholeAPIProviding)? {
+    do {
+      return try builder.buildClient(config: config, credential: credential)
+    } catch {
+      logReconnectFailure(id: id, error: error)
+      return nil
+    }
+  }
+
+  func makeReplacementService(
+    id: UUID,
+    config: ServerConfig,
+    credential: String
+  ) -> (any PiholeServiceProviding)? {
+    do {
+      return try builder.buildService(config: config, credential: credential)
+    } catch {
+      logReconnectFailure(id: id, error: error)
+      return nil
+    }
+  }
+
+  func logReconnectFailure(id: UUID, error: any Error) {
+    logger.error(
+      "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+  }
+
+  func detectVersion(url urlString: String) async throws -> ServerVersion {
+    guard let url = ServerConfig.validatedURL(urlString) else {
+      throw PiholeError.invalidServerURL
+    }
+
+    let session = builder.makeDetectionSession(for: urlString)
+    defer { session.invalidateAndCancel() }
+
+    return try await versionDetector.detect(baseURL: url, session: session)
+  }
+
+  func saveServers() {
+    connections.saveServers(registry.servers)
+  }
+}
