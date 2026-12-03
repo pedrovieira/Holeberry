@@ -153,12 +153,45 @@ targets:
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsConfigurationIntent.swift
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
+      - path: Sources/HoleberryWidgets/QueryStatisticsProvider.swift
+      - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
     dependencies:
       - package: HoleberryCore
+      - package: HoleberryCore
+        product: HoleberryCoreTestSupport
+
+  HoleberryAppTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests/HoleberryAppTests
+      - path: Sources/Holeberry
+        excludes:
+          - App/HoleberryApp.swift
+          - Support/Info.plist
+          - "**/*.entitlements"
+          - "Resources/**"
+      # Same widget files as the app target; HOLEBERRY_APP_TARGET hides the Widget struct.
+      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
+      - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/WidgetFooter.swift
+      - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_UPCOMING_FEATURE_EXISTENTIAL_ANY: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) HOLEBERRY_APP_TARGET"
+    dependencies:
+      - package: HoleberryCore
+      - package: HoleberryCore
+        product: HoleberryCoreTestSupport
+      - package: Sparkle
+      - package: KeyboardShortcuts
+      - package: SymbolPicker
 
 # Generate a shared Holeberry scheme for Xcode and command-line builds.
 schemes:
@@ -168,7 +201,13 @@ schemes:
         Holeberry: all
     test:
       config: Debug
+      language: en
+      region: US
+      environmentVariables:
+        TZ: UTC
       targets:
+        - name: HoleberryAppTests
+          parallelizable: false
         - name: HoleberryWidgetsTests
           parallelizable: false
     run:

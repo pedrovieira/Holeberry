@@ -16,6 +16,13 @@ default:
 test:
     swift test --package-path Packages/HoleberryCore --filter HoleberryCoreTests
 
+# Run the app and widget test bundles, unsigned. Needs Xcode; no signing certificate.
+app-test:
+    xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -derivedDataPath .build/xcode
+
+# Run core unit tests, then the app and widget test bundles.
+test-all: test app-test
+
 # Start one Pi-hole lane or all of them, wait for HTTP, and seed the local gravity fixture.
 integration-up lane="all":
     #!/usr/bin/env bash
