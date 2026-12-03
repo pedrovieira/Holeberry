@@ -375,6 +375,16 @@ struct TemporaryUnblockPiholeServiceDecoratorTests {
     #expect(status == .enabled)
   }
 
+  @Test("verifyCredential passes through")
+  func verifyCredentialPassesThrough() async throws {
+    let mock = MockPiholeAPI()
+    let decorator = makeDecorator(service: mock)
+
+    try await decorator.verifyCredential()
+
+    #expect(mock.verifyCredentialCallCount == 1)
+  }
+
   @Test("getDomains(from:) passes through")
   func getDomainsPassesThrough() async throws {
     let mock = MockPiholeAPI()

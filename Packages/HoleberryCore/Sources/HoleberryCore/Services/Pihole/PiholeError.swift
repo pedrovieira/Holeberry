@@ -9,6 +9,7 @@ public enum PiholeError: Error, LocalizedError, Equatable {
   case invalidDomain(String)
   case invalidServerURL
   case decoding(String)
+  case unexpectedResponse(String)
   case totpRequired
   case invalidCredentials
   case missingCredential
@@ -37,6 +38,9 @@ public enum PiholeError: Error, LocalizedError, Equatable {
       return "Invalid server URL. Use an http or https address."
     case .decoding(let description):
       return "Failed to parse response: \(description)"
+    case .unexpectedResponse(let description):
+      let hint = "Check the address and port, and any proxy between Holeberry and the server."
+      return "The server's reply does not look like a Pi-hole response: \(description). \(hint)"
     case .totpRequired:
       return "TOTP code required for 2FA"
     case .invalidCredentials:

@@ -107,10 +107,10 @@ struct ServerLifecycleCoordinatorURLSessionTests {
     #expect(stack.registry.servers.isEmpty)
   }
 
-  @Test("addServer closes the service when the status check fails")
-  func addServerClosesWhenStatusCheckFails() async throws {
+  @Test("addServer closes the service when the credential check fails")
+  func addServerClosesWhenCredentialCheckFails() async throws {
     let service = MockPiholeService()
-    service.checkStatusStub = .failure(URLSessionFactoryTestError.loginFailed)
+    service.verifyCredentialStub = .failure(URLSessionFactoryTestError.loginFailed)
     serviceFactory.buildServiceStub = service
     let stack = makeServerStack(
       connections: storage,
@@ -130,7 +130,7 @@ struct ServerLifecycleCoordinatorURLSessionTests {
   func addServerClosesWhenCredentialSaveFails() async throws {
     let service = MockPiholeService()
     serviceFactory.buildServiceStub = service
-    // The status check succeeds, so a v6 session may already exist server-side when the save fails.
+    // The credential check succeeds, so a v6 session may already exist server-side when the save fails.
     storage.saveCredentialStub = .failure(URLSessionFactoryTestError.saveFailed)
     let stack = makeServerStack(
       connections: storage,
@@ -142,7 +142,7 @@ struct ServerLifecycleCoordinatorURLSessionTests {
       try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
-    #expect(service.checkStatusCallCount == 1)
+    #expect(service.verifyCredentialCallCount == 1)
     #expect(service.closeCallCount == 1, "a half-added server must not keep a server-side session")
     #expect(stack.registry.servers.isEmpty)
   }

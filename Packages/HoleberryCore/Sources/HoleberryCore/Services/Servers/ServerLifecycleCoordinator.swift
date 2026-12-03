@@ -111,7 +111,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let service = try builder.buildService(using: serviceFactory, config: config, credential: credential)
 
     do {
-      _ = try await service.checkStatus()
+      try await service.verifyCredential()
       let isPasswordless = await service.isPasswordless
       guard !isClosing else {
         throw HoleberryError.storageUnavailable

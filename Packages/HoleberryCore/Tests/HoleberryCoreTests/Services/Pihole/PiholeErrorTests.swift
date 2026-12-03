@@ -15,6 +15,11 @@ struct PiholeErrorTests {
     #expect(PiholeError.tlsUntrusted.errorDescription == "Untrusted TLS certificate")
     #expect(PiholeError.invalidDomain("bad domain").errorDescription == "Not a valid domain: bad domain")
     #expect(PiholeError.decoding("bad JSON").errorDescription == "Failed to parse response: bad JSON")
+    #expect(
+      PiholeError.unexpectedResponse("missing querytypes key").errorDescription
+        == "The server's reply does not look like a Pi-hole response: missing querytypes key. "
+        + "Check the address and port, and any proxy between Holeberry and the server."
+    )
     #expect(PiholeError.totpRequired.errorDescription == "TOTP code required for 2FA")
     #expect(PiholeError.unknown("something broke").errorDescription == "Unexpected error: something broke")
     #expect(
@@ -40,5 +45,7 @@ struct PiholeErrorTests {
     #expect(PiholeError.network("x") != PiholeError.network("y"))
     #expect(PiholeError.unsupported("x") == PiholeError.unsupported("x"))
     #expect(PiholeError.unsupported("x") != PiholeError.unsupported("y"))
+    #expect(PiholeError.unexpectedResponse("x") == PiholeError.unexpectedResponse("x"))
+    #expect(PiholeError.unexpectedResponse("x") != PiholeError.unexpectedResponse("y"))
   }
 }

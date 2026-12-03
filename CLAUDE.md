@@ -67,7 +67,7 @@ swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
 
 Run from the repository root with macOS 14+, Swift 6, `just`, and a running Docker-compatible runtime with the Docker CLI and Compose available:
 
-1. Run `just integration-up` to start the disposable Pi-hole v5, v6, and password-less v6 containers, wait for HTTP readiness, and seed the gravity fixture.
+1. Run `just integration-up` to start the disposable Pi-hole v5, v5-legacy (pre-v5.18 Web), v6, and password-less v6 containers, wait for HTTP readiness, and seed the gravity fixture.
 2. Run `just integration-test` to execute the integration suite. The recipe sets `HOLEBERRY_INTEGRATION=1` to opt in and `TZ=UTC` for v5 timestamps; plain `swift test` skips these tests.
 3. After the run, use `just integration-down` to remove the integration project's containers, network, and volumes.
 

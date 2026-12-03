@@ -23,26 +23,27 @@ struct ContainerCommandError: Error, LocalizedError, CustomStringConvertible, Cu
   }
 }
 
-/// The three disposable Pi-hole services from `Containers/compose.yml`.
+/// The disposable Pi-hole services from `Containers/compose.yml`.
 enum ContainerService: String, Sendable {
   case v5 = "pihole-v5"
+  case v5Legacy = "pihole-v5-legacy"
   case v6 = "pihole-v6"
   case v6Open = "pihole-v6-open"
 }
 
-private struct APISessionsResponse: Decodable {
-  let sessions: [Session]
+private struct APISession: Decodable {
+  let id: Int
+  let valid: Bool
+  let currentSession: Bool
 
-  struct Session: Decodable {
-    let id: Int
-    let valid: Bool
-    let currentSession: Bool
-
-    enum CodingKeys: String, CodingKey {
-      case id, valid
-      case currentSession = "current_session"
-    }
+  enum CodingKeys: String, CodingKey {
+    case id, valid
+    case currentSession = "current_session"
   }
+}
+
+private struct APISessionsResponse: Decodable {
+  let sessions: [APISession]
 }
 
 /// Runs Pi-hole CLI commands inside the integration containers.
@@ -216,9 +217,9 @@ struct ContainerCLI {
   }
 
   /// Reads the initialized v5 web password, which is also the legacy API token.
-  func v5Token() async throws -> String {
+  func v5Token(on service: ContainerService = .v5) async throws -> String {
     let output = try await run(
-      .v5,
+      service,
       "sh", "-c", "grep -m1 '^WEBPASSWORD=' /etc/pihole/setupVars.conf"
     )
     guard
@@ -226,7 +227,7 @@ struct ContainerCLI {
       let separator = line.firstIndex(of: "=")
     else {
       throw ContainerCommandError(
-        service: ContainerService.v5.rawValue,
+        service: service.rawValue,
         arguments: ["token"],
         status: "invalid output",
         output: "WEBPASSWORD is missing from setupVars.conf"
@@ -235,7 +236,7 @@ struct ContainerCLI {
     let token = line[line.index(after: separator)...].trimmingCharacters(in: .whitespaces)
     guard !token.isEmpty else {
       throw ContainerCommandError(
-        service: ContainerService.v5.rawValue,
+        service: service.rawValue,
         arguments: ["token"],
         status: "invalid output",
         output: "WEBPASSWORD is empty in setupVars.conf"
