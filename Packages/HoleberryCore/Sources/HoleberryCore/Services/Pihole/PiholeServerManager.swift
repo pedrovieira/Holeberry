@@ -120,9 +120,10 @@ public final class PiholeServerManager: PiholeServerManaging, ServerLifecycleMan
   ) -> Bool {
     guard allowsServerChanges, let idx = servers.firstIndex(where: { $0.id == id }) else { return false }
 
-    // Keep an unchanged URL verbatim: a label/icon edit or a re-authentication that
-    // never touched the field must not rewrite a legacy stored URL.
-    let resolvedURL = url == servers[idx].url ? url : ServerConfig.normalizedURL(url)
+    // Keep an unchanged URL verbatim: a label/icon edit, a re-authentication, or surrounding
+    // whitespace must not rewrite a legacy stored URL.
+    let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    let resolvedURL = trimmedURL == servers[idx].url ? servers[idx].url : ServerConfig.normalizedURL(url)
     guard ServerConfig.validatedURL(resolvedURL) != nil else { return false }
 
     if let credential, !persistCredentialChange(credential, for: id) {

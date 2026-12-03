@@ -188,6 +188,31 @@ struct PiholeServerManagerCRUDTests {
       "the rebuilt client keeps the unchanged stored URL")
   }
 
+  @Test("updateServer ignores surrounding whitespace on an unchanged stored URL")
+  func updateServerIgnoresSurroundingWhitespace() {
+    let legacyURL = "https://proxy/admin/pihole"
+    let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v6)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let manager = PiholeServerManager(
+      connectionStore: storage,
+      serviceFactory: mockServiceFactory,
+      versionDetector: mockVersionDetector,
+      urlSessionFactory: MockURLSessionFactory()
+    )
+    let buildsBefore = mockServiceFactory.buildClientCallCount
+
+    let updated = manager.updateServer(
+      id: config.id, label: "Renamed", url: "  https://proxy/admin/pihole\n", credential: nil)
+
+    #expect(updated)
+    #expect(manager.servers.first?.url == legacyURL)
+    #expect(storage.servers.first?.url == legacyURL)
+    #expect(
+      mockServiceFactory.buildClientCallCount == buildsBefore,
+      "surrounding whitespace must not reconnect")
+  }
+
   @Test("updateServer keeps an unchanged stored URL verbatim without a loaded service")
   func updateServerKeepsLegacyURLWithoutService() {
     let legacyURL = "https://proxy/admin/pihole"
