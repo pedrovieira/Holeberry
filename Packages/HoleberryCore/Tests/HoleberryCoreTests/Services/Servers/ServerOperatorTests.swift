@@ -5,8 +5,8 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
-@Suite("FleetOperations")
-struct FleetOperationsTests {
+@Suite("ServerOperator")
+struct ServerOperatorTests {
   private let serviceA = MockPiholeService(
     id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
   private let serviceB = MockPiholeService(
@@ -71,7 +71,7 @@ struct FleetOperationsTests {
     serviceB.checkStatusStub = .failure(PiholeError.tlsUntrusted)
     serviceB.getQuerySummaryStub = .failure(PiholeError.decoding("bad summary"))
     let stack = makeStackWithTwoServers()
-    let operations: any PiholeServerManaging = stack.operations
+    let operations: any ServerOperating = stack.operations
 
     let statuses = await operations.getBlockingStatus(scope: .all)
     let summaries = await operations.getQuerySummary(scope: .all)
@@ -113,7 +113,7 @@ struct FleetOperationsTests {
     serviceB.getQuerySummaryStub = .failure(PiholeError.decoding("bad summary"))
     let stack = makeStackWithTwoServers()
     let real = stack.operations
-    let mock = MockPiholeServerManager()
+    let mock = MockServerOperator()
     mock.servers = real.servers
     mock.getBlockingStatusStub = [serviceA.id: .success(.enabled), serviceB.id: .failure(.tlsUntrusted)]
     let summaries: [UUID: Result<QuerySummary, PiholeError>] = [
@@ -126,7 +126,7 @@ struct FleetOperationsTests {
       mock.getQuerySummaryStub = summaries
     }
     let missing = UUID()
-    for reader: any PiholeServerManaging in [real, mock] {
+    for reader: any ServerOperating in [real, mock] {
       let selectedStatus = await reader.getBlockingStatus(scope: .server(serviceA.id))
       let selectedSummary = await reader.getQuerySummary(scope: .server(serviceA.id))
       #expect(Set(selectedStatus.keys) == [serviceA.id])
@@ -163,7 +163,7 @@ struct FleetOperationsTests {
     // Keep the old responses to expose stale stub entries after configuration changes.
     stack.lifecycle.deleteServer(id: serviceB.id)
     mock.servers = real.servers
-    for reader: any PiholeServerManaging in [real, mock] {
+    for reader: any ServerOperating in [real, mock] {
       let status = await reader.getBlockingStatus(scope: .all)
       let summary = await reader.getQuerySummary(scope: .all)
       #expect(Set(status.keys) == [serviceA.id])
@@ -172,7 +172,7 @@ struct FleetOperationsTests {
 
     stack.lifecycle.deleteServer(id: serviceA.id)
     mock.servers = []
-    for reader: any PiholeServerManaging in [real, mock] {
+    for reader: any ServerOperating in [real, mock] {
       #expect(await reader.getBlockingStatus(scope: .all).isEmpty)
       #expect(await reader.getQuerySummary(scope: .all).isEmpty)
     }
@@ -464,8 +464,8 @@ struct FleetOperationsTests {
 }
 
 @MainActor
-@Suite("FleetOperations recent blocked merging")
-struct FleetOperationsMergeTests {
+@Suite("ServerOperator recent blocked merging")
+struct ServerOperatorMergeTests {
   @Test("Merging keeps the newest entry per domain, counts occurrences, and sorts newest first")
   func mergeRecentBlockedRemovesDuplicatesKeepsNewestCountsAndSorts() {
     let t1 = Date(timeIntervalSince1970: 1_000)
@@ -477,7 +477,7 @@ struct FleetOperationsMergeTests {
       BlockedDomain(domain: "b.example", timestamp: t2, fromClientIp: "10.0.0.2")
     ]
 
-    let merged = FleetOperations.mergeRecentBlocked(entries)
+    let merged = ServerOperator.mergeRecentBlocked(entries)
 
     #expect(
       merged == [
@@ -488,6 +488,6 @@ struct FleetOperationsMergeTests {
 
   @Test("Merging an empty list returns an empty list")
   func mergeRecentBlockedEmpty() {
-    #expect(FleetOperations.mergeRecentBlocked([]).isEmpty)
+    #expect(ServerOperator.mergeRecentBlocked([]).isEmpty)
   }
 }

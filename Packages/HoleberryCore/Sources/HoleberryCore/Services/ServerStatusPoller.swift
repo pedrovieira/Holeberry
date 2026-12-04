@@ -8,13 +8,13 @@ public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
 
   @Published public private(set) var servers: [ServerConfig] = []
-  @Published public var connectionStatuses: [UUID: ConnectionStatus] = [:]
-  @Published public var blockingStatuses: [UUID: BlockingStatus] = [:]
-  @Published public var querySummaries: [UUID: QuerySummary] = [:]
-  @Published public var lastPollError: String?
-  @Published public var recentBlocked: [BlockedDomain] = []
-  @Published public var connectionStates: [UUID: ServerConnectionState] = [:]
-  @Published public var checkingServerIDs: Set<UUID> = []
+  @Published public private(set) var connectionStatuses: [UUID: ConnectionStatus] = [:]
+  @Published public private(set) var blockingStatuses: [UUID: BlockingStatus] = [:]
+  @Published public private(set) var querySummaries: [UUID: QuerySummary] = [:]
+  @Published public private(set) var lastPollError: String?
+  @Published public private(set) var recentBlocked: [BlockedDomain] = []
+  @Published public private(set) var connectionStates: [UUID: ServerConnectionState] = [:]
+  @Published public private(set) var checkingServerIDs: Set<UUID> = []
 
   /// Fired when a poll observes blocking flip `.disabled` → `.enabled` without
   /// a manual action (manual toggles reflect locally and never trigger this).
@@ -30,7 +30,7 @@ public final class ServerStatusPoller: ObservableObject {
 
   // MARK: - Injected dependencies
 
-  public let manager: any PiholeServerManaging
+  public let serverOperator: any ServerOperating
   public let networkInterface: any LocalIPAddressProviding
   private let defaultsSuite: UserDefaults
   /// Owns the gravity update state machine (trigger/verify/watchdog) and the
@@ -61,7 +61,7 @@ public final class ServerStatusPoller: ObservableObject {
   private static let unblockRecheckInterval: TimeInterval = 2
 
   public init(
-    manager: any PiholeServerManaging,
+    serverOperator: any ServerOperating,
     networkInterface: any LocalIPAddressProviding,
     pollingInterval: TimeInterval,
     defaultsSuite: UserDefaults = .standard,
@@ -70,7 +70,7 @@ public final class ServerStatusPoller: ObservableObject {
     gravityUpdater: any GravityUpdating,
     sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
   ) {
-    self.manager = manager
+    self.serverOperator = serverOperator
     self.networkInterface = networkInterface
     self.defaultsSuite = defaultsSuite
     self.pollingInterval = pollingInterval
@@ -78,9 +78,9 @@ public final class ServerStatusPoller: ObservableObject {
     self.timerManager = timerManager
     self.sleep = sleep
     self.gravityUpdater = gravityUpdater
-    self.servers = manager.servers
+    self.servers = serverOperator.servers
     self.lastSuccessfulCheck = Dictionary(
-      uniqueKeysWithValues: manager.servers.map { ($0.id, Date()) }
+      uniqueKeysWithValues: serverOperator.servers.map { ($0.id, Date()) }
     )
 
     // Re-check blocking status when the countdown ends instead of waiting for the next poll.
@@ -89,7 +89,7 @@ public final class ServerStatusPoller: ObservableObject {
       Task { await self.refreshBlockingStatusesIfIdle() }
     }
 
-    manager.serversPublisher
+    serverOperator.serversPublisher
       .dropFirst()
       .receive(on: DispatchQueue.main)
       .sink { [weak self] newServers in
@@ -139,14 +139,14 @@ public final class ServerStatusPoller: ObservableObject {
   /// locally, so the menu dot doesn't wait for the next poll.
   ///
   /// The funnel for all blocking changes — prefer this over calling
-  /// `manager.setBlocking(...)` directly. Also starts/cancels the countdown pill.
+  /// `serverOperator.setBlocking(...)` directly. Also starts/cancels the countdown pill.
   /// - Returns: Per-server success/failure results (discardable).
   @discardableResult
   public func applyBlockingChange(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
     // Invalidate any in-flight status fetch so a manual toggle can't be
     // misattributed as an automatic re-enable.
     blockingChangeGeneration += 1
-    let results = await manager.setBlocking(enabled: enabled, duration: duration, scope: .all)
+    let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: .all)
     for (id, success) in results {
       if success {
         let status: BlockingStatus = enabled ? .enabled : .disabled(remainingSeconds: duration)
@@ -171,7 +171,7 @@ public final class ServerStatusPoller: ObservableObject {
 
   /// Triggers a gravity update on all servers via the injected
   /// `gravityUpdater` and reports per-server outcomes. The funnel for gravity
-  /// updates — prefer this over calling `manager.updateGravity(scope:)` directly.
+  /// updates — prefer this over calling `serverOperator.updateGravity(scope:)` directly.
   @discardableResult
   public func applyGravityUpdate() async -> [UUID: GravityUpdateOutcome] {
     await gravityUpdater.applyUpdate()
@@ -187,7 +187,7 @@ public final class ServerStatusPoller: ObservableObject {
     checkingServerIDs.insert(id)
     defer { checkingServerIDs.remove(id) }
 
-    guard let result = await manager.checkServer(id: id) else {
+    guard let result = await serverOperator.checkServer(id: id) else {
       return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
     }
 
@@ -241,7 +241,7 @@ public final class ServerStatusPoller: ObservableObject {
     await fetchBlockingStatuses()
 
     // Get query summaries from all servers in parallel
-    let summaryResults = await manager.getQuerySummary(scope: .all)
+    let summaryResults = await serverOperator.getQuerySummary(scope: .all)
     for (id, result) in summaryResults {
       if case .success(let summary) = result {
         querySummaries[id] = summary
@@ -250,14 +250,14 @@ public final class ServerStatusPoller: ObservableObject {
       }
     }
 
-    servers = manager.servers
+    servers = serverOperator.servers
 
     // Fetch recent blocked domains across all servers
     do {
       let clientIP = networkInterface.localIPAddress()
       let showAll = Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)]
       let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
-      let blocked = try await manager.getRecentBlocked(
+      let blocked = try await serverOperator.getRecentBlocked(
         forClientIp: showAll ? nil : clientIP,
         interval: interval
       )
@@ -302,7 +302,7 @@ public final class ServerStatusPoller: ObservableObject {
         if case .disabled = status { return id }
         return nil
       })
-    let blockingResults = await manager.getBlockingStatus(scope: .all)
+    let blockingResults = await serverOperator.getBlockingStatus(scope: .all)
     // A manual toggle landed mid-fetch: its local reflection is authoritative,
     // and applying the stale results could misreport a manual re-enable as an
     // automatic one.
