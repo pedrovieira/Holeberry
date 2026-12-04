@@ -56,12 +56,14 @@ body:
     validations:
       required: true
 
-  - type: input
+  - type: textarea
     id: exact_pihole_versions
     attributes:
       label: Exact Pi-hole versions
       description: "Run `pihole -v` on the server. If you use two servers, write one line per server."
-      placeholder: "Core v6.1, Web v6.1, FTL v6.1"
+      placeholder: |
+        Server 1: Core v6.1, Web v6.1, FTL v6.1
+        Server 2: Core v5.18, Web v5.21, FTL v5.25
 
   - type: textarea
     id: what_happened

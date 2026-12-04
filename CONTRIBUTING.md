@@ -38,7 +38,7 @@ Holeberry is an independent, open-source project. Bug reports, feature requests,
 - Read [CLAUDE.md](CLAUDE.md) before you build (AGENTS.md is the same file). It contains the setup, commands, architecture, and test rules.
 - AI-assisted contributions are welcome. Disclose AI assistance in the PR description, including the tool and model used.
 - Keep business logic in `Packages/HoleberryCore`. UI stays in `Sources/Holeberry`.
-- Do not edit `Holeberry.xcodeproj` by hand. Run `xcodegen generate` after you add or remove files.
+- Do not edit `Holeberry.xcodeproj` by hand. After you add or remove files, run `HOLEBERRY_TEAM_ID=5UN5GTF749 HOLEBERRY_CODE_SIGN_IDENTITY="Apple Development" xcodegen generate` and commit the regenerated project.
 - Run the tests and lint checks in CLAUDE.md before you push. `just test-all` runs all unit tests.
 
 Translations: this guide is English only. zh-CN and ja versions are pending.
