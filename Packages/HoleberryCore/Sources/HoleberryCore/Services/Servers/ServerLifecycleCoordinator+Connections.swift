@@ -73,6 +73,8 @@ extension ServerLifecycleCoordinator {
     }
     registry.update(updated)
     if let newClient {
+      // Known risk (out of scope): records survive a URL swap, so expiry or revert may hit a
+      // different Pi-hole; v5 has no ownership token and can delete a hand-added entry.
       handle.connection.replaceConnection(with: newClient)
     }
     return true

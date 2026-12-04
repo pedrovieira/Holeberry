@@ -30,13 +30,21 @@ struct DomainUnblockServiceTests {
         connection: connection,
         store: tempStore,
         retrySleep: { _ in },
-        sleep: { _ in await sleepGate.wait() }
+        sleep: { _ in try await sleepGate.waitCancellable() }
       )
     }
     if start {
       stack.lifecycle.start()
     }
     return stack
+  }
+
+  /// Cancels parked expiry sleeps so they do not outlive the test.
+  private func stopAllCoordinators(in registry: ServerRegistry) async {
+    for handle in registry.removeAllHandles() {
+      handle.unblocks.stop()
+    }
+    await settle()
   }
 
   /// Creates a started stack backed by both mock services.
@@ -60,6 +68,7 @@ struct DomainUnblockServiceTests {
     #expect(tempStore.temporaryUnblocks[mockService1.id]?.first?.durationSeconds == 60)
     #expect(mockService1.addDomainCallCount == 1)
     #expect(mockService2.addDomainCallCount == 1)
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("Multi-server workflows preserve additions and no-ops", arguments: [true, false])
@@ -85,6 +94,7 @@ struct DomainUnblockServiceTests {
     }
     #expect(mockService1.addDomainCallCount == 1)
     #expect(mockService2.addDomainCallCount == 1)
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("A run of only no-ops returns no additions")
@@ -96,6 +106,7 @@ struct DomainUnblockServiceTests {
     let outcomes = try await stack.unblocks.unblock(domain: "example.com", duration: 60)
     #expect(outcomes.count == 2)
     #expect(outcomes.values.allSatisfy { $0 == .alreadyPresent(enabled: nil) })
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("Managed failures preserve other server outcomes without manager retries", arguments: [true, false])
@@ -124,6 +135,7 @@ struct DomainUnblockServiceTests {
     #expect(outcomes[mockService1.id] == (permanent ? .promoted : .renewed))
     #expect(mockService1.addDomainCallCount == 1)
     #expect(mockService2.addDomainCallCount == 1)
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("unblock with no configured servers throws")
@@ -133,6 +145,7 @@ struct DomainUnblockServiceTests {
     await #expect(throws: PiholeError.unknown("No configured Pi-hole instance")) {
       try await stack.unblocks.unblock(domain: "example.com", duration: 60)
     }
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("addToAllowlist with no configured servers returns no outcomes")
@@ -142,6 +155,7 @@ struct DomainUnblockServiceTests {
     let outcomes = await stack.unblocks.addToAllowlist(domain: "example.com")
 
     #expect(outcomes.isEmpty)
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("unblock throws the first failure in saved order")
@@ -155,6 +169,7 @@ struct DomainUnblockServiceTests {
         try await stack.unblocks.unblock(domain: "example.com", duration: 60)
       }
     }
+    await stopAllCoordinators(in: stack.registry)
   }
 
   // MARK: - Fan-out guard
@@ -201,7 +216,7 @@ struct DomainUnblockServiceTests {
     store: MockTempUnblockStore,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
-  ) -> DomainUnblockService {
+  ) -> DirectStack {
     let registry = ServerRegistry()
     var handles: [UUID: ServerHandle] = [:]
     for service in services {
@@ -220,7 +235,12 @@ struct DomainUnblockServiceTests {
       services.map { ServerConfig(id: $0.id, url: $0.url, version: $0.version) },
       handles: handles
     )
-    return DomainUnblockService(registry: registry)
+    return DirectStack(service: DomainUnblockService(registry: registry), registry: registry)
+  }
+
+  private struct DirectStack {
+    let service: DomainUnblockService
+    let registry: ServerRegistry
   }
 
   @Test("The manager guard spans managed retry and persistence, then releases", arguments: Completion.allCases)
@@ -244,19 +264,19 @@ struct DomainUnblockServiceTests {
       await persistence.wait()
       return .added
     }
-    let service = makeDirectStack(
+    let stack = makeDirectStack(
       services: [raw],
       store: store,
       retrySleep: { _ in try await backoff.wait() },
       sleep: { _ in try await expiry.wait() }
     )
     let first = Task {
-      try await service.unblock(domain: "example.com", duration: 60)
+      try await stack.service.unblock(domain: "example.com", duration: 60)
     }
     await waitUntil { backoff.waitingCount == 1 }
 
-    #expect(try await service.unblock(domain: "www.example.com", duration: 300)[raw.id] == .inProgress)
-    #expect(await service.addToAllowlist(domain: "EXAMPLE.COM")[raw.id] == .inProgress)
+    #expect(try await stack.service.unblock(domain: "www.example.com", duration: 300)[raw.id] == .inProgress)
+    #expect(await stack.service.addToAllowlist(domain: "EXAMPLE.COM")[raw.id] == .inProgress)
     #expect(raw.addDomainCallCount == 1)
 
     switch completion {
@@ -264,7 +284,7 @@ struct DomainUnblockServiceTests {
       backoff.release()
       await waitUntil { persistence.waitingCount == 1 }
       #expect(raw.addDomainCallCount == 2)
-      #expect(try await service.unblock(domain: "example.com", duration: 60)[raw.id] == .inProgress)
+      #expect(try await stack.service.unblock(domain: "example.com", duration: 60)[raw.id] == .inProgress)
       persistence.releaseAll()
       #expect(try await first.value[raw.id] == .added)
       #expect(store.temporaryUnblocks[raw.id]?.count == 1)
@@ -286,8 +306,9 @@ struct DomainUnblockServiceTests {
 
     raw.addDomainHandler = nil
     raw.addDomainStub = .success(.added)
-    #expect(try await service.unblock(domain: "example.com", duration: 300)[raw.id] == .added)
+    #expect(try await stack.service.unblock(domain: "example.com", duration: 300)[raw.id] == .added)
     #expect(store.temporaryUnblocks[raw.id]?.count == 1)
+    await stopAllCoordinators(in: stack.registry)
   }
 
   @Test("A busy server does not suppress an unblock on another server")
@@ -338,6 +359,7 @@ struct DomainUnblockServiceTests {
     #expect(available.addDomainCallCount == 1)
     gate.releaseAll()
     _ = try await first.value
+    await stopAllCoordinators(in: scopedRegistry)
   }
 
   @Test("Managed unblocks on two servers generate independent ownership tokens")
@@ -346,12 +368,12 @@ struct DomainUnblockServiceTests {
     let store = MockTempUnblockStore()
     let expiry = Gate()
     defer { expiry.cancel() }
-    let service = makeDirectStack(
+    let stack = makeDirectStack(
       services: rawServices,
       store: store,
       sleep: { _ in try await expiry.wait() }
     )
-    let outcomes = try await service.unblock(domain: "example.com", duration: 60)
+    let outcomes = try await stack.service.unblock(domain: "example.com", duration: 60)
     #expect(outcomes.count == 2)
     #expect(outcomes.values.allSatisfy { $0 == .added })
     let firstToken = try #require(rawServices[0].addDomainLastComment)
@@ -361,5 +383,6 @@ struct DomainUnblockServiceTests {
       #expect(raw.addDomainCallCount == 1)
       #expect(store.temporaryUnblocks[raw.id]?.first?.uuid == raw.addDomainLastComment)
     }
+    await stopAllCoordinators(in: stack.registry)
   }
 }

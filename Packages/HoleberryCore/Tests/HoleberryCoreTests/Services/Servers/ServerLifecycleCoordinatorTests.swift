@@ -101,6 +101,32 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
   }
 
+  @Test("updateServer refuses a version change")
+  func updateServerRefusesVersionChange() {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v5)
+    storage.servers = [config]
+    storage.credentials[config.id] = "old-password"
+    let stack = makeStack()
+    let buildsBefore = serviceFactory.buildClientCallCount
+    let savesBefore = storage.saveServersCallCount
+    let credentialSavesBefore = storage.saveCredentialCallCount
+    let credentialDeletesBefore = storage.deleteCredentialCallCount
+
+    let updated = stack.lifecycle.updateServer(
+      id: config.id, label: "Renamed", url: "http://test.com", credential: "new-password", version: .v6)
+
+    #expect(updated == false)
+    #expect(stack.registry.servers.first?.version == .v5)
+    #expect(stack.registry.servers.first?.label == "Test")
+    #expect(
+      serviceFactory.buildClientCallCount == buildsBefore,
+      "a refused version change must not build a new client")
+    #expect(storage.credentials[config.id] == "old-password")
+    #expect(storage.saveCredentialCallCount == credentialSavesBefore)
+    #expect(storage.deleteCredentialCallCount == credentialDeletesBefore)
+    #expect(storage.saveServersCallCount == savesBefore)
+  }
+
   @Test("updateServer normalizes a pasted admin URL and reconnects to the base")
   func updateServerNormalizesAdminURLAndReconnects() {
     let config = ServerConfig(label: "Old", url: "http://old.hole", version: .v6)
@@ -796,7 +822,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.deleteCredentialStub = .failure(failure)
 
     let updated = stack.lifecycle.updateServer(
-      id: config.id, label: "Renamed", icon: "moon", url: "http://changed.com", credential: credential, version: .v5)
+      id: config.id, label: "Renamed", icon: "moon", url: "http://changed.com", credential: credential, version: .v6)
     await settle()
 
     #expect(!updated)

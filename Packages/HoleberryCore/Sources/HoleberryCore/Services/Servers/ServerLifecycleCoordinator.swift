@@ -155,8 +155,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     persistentChangeHandler()
   }
 
-  /// Returns false without changing anything if the URL is invalid, a replacement
-  /// build fails, credential persistence fails, or edits are unavailable.
+  /// Returns false without changing anything if the URL is invalid, the version changes,
+  /// a replacement build fails, credential persistence fails, or edits are unavailable.
   @discardableResult
   public func updateServer(
     id: UUID,
@@ -170,6 +170,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     guard !isClosing else { return false }
 
     guard allowsServerChanges, let current = registry.servers.first(where: { $0.id == id }) else {
+      return false
+    }
+
+    if let version, version != current.version {
+      logger.error("Server update refused: version change")
       return false
     }
 

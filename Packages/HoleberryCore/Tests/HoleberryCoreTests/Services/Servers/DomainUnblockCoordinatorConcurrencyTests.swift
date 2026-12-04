@@ -23,6 +23,7 @@ struct DomainUnblockCoordinatorConcurrencyTests {
     }
 
     func releaseFirst() {
+      guard !waiting.isEmpty else { return }
       waiting.removeFirst().resume()
     }
 

@@ -308,6 +308,7 @@ struct DomainUnblockCoordinatorRevertTests {
 
     #expect(store.removeTemporaryUnblocksCallCount == 1)
     let lookupsAfterRevert = mock.getDomainCallCount
+    #expect(lookupsAfterRevert == 1, "the revert must try the lookup once")
     sleepGate.releaseAll()
     await settle()
 
