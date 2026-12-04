@@ -5,8 +5,8 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
-@Suite("FleetExecutor")
-struct FleetExecutorTests {
+@Suite("ServerOperationExecutor")
+struct ServerOperationExecutorTests {
   private func makeConfig(label: String? = nil) -> ServerConfig {
     ServerConfig(label: label, url: "http://test.local", version: .v6)
   }
@@ -14,7 +14,7 @@ struct FleetExecutorTests {
   @Test("An unknown selected server fails without contacting anything")
   func missingTargetFails() async {
     let registry = ServerRegistry()
-    let executor = FleetExecutor(registry: registry)
+    let executor = ServerOperationExecutor(registry: registry)
     let missing = UUID()
 
     let results = await executor.run(.server(missing)) { _ in true }
@@ -28,7 +28,7 @@ struct FleetExecutorTests {
     let registry = ServerRegistry()
     let config = makeConfig()
     registry.replaceAll([config], handles: [:])
-    let executor = FleetExecutor(registry: registry)
+    let executor = ServerOperationExecutor(registry: registry)
 
     let results = await executor.run(.all) { _ in true }
 
@@ -44,7 +44,7 @@ struct FleetExecutorTests {
     let firstHandle = MockPiholeService()
     let secondHandle = MockPiholeService()
     registry.replaceAll([first, second], handles: [first.id: firstHandle, second.id: secondHandle])
-    let executor = FleetExecutor(registry: registry)
+    let executor = ServerOperationExecutor(registry: registry)
 
     let results = await executor.run(.noTarget) { service in
       _ = try await service.checkStatus()
@@ -61,7 +61,7 @@ struct FleetExecutorTests {
     let registry = ServerRegistry()
     let config = makeConfig()
     registry.replaceAll([config], handles: [config.id: MockPiholeService()])
-    let executor = FleetExecutor(registry: registry)
+    let executor = ServerOperationExecutor(registry: registry)
     let error = URLError(.timedOut)
 
     let results = await executor.run(.server(config.id)) { _ -> Bool in
@@ -76,7 +76,7 @@ struct FleetExecutorTests {
     let registry = ServerRegistry()
     let config = makeConfig()
     registry.append(config, handle: MockPiholeService())
-    let executor = FleetExecutor(registry: registry)
+    let executor = ServerOperationExecutor(registry: registry)
     let gate = CallGate()
 
     let task = Task {

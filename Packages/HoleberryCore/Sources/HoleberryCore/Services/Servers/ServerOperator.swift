@@ -5,18 +5,18 @@ import OSLog
 /// The app's read and blocking surface over the configured servers.
 ///
 /// Catalog members forward to `ServerRegistry`; fan-out calls snapshot the
-/// selected servers through `FleetExecutor` and return one result per server.
+/// selected servers through `ServerOperationExecutor` and return one result per server.
 @MainActor
-public final class FleetOperations: PiholeServerManaging {
+public final class ServerOperator: ServerOperating {
   private let registry: ServerRegistry
   private let connections: any ConnectionReading
-  private let executor: FleetExecutor
-  private let logger = Logger(subsystem: Logger.appSubsystem, category: "fleet-operations")
+  private let executor: ServerOperationExecutor
+  private let logger = Logger(subsystem: Logger.appSubsystem, category: "server-operator")
 
   public init(registry: ServerRegistry, connections: any ConnectionReading) {
     self.registry = registry
     self.connections = connections
-    self.executor = FleetExecutor(registry: registry)
+    self.executor = ServerOperationExecutor(registry: registry)
   }
 
   public var servers: [ServerConfig] { registry.servers }

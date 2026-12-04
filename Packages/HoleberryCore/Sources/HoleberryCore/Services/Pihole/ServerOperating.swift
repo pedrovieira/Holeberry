@@ -3,7 +3,7 @@ import Foundation
 /// Reads and blocking operations on the configured servers; fan-out calls
 /// return per-server results keyed by id.
 @MainActor
-public protocol PiholeServerManaging: ServerCatalog, Sendable {
+public protocol ServerOperating: ServerCatalog, Sendable {
   func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, PiholeError>]
 
   /// Single-server health check. Returns nil for an unknown server id.

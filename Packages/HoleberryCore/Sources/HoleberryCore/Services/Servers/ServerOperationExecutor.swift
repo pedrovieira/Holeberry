@@ -2,12 +2,12 @@ import Foundation
 
 /// Runs one operation against the servers selected by a scope.
 ///
-/// Shared by `FleetOperations` and `DomainUnblockService`: the targets are
+/// Shared by `ServerOperator` and `DomainUnblockService`: the targets are
 /// snapshotted before the operation awaits, a missing handle is a "Server not
 /// found" failure, and a non-`PiholeError` error is wrapped as `.unknown`. The
 /// executor never retries an operation.
 @MainActor
-struct FleetExecutor {
+struct ServerOperationExecutor {
   private let registry: ServerRegistry
 
   init(registry: ServerRegistry) {

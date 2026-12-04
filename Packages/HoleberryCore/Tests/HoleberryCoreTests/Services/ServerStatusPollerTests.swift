@@ -8,21 +8,21 @@ import Testing
 @MainActor
 @Suite("ServerStatusPoller")
 struct ServerStatusPollerTests {
-  private let mockManager = MockPiholeServerManager()
+  private let serverOperator = MockServerOperator()
   private let mockNetwork = MockLocalIPAddressResolver()
   private let scheduler = MockPollScheduler()
   private let testSuite = TestDefaults.makeSuite()
 
   /// Creates a poller wired to the mocks above.
   ///
-  /// Configure `mockManager.servers` BEFORE calling this unless the test exercises
+  /// Configure `serverOperator.servers` BEFORE calling this unless the test exercises
   /// the `$servers` sink: the subscription drops the initial emission, so
   /// pre-seeding servers prevents an unexpected sink-triggered poll.
   private func makePoller(
     gravityUpdater: any GravityUpdating = MockGravityUpdater()
   ) -> ServerStatusPoller {
     ServerStatusPoller(
-      manager: mockManager,
+      serverOperator: serverOperator,
       networkInterface: mockNetwork,
       pollingInterval: 3600,
       defaultsSuite: testSuite,
@@ -46,8 +46,8 @@ struct ServerStatusPollerTests {
   @Test("startPolling begins polling")
   func startPollingBeginsPolling() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
 
     poller.startPolling()
@@ -57,7 +57,7 @@ struct ServerStatusPollerTests {
 
     await scheduler.fireTick()
 
-    #expect(mockManager.getBlockingStatusCallCount == 1)
+    #expect(serverOperator.getBlockingStatusCallCount == 1)
     #expect(poller.connectionStatuses[id] == .connected)
     #expect(poller.blockingStatuses[id] == .enabled)
   }
@@ -65,14 +65,14 @@ struct ServerStatusPollerTests {
   @Test("single failure flips the row immediately")
   func singleFailureFlipsImmediately() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
     #expect(poller.connectionStates[id] == .healthy)
 
-    mockManager.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
     await scheduler.fireTick()
     guard case .unreachable? = poller.connectionStates[id] else {
       Issue.record("expected unreachable after the first failed check")
@@ -84,13 +84,13 @@ struct ServerStatusPollerTests {
   @Test("failure flips to classified error on first failed check")
   func failureFlipsToClassifiedError() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
 
-    mockManager.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
     await scheduler.fireTick()
 
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
@@ -101,13 +101,13 @@ struct ServerStatusPollerTests {
   @Test("unreachable classification carries lastSeen; instant recovery on success")
   func unreachableCarriesLastSeenAndRecoversInstantly() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
 
-    mockManager.getBlockingStatusStub = [id: .failure(.network("down"))]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
     await scheduler.fireTick()
     await scheduler.fireTick()
     let lastSeen = poller.connectionStates[id]
@@ -117,7 +117,7 @@ struct ServerStatusPollerTests {
     }
     #expect(date != nil)
 
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     await scheduler.fireTick()
     #expect(poller.connectionStates[id] == .healthy)
   }
@@ -125,22 +125,22 @@ struct ServerStatusPollerTests {
   @Test("failed blocking toggle does not flip the row; the next poll does")
   func failedToggleLeavesRowUntilNextPoll() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
 
     // Toggle fails: menu flips red immediately; the row stays put — a failed
     // toggle carries no auth/unreachable classification.
-    mockManager.setBlockingStub = [id: false]
+    serverOperator.setBlockingStub = [id: false]
     let results = await poller.applyBlockingChange(enabled: false, duration: nil)
     #expect(results[id] == false)
     #expect(poller.connectionStatuses[id] == .disconnected)
     #expect(poller.connectionStates[id] == .healthy)
 
     // Next poll also fails → row flips with a proper classification.
-    mockManager.getBlockingStatusStub = [id: .failure(.network("down"))]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
     await scheduler.fireTick()
     guard case .unreachable? = poller.connectionStates[id] else {
       Issue.record("expected unreachable after toggle failure + poll failure")
@@ -151,8 +151,8 @@ struct ServerStatusPollerTests {
   @Test("successful blocking toggle resets row to healthy")
   func successfulToggleResetsRow() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .failure(.network("down"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -162,7 +162,7 @@ struct ServerStatusPollerTests {
       return
     }
 
-    mockManager.setBlockingStub = [id: true]
+    serverOperator.setBlockingStub = [id: true]
     let results = await poller.applyBlockingChange(enabled: true, duration: nil)
     #expect(results[id] == true)
     #expect(poller.connectionStates[id] == .healthy)
@@ -172,7 +172,7 @@ struct ServerStatusPollerTests {
   @Test("no state entry before the first poll")
   func noEntryBeforeFirstPoll() {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let poller = makePoller()
     #expect(poller.connectionStates[id] == nil)
   }
@@ -180,8 +180,8 @@ struct ServerStatusPollerTests {
   @Test("unreachable state seeds lastSeen with the launch time")
   func unreachableSeedsLastSeenFromLaunch() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .failure(.network("down"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -196,20 +196,20 @@ struct ServerStatusPollerTests {
   @Test("authError is not downgraded by later unreachable failures")
   func authErrorNotDowngradedByUnreachable() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
 
     // Enter authError via two auth failures.
-    mockManager.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
     await scheduler.fireTick()
     await scheduler.fireTick()
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
 
     // Two transient network failures must NOT flip the row to unreachable.
-    mockManager.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
     await scheduler.fireTick()
     await scheduler.fireTick()
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
@@ -219,8 +219,8 @@ struct ServerStatusPollerTests {
   @Test("unreachable upgrades to authError once authentication fails")
   func unreachableUpgradesToAuthError() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .failure(.network("down"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -230,7 +230,7 @@ struct ServerStatusPollerTests {
       return
     }
 
-    mockManager.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
     await scheduler.fireTick()
     await scheduler.fireTick()
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
@@ -241,8 +241,8 @@ struct ServerStatusPollerTests {
   @Test("refreshServer success is authoritative and resets the row")
   func refreshServerSuccessIsAuthoritative() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .failure(.network("down"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -252,17 +252,17 @@ struct ServerStatusPollerTests {
       return
     }
 
-    mockManager.checkServerStub = [id: .success(.enabled)]
+    serverOperator.checkServerStub = [id: .success(.enabled)]
     let result = await poller.refreshServer(id: id)
     #expect(result == .healthy)
     #expect(poller.connectionStates[id] == .healthy)
     #expect(poller.connectionStatuses[id] == .connected)
     #expect(poller.blockingStatuses[id] == .enabled)
-    #expect(mockManager.checkServerCallCount == 1)
+    #expect(serverOperator.checkServerCallCount == 1)
 
     // A single poll failure after a successful retry flips the row again
     // (first-failure onset) — recovery is instant, onset is immediate.
-    mockManager.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
     await scheduler.fireTick()
     guard case .unreachable? = poller.connectionStates[id] else {
       Issue.record("expected unreachable after poll failure")
@@ -273,13 +273,13 @@ struct ServerStatusPollerTests {
   @Test("refreshServer failure flips the row immediately with classification")
   func refreshServerFailureFlipsImmediately() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
 
-    mockManager.checkServerStub = [id: .failure(.invalidCredentials)]
+    serverOperator.checkServerStub = [id: .failure(.invalidCredentials)]
     let result = await poller.refreshServer(id: id)
     #expect(result == .authError(reason: .passwordMayHaveChanged))
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
@@ -290,12 +290,12 @@ struct ServerStatusPollerTests {
   @Test("refreshServer is visible in checkingServerIDs while in flight")
   func refreshServerShowsInCheckingServerIDs() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.checkServerStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.checkServerStub = [id: .success(.enabled)]
     let poller = makePoller()
 
     // One-shot gate: while the check is awaited, the id must be visible.
-    mockManager.checkServerGate = { [poller] in
+    serverOperator.checkServerGate = { [poller] in
       #expect(poller.checkingServerIDs.contains(id))
     }
     _ = await poller.refreshServer(id: id)
@@ -305,12 +305,12 @@ struct ServerStatusPollerTests {
   @Test("refreshServer double-run is a no-op")
   func refreshServerDoubleRunIsNoOp() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.checkServerStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.checkServerStub = [id: .success(.enabled)]
     let poller = makePoller()
 
     var release: CheckedContinuation<Void, Never>?
-    mockManager.checkServerGate = {
+    serverOperator.checkServerGate = {
       await withCheckedContinuation { release = $0 }
     }
 
@@ -318,7 +318,7 @@ struct ServerStatusPollerTests {
     await waitUntil { poller.checkingServerIDs.contains(id) }
     // Second call while in flight must not start a second check.
     let second = await poller.refreshServer(id: id)
-    #expect(mockManager.checkServerCallCount == 1)
+    #expect(serverOperator.checkServerCallCount == 1)
     release?.resume()
     let firstResult = await first
     #expect(firstResult == .healthy)
@@ -327,8 +327,8 @@ struct ServerStatusPollerTests {
   @Test("startPolling while running is a no-op; stopPolling allows restart")
   func startPollingIdempotentAndRestartable() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
 
     poller.startPolling()
@@ -346,13 +346,13 @@ struct ServerStatusPollerTests {
   @Test("stopPolling cancels the scheduler")
   func stopPollingCancelsTask() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
 
     poller.startPolling()
     await scheduler.fireTick()
-    #expect(mockManager.getBlockingStatusCallCount == 1)
+    #expect(serverOperator.getBlockingStatusCallCount == 1)
 
     poller.stopPolling()
 
@@ -361,16 +361,16 @@ struct ServerStatusPollerTests {
 
     // Ticks after stop are no-ops: no further polls occur.
     await scheduler.fireTick()
-    #expect(mockManager.getBlockingStatusCallCount == 1)
+    #expect(serverOperator.getBlockingStatusCallCount == 1)
   }
 
   @Test("empty servers clears state on poll")
   func emptyServersClearsStateOnPoll() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
-    mockManager.getQuerySummaryStub = [id: .success(QuerySummary(totalQueries: 10, totalBlocked: 2))]
-    mockManager.getRecentBlockedStub = .success(
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getQuerySummaryStub = [id: .success(QuerySummary(totalQueries: 10, totalBlocked: 2))]
+    serverOperator.getRecentBlockedStub = .success(
       [BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")]
     )
     let poller = makePoller()
@@ -381,7 +381,7 @@ struct ServerStatusPollerTests {
     #expect(poller.recentBlocked.count == 1)
 
     // Removing all servers and polling again clears every published collection.
-    mockManager.servers = []
+    serverOperator.servers = []
 
     // Let the sink process the removal first: it prunes removed IDs and spawns its
     // own poll. A manual tick fired before that would race the pending pruning and
@@ -399,20 +399,20 @@ struct ServerStatusPollerTests {
   @Test("pollNow restarts polling and polls immediately")
   func pollNowRestartsPolling() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
 
     poller.startPolling()
     await scheduler.fireTick()
-    #expect(mockManager.getBlockingStatusCallCount == 1)
+    #expect(serverOperator.getBlockingStatusCallCount == 1)
 
     poller.pollNow()
 
     #expect(scheduler.startCount == 2)
 
     await scheduler.fireTick()
-    #expect(mockManager.getBlockingStatusCallCount == 2)
+    #expect(serverOperator.getBlockingStatusCallCount == 2)
   }
 
   // MARK: - Status Aggregation
@@ -421,11 +421,11 @@ struct ServerStatusPollerTests {
   func getBlockingStatusPopulatesBlockingStatuses() async {
     let idA = UUID()
     let idB = UUID()
-    mockManager.servers = [
+    serverOperator.servers = [
       ServerConfig(id: idA, url: "http://a.local", version: .v6),
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
-    mockManager.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(remainingSeconds: 120))]
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(remainingSeconds: 120))]
     let poller = makePoller()
     poller.startPolling()
 
@@ -440,8 +440,8 @@ struct ServerStatusPollerTests {
   @Test("failed check marks server disconnected on the first failure")
   func failedCheckMarksDisconnected() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .failure(.network("test"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("test"))]
     let poller = makePoller()
     poller.startPolling()
 
@@ -454,8 +454,8 @@ struct ServerStatusPollerTests {
   @Test("getQuerySummary populates query summaries")
   func getQuerySummaryPopulatesQuerySummaries() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getQuerySummaryStub = [id: .success(QuerySummary(totalQueries: 100, totalBlocked: 5))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryStub = [id: .success(QuerySummary(totalQueries: 100, totalBlocked: 5))]
     let poller = makePoller()
     poller.startPolling()
 
@@ -468,8 +468,8 @@ struct ServerStatusPollerTests {
   @Test("nil query summary removes entry")
   func nilQuerySummaryRemovesEntry() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getQuerySummaryStub = [id: .failure(.network("offline"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryStub = [id: .failure(.network("offline"))]
     let poller = makePoller()
     poller.startPolling()
 
@@ -483,15 +483,15 @@ struct ServerStatusPollerTests {
   @Test("applyBlockingChange success reflects state immediately")
   func applyBlockingChangeSuccessReflectsState() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
     let poller = makePoller()
 
     await poller.applyBlockingChange(enabled: true, duration: nil)
 
-    #expect(mockManager.setBlockingCallCount == 1)
-    #expect(mockManager.setBlockingLastEnabled == true)
-    #expect(mockManager.setBlockingLastDuration == nil)
+    #expect(serverOperator.setBlockingCallCount == 1)
+    #expect(serverOperator.setBlockingLastEnabled == true)
+    #expect(serverOperator.setBlockingLastDuration == nil)
     #expect(poller.blockingStatuses[id] == .enabled)
     #expect(poller.connectionStatuses[id] == .connected)
   }
@@ -499,8 +499,8 @@ struct ServerStatusPollerTests {
   @Test("applyBlockingChange success with duration produces disabled(remainingSeconds:)")
   func applyBlockingChangeSuccessWithDuration() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
     let poller = makePoller()
 
     await poller.applyBlockingChange(enabled: false, duration: 300)
@@ -512,8 +512,8 @@ struct ServerStatusPollerTests {
   @Test("applyBlockingChange failure marks disconnected")
   func applyBlockingChangeFailureMarksDisconnected() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: false]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: false]
     let poller = makePoller()
 
     await poller.applyBlockingChange(enabled: true, duration: nil)
@@ -525,12 +525,12 @@ struct ServerStatusPollerTests {
   @Test("applyBlockingChange owns the countdown pill")
   func applyBlockingChangeOwnsCountdownPill() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
 
     let timer = TimerManager()
     let poller = ServerStatusPoller(
-      manager: mockManager,
+      serverOperator: serverOperator,
       networkInterface: mockNetwork,
       pollingInterval: 3600,
       defaultsSuite: testSuite,
@@ -554,8 +554,8 @@ struct ServerStatusPollerTests {
   @Test("poll-observed disabled→enabled fires onBlockingRestoredAutomatically")
   func pollObservedReenableFiresCallback() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let poller = makePoller()
     var firedIDs: Set<UUID>?
     poller.onBlockingRestoredAutomatically = { firedIDs = $0 }
@@ -564,7 +564,7 @@ struct ServerStatusPollerTests {
     await scheduler.fireTick()
     #expect(firedIDs == nil)
 
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     await scheduler.fireTick()
 
     #expect(firedIDs == [id])
@@ -573,9 +573,9 @@ struct ServerStatusPollerTests {
   @Test("manual re-enable through applyBlockingChange never fires")
   func manualReenableDoesNotFire() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let poller = makePoller()
     var fired = false
     poller.onBlockingRestoredAutomatically = { _ in fired = true }
@@ -589,7 +589,7 @@ struct ServerStatusPollerTests {
     await poller.applyBlockingChange(enabled: true, duration: nil)
     // ...so even when the server reports enabled, the local reflection
     // already happened and no transition is observed.
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     await scheduler.fireTick()
 
     #expect(fired == false)
@@ -599,11 +599,11 @@ struct ServerStatusPollerTests {
   func firesWhenLastDisabledServerReenables() async {
     let idA = UUID()
     let idB = UUID()
-    mockManager.servers = [
+    serverOperator.servers = [
       ServerConfig(id: idA, url: "http://a.local", version: .v6),
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
-    mockManager.getBlockingStatusStub = [
+    serverOperator.getBlockingStatusStub = [
       idA: .success(.disabled(remainingSeconds: 300)),
       idB: .success(.disabled(remainingSeconds: 300))
     ]
@@ -616,12 +616,12 @@ struct ServerStatusPollerTests {
     #expect(firedIDs == nil)
 
     // One server re-enables; the unblock is still active on the other.
-    mockManager.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(remainingSeconds: 60))]
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(remainingSeconds: 60))]
     await scheduler.fireTick()
     #expect(firedIDs == nil)
 
     // The last one re-enables → exactly one event.
-    mockManager.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.enabled)]
     await scheduler.fireTick()
     #expect(firedIDs == [idB])
   }
@@ -629,9 +629,9 @@ struct ServerStatusPollerTests {
   @Test("failed manual re-enable does not fire when a later poll sees enabled")
   func failedManualReenableDoesNotFire() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let poller = makePoller()
     var fired = false
     poller.onBlockingRestoredAutomatically = { _ in fired = true }
@@ -640,11 +640,11 @@ struct ServerStatusPollerTests {
 
     // The manual re-enable attempt fails: local state is dropped, so the
     // poll observing `.enabled` is not a disabled→enabled transition.
-    mockManager.setBlockingStub = [id: false]
+    serverOperator.setBlockingStub = [id: false]
     await poller.applyBlockingChange(enabled: true, duration: nil)
 
     poller.startPolling()
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     await scheduler.fireTick()
 
     #expect(fired == false)
@@ -653,11 +653,11 @@ struct ServerStatusPollerTests {
   @Test("manual re-enable mid-fetch suppresses the auto-reenable event")
   func manualReenableMidFetchDoesNotFire() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     var resumeGate: (() -> Void)?
-    mockManager.getBlockingStatusGate = {
+    serverOperator.getBlockingStatusGate = {
       await withCheckedContinuation { continuation in
         resumeGate = { continuation.resume() }
       }
@@ -669,13 +669,13 @@ struct ServerStatusPollerTests {
 
     // Poll #1: snapshots .disabled, then the status fetch is held open.
     let tickTask = Task { await scheduler.fireTick() }
-    await waitUntil { mockManager.getBlockingStatusCallCount == 1 }
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 1 }
 
     // The user re-enables while the fetch is in flight.
     await poller.applyBlockingChange(enabled: true, duration: nil)
 
     // The stale fetch completes: its results must be discarded, no event.
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     resumeGate?()
     await tickTask.value
 
@@ -688,10 +688,10 @@ struct ServerStatusPollerTests {
   @Test("structural server change triggers poll")
   func structuralServerChangeTriggersPoll() async {
     let id = UUID()
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()  // servers empty at creation
 
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
 
     // Wait for the sink-triggered poll's observable effect, not the call count:
     // the count increments inside `getBlockingStatus()`, before the poll applies
@@ -704,16 +704,16 @@ struct ServerStatusPollerTests {
   @Test("non-structural change skips poll")
   func nonStructuralChangeSkipsPoll() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let poller = makePoller()
-    #expect(mockManager.getBlockingStatusCallCount == 0)
+    #expect(serverOperator.getBlockingStatusCallCount == 0)
 
     // Label-only change: same id, url, and version.
-    mockManager.servers = [ServerConfig(id: id, label: "Renamed", url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, label: "Renamed", url: "http://a.local", version: .v6)]
 
     await settle()
 
-    #expect(mockManager.getBlockingStatusCallCount == 0)
+    #expect(serverOperator.getBlockingStatusCallCount == 0)
     #expect(poller.servers.first?.label == "Renamed")
   }
 
@@ -721,12 +721,12 @@ struct ServerStatusPollerTests {
   func structuralChangePrunesStaleStatuses() async {
     let idA = UUID()
     let idB = UUID()
-    mockManager.servers = [
+    serverOperator.servers = [
       ServerConfig(id: idA, url: "http://a.local", version: .v6),
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
-    mockManager.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.enabled)]
-    mockManager.getQuerySummaryStub = [
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.enabled)]
+    serverOperator.getQuerySummaryStub = [
       idA: .success(QuerySummary(totalQueries: 1, totalBlocked: 0)),
       idB: .success(QuerySummary(totalQueries: 2, totalBlocked: 1))
     ]
@@ -737,11 +737,11 @@ struct ServerStatusPollerTests {
 
     // Remove server B. Update the stubs FIRST so the sink-triggered poll cannot
     // re-populate B's entries; then remove the server.
-    mockManager.getBlockingStatusStub = [idA: .success(.enabled)]
-    mockManager.getQuerySummaryStub = [idA: .success(QuerySummary(totalQueries: 1, totalBlocked: 0))]
-    mockManager.servers = [ServerConfig(id: idA, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled)]
+    serverOperator.getQuerySummaryStub = [idA: .success(QuerySummary(totalQueries: 1, totalBlocked: 0))]
+    serverOperator.servers = [ServerConfig(id: idA, url: "http://a.local", version: .v6)]
 
-    await waitUntil { mockManager.getBlockingStatusCallCount >= 2 }
+    await waitUntil { serverOperator.getBlockingStatusCallCount >= 2 }
     #expect(poller.connectionStatuses[idB] == nil)
     #expect(poller.blockingStatuses[idB] == nil)
     #expect(poller.querySummaries[idB] == nil)
@@ -753,8 +753,8 @@ struct ServerStatusPollerTests {
   @Test("recent blocked fetch uses local client IP by default")
   func recentBlockedFetchesWithClientIP() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getRecentBlockedStub = .success(
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getRecentBlockedStub = .success(
       [BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "192.168.1.67")]
     )
     mockNetwork.stubbedIP = "192.168.1.67"
@@ -764,16 +764,16 @@ struct ServerStatusPollerTests {
 
     await scheduler.fireTick()
 
-    #expect(mockManager.getRecentBlockedCallCount == 1)
-    #expect(mockManager.getRecentBlockedLastClientIp == "192.168.1.67")
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
+    #expect(serverOperator.getRecentBlockedLastClientIp == "192.168.1.67")
     #expect(poller.recentBlocked.count == 1)
   }
 
   @Test("recent blocked fetch uses nil client when showAllClientsRecentBlocked is on")
   func recentBlockedFetchesWithNilClient() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getRecentBlockedStub = .success([])
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getRecentBlockedStub = .success([])
     mockNetwork.stubbedIP = "192.168.1.67"
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
     let poller = makePoller()
@@ -781,15 +781,15 @@ struct ServerStatusPollerTests {
 
     await scheduler.fireTick()
 
-    #expect(mockManager.getRecentBlockedCallCount == 1)
-    #expect(mockManager.getRecentBlockedLastClientIp == nil)
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
+    #expect(serverOperator.getRecentBlockedLastClientIp == nil)
   }
 
   @Test("recent blocked fetch errors are swallowed")
   func recentBlockedErrorDoesNotThrow() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getRecentBlockedStub = .failure(PiholeError.unknown("boom"))
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getRecentBlockedStub = .failure(PiholeError.unknown("boom"))
     let poller = makePoller()
     poller.startPolling()
 
@@ -808,7 +808,7 @@ struct ServerStatusPollerTests {
     }
   ) -> ServerStatusPoller {
     ServerStatusPoller(
-      manager: mockManager,
+      serverOperator: serverOperator,
       networkInterface: mockNetwork,
       pollingInterval: 3600,
       defaultsSuite: testSuite,
@@ -822,9 +822,9 @@ struct ServerStatusPollerTests {
   @Test("timer expiry triggers a status-only refresh and fires onBlockingRestoredAutomatically")
   func timerExpiryTriggersStatusOnlyRefresh() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     var firedIDs: Set<UUID>?
@@ -833,23 +833,23 @@ struct ServerStatusPollerTests {
     // Time-boxed disable with an already-expired duration; the next tick must
     // re-check status immediately.
     await poller.applyBlockingChange(enabled: false, duration: 0)
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
 
     timer.countdownTick()
 
     await waitUntil { firedIDs == [id] }
     #expect(timer.isRunning == false)
     // Status-only: no query summary or recent-blocked fetches.
-    #expect(mockManager.getQuerySummaryCallCount == 0)
-    #expect(mockManager.getRecentBlockedCallCount == 0)
+    #expect(serverOperator.getQuerySummaryCallCount == 0)
+    #expect(serverOperator.getRecentBlockedCallCount == 0)
   }
 
   @Test("manual re-enable cancels the timer without a status refresh")
   func manualReenableCancelDoesNotRefresh() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
 
@@ -858,18 +858,18 @@ struct ServerStatusPollerTests {
 
     await settle()
     #expect(timer.isRunning == false)
-    #expect(mockManager.getBlockingStatusCallCount == 0)
+    #expect(serverOperator.getBlockingStatusCallCount == 0)
   }
 
   @Test("timer expiry during an in-flight poll does not double-fetch")
   func timerExpiryDuringInFlightPollSkipsRefresh() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     // Arm the gate before the timer starts so any stray re-check suspends here.
     var resumeGate: (() -> Void)?
-    mockManager.getBlockingStatusGate = {
+    serverOperator.getBlockingStatusGate = {
       await withCheckedContinuation { continuation in
         resumeGate = { continuation.resume() }
       }
@@ -882,10 +882,10 @@ struct ServerStatusPollerTests {
 
     // Expire the countdown while the poll's status fetch is held open: the
     // re-check must skip so the event fires exactly once.
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     poller.startPolling()
     let tickTask = Task { await scheduler.fireTick() }
-    await waitUntil { mockManager.getBlockingStatusCallCount == 1 }
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 1 }
 
     timer.countdownTick()
     await settle()
@@ -894,14 +894,14 @@ struct ServerStatusPollerTests {
     await tickTask.value
 
     #expect(firedIDs == [id])
-    #expect(mockManager.getBlockingStatusCallCount == 1)
+    #expect(serverOperator.getBlockingStatusCallCount == 1)
   }
 
   @Test("poll observing a server-side disable starts the countdown from its remaining")
   func pollStartsCountdownFromServerRemaining() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -915,9 +915,9 @@ struct ServerStatusPollerTests {
   @Test("poll does not restart a running countdown")
   func pollDoesNotRestartRunningCountdown() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 999))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 999))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     await poller.applyBlockingChange(enabled: false, duration: 300)
@@ -932,9 +932,9 @@ struct ServerStatusPollerTests {
   @Test("timer expiry re-checks again while the server is still disabled")
   func timerExpiryRetriesWhileStillDisabled() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
     var resumeSleep: (() -> Void)?
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer) { _ in
@@ -949,26 +949,26 @@ struct ServerStatusPollerTests {
     timer.countdownTick()  // expires → re-check #1 → still disabled → waits
 
     await waitUntil { resumeSleep != nil }
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     resumeSleep?()
 
     await waitUntil { firedIDs == [id] }
-    #expect(mockManager.getBlockingStatusCallCount == 2)
+    #expect(serverOperator.getBlockingStatusCallCount == 2)
     #expect(timer.isRunning == false)
   }
 
   @Test("auto-reenable cancels a still-running countdown")
   func autoReenableCancelsRunningCountdown() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     await poller.applyBlockingChange(enabled: false, duration: 300)
 
     // The server re-enabled externally; the next poll observes the transition.
-    mockManager.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     poller.startPolling()
     await scheduler.fireTick()
 
@@ -978,9 +978,9 @@ struct ServerStatusPollerTests {
   @Test("expired countdown re-arms from the server remaining when still disabled")
   func timerExpiryReArmsWhenServerStillDisabled() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 60))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 60))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer) { _ in }
     var fired = false
@@ -997,9 +997,9 @@ struct ServerStatusPollerTests {
   @Test("expired countdown does not re-arm for near-zero remaining")
   func timerExpiryDoesNotReArmForTinyRemaining() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.setBlockingStub = [id: true]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer) { _ in }
 
@@ -1013,8 +1013,8 @@ struct ServerStatusPollerTests {
   @Test("poll does not start a countdown for indefinite disables")
   func pollDoesNotStartCountdownForIndefiniteDisable() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1055,8 +1055,8 @@ struct ServerStatusPollerTests {
   @Test("removing a server drops its gravity completion record")
   func removingServerDropsGravityCompletionRecord() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryResponses = [
       [
         id: .success(
           QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 1_000)))
@@ -1066,12 +1066,12 @@ struct ServerStatusPollerTests {
           QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 2_000)))
       ]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
-    let poller = makePoller(gravityUpdater: LiveGravityUpdater(manager: mockManager))
+    serverOperator.updateGravityStub = [id: .success(())]
+    let poller = makePoller(gravityUpdater: LiveGravityUpdater(serverOperator: serverOperator))
     _ = await poller.applyGravityUpdate()
     #expect(poller.gravityCompletedAt[id] != nil)
 
-    mockManager.servers = []
+    serverOperator.servers = []
     await settle()
 
     #expect(poller.gravityCompletedAt.isEmpty)
