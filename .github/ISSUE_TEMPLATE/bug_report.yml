@@ -107,14 +107,16 @@ body:
     id: browser_and_permissions
     attributes:
       label: Browser and permissions
-      description: "Only for problems with browser tab detection: browser name and version, and whether Holeberry has Automation permission in System Settings → Privacy & Security → Automation."
+      description: "Only for problems with browser tab detection. Give the browser name and version, and the permission state in System Settings → Privacy & Security: Automation (Safari, Orion, Chromium browsers) or Files & Folders (Firefox, Zen, Waterfox, Floorp on macOS 27 and later)."
 
   - type: textarea
     id: logs
     attributes:
       label: Logs
       description: |
-        Run this command in Terminal and paste the output: `log show --predicate 'subsystem == "me.pedrovieira.holeberry"' --last 1h --info`. Remove server addresses, tokens, and passwords before you paste.
+        Run this command in Terminal, then reproduce the problem. Press Control-C when done and paste the output:
+        `/usr/bin/log stream --level debug --predicate 'subsystem BEGINSWITH "me.pedrovieira.holeberry"'`
+        Remove server addresses, tokens, and passwords before you paste.
       render: shell
 
   - type: textarea

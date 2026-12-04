@@ -9,7 +9,7 @@ Holeberry is an independent, open-source project. Bug reports, feature requests,
 - Give your Holeberry version (Holeberry → Settings → About), your macOS version, and your Pi-hole version.
 - Give the steps to reproduce, what happened, and what you expected.
 - Remove server addresses, tokens, and passwords from logs before you paste them.
-- For browser tab problems, give the browser name and version, and say whether Holeberry has Automation permission.
+- For browser tab problems, give the browser name and version, and say whether Holeberry has Automation permission (Safari, Orion, Chromium browsers) or Files & Folders access (Firefox-based browsers on macOS 27 and later).
 - Write in English.
 
 ## Request a feature
