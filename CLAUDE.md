@@ -69,7 +69,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 
 ## Testing
 
-- Swift Testing (`@Suite` / `@Test` / `#expect`) — NOT XCTest. Suites are `@MainActor`.
+- Swift Testing (`@Suite` / `@Test` / `#expect`) — NOT XCTest. Mark a suite `@MainActor` when it touches main-actor-isolated types (poller, coordinators, registry, UI logic); keep pure-logic suites nonisolated so they can run in parallel.
 - Test doubles live in `Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/` (library product `HoleberryCoreTestSupport`; `public`; plain `import HoleberryCore`, no `@testable`): `MockXxx` for configurable fakes (`xxxStub` as `Result`, `xxxCallCount`, `xxxLastArgs`, optional `xxxHandler`) and `StubXxx` for fixed ones. Add a mock for every new protocol. App-only mocks go in `Tests/HoleberryAppTests/TestSupport/`.
 - Isolated defaults via `TestDefaults.makeSuite()`; async helpers `waitUntil` / `settle` (`Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/TestHelpers.swift`).
 - Three test homes:
@@ -98,6 +98,7 @@ For port requirements, endpoint overrides, coverage, and troubleshooting details
 - PRs target `main`. Open an issue first for substantial work (per README).
 - AI-assisted contributions are welcome — this project is itself AI-assisted (see the README's "AI-assisted development" section). PRs produced with AI assistance MUST disclose it in the PR description, including which tool/model was used.
 - README exists in en / zh-CN / ja — doc changes should update all three, or note that translation is pending.
+- CI skips the Swift jobs (`test`, `app-tests`, `lint`, `swift-format`, `drift`) when every changed file is docs-only (Markdown outside `Sources/` and `Tests/`, `docs/`, `LICENSE`, `Updates/`, issue/PR templates, `FUNDING.yml`); the list lives in `.github/path-filters.yml` (read by `dorny/paths-filter`). Skipped jobs still satisfy the required checks.
 - Release: tagging `v*` triggers `.github/workflows/release.yml` (build → tag/version consistency check → DMG → appcast committed to `main` via `RELEASE_PAT` → GitHub Release with DMG + appcast assets).
 
 ## Notes
