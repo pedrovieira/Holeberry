@@ -108,6 +108,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     let notificationCoordinator = NotificationCoordinator(
       defaultsSuite: .standard,
+      center: LiveUserNotificationCenter(),
       openSettings: { [weak self] in self?.settingsWindowController?.showWindow() },
       openUpdateAlert: { [weak self] in self?.updaterController?.checkForUpdates(nil) }
     )
@@ -209,7 +210,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     unblockEndedNotifier = UnblockEndedNotifier(
       statusMonitor: statusPoller,
       serverManager: serverManager,
-      notificationCoordinator: notificationCoordinator
+      notificationCoordinator: notificationCoordinator,
+      now: Date.init
     )
   }
 
