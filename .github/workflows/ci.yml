@@ -9,7 +9,24 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: .github/path-filters.yml
+          predicate-quantifier: every
+
   test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -21,6 +38,8 @@ jobs:
         run: cd Packages/HoleberryCore && swift test
 
   app-tests:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -38,6 +57,8 @@ jobs:
           path: .build/xcode/Logs/Test/*.xcresult
 
   lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -51,6 +72,8 @@ jobs:
         run: swiftlint --strict Tests/
 
   swift-format:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
