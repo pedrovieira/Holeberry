@@ -1,7 +1,9 @@
 # CI runs the Swift jobs when at least one changed file is NOT on this list.
 # To skip CI for a new kind of file, add a "!" line.
 code:
-  - '!**/*.md'
+  - '!*.md'
+  - '!.github/**/*.md'
+  - '!Packages/**/*.md'
   - '!docs/**'
   - '!LICENSE'
   - '!Updates/**'
