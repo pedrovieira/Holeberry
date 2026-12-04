@@ -219,6 +219,11 @@ final class IntegrationContext {
 
     var failures: [String] = []
 
+    // Stop background work first: a removal still in flight would otherwise
+    // save records after the defaults domain is removed below.
+    unblocks.stop()
+    await unblocks.waitForRunningWork()
+
     if let restoration = blockingRestoration {
       do {
         try await service.setBlocking(enabled: restoration, duration: nil)

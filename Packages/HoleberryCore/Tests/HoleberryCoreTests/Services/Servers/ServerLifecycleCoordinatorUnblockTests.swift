@@ -221,7 +221,8 @@ struct ServerLifecycleCoordinatorUnblockTests {
 
     try await stack.lifecycle.addServer(label: "New", url: "http://new.local", credential: "secret")
     let added = try #require(stack.registry.servers.first)
-    #expect(stack.registry.handle(for: added.id) != nil)
+    let handle = try #require(stack.registry.handle(for: added.id))
+    #expect(handle.unblocks.started)
     api.getDomainHandler = { domain in
       DomainEntry(id: 1, domain: domain, type: 0, comment: nil, enabled: true)
     }

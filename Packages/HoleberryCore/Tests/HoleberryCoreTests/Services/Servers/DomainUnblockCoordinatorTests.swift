@@ -426,6 +426,9 @@ struct DomainUnblockCoordinatorTests {
     let readGate = CallGate()
     mock.getDomainHandler = { _ in
       await readGate.wait()
+      // The removal must survive stop(); a cancelled task would throw here
+      // instead of sending its DELETE.
+      try Task.checkCancellation()
       return DomainEntry(id: 1, domain: "expiring.com", type: 0, comment: "uuid-expiry", enabled: true)
     }
     mock.deleteDomainStub = .success(())
@@ -766,6 +769,8 @@ struct DomainUnblockCoordinatorTests {
     }
     mock.deleteDomainHandler = { _, _ in
       await deleteGate.wait()
+      // The in-flight DELETE must survive stop(); a cancelled task throws here.
+      try Task.checkCancellation()
     }
     mock.addDomainHandler = { _, _, _ in
       // The follow-up call queued on the domain gate enters here only after the
