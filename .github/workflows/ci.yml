@@ -67,9 +67,9 @@ jobs:
       - name: Install SwiftLint
         run: brew install swiftlint
       - name: Run SwiftLint
-        run: swiftlint --strict Sources/ Packages/HoleberryCore/Sources/
+        run: swiftlint --strict --reporter github-actions-logging Sources/ Packages/HoleberryCore/Sources/
       - name: Run SwiftLint on test bundles
-        run: swiftlint --strict Tests/
+        run: swiftlint --strict --reporter github-actions-logging Tests/
 
   swift-format:
     needs: changes
