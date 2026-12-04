@@ -235,4 +235,50 @@ struct GeckoSessionStoreTests {
     let url = GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data)
     #expect(url == nil)
   }
+
+  // MARK: - Plain JSON / selectedWindow
+
+  @Test("extractURL reads a plain JSON session file")
+  func extractURLPlainJSON() {
+    let data = GeckoSessionFixtures.sessionJSON(
+      windowURLs: ["https://one.example/a", "https://two.example/b"], selectedWindow: 2)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == "https://two.example/b")
+  }
+
+  @Test("extractURL reads a mozLz4 session file")
+  func extractURLMozLz4() {
+    let json = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://moz.example/"], selectedWindow: 1)
+    let data = GeckoSessionFixtures.mozLz4(json)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == "https://moz.example/")
+  }
+
+  @Test("selectedWindow 0 (no active window) falls back to the first window")
+  func extractURLSelectedWindowZeroUsesFirstWindow() {
+    let data = GeckoSessionFixtures.sessionJSON(
+      windowURLs: ["https://first.example/", "https://second.example/"], selectedWindow: 0)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == "https://first.example/")
+  }
+
+  @Test("selectedWindow 0 with no windows returns nil")
+  func extractURLSelectedWindowZeroNoWindows() {
+    let data = GeckoSessionFixtures.sessionJSON(windowURLs: [], selectedWindow: 0)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == nil)
+  }
+
+  @Test("selectedWindow past the last window returns nil")
+  func extractURLSelectedWindowOutOfRange() {
+    let data = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://only.example/"], selectedWindow: 2)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == nil)
+  }
+
+  @Test("a truncated plain JSON session file returns nil")
+  func extractURLTruncatedPlainJSON() {
+    let full = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://cut.example/"], selectedWindow: 1)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: full.prefix(full.count / 2)) == nil)
+  }
+
+  @Test("data that is neither mozLz4 nor JSON returns nil")
+  func extractURLRejectsNonJSON() {
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: Data("not a session".utf8)) == nil)
+  }
 }

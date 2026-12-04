@@ -14,6 +14,10 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
   private let logger: Logger
   private let supportDir: URL
   private let listDirectory: DirectoryListing
+  private let sessionStoreFiles: [String]
+
+  /// Session files in priority order, relative to the profile directory.
+  static let firefoxSessionStoreFiles: [String] = ["sessionstore.jsonlz4", "sessionstore-backups/recovery.jsonlz4"]
 
   /// Directory listing, injected so tests can drive the probe with synthetic errors.
   typealias DirectoryListing = (String) throws -> [String]
@@ -22,6 +26,7 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
     browser: Browser,
     supportDirName: String,
     category: String,
+    sessionStoreFiles: [String] = GeckoSessionStoreUrlFetchingStrategy.firefoxSessionStoreFiles,
     homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
     listDirectory: @escaping DirectoryListing = { try FileManager.default.contentsOfDirectory(atPath: $0) }
   ) {
@@ -29,6 +34,7 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
     self.supportDir = homeDirectory.appendingPathComponent("Library/Application Support/\(supportDirName)")
     self.logger = Logger(subsystem: Logger.appSubsystem, category: category)
     self.listDirectory = listDirectory
+    self.sessionStoreFiles = sessionStoreFiles
   }
 
   func getCurrentURL() -> URL? {
@@ -38,21 +44,21 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
       return nil
     }
 
-    // Try sessionstore.jsonlz4 first, then recovery.jsonlz4
-    let sessionStoreURL = profilePath.appendingPathComponent("sessionstore.jsonlz4")
-    if let compressedData = try? Data(contentsOf: sessionStoreURL) {
-      return extractURL(from: compressedData)
+    // Read the first session file that exists, in the browser's own priority order.
+    for relativePath in sessionStoreFiles {
+      let fileURL = profilePath.appendingPathComponent(relativePath)
+      if let data = try? Data(contentsOf: fileURL) {
+        return extractURL(from: data)
+      }
     }
 
-    let recoveryURL = profilePath.appendingPathComponent("sessionstore-backups/recovery.jsonlz4")
-    if let compressedData = try? Data(contentsOf: recoveryURL) {
-      return extractURL(from: compressedData)
-    }
-
-    // Retry sessionstore.jsonlz4 once after 100ms in case file was being written
-    Thread.sleep(forTimeInterval: 0.1)
-    if let compressedData = try? Data(contentsOf: sessionStoreURL) {
-      return extractURL(from: compressedData)
+    // Retry the primary file once after 100ms in case file was being written
+    if let firstPath = sessionStoreFiles.first {
+      Thread.sleep(forTimeInterval: 0.1)
+      let fileURL = profilePath.appendingPathComponent(firstPath)
+      if let data = try? Data(contentsOf: fileURL) {
+        return extractURL(from: data)
+      }
     }
 
     logger.warning("Sessionstore not found at \(profilePath.path)")
@@ -219,24 +225,31 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
     return components.reduce(base) { $0.appendingPathComponent($1) }
   }
 
-  // MARK: - mozLZ4 decompression
+  // MARK: - Session store parsing
 
-  /// Decompresses and parses a Firefox sessionstore file (mozLZ4 format) to extract the current tab's URL.
-  /// - Parameter compressedData: Raw file data with mozLz40 header.
+  /// Extracts the active tab's URL from a Gecko sessionstore file (mozLZ4 or plain JSON).
+  /// - Parameter data: Raw file data.
   /// - Returns: The URL string of the active tab, or `nil` if parsing fails.
-  static func extractURL(from compressedData: Data) -> String? {
+  static func extractURL(from data: Data) -> String? {
+    decodeSessionStore(data).flatMap(activeTabURL(inSessionJSON:))
+  }
+
+  /// Decodes a Gecko sessionstore file: a mozLz4 container or plain JSON.
+  /// - Parameter data: Raw file data.
+  /// - Returns: The JSON bytes, or `nil` if a mozLz4 container is malformed.
+  static func decodeSessionStore(_ data: Data) -> Data? {
     // mozLZ4 header: 8 bytes magic "mozLz40\0" + 4 bytes uint32 LE uncompressed size = 12 bytes total
-    guard compressedData.count > 12 else {
+    let magic = Data("mozLz40\0".utf8)
+    guard data.starts(with: magic) else {
+      // Plain JSON session file (Pale Moon, SeaMonkey).
+      return data
+    }
+    guard data.count > 12 else {
       return nil
     }
 
-    let magic = compressedData.prefix(8)
-    guard magic == Data("mozLz40\0".utf8) else {
-      return nil
-    }
-
-    let uncompressedSize = compressedData.subdata(in: 8..<12).withUnsafeBytes { $0.load(as: UInt32.self) }
-    let compressedPayload = compressedData.dropFirst(12)
+    let uncompressedSize = data.subdata(in: 8..<12).withUnsafeBytes { $0.load(as: UInt32.self) }
+    let compressedPayload = data.dropFirst(12)
 
     // Decompress using Apple's Compression framework (LZ4 raw block format)
     let destinationBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Int(uncompressedSize))
@@ -258,18 +271,28 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
       return nil
     }
 
+    return Data(bytes: destinationBuffer, count: actualSize)
+  }
+
+  /// Extracts the active tab's URL from a Gecko sessionstore JSON document.
+  /// - Parameter json: Decoded sessionstore JSON.
+  /// - Returns: The URL string of the active tab, or `nil` if parsing fails.
+  static func activeTabURL(inSessionJSON json: Data) -> String? {
     // Parse JSON (1-based indexing for selectedWindow and tab selected)
-    let decompressedData = Data(bytes: destinationBuffer, count: actualSize)
-    guard let json = try? JSONSerialization.jsonObject(with: decompressedData) as? [String: Any],
-      let windows = json["windows"] as? [[String: Any]],
-      let selectedIndex = json["selectedWindow"] as? Int,
-      selectedIndex > 0,
-      selectedIndex <= windows.count
+    guard let parsed = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+      let windows = parsed["windows"] as? [[String: Any]],
+      let selectedIndex = parsed["selectedWindow"] as? Int
     else {
       return nil
     }
 
-    let window = windows[selectedIndex - 1]
+    // SeaMonkey writes 0 when no window was active at save time; use the first window.
+    let windowIndex = selectedIndex == 0 ? 1 : selectedIndex
+    guard windowIndex > 0, windowIndex <= windows.count else {
+      return nil
+    }
+
+    let window = windows[windowIndex - 1]
     guard let tabs = window["tabs"] as? [[String: Any]],
       let selectedTabIndex = window["selected"] as? Int,
       selectedTabIndex > 0,
@@ -292,7 +315,7 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
   }
 
   /// Instance wrapper around the static `extractURL(from:)`, parsed into a URL.
-  private func extractURL(from compressedData: Data) -> URL? {
-    Self.extractURL(from: compressedData).flatMap { URL(string: $0) }
+  private func extractURL(from data: Data) -> URL? {
+    Self.extractURL(from: data).flatMap { URL(string: $0) }
   }
 }
