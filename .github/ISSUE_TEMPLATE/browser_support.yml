@@ -1,0 +1,70 @@
+name: "🌐 New browser support"
+description: Ask Holeberry to detect tabs in a browser it does not support yet.
+title: "[Browser]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Holeberry detects tabs in these browsers:
+
+        **WebKit:** Safari, Safari Technology Preview, Orion, Orion RC.
+
+        **Chromium:** Chromium (including Ungoogled Chromium), Google Chrome (Beta, Dev, Canary), Microsoft Edge (Beta, Dev, Canary), Brave Browser (Beta, Nightly), Arc, Dia, Ardia, Yab and Yab Dev (regular tabs only), Opera (Next, Developer, GX, Neon, Air), Perplexity Comet, Yandex Browser, Ecosia Browser, Vivaldi (including Snapshot), Helium.
+
+        **Gecko:** Firefox (Developer Edition, Nightly), Zen Browser, Waterfox, Floorp.
+
+        Check the list above first. If your browser is already supported, open a bug report instead.
+        If an issue for your browser already exists, add a 👍 to it instead of a duplicate.
+
+  - type: checkboxes
+    id: searched_issues
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing open and closed issues
+          required: true
+
+  - type: input
+    id: browser_name
+    attributes:
+      label: Browser name
+    validations:
+      required: true
+
+  - type: input
+    id: website
+    attributes:
+      label: Official website
+      placeholder: "https://..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Browser engine
+      options:
+        - Chromium (like Chrome, Arc, Brave)
+        - WebKit (like Safari)
+        - Gecko (like Firefox, Zen)
+        - Other
+        - I do not know
+    validations:
+      required: true
+
+  - type: input
+    id: browser_version
+    attributes:
+      label: Browser version
+
+  - type: input
+    id: holeberry_version
+    attributes:
+      label: Holeberry version
+      description: "Open Holeberry → Settings → About. The version is next to the app name."
+
+  - type: textarea
+    id: additional_information
+    attributes:
+      label: Additional information

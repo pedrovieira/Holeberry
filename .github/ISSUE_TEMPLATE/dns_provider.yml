@@ -1,0 +1,52 @@
+name: "🧩 New DNS provider"
+description: Ask Holeberry to support a DNS provider other than Pi-hole.
+title: "[DNS provider]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Holeberry supports Pi-hole (v5 and v6) only.
+        If you have a problem with Holeberry and Pi-hole, open a bug report instead.
+        If a request for your provider already exists, add a 👍 to it instead of a duplicate. We use 👍 counts to decide what to build.
+
+  - type: checkboxes
+    id: searched_issues
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing open and closed issues
+          required: true
+
+  - type: input
+    id: provider_name
+    attributes:
+      label: Provider name
+    validations:
+      required: true
+
+  - type: input
+    id: website
+    attributes:
+      label: Official website
+      placeholder: "https://..."
+    validations:
+      required: true
+
+  - type: input
+    id: provider_version
+    attributes:
+      label: Provider version
+
+  - type: input
+    id: api_docs
+    attributes:
+      label: API documentation
+      description: "Link to the provider's API documentation, if you know it."
+      placeholder: "https://..."
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: What do you want Holeberry to do with it?
+      description: "For example: show statistics, turn blocking on or off, unblock a domain."
