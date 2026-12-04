@@ -4,7 +4,7 @@ Holeberry is an independent, open-source project. Bug reports, feature requests,
 
 ## Report a bug
 
-- Choose the [🐞 Bug report](https://github.com/pedrovieira/Holeberry/issues/new?template=bug_report.yml) form.
+- Choose the [🐞 Bug report](https://github.com/pedrovieira/Holeberry/issues/new?template=1-bug_report.yml) form.
 - Report one problem per issue.
 - Give your Holeberry version (Holeberry → Settings → About), your macOS version, and your Pi-hole version.
 - Give the steps to reproduce, what happened, and what you expected.
@@ -14,20 +14,20 @@ Holeberry is an independent, open-source project. Bug reports, feature requests,
 
 ## Request a feature
 
-- Choose the [✨ Feature request](https://github.com/pedrovieira/Holeberry/issues/new?template=feature_request.yml) form.
+- Choose the [✨ Feature request](https://github.com/pedrovieira/Holeberry/issues/new?template=2-feature_request.yml) form.
 - Describe the problem and the solution you want.
 - To support an existing request, add a 👍 reaction to it instead of a "+1" comment. We use 👍 counts to decide what to build.
 - For a new DNS provider, use the DNS provider form below.
 
 ## Request browser support
 
-- Choose the [🌐 New browser support](https://github.com/pedrovieira/Holeberry/issues/new?template=browser_support.yml) form.
+- Choose the [🌐 New browser support](https://github.com/pedrovieira/Holeberry/issues/new?template=3-browser_support.yml) form.
 - The form lists the browsers Holeberry supports now.
 - If a request for your browser already exists, add a 👍 to it.
 
 ## Request a DNS provider
 
-- Choose the [🧩 New DNS provider](https://github.com/pedrovieira/Holeberry/issues/new?template=dns_provider.yml) form.
+- Choose the [🧩 New DNS provider](https://github.com/pedrovieira/Holeberry/issues/new?template=4-dns_provider.yml) form.
 - Holeberry supports Pi-hole only. For problems with Holeberry and Pi-hole, use the bug report form.
 - If a request for your provider already exists, add a 👍 to it.
 
