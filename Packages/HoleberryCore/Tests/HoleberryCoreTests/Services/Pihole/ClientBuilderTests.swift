@@ -22,17 +22,6 @@ struct ClientBuilderTests {
       try clientBuilder.buildClient(using: factory, config: config, credential: "x")
     }
     #expect(clientSession.invalidateAndCancelCallCount == 1)
-
-    let serviceSession = MockURLSession()
-    let serviceSessionFactory = MockURLSessionFactory()
-    serviceSessionFactory.makeSessionHandler = { serviceSession }
-    let serviceBuilder = ClientBuilder(urlSessionFactory: serviceSessionFactory)
-    factory.buildServiceError = PiholeError.unknown("x")
-
-    #expect(throws: PiholeError.self) {
-      try serviceBuilder.buildService(using: factory, config: config, credential: "x")
-    }
-    #expect(serviceSession.invalidateAndCancelCallCount == 1)
   }
 
   @Test("A successful build keeps the session and trusts only the server's host")
@@ -61,9 +50,6 @@ struct ClientBuilderTests {
     let factory = MockPiholeServiceFactory()
 
     _ = try builder.buildClient(using: factory, config: config, credential: "x")
-    #expect(urlSessionFactory.lastTrustedHosts == ["pi.example"])
-
-    _ = try builder.buildService(using: factory, config: config, credential: "x")
     #expect(urlSessionFactory.lastTrustedHosts == ["pi.example"])
   }
 

@@ -16,7 +16,14 @@ struct ServerOperationExecutor {
 
   func run<Value: Sendable>(
     _ scope: ServerScope,
-    _ operation: @escaping @MainActor @Sendable (any PiholeServiceProviding) async throws -> Value
+    _ operation: @escaping @MainActor @Sendable (ServerConnection) async throws -> Value
+  ) async -> [UUID: Result<Value, PiholeError>] {
+    await runOnHandles(scope) { try await operation($0.connection) }
+  }
+
+  func runOnHandles<Value: Sendable>(
+    _ scope: ServerScope,
+    _ operation: @escaping @MainActor @Sendable (ServerHandle) async throws -> Value
   ) async -> [UUID: Result<Value, PiholeError>] {
     let targets = registry.snapshot(scope)
     return await withTaskGroup(of: (UUID, Result<Value, PiholeError>).self) { group in

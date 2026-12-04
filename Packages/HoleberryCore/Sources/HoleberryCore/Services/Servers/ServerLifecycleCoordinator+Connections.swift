@@ -33,7 +33,7 @@ extension ServerLifecycleCoordinator {
   // MARK: - Helpers
 
   func updateExistingHandle(
-    _ handle: any PiholeServiceProviding,
+    _ handle: ServerHandle,
     current: ServerConfig,
     updated config: ServerConfig,
     credential: String?
@@ -72,11 +72,8 @@ extension ServerLifecycleCoordinator {
       updated.connectionRevision = UUID()
     }
     registry.update(updated)
-    handle.label = updated.label
-    handle.url = updated.url
-    handle.version = updated.version
     if let newClient {
-      handle.replaceConnection(with: newClient)
+      handle.connection.replaceConnection(with: newClient)
     }
     return true
   }
@@ -98,7 +95,7 @@ extension ServerLifecycleCoordinator {
         logger.error("Credential read failed: \(error.localizedDescription, privacy: .public)")
         return false
       }
-      // Persist before building: the decorator's init rewrites the stored
+      // Persist before building: the coordinator's `start()` rewrites the stored
       // temporary unblocks, so a discarded build must not outlive a failed save.
       guard persistCredentialChange(credential, for: updated.id) else {
         return false
@@ -113,7 +110,7 @@ extension ServerLifecycleCoordinator {
         return false
       }
     }
-    guard let newHandle = makeReplacementService(id: updated.id, config: updated, credential: newCredential) else {
+    guard let newHandle = makeReplacementHandle(id: updated.id, config: updated, credential: newCredential) else {
       if credential != nil {
         restoreCredential(previousCredential, for: updated.id)
       }
@@ -125,6 +122,7 @@ extension ServerLifecycleCoordinator {
     }
     registry.update(updated)
     registry.attachHandle(newHandle, for: updated.id)
+    newHandle.unblocks.start()
     return true
   }
 
@@ -170,13 +168,18 @@ extension ServerLifecycleCoordinator {
     }
   }
 
-  func makeReplacementService(
+  func makeReplacementHandle(
     id: UUID,
     config: ServerConfig,
     credential: String
-  ) -> (any PiholeServiceProviding)? {
+  ) -> ServerHandle? {
     do {
-      return try builder.buildService(using: serviceFactory, config: config, credential: credential)
+      let client = try builder.buildClient(using: serviceFactory, config: config, credential: credential)
+      let connection = ServerConnection(client: client)
+      return ServerHandle(
+        connection: connection,
+        unblocks: makeUnblockCoordinator(id, connection)
+      )
     } catch {
       logReconnectFailure(id: id, error: error)
       return nil

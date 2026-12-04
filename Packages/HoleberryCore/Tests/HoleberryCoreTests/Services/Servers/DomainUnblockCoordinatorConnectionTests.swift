@@ -9,8 +9,8 @@ private final class PostedDomains: @unchecked Sendable {
 }
 
 @MainActor
-@Suite("Connection swap with in-flight calls")
-struct ConnectionSwapInFlightTests {
+@Suite("DomainUnblockCoordinator connection swap with in-flight calls")
+struct DomainUnblockCoordinatorConnectionTests {
   @MainActor
   private final class Fixture {
     let suite: UserDefaults
@@ -20,7 +20,8 @@ struct ConnectionSwapInFlightTests {
     let expiryGate: CallGate
     let retryGate: CallGate
     let notificationCenter: NotificationCenter
-    let decorator: TemporaryUnblockPiholeServiceDecorator
+    let connection: ServerConnection
+    let coordinator: DomainUnblockCoordinator
 
     init() {
       let suite = TestDefaults.makeSuite()
@@ -37,13 +38,18 @@ struct ConnectionSwapInFlightTests {
       self.retryGate = retryGate
       let notificationCenter = NotificationCenter()
       self.notificationCenter = notificationCenter
-      self.decorator = TemporaryUnblockPiholeServiceDecorator(
-        service: oldClient,
-        storage: tempStore,
+      let connection = ServerConnection(client: oldClient)
+      self.connection = connection
+      let coordinator = DomainUnblockCoordinator(
+        serverID: oldClient.id,
+        connection: connection,
+        store: tempStore,
         notificationCenter: notificationCenter,
         retrySleep: { _ in await retryGate.wait() },
         sleep: { _ in await expiryGate.wait() }
       )
+      self.coordinator = coordinator
+      coordinator.start()
     }
 
     var records: [TempUnblockRecord] {
@@ -63,33 +69,6 @@ struct ConnectionSwapInFlightTests {
     }
   }
 
-  @Test("A swap with no in-flight call closes the old client and the next call uses the new one")
-  func swapWithoutInFlightClosesOldClient() async throws {
-    let fixture = Fixture()
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    await waitUntil { fixture.oldClient.closeCallCount == 1 }
-    #expect(fixture.newClient.closeCallCount == 0)
-
-    #expect(try await fixture.decorator.checkStatus() == .enabled)
-    #expect(fixture.newClient.checkStatusCallCount == 1)
-    #expect(fixture.oldClient.checkStatusCallCount == 0)
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 1)
-  }
-
-  @Test("Swapping to the same client object does nothing")
-  func sameClientIsIgnored() async throws {
-    let fixture = Fixture()
-    fixture.decorator.replaceConnection(with: fixture.oldClient)
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 0)
-    #expect(fixture.newClient.closeCallCount == 0)
-
-    #expect(try await fixture.decorator.checkStatus() == .enabled)
-    #expect(fixture.oldClient.checkStatusCallCount == 1)
-    #expect(fixture.newClient.checkStatusCallCount == 0)
-  }
-
   @Test("An in-flight temporary unblock finishes on the old client")
   func inFlightTemporaryUnblock() async throws {
     let fixture = Fixture()
@@ -107,9 +86,9 @@ struct ConnectionSwapInFlightTests {
       return .added
     }
 
-    let unblock = Task { try await fixture.decorator.unblockDomain("x.com", duration: 300) }
+    let unblock = Task { try await fixture.coordinator.unblockDomain("x.com", duration: 300) }
     await waitUntil { addGate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     #expect(fixture.oldClient.closeCallCount == 0)
 
     addGate.releaseFirst()
@@ -144,9 +123,9 @@ struct ConnectionSwapInFlightTests {
       return .added
     }
 
-    let unblock = Task { try await fixture.decorator.unblockDomain("perm.com", duration: nil) }
+    let unblock = Task { try await fixture.coordinator.unblockDomain("perm.com", duration: nil) }
     await waitUntil { addGate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     addGate.releaseFirst()
 
     #expect(try await unblock.value == .added)
@@ -171,9 +150,9 @@ struct ConnectionSwapInFlightTests {
       throw PiholeError.network("lost")
     }
 
-    let unblock = Task { try await fixture.decorator.unblockDomain("retry.com", duration: 300) }
+    let unblock = Task { try await fixture.coordinator.unblockDomain("retry.com", duration: 300) }
     await waitUntil { addGate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     addGate.releaseFirst()
     await waitUntil { fixture.retryGate.waitingCount == 1 }
     let token = try #require(fixture.oldClient.addDomainLastComment)
@@ -205,9 +184,9 @@ struct ConnectionSwapInFlightTests {
       throw PiholeError.network("lost")
     }
 
-    let unblock = Task { try await fixture.decorator.unblockDomain("lost.com", duration: 300) }
+    let unblock = Task { try await fixture.coordinator.unblockDomain("lost.com", duration: 300) }
     await waitUntil { addGate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     addGate.releaseFirst()
     await waitUntil { fixture.retryGate.waitingCount == 1 }
     let token = try #require(fixture.oldClient.addDomainLastComment)
@@ -239,9 +218,9 @@ struct ConnectionSwapInFlightTests {
       throw PiholeError.server(400, "exists")
     }
 
-    let unblock = Task { try await fixture.decorator.unblockDomain("recover.com", duration: 300) }
+    let unblock = Task { try await fixture.coordinator.unblockDomain("recover.com", duration: 300) }
     await waitUntil { addGate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     addGate.releaseFirst()
 
     #expect(try await unblock.value == .added)
@@ -265,7 +244,7 @@ struct ConnectionSwapInFlightTests {
     defer { fixture.notificationCenter.removeObserver(token) }
     defer { fixture.expiryGate.releaseAll() }
     fixture.oldClient.addDomainStub = .success(.added)
-    try await fixture.decorator.unblockDomain("expire.com", duration: 300)
+    try await fixture.coordinator.unblockDomain("expire.com", duration: 300)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let record = try #require(fixture.records.first)
 
@@ -278,7 +257,7 @@ struct ConnectionSwapInFlightTests {
     fixture.expiryGate.releaseFirst()
     await waitUntil { deleteGate.waitingCount == 1 }
 
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     await settle()
     #expect(fixture.oldClient.closeCallCount == 0)
 
@@ -299,7 +278,7 @@ struct ConnectionSwapInFlightTests {
     defer { fixture.notificationCenter.removeObserver(observer) }
     defer { fixture.expiryGate.releaseAll() }
     fixture.oldClient.addDomainStub = .success(.added)
-    try await fixture.decorator.unblockDomain("expire-one.com", duration: 300)
+    try await fixture.coordinator.unblockDomain("expire-one.com", duration: 300)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let record = try #require(fixture.records.first)
 
@@ -313,7 +292,7 @@ struct ConnectionSwapInFlightTests {
     fixture.expiryGate.releaseFirst()
     await waitUntil { getGate.waitingCount == 1 }
 
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     await settle()
     #expect(fixture.oldClient.closeCallCount == 0)
 
@@ -338,7 +317,7 @@ struct ConnectionSwapInFlightTests {
     defer { fixture.notificationCenter.removeObserver(token) }
     defer { fixture.expiryGate.releaseAll() }
     fixture.oldClient.addDomainStub = .success(.added)
-    try await fixture.decorator.unblockDomain("retry-expiry.com", duration: 300)
+    try await fixture.coordinator.unblockDomain("retry-expiry.com", duration: 300)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let record = try #require(fixture.records.first)
 
@@ -351,7 +330,7 @@ struct ConnectionSwapInFlightTests {
     }
     fixture.expiryGate.releaseFirst()
     await waitUntil { deleteGate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     deleteGate.releaseFirst()
     await waitUntil { fixture.oldClient.deleteDomainCallCount == 1 && fixture.expiryGate.waitingCount == 1 }
     #expect(fixture.records.first?.pendingRemoval == true)
@@ -364,32 +343,6 @@ struct ConnectionSwapInFlightTests {
     #expect(fixture.newClient.deleteDomainCallCount == 1)
     #expect(fixture.oldClient.deleteDomainCallCount == 1)
     #expect(posted.values == ["retry-expiry.com"])
-  }
-
-  @Test("An in-flight read finishes on the old client")
-  func inFlightRead() async throws {
-    let fixture = Fixture()
-    let gate = CallGate()
-    defer { gate.releaseAll() }
-    fixture.oldClient.checkStatusHandler = {
-      await gate.wait()
-      return .disabled(remainingSeconds: 5)
-    }
-
-    let read = Task { try await fixture.decorator.checkStatus() }
-    await waitUntil { gate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    #expect(fixture.oldClient.closeCallCount == 0)
-
-    gate.releaseFirst()
-    #expect(try await read.value == .disabled(remainingSeconds: 5))
-    await waitUntil { fixture.oldClient.closeCallCount == 1 }
-
-    #expect(try await fixture.decorator.checkStatus() == .enabled)
-    #expect(fixture.newClient.checkStatusCallCount == 1)
-    #expect(fixture.oldClient.checkStatusCallCount == 1)
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 1)
   }
 
   @Test("Several in-flight calls close the old client once, after the last one")
@@ -416,13 +369,15 @@ struct ConnectionSwapInFlightTests {
       return .added
     }
 
-    let status = Task { try await fixture.decorator.checkStatus() }
-    let domains = Task { try await fixture.decorator.getDomains(from: .allow) }
-    let unblock = Task { try await fixture.decorator.unblockDomain("multi.com", duration: nil) }
+    let status = Task { try await fixture.connection.checkStatus() }
+    let domains = Task {
+      try await fixture.connection.withClient { client in try await client.getDomains(from: .allow) }
+    }
+    let unblock = Task { try await fixture.coordinator.unblockDomain("multi.com", duration: nil) }
     await waitUntil {
       statusGate.waitingCount == 1 && domainsGate.waitingCount == 1 && addGate.waitingCount == 1
     }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
 
     statusGate.releaseFirst()
     _ = try await status.value
@@ -442,59 +397,32 @@ struct ConnectionSwapInFlightTests {
     #expect(fixture.newClient.closeCallCount == 0)
   }
 
-  @Test("Two swaps in a row retire each client exactly once")
-  func twoSwapsInARow() async throws {
-    let fixture = Fixture()
-    let third = MockPiholeAPI(id: fixture.oldClient.id)
-    let gate = CallGate()
-    defer { gate.releaseAll() }
-    fixture.oldClient.checkStatusHandler = {
-      await gate.wait()
-      return .enabled
-    }
-
-    let read = Task { try await fixture.decorator.checkStatus() }
-    await waitUntil { gate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 0)
-
-    fixture.decorator.replaceConnection(with: third)
-    await waitUntil { fixture.newClient.closeCallCount == 1 }
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 0)
-    #expect(third.closeCallCount == 0)
-
-    gate.releaseFirst()
-    _ = try await read.value
-    await waitUntil { fixture.oldClient.closeCallCount == 1 }
-    #expect(try await fixture.decorator.checkStatus() == .enabled)
-    #expect(third.checkStatusCallCount == 1)
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 1)
-    #expect(fixture.newClient.closeCallCount == 1)
-    #expect(third.closeCallCount == 0)
-  }
-
   @Test("A call queued behind the domain gate uses the new client")
   func queuedCallUsesNewClient() async throws {
     let fixture = Fixture()
-    let firstGate = CallGate()
-    defer { firstGate.releaseAll() }
-    fixture.oldClient.addDomainHandler = { _, _, _ in
-      await firstGate.wait()
-      return .added
-    }
+    defer { fixture.expiryGate.releaseAll() }
+    let first = Task { try await fixture.coordinator.unblockDomain("queued.com", duration: 300) }
+    await waitUntil { fixture.expiryGate.waitingCount == 1 }
+    let record = try #require(fixture.records.first)
 
-    let first = Task { try await fixture.decorator.unblockDomain("queued.com", duration: nil) }
-    await waitUntil { firstGate.waitingCount == 1 }
-    let second = Task { try await fixture.decorator.unblockDomain("queued.com", duration: nil) }
-    await waitUntil { fixture.decorator.domainWaiterCount(for: "queued.com") == 1 }
+    let getGate = CallGate()
+    defer { getGate.releaseAll() }
+    fixture.oldClient.getDomainHandler = { domain in
+      await getGate.wait()
+      return fixture.entry(for: domain, comment: record.uuid)
+    }
+    fixture.expiryGate.releaseFirst()
+    await waitUntil { getGate.waitingCount == 1 }
+
+    // The expiry cleanup holds the domain gate, so this call waits before it
+    // takes a lease.
+    let second = Task { try await fixture.coordinator.unblockDomain("queued.com", duration: nil) }
+    await waitUntil { fixture.coordinator.domainWaiterCount(for: "queued.com") == 1 }
     #expect(fixture.oldClient.addDomainCallCount == 1, "the second call waits on the domain gate")
 
     fixture.newClient.addDomainStub = .success(.added)
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    firstGate.releaseFirst()
+    fixture.connection.replaceConnection(with: fixture.newClient)
+    getGate.releaseFirst()
     #expect(try await first.value == .added)
     #expect(try await second.value == .added)
     #expect(fixture.oldClient.addDomainCallCount == 1)
@@ -508,86 +436,15 @@ struct ConnectionSwapInFlightTests {
     let fixture = Fixture()
     defer { fixture.expiryGate.releaseAll() }
     fixture.oldClient.addDomainStub = .success(.added)
-    try await fixture.decorator.unblockDomain("keep.com", duration: 300)
+    try await fixture.coordinator.unblockDomain("keep.com", duration: 300)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let before = fixture.records
     #expect(before.count == 1)
 
-    fixture.decorator.replaceConnection(with: fixture.newClient)
+    fixture.connection.replaceConnection(with: fixture.newClient)
     await settle()
     #expect(fixture.records == before)
     #expect(fixture.expiryGate.waitingCount == 1)
     #expect(fixture.newClient.addDomainCallCount == 0)
-  }
-
-  @Test("A non-retryable error after a swap reaches the caller and still closes the old client")
-  func nonRetryableErrorAfterSwap() async throws {
-    let fixture = Fixture()
-    let gate = CallGate()
-    defer { gate.releaseAll() }
-    fixture.oldClient.checkStatusHandler = {
-      await gate.wait()
-      throw PiholeError.unsupported("nope")
-    }
-
-    let read = Task { try await fixture.decorator.checkStatus() }
-    await waitUntil { gate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    gate.releaseFirst()
-
-    await #expect(throws: PiholeError.unsupported("nope")) {
-      _ = try await read.value
-    }
-    await waitUntil { fixture.oldClient.closeCallCount == 1 }
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 1)
-  }
-
-  @Test("A cancelled caller keeps the old client leased until its in-flight call returns")
-  func cancelledCallerKeepsLeaseUntilCallReturns() async throws {
-    let fixture = Fixture()
-    let gate = CallGate()
-    defer { gate.releaseAll() }
-    fixture.oldClient.checkStatusHandler = {
-      await gate.wait()
-      return .enabled
-    }
-
-    let read = Task { try await fixture.decorator.checkStatus() }
-    await waitUntil { gate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    read.cancel()
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 0)
-
-    gate.releaseFirst()
-    _ = try await read.value
-    await waitUntil { fixture.oldClient.closeCallCount == 1 }
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 1)
-  }
-
-  @Test("Decorator close also closes a retired client that is still in flight, once")
-  func decoratorCloseClosesRetiredClientOnce() async throws {
-    let fixture = Fixture()
-    let gate = CallGate()
-    defer { gate.releaseAll() }
-    fixture.oldClient.checkStatusHandler = {
-      await gate.wait()
-      return .enabled
-    }
-
-    let read = Task { try await fixture.decorator.checkStatus() }
-    await waitUntil { gate.waitingCount == 1 }
-    fixture.decorator.replaceConnection(with: fixture.newClient)
-    await fixture.decorator.close()
-    #expect(fixture.newClient.closeCallCount == 1)
-    #expect(fixture.oldClient.closeCallCount == 1)
-
-    gate.releaseFirst()
-    _ = try await read.value
-    await settle()
-    #expect(fixture.oldClient.closeCallCount == 1)
-    #expect(fixture.newClient.closeCallCount == 1)
   }
 }

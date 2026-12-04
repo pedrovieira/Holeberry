@@ -6,8 +6,8 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
-@Suite("Temporary unblock concurrency")
-struct TempUnblockConcurrencyTests {
+@Suite("DomainUnblockCoordinator concurrency")
+struct DomainUnblockCoordinatorConcurrencyTests {
   enum CleanupPhase: CaseIterable {
     case lookup
     case delete
@@ -48,6 +48,23 @@ struct TempUnblockConcurrencyTests {
     }
   }
 
+  private func makeCoordinator(
+    service: MockPiholeAPI,
+    suite: UserDefaults,
+    sleep: @escaping (TimeInterval) async throws -> Void
+  ) -> DomainUnblockCoordinator {
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
+      retrySleep: { _ in },
+      sleep: sleep
+    )
+    coordinator.start()
+    return coordinator
+  }
+
   @Test(
     "An in-flight cleanup finishes before a fresh temporary or permanent unblock",
     arguments: CleanupPhase.allCases, [TimeInterval?.none, .some(3600)])
@@ -71,9 +88,8 @@ struct TempUnblockConcurrencyTests {
       }
       server.entries[domain] = nil
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), sleep: sleeps.sleep)
-    _ = try await decorator.unblockDomain("x.com", duration: 300)
+    let coordinator = makeCoordinator(service: mock, suite: suite, sleep: sleeps.sleep)
+    _ = try await coordinator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     sleeps.releaseFirst()
     await waitUntil { network != nil }
@@ -83,13 +99,13 @@ struct TempUnblockConcurrencyTests {
     let unblock = Task {
       started = true
       defer { finished = true }
-      return try await decorator.unblockDomain("X.COM", duration: duration)
+      return try await coordinator.unblockDomain("X.COM", duration: duration)
     }
     await waitUntil { started }
     await settle()
     #expect(!finished, "The new unblock must wait for the old network operation")
     // A different domain can still proceed while this cleanup is suspended.
-    #expect(try await decorator.unblockDomain("other.com", duration: nil) == .added)
+    #expect(try await coordinator.unblockDomain("other.com", duration: nil) == .added)
     network?.resume()
 
     #expect(try await unblock.value == .added)
@@ -125,9 +141,8 @@ struct TempUnblockConcurrencyTests {
       return server.entries[domain]
     }
     mock.deleteDomainHandler = { _, _ in throw PiholeError.server(500, "Offline") }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), sleep: sleeps.sleep)
-    _ = try await decorator.unblockDomain("x.com", duration: 300)
+    let coordinator = makeCoordinator(service: mock, suite: suite, sleep: sleeps.sleep)
+    _ = try await coordinator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     sleeps.releaseFirst()
     if isRetry {
@@ -139,7 +154,7 @@ struct TempUnblockConcurrencyTests {
     var started = false
     let unblock = Task {
       started = true
-      return try await decorator.unblockDomain("x.com", duration: 3600)
+      return try await coordinator.unblockDomain("x.com", duration: 3600)
     }
     await waitUntil { started }
     await settle()
@@ -165,9 +180,8 @@ struct TempUnblockConcurrencyTests {
     let suite = TestDefaults.makeSuite()
     let sleeps = Sleeps()
     defer { sleeps.cancelAll() }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), sleep: sleeps.sleep)
-    _ = try await decorator.unblockDomain("x.com", duration: 300)
+    let coordinator = makeCoordinator(service: mock, suite: suite, sleep: sleeps.sleep)
+    _ = try await coordinator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     if isRetry {
       mock.deleteDomainHandler = { _, _ in throw PiholeError.server(500, "Offline") }
@@ -175,7 +189,7 @@ struct TempUnblockConcurrencyTests {
       await waitUntil { sleeps.waiting.count == 1 }
       mock.deleteDomainHandler = { domain, _ in server.entries[domain] = nil }
     }
-    let outcome = try await decorator.unblockDomain(
+    let outcome = try await coordinator.unblockDomain(
       "x.com", duration: permanent ? nil : 3600)
     #expect(outcome == (permanent ? .promoted : .renewed))
     let reads = mock.getDomainCallCount
@@ -189,39 +203,6 @@ struct TempUnblockConcurrencyTests {
     #expect(records.first?.pendingRemoval != true)
   }
 
-  @Test("Explicit allow deletion waits for an in-flight unblock to finish")
-  func deleteDuringUnblock() async throws {
-    let mock = MockPiholeAPI()
-    let suite = TestDefaults.makeSuite()
-    let sleeps = Sleeps()
-    defer { sleeps.cancelAll() }
-    var network: CheckedContinuation<Void, Never>?
-    var entry: DomainEntry?
-    mock.addDomainHandler = { domain, _, comment in
-      await withCheckedContinuation { network = $0 }
-      entry = DomainEntry(id: 1, domain: domain, type: 0, comment: comment)
-      return .added
-    }
-    mock.deleteDomainHandler = { _, _ in entry = nil }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), sleep: sleeps.sleep)
-    let unblock = Task { try await decorator.unblockDomain("x.com", duration: 300) }
-    await waitUntil { network != nil }
-    var started = false
-    let deletion = Task {
-      started = true
-      try await decorator.deleteDomain("X.COM", from: .allow)
-    }
-    await waitUntil { started }
-    await settle()
-    network?.resume()
-    _ = try await unblock.value
-    try await deletion.value
-
-    #expect(entry == nil)
-    #expect(Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty)
-  }
-
   @Test("A cancelled queued unblock does not mutate the entry or strand the next request")
   func cancelledWaiter() async throws {
     let mock = MockPiholeAPI()
@@ -229,34 +210,34 @@ struct TempUnblockConcurrencyTests {
     server.configure(mock)
     let sleeps = Sleeps()
     defer { sleeps.cancelAll() }
-    var network: CheckedContinuation<Void, Never>?
-    mock.addDomainHandler = { domain, _, comment in
-      if mock.addDomainCallCount == 1 {
-        await withCheckedContinuation { network = $0 }
-        server.entries[domain] = DomainEntry(id: 1, domain: domain, type: 0, comment: comment)
-        return .added
-      }
-      return .alreadyPresent
+    var network: CheckedContinuation<DomainEntry?, any Error>?
+    let coordinator = makeCoordinator(
+      service: mock, suite: TestDefaults.makeSuite(), sleep: sleeps.sleep)
+    let first = Task { try await coordinator.unblockDomain("x.com", duration: 300) }
+    #expect(try await first.value == .added)
+    await waitUntil { sleeps.waiting.count == 1 }
+
+    // The expiry cleanup takes the domain gate and parks in the server read.
+    mock.getDomainHandler = { _ in
+      try await withCheckedThrowingContinuation { network = $0 }
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()), sleep: sleeps.sleep)
-    let first = Task { try await decorator.unblockDomain("x.com", duration: 300) }
+    sleeps.releaseFirst()
     await waitUntil { network != nil }
+
     var started = false
     let cancelled = Task {
       started = true
-      return try await decorator.unblockDomain("x.com", duration: 3600)
+      return try await coordinator.unblockDomain("x.com", duration: 3600)
     }
     await waitUntil { started }
     await settle()
+    await waitUntil { coordinator.domainWaiterCount(for: "x.com") == 1 }
     cancelled.cancel()
-    let next = Task { try await decorator.unblockDomain("x.com", duration: nil) }
-    await settle()
-    network?.resume()
-    _ = try await first.value
+    network?.resume(throwing: PiholeError.network("offline"))
+    mock.getDomainHandler = { domain in server.entries[domain] }
 
     await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
-    #expect(try await next.value == .promoted)
+    #expect(try await coordinator.unblockDomain("x.com", duration: nil) == .promoted)
     #expect(mock.addDomainCallCount == 2, "The cancelled request must never reach Pi-hole")
   }
 
@@ -281,10 +262,9 @@ struct TempUnblockConcurrencyTests {
     mock.getDomainsHandler = { _ in
       try await withCheckedThrowingContinuation { network = $0 }
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), sleep: sleeps.sleep)
+    let coordinator = makeCoordinator(service: mock, suite: suite, sleep: sleeps.sleep)
     await waitUntil { network != nil }
-    let outcome = try await decorator.unblockDomain(
+    let outcome = try await coordinator.unblockDomain(
       "x.com", duration: permanent ? nil : 3600)
     #expect(outcome == (permanent ? .promoted : .renewed))
     if fails {
@@ -324,10 +304,9 @@ struct TempUnblockConcurrencyTests {
       await withCheckedContinuation { addition = $0 }
       return .alreadyPresent
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), sleep: sleeps.sleep)
+    let coordinator = makeCoordinator(service: mock, suite: suite, sleep: sleeps.sleep)
     await waitUntil { listing != nil }
-    let renewal = Task { try await decorator.unblockDomain("x.com", duration: 3600) }
+    let renewal = Task { try await coordinator.unblockDomain("x.com", duration: 3600) }
     await waitUntil { addition != nil }
     listing?.resume(returning: Array(server.entries.values))
     await settle()

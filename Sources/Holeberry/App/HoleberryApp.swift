@@ -46,8 +46,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var tempUnblockStore = ConcreteTempUnblockStore(suite: .standard)
   private lazy var authFactory = ConcreteAuthSessionFactory()
   private lazy var serviceFactory = ConcretePiholeServiceFactory(
-    authSessionFactory: authFactory,
-    tempUnblockStore: tempUnblockStore
+    authSessionFactory: authFactory
   )
   private lazy var versionDetector = PiholeVersionDetector()
   private lazy var urlSessionFactory = ConcreteURLSessionFactory()
@@ -61,6 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       serviceFactory: serviceFactory,
       urlSessionFactory: urlSessionFactory,
       versionDetector: versionDetector,
+      tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {
       guard writesSharedStore else { return }
@@ -107,6 +107,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
     serverLifecycle.start()
+    domainUnblocks.start()
 
     if appStorage.activatedNow {
       WidgetCenter.shared.reloadAllTimelines()

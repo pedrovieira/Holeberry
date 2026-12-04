@@ -7,9 +7,9 @@ import Testing
 @MainActor
 @Suite("ServerOperator")
 struct ServerOperatorTests {
-  private let serviceA = MockPiholeService(
+  private let serviceA = MockPiholeAPI(
     id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
-  private let serviceB = MockPiholeService(
+  private let serviceB = MockPiholeAPI(
     id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
   private let factory = MockPiholeServiceFactory()
   private let storage = MockConnectionStore()
@@ -20,7 +20,7 @@ struct ServerOperatorTests {
       ServerConfig(id: serviceA.id, label: "Server A", url: "http://a.local", version: .v6),
       ServerConfig(id: serviceB.id, label: "Server B", url: "http://b.local", version: .v6)
     ]
-    factory.buildServiceHandler = { config in
+    factory.buildClientHandler = { config in
       config.id == self.serviceA.id ? self.serviceA : self.serviceB
     }
     return makeServerStack(connections: storage, serviceFactory: factory)
@@ -224,9 +224,9 @@ struct ServerOperatorTests {
   func checkServerReportsMissingCredentialWhenNoneStored() async {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     storage.servers = [config]
-    let failingService = MockPiholeService(id: config.id, url: config.url, version: .v6)
+    let failingService = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
     failingService.checkStatusStub = .failure(PiholeError.invalidCredentials)
-    factory.buildServiceStub = failingService
+    factory.buildClientStub = failingService
     let stack = makeServerStack(connections: storage, serviceFactory: factory)
 
     let result = await stack.operations.checkServer(id: config.id)
@@ -239,9 +239,9 @@ struct ServerOperatorTests {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
-    let failingService = MockPiholeService(id: config.id, url: config.url, version: .v6)
+    let failingService = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
     failingService.checkStatusStub = .failure(PiholeError.invalidCredentials)
-    factory.buildServiceStub = failingService
+    factory.buildClientStub = failingService
     let stack = makeServerStack(connections: storage, serviceFactory: factory)
 
     let result = await stack.operations.checkServer(id: config.id)
@@ -253,9 +253,9 @@ struct ServerOperatorTests {
 
   @Test("updateGravity asks all servers and skips the unsupported ones")
   func updateGravitySkipsUnsupported() async throws {
-    let v5Service = MockPiholeService(version: .v5)
-    let v6Service = MockPiholeService(version: .v6)
-    factory.buildServiceHandler = { config in
+    let v5Service = MockPiholeAPI(version: .v5)
+    let v6Service = MockPiholeAPI(version: .v6)
+    factory.buildClientHandler = { config in
       config.version == .v5 ? v5Service : v6Service
     }
     let detector = MockPiholeVersionDetector()
@@ -285,8 +285,8 @@ struct ServerOperatorTests {
 
   @Test("updateGravity aggregates failures")
   func updateGravityAggregatesFailures() async throws {
-    let service = MockPiholeService()
-    factory.buildServiceStub = service
+    let service = MockPiholeAPI()
+    factory.buildClientStub = service
     let stack = makeServerStack(connections: storage, serviceFactory: factory)
 
     try await stack.lifecycle.addServer(label: "New", url: "http://v6.local", credential: "b")
@@ -417,14 +417,14 @@ struct ServerOperatorTests {
   func closeAllRefusesEditsWhileClosing() async {
     let config = ServerConfig(id: serviceA.id, label: "Server A", url: serviceA.url, version: .v6)
     storage.servers = [config]
-    factory.buildServiceStub = serviceA
+    factory.buildClientStub = serviceA
     let gate = CallGate()
     serviceA.closeHandler = {
       await gate.wait()
     }
     let stack = makeServerStack(connections: storage, serviceFactory: factory)
     defer { gate.releaseAll() }
-    let buildsBefore = factory.buildServiceCallCount
+    let buildsBefore = factory.buildClientCallCount
     #expect(buildsBefore == 1, "start built the one handle")
 
     let closing = Task { await stack.lifecycle.closeAll() }
@@ -439,7 +439,7 @@ struct ServerOperatorTests {
     #expect(error == .storageUnavailable)
     #expect(stack.lifecycle.deleteServer(id: config.id) == false)
     #expect(stack.registry.handle(for: config.id) == nil)
-    #expect(factory.buildServiceCallCount == buildsBefore, "no handle may be built while closing")
+    #expect(factory.buildClientCallCount == buildsBefore, "no handle may be built while closing")
 
     gate.releaseAll()
     await closing.value

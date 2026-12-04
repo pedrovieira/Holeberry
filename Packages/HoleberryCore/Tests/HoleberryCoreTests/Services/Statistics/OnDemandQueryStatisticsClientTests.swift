@@ -6,11 +6,11 @@ import Testing
 
 @MainActor
 private struct StatisticsFixture {
-  static let a = ServerConfig(label: "A", url: "https://a.local", version: .v6)
-  static let b = ServerConfig(label: "B", url: "https://b.local", version: .v6)
+  static let serverA = ServerConfig(label: "A", url: "https://a.local", version: .v6)
+  static let serverB = ServerConfig(label: "B", url: "https://b.local", version: .v6)
 
-  let a: ServerConfig
-  let b: ServerConfig
+  let serverA: ServerConfig
+  let serverB: ServerConfig
   let connections: MockConnectionStore
   let apiA: MockPiholeAPI
   let apiB: MockPiholeAPI
@@ -19,19 +19,19 @@ private struct StatisticsFixture {
   let client: OnDemandQueryStatisticsClient
 
   init(now: @escaping () -> Date = Date.init) {
-    let a = Self.a
-    let b = Self.b
+    let serverA = Self.serverA
+    let serverB = Self.serverB
     let connections = MockConnectionStore()
-    connections.servers = [a, b]
-    let apiA = MockPiholeAPI(id: a.id, url: a.url, version: .v6)
-    let apiB = MockPiholeAPI(id: b.id, url: b.url, version: .v6)
+    connections.servers = [serverA, serverB]
+    let apiA = MockPiholeAPI(id: serverA.id, url: serverA.url, version: .v6)
+    let apiB = MockPiholeAPI(id: serverB.id, url: serverB.url, version: .v6)
     let factory = MockPiholeServiceFactory()
     factory.buildClientHandler = { config in
-      config.id == a.id ? apiA : apiB
+      config.id == serverA.id ? apiA : apiB
     }
     let urlSessionFactory = MockURLSessionFactory()
-    self.a = a
-    self.b = b
+    self.serverA = serverA
+    self.serverB = serverB
     self.connections = connections
     self.apiA = apiA
     self.apiB = apiB
@@ -71,12 +71,12 @@ struct OnDemandQueryStatisticsClientTests {
     let fixture = StatisticsFixture()
 
     let all = await fixture.client.fetchStatistics(scope: .all)
-    #expect(all.servers.map(\.id) == [fixture.a.id, fixture.b.id])
-    #expect(Set(all.results.keys) == Set([fixture.a.id, fixture.b.id]))
+    #expect(all.servers.map(\.id) == [fixture.serverA.id, fixture.serverB.id])
+    #expect(Set(all.results.keys) == Set([fixture.serverA.id, fixture.serverB.id]))
 
-    let one = await fixture.client.fetchStatistics(scope: .server(fixture.b.id))
-    #expect(one.servers.map(\.id) == [fixture.b.id])
-    #expect(Set(one.results.keys) == Set([fixture.b.id]))
+    let one = await fixture.client.fetchStatistics(scope: .server(fixture.serverB.id))
+    #expect(one.servers.map(\.id) == [fixture.serverB.id])
+    #expect(Set(one.results.keys) == Set([fixture.serverB.id]))
   }
 
   @Test("All servers fetch in parallel")
@@ -100,8 +100,8 @@ struct OnDemandQueryStatisticsClientTests {
     gate.releaseAll()
     let batch = await task.value
 
-    #expect(batch.results[fixture.a.id] == .success(summaryA))
-    #expect(batch.results[fixture.b.id] == .success(summaryB))
+    #expect(batch.results[fixture.serverA.id] == .success(summaryA))
+    #expect(batch.results[fixture.serverB.id] == .success(summaryB))
   }
 
   @Test("A missing credential becomes an empty password")
@@ -128,27 +128,27 @@ struct OnDemandQueryStatisticsClientTests {
   func credentialReadErrorFallsBackToEmptyCredential() async {
     let fixture = StatisticsFixture()
     fixture.connections.readCredentialHandler = { id in
-      if id == fixture.a.id { throw PiholeError.unknown("keychain unreadable") }
+      if id == fixture.serverA.id { throw PiholeError.unknown("keychain unreadable") }
       return "secret-b"
     }
     var credentials: [UUID: String] = [:]
     fixture.factory.buildClientHandler = { config in
       credentials[config.id] = fixture.factory.buildClientLastCredential ?? "<nil>"
-      return config.id == fixture.a.id ? fixture.apiA : fixture.apiB
+      return config.id == fixture.serverA.id ? fixture.apiA : fixture.apiB
     }
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(credentials[fixture.a.id] == "")
-    #expect(credentials[fixture.b.id] == "secret-b")
-    #expect(batch.results[fixture.b.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
+    #expect(credentials[fixture.serverA.id] == "")
+    #expect(credentials[fixture.serverB.id] == "secret-b")
+    #expect(batch.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
 
   @Test("A scoped fetch trusts only that server's host")
   func scopedFetchTrustsOnlyItsOwnHost() async {
     let fixture = StatisticsFixture()
 
-    _ = await fixture.client.fetchStatistics(scope: .server(fixture.a.id))
+    _ = await fixture.client.fetchStatistics(scope: .server(fixture.serverA.id))
 
     #expect(fixture.urlSessionFactory.trustedHostsHistory == [["a.local"]])
   }
@@ -175,14 +175,14 @@ struct OnDemandQueryStatisticsClientTests {
   func badURLFailsOnlyThatServer() async {
     let fixture = StatisticsFixture()
     fixture.factory.buildClientHandler = { config in
-      if config.id == fixture.a.id { throw PiholeError.invalidServerURL }
+      if config.id == fixture.serverA.id { throw PiholeError.invalidServerURL }
       return fixture.apiB
     }
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(batch.results[fixture.a.id] == .failure(.invalidServerURL))
-    #expect(batch.results[fixture.b.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
+    #expect(batch.results[fixture.serverA.id] == .failure(.invalidServerURL))
+    #expect(batch.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
 
   @Test("Every built client closes, including one whose fetch failed")
@@ -192,8 +192,8 @@ struct OnDemandQueryStatisticsClientTests {
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(batch.results[fixture.a.id] == .failure(.network("x")))
-    #expect(batch.results[fixture.b.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
+    #expect(batch.results[fixture.serverA.id] == .failure(.network("x")))
+    #expect(batch.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
     #expect(fixture.apiA.closeCallCount == 1)
     #expect(fixture.apiB.closeCallCount == 1)
   }
@@ -211,8 +211,8 @@ struct OnDemandQueryStatisticsClientTests {
       return QuerySummary(totalQueries: 2, totalBlocked: 1)
     }
     var cancelledDuringClose: [UUID: Bool] = [:]
-    fixture.apiA.closeHandler = { cancelledDuringClose[fixture.a.id] = Task.isCancelled }
-    fixture.apiB.closeHandler = { cancelledDuringClose[fixture.b.id] = Task.isCancelled }
+    fixture.apiA.closeHandler = { cancelledDuringClose[fixture.serverA.id] = Task.isCancelled }
+    fixture.apiB.closeHandler = { cancelledDuringClose[fixture.serverB.id] = Task.isCancelled }
 
     let client = fixture.client
     let task = Task { await client.fetchStatistics(scope: .all) }
@@ -223,8 +223,8 @@ struct OnDemandQueryStatisticsClientTests {
 
     #expect(fixture.apiA.closeCallCount == 1)
     #expect(fixture.apiB.closeCallCount == 1)
-    #expect(cancelledDuringClose[fixture.a.id] == false)
-    #expect(cancelledDuringClose[fixture.b.id] == false)
+    #expect(cancelledDuringClose[fixture.serverA.id] == false)
+    #expect(cancelledDuringClose[fixture.serverB.id] == false)
   }
 
   @Test("observedAt is stamped before cleanup")
@@ -245,6 +245,6 @@ struct OnDemandQueryStatisticsClientTests {
 
     _ = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(fixture.factory.buildServiceCallCount == 0)
+    #expect(fixture.factory.buildClientCallCount == 2, "the widget builds one bare client per server")
   }
 }

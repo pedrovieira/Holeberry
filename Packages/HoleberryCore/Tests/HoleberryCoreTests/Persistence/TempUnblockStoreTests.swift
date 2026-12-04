@@ -158,6 +158,41 @@ struct TempUnblockStoreTests {
     #expect(storage.loadTemporaryUnblocks(for: secondID).count == 1)
   }
 
+  @Test("remove deletes only the given server's key")
+  func removeTemporaryUnblocksDeletesKey() {
+    let namedSuite = TestDefaults.makeNamedSuite()
+    let suite = namedSuite.suite
+    let storage = ConcreteTempUnblockStore(suite: suite)
+    let serverA = UUID()
+    let serverB = UUID()
+    let recordA = TempUnblockRecord(
+      domain: "remove-a.example",
+      uuid: "token-a",
+      startDateUTC: Date(timeIntervalSince1970: 1_700_006_000),
+      durationSeconds: 600
+    )
+    let recordB = TempUnblockRecord(
+      domain: "remove-b.example",
+      uuid: "token-b",
+      startDateUTC: Date(timeIntervalSince1970: 1_700_006_500),
+      durationSeconds: 900
+    )
+
+    storage.saveTemporaryUnblocks([recordA], for: serverA)
+    storage.saveTemporaryUnblocks([recordB], for: serverB)
+    #expect(suite.object(forKey: "tempUnblocks-\(serverA.uuidString)") != nil)
+
+    storage.removeTemporaryUnblocks(for: serverA)
+
+    #expect(storage.loadTemporaryUnblocks(for: serverA).isEmpty)
+    #expect(storage.loadTemporaryUnblocks(for: serverB).count == 1)
+    // `Defaults.Key` registers its default in the suite, so the merged search
+    // list still reports the empty default. The persistent domain shows the
+    // key itself was removed.
+    #expect(suite.persistentDomain(forName: namedSuite.name)?["tempUnblocks-\(serverA.uuidString)"] == nil)
+    #expect(suite.persistentDomain(forName: namedSuite.name)?["tempUnblocks-\(serverB.uuidString)"] != nil)
+  }
+
   // MARK: - Read isolation
 
   @Test("temporary records read only the injected suite", arguments: [true, false])

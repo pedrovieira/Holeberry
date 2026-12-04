@@ -32,9 +32,9 @@ public final class ServerOperator: ServerOperating {
 
   /// Single-server health check. Returns nil for an unknown server id.
   public func checkServer(id: UUID) async -> Result<BlockingStatus, PiholeError>? {
-    guard let service = registry.handle(for: id) else { return nil }
+    guard let connection = registry.handle(for: id)?.connection else { return nil }
     do {
-      let status = try await service.checkStatus()
+      let status = try await connection.checkStatus()
       return .success(status)
     } catch {
       let piholeError = error as? PiholeError ?? PiholeError.unknown(error.localizedDescription)
@@ -80,11 +80,11 @@ public final class ServerOperator: ServerOperating {
       of: [BlockedDomain].self
     ) { group in
       for config in configs {
-        guard let service = registry.handle(for: config.id) else { continue }
+        guard let connection = registry.handle(for: config.id)?.connection else { continue }
         let label = config.label ?? config.url
         group.addTask {
           do {
-            return try await service.getRecentBlocked(forClientIp: forClientIp, interval: interval)
+            return try await connection.getRecentBlocked(forClientIp: forClientIp, interval: interval)
           } catch is CancellationError {
             throw CancellationError()
           } catch {

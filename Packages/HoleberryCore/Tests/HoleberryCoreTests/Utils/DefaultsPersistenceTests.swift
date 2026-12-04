@@ -73,8 +73,7 @@ struct DefaultsPersistenceTests {
     // so inject bad JSON directly via UserDefaults to test the error path.
     suite.set("<bad json>", forKey: "servers")
     let mockFactory = ConcretePiholeServiceFactory(
-      authSessionFactory: MockAuthSessionFactory(),
-      tempUnblockStore: MockTempUnblockStore()
+      authSessionFactory: MockAuthSessionFactory()
     )
     let registry = ServerRegistry()
     let lifecycle = ServerLifecycleCoordinator(
@@ -86,6 +85,7 @@ struct DefaultsPersistenceTests {
       serviceFactory: mockFactory,
       urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
+      tempUnblockStore: MockTempUnblockStore(),
       allowsServerChanges: true
     )
     lifecycle.start()

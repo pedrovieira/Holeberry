@@ -4,21 +4,24 @@ import OSLog
 /// Multi-server domain unblocking over the configured servers.
 ///
 /// Applies a domain change to every configured server and reports a per-server
-/// outcome, so one failing server does not hide the others' results.
+/// outcome, so one failing server does not hide the others' results. Each
+/// server's work runs through its `DomainUnblockCoordinator`.
 @MainActor
 public final class DomainUnblockService: DomainUnblocking {
   private let registry: ServerRegistry
   private let executor: ServerOperationExecutor
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "domain-unblock")
-  private struct UnblockKey: Hashable {
-    let serverID: UUID
-    let domain: String
-  }
-  private var inProgressUnblocks: Set<UnblockKey> = []
 
   public init(registry: ServerRegistry) {
     self.registry = registry
     self.executor = ServerOperationExecutor(registry: registry)
+  }
+
+  /// Restores and reconciles saved temporary unblocks. Call once after `lifecycle.start()`.
+  public func start() {
+    for target in registry.snapshot(.all) {
+      target.handle?.unblocks.start()
+    }
   }
 
   /// Unblock a domain on all servers, preserving per-server changes, skips, and errors.
@@ -30,30 +33,15 @@ public final class DomainUnblockService: DomainUnblocking {
     let stripped = identity.hasPrefix("www.") ? String(identity.dropFirst(4)) : identity
     // Keep each server's original error: ServerOperationExecutor wraps non-PiholeError
     // values, but callers observe the raw error (including CancellationError).
-    let results = await executor.run(.all) { service -> Result<DomainUnblockOutcome, any Error> in
+    let results = await executor.runOnHandles(.all) { handle -> Result<DomainUnblockOutcome, any Error> in
       do {
-        let outcome = try await self.unblockOnServer(
-          stripped, duration: duration, serverID: service.id, service: service)
+        let outcome = try await handle.unblocks.unblockDomain(stripped, duration: duration)
         return .success(outcome)
       } catch {
         return .failure(error)
       }
     }
     return results.mapValues { $0.mapError { $0 as any Error }.flatMap { $0 } }
-  }
-
-  private func unblockOnServer(
-    _ domain: String, duration: TimeInterval?, serverID: UUID, service: any PiholeServiceProviding
-  ) async throws -> DomainUnblockOutcome {
-    try Task.checkCancellation()
-    let key = UnblockKey(serverID: serverID, domain: domain)
-    // MainActor serializes this insertion, but calls can overlap across awaits.
-    // Hold the key through retries and timer persistence: duplicates skip silently
-    // (first request wins), while other server/domain keys can proceed.
-    guard inProgressUnblocks.insert(key).inserted else { return .inProgress }
-    defer { inProgressUnblocks.remove(key) }
-
-    return try await service.unblockDomain(domain, duration: duration)
   }
 
   public func unblock(domain: String, duration: TimeInterval) async throws -> [UUID: DomainUnblockOutcome] {

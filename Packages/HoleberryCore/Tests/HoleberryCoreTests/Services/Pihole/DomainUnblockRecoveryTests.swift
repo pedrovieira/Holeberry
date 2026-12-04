@@ -8,6 +8,24 @@ import Testing
 @MainActor
 @Suite("Domain unblock recovery")
 struct DomainUnblockRecoveryTests {
+  private func makeCoordinator(
+    service: any PiholeAPIProviding,
+    suite: UserDefaults,
+    retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
+    sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
+  ) -> DomainUnblockCoordinator {
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
+      retrySleep: retrySleep,
+      sleep: sleep
+    )
+    coordinator.start()
+    return coordinator
+  }
+
   @Test(
     "Short unblocks retain their full duration after slow adds and recovery",
     arguments: [ServerVersion.v5, .v6], [false, true]
@@ -54,13 +72,13 @@ struct DomainUnblockRecoveryTests {
       }
       return reply(listBody(version, marker: marker), request: request)
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
+    let coordinator = makeCoordinator(
+      service: service, suite: suite, retrySleep: { _ in },
       sleep: { remaining in
         expiryDelay = remaining
         await withCheckedContinuation { expire = $0 }
       })
-    #expect(try await decorator.unblockDomain("example.com", duration: duration) == .added)
+    #expect(try await coordinator.unblockDomain("example.com", duration: duration) == .added)
     let record = try #require(Defaults[.tempUnblocks(for: service.id, suite: suite)].first)
     let confirmation = try #require(confirmedAt)
     #expect(record.startDateUTC >= confirmation)
@@ -107,12 +125,12 @@ struct DomainUnblockRecoveryTests {
       if marker != nil { recoveryReads += 1 }
       return reply(listBody(version, marker: marker), request: request)
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
+    let coordinator = makeCoordinator(
+      service: service, suite: suite, retrySleep: { _ in },
       sleep: { _ in
         while !expire { try await Task.sleep(for: .milliseconds(1)) }
       })
-    let outcome = try await decorator.unblockDomain("Example.COM", duration: 300)
+    let outcome = try await coordinator.unblockDomain("Example.COM", duration: 300)
     #expect(outcome == .added)
     #expect(adds == 1, "Recover the committed insert without sending another mutation")
     let record = try #require(Defaults[.tempUnblocks(for: service.id, suite: suite)].first)
@@ -137,14 +155,13 @@ struct DomainUnblockRecoveryTests {
       mock.getDomainStub = .success(nil)
     }
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
-      sleep: {
-        _ in
+    let coordinator = makeCoordinator(
+      service: mock, suite: suite, retrySleep: { _ in },
+      sleep: { _ in
         Issue.record("An unsuccessful recovery must not create an expiry timer")
       })
     await #expect(throws: PiholeError.network("response lost")) {
-      try await decorator.unblockDomain("example.com", duration: 300)
+      try await coordinator.unblockDomain("example.com", duration: 300)
     }
     #expect(mock.addDomainCallCount == 3)
     #expect(mock.getDomainCallCount == 3)
@@ -157,13 +174,12 @@ struct DomainUnblockRecoveryTests {
   func confirmedAdd() async throws {
     let mock = MockPiholeAPI()
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: mock, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
-      sleep: {
-        _ in
+    let coordinator = makeCoordinator(
+      service: mock, suite: suite, retrySleep: { _ in },
+      sleep: { _ in
         try await Task.sleep(for: .seconds(60))
       })
-    #expect(try await decorator.unblockDomain("example.com", duration: 300) == .added)
+    #expect(try await coordinator.unblockDomain("example.com", duration: 300) == .added)
     #expect(mock.getDomainCallCount == 0)
     #expect(Defaults[.tempUnblocks(for: mock.id, suite: suite)].count == 1)
   }
@@ -195,8 +211,8 @@ struct DomainUnblockRecoveryTests {
       TempUnblockRecord(
         domain: domain, uuid: "record", startDateUTC: Date().addingTimeInterval(-100), durationSeconds: 300)
     ]
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
+    let coordinator = makeCoordinator(
+      service: service, suite: suite, retrySleep: { _ in },
       sleep: { remaining in
         delay = remaining
       })
@@ -204,7 +220,7 @@ struct DomainUnblockRecoveryTests {
     #expect(try #require(delay) > 190)
     #expect(try #require(delay) < 210, "Restart must not restart the full duration")
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
-    withExtendedLifetime(decorator) {}
+    withExtendedLifetime(coordinator) {}
   }
 
   private func makeService(_ version: ServerVersion, session: MockURLSession) -> any PiholeAPIProviding {

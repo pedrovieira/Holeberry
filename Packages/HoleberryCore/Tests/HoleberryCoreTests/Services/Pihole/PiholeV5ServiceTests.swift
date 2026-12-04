@@ -328,7 +328,7 @@ final class PiholeV5ServiceTests {
   @Test("getQuerySummary returns nil gravity date when file missing")
   func getQuerySummaryGravityFileMissing() async throws {
     mockSession.handlers = [
-      { request in
+      { _ in
         let response = try #require(v5Response())
         let data = Data(
           #"{"dns_queries_today":1500.0,"ads_blocked_today":75.0,"gravity_last_updated":{"file_exists":false}}"#.utf8)
@@ -557,11 +557,16 @@ final class PiholeV5ServiceTests {
     ]
     let service = makeService()
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite), sleep: { _ in })
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
+      sleep: { _ in })
+    coordinator.start()
 
     await #expect(throws: PiholeError.server(200, "database is locked")) {
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
     }
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
     #expect(mockSession.requests.count == 3, "An add error triggers one ownership lookup")
@@ -586,13 +591,17 @@ final class PiholeV5ServiceTests {
     let service = makeService()
     let suite = TestDefaults.makeSuite()
     var releaseRetry = false
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
       sleep: { duration in
         if duration < 10 { return }
         await waitUntil { releaseRetry }
       })
-    try await decorator.unblockDomain("example.com", duration: 1)
+    coordinator.start()
+    try await coordinator.unblockDomain("example.com", duration: 1)
 
     let key = Defaults.Keys.tempUnblocks(for: service.id, suite: suite)
     await waitUntil { Defaults[key].first?.pendingRemoval == true }

@@ -1,7 +1,18 @@
 import Combine
 import Foundation
 
-/// The configured servers and their live service handles.
+/// One server's live connection and domain-unblock coordinator.
+///
+/// Internal: no public API may return a `ServerHandle`, its `ServerConnection`,
+/// or a registry-held client. `PiholeServiceFactory.buildClient` is the stated
+/// exception until phase 5.
+@MainActor
+struct ServerHandle {
+  let connection: ServerConnection
+  let unblocks: DomainUnblockCoordinator
+}
+
+/// The configured servers and their live connection and coordinator per server.
 ///
 /// The configuration in `servers` is the source of truth for each server's
 /// label, URL, and version. Only `ServerLifecycleCoordinator` changes the
@@ -10,7 +21,7 @@ import Foundation
 @MainActor
 public final class ServerRegistry: ServerCatalog {
   @Published public private(set) var servers: [ServerConfig] = []
-  private var handles: [UUID: any PiholeServiceProviding] = [:]
+  private var handles: [UUID: ServerHandle] = [:]
 
   public init() {}
 
@@ -24,12 +35,12 @@ public final class ServerRegistry: ServerCatalog {
   // MARK: - Internal registry access
 
   /// Internal to HoleberryCore: Core services read handles through this; the app target never sees a handle.
-  func handle(for id: UUID) -> (any PiholeServiceProviding)? {
+  func handle(for id: UUID) -> ServerHandle? {
     handles[id]
   }
 
   /// Internal to HoleberryCore: Core services read handles through this; the app target never sees a handle.
-  func snapshot(_ scope: ServerScope) -> [(id: UUID, handle: (any PiholeServiceProviding)?)] {
+  func snapshot(_ scope: ServerScope) -> [(id: UUID, handle: ServerHandle?)] {
     switch scope {
     case .all:
       return servers.map { (id: $0.id, handle: handles[$0.id]) }
@@ -42,13 +53,13 @@ public final class ServerRegistry: ServerCatalog {
   }
 
   /// Internal to HoleberryCore: only `ServerLifecycleCoordinator` may call this.
-  func replaceAll(_ configs: [ServerConfig], handles: [UUID: any PiholeServiceProviding]) {
+  func replaceAll(_ configs: [ServerConfig], handles: [UUID: ServerHandle]) {
     self.handles = handles
     servers = configs
   }
 
   /// Internal to HoleberryCore: only `ServerLifecycleCoordinator` may call this.
-  func append(_ config: ServerConfig, handle: any PiholeServiceProviding) {
+  func append(_ config: ServerConfig, handle: ServerHandle) {
     handles[config.id] = handle
     servers += [config]
   }
@@ -62,7 +73,7 @@ public final class ServerRegistry: ServerCatalog {
   }
 
   /// Internal to HoleberryCore: only `ServerLifecycleCoordinator` may call this.
-  func attachHandle(_ handle: any PiholeServiceProviding, for id: UUID) {
+  func attachHandle(_ handle: ServerHandle, for id: UUID) {
     guard servers.contains(where: { $0.id == id }), handles[id] == nil else {
       preconditionFailure("A server must be configured and handle-less before a handle is attached")
     }
@@ -70,7 +81,7 @@ public final class ServerRegistry: ServerCatalog {
   }
 
   /// Internal to HoleberryCore: only `ServerLifecycleCoordinator` may call this.
-  func remove(id: UUID) -> (any PiholeServiceProviding)? {
+  func remove(id: UUID) -> ServerHandle? {
     guard servers.contains(where: { $0.id == id }) else { return nil }
     let handle = handles.removeValue(forKey: id)
     servers = servers.filter { $0.id != id }
@@ -78,7 +89,7 @@ public final class ServerRegistry: ServerCatalog {
   }
 
   /// Internal to HoleberryCore: only `ServerLifecycleCoordinator` may call this.
-  func removeAllHandles() -> [any PiholeServiceProviding] {
+  func removeAllHandles() -> [ServerHandle] {
     let removed = Array(handles.values)
     handles.removeAll()
     return removed
