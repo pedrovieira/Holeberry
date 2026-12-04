@@ -86,6 +86,15 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     #expect(strategy.browser == .ardia)
   }
 
+  @Test("LibreWolf, Pale Moon, and SeaMonkey use GeckoSessionStoreUrlFetchingStrategy")
+  func newGeckoBrowsersStrategy() {
+    for browser in [Browser.librewolf, .paleMoon, .seamonkey] {
+      let strategy = factory.strategy(for: browser)
+      #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
+      #expect(strategy.browser == browser)
+    }
+  }
+
   @Test("Factory supports every browser case without crashing")
   func allBrowsersSupported() {
     for browser in Browser.allCases {

@@ -58,6 +58,12 @@ public enum Browser: String, CaseIterable, Sendable {
   case waterfox = "net.waterfox.waterfox"
   // Floorp
   case floorp = "app.floorp.Floorp"
+  // LibreWolf
+  case librewolf = "net.librewolf.librewolf"
+  // Pale Moon
+  case paleMoon = "org.mozilla.pale moon"
+  // SeaMonkey
+  case seamonkey = "org.mozilla.seamonkey"
 
   public var bundleID: String { rawValue }
 
@@ -102,6 +108,9 @@ public enum Browser: String, CaseIterable, Sendable {
     case .zen: return "Zen Browser"
     case .waterfox: return "Waterfox"
     case .floorp: return "Floorp"
+    case .librewolf: return "LibreWolf"
+    case .paleMoon: return "Pale Moon"
+    case .seamonkey: return "SeaMonkey"
     }
   }
 }
