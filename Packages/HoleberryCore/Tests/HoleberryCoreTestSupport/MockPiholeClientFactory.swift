@@ -1,11 +1,11 @@
 import Foundation
 import HoleberryCore
 
-/// Configurable mock implementing `PiholeServiceFactory` with stub injection and
+/// Configurable mock implementing `PiholeClientFactory` with stub injection and
 /// call-count tracking. Without an explicit stub, `buildClient` returns a fresh
 /// `MockPiholeAPI`.
 @MainActor
-public final class MockPiholeServiceFactory: PiholeServiceFactory {
+public final class MockPiholeClientFactory: PiholeClientFactory {
   public var buildClientStub: (any PiholeAPIProviding)?
   /// Optional per-config handler; takes precedence over `buildClientStub`.
   public var buildClientHandler: ((ServerConfig) throws -> (any PiholeAPIProviding))?

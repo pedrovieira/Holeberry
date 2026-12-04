@@ -11,7 +11,7 @@ struct ServerOperatorTests {
     id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
   private let serviceB = MockPiholeAPI(
     id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
-  private let factory = MockPiholeServiceFactory()
+  private let factory = MockPiholeClientFactory()
   private let storage = MockConnectionStore()
 
   /// Creates a started stack backed by both mock services.
@@ -23,12 +23,12 @@ struct ServerOperatorTests {
     factory.buildClientHandler = { config in
       config.id == self.serviceA.id ? self.serviceA : self.serviceB
     }
-    return makeServerStack(connections: storage, serviceFactory: factory)
+    return makeServerStack(connections: storage, clientFactory: factory)
   }
 
   private func makeStack(configs: [ServerConfig]) -> ServerStack {
     storage.servers = configs
-    return makeServerStack(connections: storage, serviceFactory: factory)
+    return makeServerStack(connections: storage, clientFactory: factory)
   }
 
   // MARK: - Scope contract
@@ -227,7 +227,7 @@ struct ServerOperatorTests {
     let failingService = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
     failingService.checkStatusStub = .failure(PiholeError.invalidCredentials)
     factory.buildClientStub = failingService
-    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    let stack = makeServerStack(connections: storage, clientFactory: factory)
 
     let result = await stack.operations.checkServer(id: config.id)
 
@@ -242,7 +242,7 @@ struct ServerOperatorTests {
     let failingService = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
     failingService.checkStatusStub = .failure(PiholeError.invalidCredentials)
     factory.buildClientStub = failingService
-    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    let stack = makeServerStack(connections: storage, clientFactory: factory)
 
     let result = await stack.operations.checkServer(id: config.id)
 
@@ -259,7 +259,7 @@ struct ServerOperatorTests {
       config.version == .v5 ? v5Service : v6Service
     }
     let detector = MockPiholeVersionDetector()
-    let stack = makeServerStack(connections: storage, serviceFactory: factory, versionDetector: detector)
+    let stack = makeServerStack(connections: storage, clientFactory: factory, versionDetector: detector)
 
     detector.detectStub = .success(.v5)
     try await stack.lifecycle.addServer(label: "Old", url: "http://v5.local", credential: "a")
@@ -287,7 +287,7 @@ struct ServerOperatorTests {
   func updateGravityAggregatesFailures() async throws {
     let service = MockPiholeAPI()
     factory.buildClientStub = service
-    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    let stack = makeServerStack(connections: storage, clientFactory: factory)
 
     try await stack.lifecycle.addServer(label: "New", url: "http://v6.local", credential: "b")
     let v6ID = try #require(stack.registry.servers.first?.id)
@@ -422,7 +422,7 @@ struct ServerOperatorTests {
     serviceA.closeHandler = {
       await gate.wait()
     }
-    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    let stack = makeServerStack(connections: storage, clientFactory: factory)
     defer { gate.releaseAll() }
     let buildsBefore = factory.buildClientCallCount
     #expect(buildsBefore == 1, "start built the one handle")

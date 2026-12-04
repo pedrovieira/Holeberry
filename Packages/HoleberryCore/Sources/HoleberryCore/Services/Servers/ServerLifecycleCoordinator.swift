@@ -11,7 +11,7 @@ import OSLog
 public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let registry: ServerRegistry
   let connections: any ConnectionStoring
-  let serviceFactory: any PiholeServiceFactory
+  let clientFactory: any PiholeClientFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
   let tempUnblockStore: any TempUnblockStoring
@@ -31,7 +31,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   public init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
-    serviceFactory: any PiholeServiceFactory,
+    clientFactory: any PiholeClientFactory,
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
     tempUnblockStore: any TempUnblockStoring,
@@ -41,7 +41,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   ) {
     self.registry = registry
     self.connections = connections
-    self.serviceFactory = serviceFactory
+    self.clientFactory = clientFactory
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
     self.tempUnblockStore = tempUnblockStore
@@ -74,7 +74,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       // offer a "Re-authenticate" affordance instead of "unreachable".
       let credential = (try? connections.readCredential(for: config.id)) ?? ""
       guard ServerConfig.validatedURL(config.url) != nil else { continue }
-      if let client = try? builder.buildClient(using: serviceFactory, config: config, credential: credential) {
+      if let client = try? builder.buildClient(using: clientFactory, config: config, credential: credential) {
         let connection = ServerConnection(client: client)
         handles[config.id] = ServerHandle(
           connection: connection,
@@ -121,7 +121,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       url: normalizedURL,
       version: version
     )
-    let client = try builder.buildClient(using: serviceFactory, config: config, credential: credential)
+    let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
     do {
       try await client.verifyCredential()

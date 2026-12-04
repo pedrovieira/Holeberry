@@ -19,7 +19,7 @@ struct ServerStack {
 @MainActor
 func makeServerStack(
   connections: any ConnectionStoring,
-  serviceFactory: any PiholeServiceFactory,
+  clientFactory: any PiholeClientFactory,
   versionDetector: any PiholeVersionDetecting = MockPiholeVersionDetector(),
   urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
   tempUnblockStore: any TempUnblockStoring = MockTempUnblockStore(),
@@ -31,7 +31,7 @@ func makeServerStack(
   let lifecycle = ServerLifecycleCoordinator(
     registry: registry,
     connections: connections,
-    serviceFactory: serviceFactory,
+    clientFactory: clientFactory,
     urlSessionFactory: urlSessionFactory,
     versionDetector: versionDetector,
     tempUnblockStore: tempUnblockStore,

@@ -14,7 +14,7 @@ private struct StatisticsFixture {
   let connections: MockConnectionStore
   let apiA: MockPiholeAPI
   let apiB: MockPiholeAPI
-  let factory: MockPiholeServiceFactory
+  let factory: MockPiholeClientFactory
   let urlSessionFactory: MockURLSessionFactory
   let client: OnDemandQueryStatisticsClient
 
@@ -25,7 +25,7 @@ private struct StatisticsFixture {
     connections.servers = [serverA, serverB]
     let apiA = MockPiholeAPI(id: serverA.id, url: serverA.url, version: .v6)
     let apiB = MockPiholeAPI(id: serverB.id, url: serverB.url, version: .v6)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     factory.buildClientHandler = { config in
       config.id == serverA.id ? apiA : apiB
     }
@@ -110,7 +110,7 @@ struct OnDemandQueryStatisticsClientTests {
     let connections = MockConnectionStore()
     connections.servers = [server]
     let api = MockPiholeAPI(id: server.id, url: server.url, version: .v6)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     factory.buildClientStub = api
     let client = OnDemandQueryStatisticsClient(
       connections: connections,
@@ -162,7 +162,7 @@ struct OnDemandQueryStatisticsClientTests {
     let urlSessionFactory = MockURLSessionFactory()
     let client = OnDemandQueryStatisticsClient(
       connections: connections,
-      clientFactory: MockPiholeServiceFactory(),
+      clientFactory: MockPiholeClientFactory(),
       urlSessionFactory: urlSessionFactory
     )
 

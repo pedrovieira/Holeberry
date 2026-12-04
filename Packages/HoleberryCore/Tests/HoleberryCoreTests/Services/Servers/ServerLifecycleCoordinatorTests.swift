@@ -9,13 +9,13 @@ import Testing
 @Suite("ServerLifecycleCoordinator")
 struct ServerLifecycleCoordinatorTests {
   private let storage = MockConnectionStore()
-  private let serviceFactory = MockPiholeServiceFactory()
+  private let clientFactory = MockPiholeClientFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
   private func makeStack(start: Bool = true) -> ServerStack {
     makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       start: start
     )
@@ -107,7 +107,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
     let savesBefore = storage.saveServersCallCount
     let credentialSavesBefore = storage.saveCredentialCallCount
     let credentialDeletesBefore = storage.deleteCredentialCallCount
@@ -119,7 +119,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.version == .v5)
     #expect(stack.registry.servers.first?.label == "Test")
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore,
+      clientFactory.buildClientCallCount == buildsBefore,
       "a refused version change must not build a new client")
     #expect(storage.credentials[config.id] == "old-password")
     #expect(storage.saveCredentialCallCount == credentialSavesBefore)
@@ -133,7 +133,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: "Old", url: "http://new.hole/admin/settings/dhcp", credential: nil)
@@ -142,10 +142,10 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.url == "http://new.hole")
     #expect(storage.servers.first?.url == "http://new.hole")
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore + 1,
+      clientFactory.buildClientCallCount == buildsBefore + 1,
       "a new base URL builds a replacement client")
     #expect(
-      serviceFactory.buildClientLastConfig?.url == "http://new.hole",
+      clientFactory.buildClientLastConfig?.url == "http://new.hole",
       "the replacement client uses the normalized base URL")
   }
 
@@ -155,7 +155,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: "Home", url: "http://pi.hole/admin/settings/dhcp", credential: nil)
@@ -164,7 +164,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.url == "http://pi.hole")
     #expect(storage.servers.first?.url == "http://pi.hole")
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore,
+      clientFactory.buildClientCallCount == buildsBefore,
       "the pasted admin path must not count as a URL change")
   }
 
@@ -175,7 +175,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
 
     let updated = stack.lifecycle.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
 
@@ -183,7 +183,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.url == legacyURL)
     #expect(storage.servers.first?.url == legacyURL)
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore,
+      clientFactory.buildClientCallCount == buildsBefore,
       "an unchanged URL must not reconnect")
   }
 
@@ -201,9 +201,9 @@ struct ServerLifecycleCoordinatorTests {
     #expect(updated)
     #expect(stack.registry.servers.first?.url == legacyURL)
     #expect(storage.servers.first?.url == legacyURL)
-    #expect(serviceFactory.buildClientCallCount == 2, "a new credential reconnects")
+    #expect(clientFactory.buildClientCallCount == 2, "a new credential reconnects")
     #expect(
-      serviceFactory.buildClientLastConfig?.url == legacyURL,
+      clientFactory.buildClientLastConfig?.url == legacyURL,
       "the rebuilt client keeps the unchanged stored URL")
   }
 
@@ -214,7 +214,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: "Renamed", url: "  https://proxy/admin/pihole\n", credential: nil)
@@ -223,7 +223,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.url == legacyURL)
     #expect(storage.servers.first?.url == legacyURL)
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore,
+      clientFactory.buildClientCallCount == buildsBefore,
       "surrounding whitespace must not reconnect")
   }
 
@@ -232,10 +232,10 @@ struct ServerLifecycleCoordinatorTests {
     let legacyURL = "https://proxy/admin/pihole"
     let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v5)
     storage.servers = [config]
-    serviceFactory.buildClientError = PiholeError.unknown("service not built at start")
+    clientFactory.buildClientError = PiholeError.unknown("service not built at start")
     let stack = makeStack()
     #expect(stack.registry.handle(for: config.id) == nil, "start could not build a handle")
-    serviceFactory.buildClientError = nil
+    clientFactory.buildClientError = nil
 
     let updated = stack.lifecycle.updateServer(id: config.id, label: "Renamed", url: legacyURL, credential: nil)
 
@@ -265,12 +265,12 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [server1, server2]
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       start: false
     )
     stack.lifecycle.start()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
     let detectsBefore = versionDetector.detectCallCount
 
     let error = await #expect(throws: HoleberryError.self) {
@@ -280,7 +280,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(error == .maxServersReached(max: 2))
     #expect(stack.registry.servers.map(\.id) == [server1.id, server2.id])
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore,
+      clientFactory.buildClientCallCount == buildsBefore,
       "the limit is enforced before any version detection or service build")
     #expect(versionDetector.detectCallCount == detectsBefore, "the limit is enforced before version detection")
     #expect(storage.servers.map(\.id) == [server1.id, server2.id], "the rejected add persists nothing")
@@ -311,7 +311,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers[0].label == "Test")
     #expect(stack.registry.servers[0].version == .v6)
     #expect(storage.credentials[stack.registry.servers[0].id] == "secret")
-    #expect(serviceFactory.buildClientCallCount == 1)
+    #expect(clientFactory.buildClientCallCount == 1)
   }
 
   @Test("addServer normalizes a pasted admin URL before detection and storage")
@@ -348,8 +348,8 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     let service = MockPiholeAPI(url: "http://test.com", version: .v6)
     service.isPasswordless = true
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
 
     try await stack.lifecycle.addServer(label: "Open", url: "http://test.com", credential: "junk")
 
@@ -377,8 +377,8 @@ struct ServerLifecycleCoordinatorTests {
   func addServerChecksCredentialWithVerifyCall() async throws {
     let stack = makeStack()
     let service = MockPiholeAPI(url: "http://test.com", version: .v6)
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
 
     try await stack.lifecycle.addServer(label: "Home", url: "http://test.com", credential: "pw")
 
@@ -392,8 +392,8 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     let service = MockPiholeAPI(url: "http://test.com", version: .v6)
     service.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
 
     await #expect(throws: PiholeError.invalidCredentials) {
       try await stack.lifecycle.addServer(label: "Home", url: "http://test.com", credential: "pw")
@@ -410,8 +410,8 @@ struct ServerLifecycleCoordinatorTests {
     versionDetector.detectStub = .success(.v5)
     let service = MockPiholeAPI(url: "http://test.com", version: .v5)
     service.verifyCredentialStub = .failure(PiholeError.unauthorized)
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
 
     await #expect(throws: PiholeError.unauthorized) {
       try await stack.lifecycle.addServer(label: "Old", url: "http://test.com", credential: "wrong")
@@ -430,7 +430,7 @@ struct ServerLifecycleCoordinatorTests {
       return
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    serviceFactory.buildClientStub = probe
+    clientFactory.buildClientStub = probe
 
     _ = try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
     #expect(probe.verifyCredentialCallCount == 1)
@@ -439,7 +439,7 @@ struct ServerLifecycleCoordinatorTests {
 
     let failingProbe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     failingProbe.verifyCredentialStub = .failure(PiholeError.unauthorized)
-    serviceFactory.buildClientStub = failingProbe
+    clientFactory.buildClientStub = failingProbe
 
     await #expect(throws: PiholeError.unauthorized) {
       try await stack.lifecycle.verifyCredential(id: id, credential: "wrong")
@@ -454,13 +454,13 @@ struct ServerLifecycleCoordinatorTests {
     let server = ServerConfig(label: "Bad", url: "ftp://host", version: .v6)
     storage.servers = [server]
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
 
     await #expect(throws: PiholeError.invalidServerURL) {
       try await stack.lifecycle.verifyCredential(id: server.id, credential: "secret")
     }
 
-    #expect(serviceFactory.buildClientCallCount == buildsBefore)
+    #expect(clientFactory.buildClientCallCount == buildsBefore)
   }
 
   @Test("loading servers starts no background work")
@@ -469,8 +469,8 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "secret"
     let service = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
 
     let stack = makeStack()
     await settle()
@@ -496,8 +496,8 @@ struct ServerLifecycleCoordinatorTests {
 
     _ = makeStack()
 
-    #expect(serviceFactory.buildClientCallCount == 1, "service must be built so the UI can offer re-auth")
-    #expect(serviceFactory.buildClientLastCredential == "", "an absent credential becomes an empty one")
+    #expect(clientFactory.buildClientCallCount == 1, "service must be built so the UI can offer re-auth")
+    #expect(clientFactory.buildClientLastCredential == "", "an absent credential becomes an empty one")
   }
 
   @Test("loadServers builds a service with an empty credential when the read throws")
@@ -509,9 +509,9 @@ struct ServerLifecycleCoordinatorTests {
 
     _ = makeStack()
 
-    #expect(serviceFactory.buildClientCallCount == 1)
+    #expect(clientFactory.buildClientCallCount == 1)
     #expect(
-      serviceFactory.buildClientLastCredential == "",
+      clientFactory.buildClientLastCredential == "",
       "an unreadable credential still yields a service so the UI can offer re-authentication")
   }
 
@@ -522,14 +522,14 @@ struct ServerLifecycleCoordinatorTests {
       Issue.record("No server")
       return
     }
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
     let revisionBefore = stack.registry.servers.first?.connectionRevision
     #expect(buildsBefore == 1, "loadServers built the service")
 
     stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "old-password")
 
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore + 1,
+      clientFactory.buildClientCallCount == buildsBefore + 1,
       "an explicit credential is an edit even when the strings compare equal")
     #expect(stack.registry.servers.first?.connectionRevision != revisionBefore)
     #expect(storage.credentials[id] == "old-password")
@@ -543,7 +543,7 @@ struct ServerLifecycleCoordinatorTests {
       return
     }
     #expect(storage.credentials[id] == "old-password")
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
     #expect(buildsBefore == 1, "loadServers built the service")
 
     stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "")
@@ -553,7 +553,7 @@ struct ServerLifecycleCoordinatorTests {
       "clearing the credential removes it from the keychain"
     )
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore + 1, "credential change swaps the client")
+      clientFactory.buildClientCallCount == buildsBefore + 1, "credential change swaps the client")
     #expect(storage.deleteCredentialLastServerID == id)
   }
 
@@ -598,13 +598,13 @@ struct ServerLifecycleCoordinatorTests {
       Issue.record("No server")
       return
     }
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
     #expect(buildsBefore == 1, "loadServers built the client")
     let handle = stack.registry.handle(for: id)
     #expect(handle != nil)
 
     var replacement: (any PiholeAPIProviding)?
-    serviceFactory.buildClientHandler = { config in
+    clientFactory.buildClientHandler = { config in
       #expect(storage.credentials[id] == "old-password", "build the replacement client before persisting")
       let client = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
       replacement = client
@@ -612,7 +612,7 @@ struct ServerLifecycleCoordinatorTests {
     }
     #expect(stack.lifecycle.updateServer(id: id, label: "Test", url: "http://test.com", credential: "new-password"))
     #expect(
-      serviceFactory.buildClientCallCount == buildsBefore + 1,
+      clientFactory.buildClientCallCount == buildsBefore + 1,
       "an explicit credential builds one replacement client")
     #expect(storage.credentials[id] == "new-password")
     #expect(stack.registry.handle(for: id)?.connection === handle?.connection, "the registry keeps the same connection")
@@ -627,7 +627,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       start: false
     )
@@ -645,7 +645,7 @@ struct ServerLifecycleCoordinatorTests {
     let revision = config.connectionRevision
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       start: false
     )
@@ -657,7 +657,7 @@ struct ServerLifecycleCoordinatorTests {
       id: config.id, label: "Renamed", url: "http://new.local", credential: nil)
 
     #expect(updated == false)
-    #expect(serviceFactory.buildClientCallCount == 0, "no handle may be built")
+    #expect(clientFactory.buildClientCallCount == 0, "no handle may be built")
     #expect(stack.registry.handle(for: config.id) == nil, "no handle may be attached")
     #expect(stack.registry.servers.first?.label == "Loose")
     #expect(stack.registry.servers.first?.url == "not a url")
@@ -676,7 +676,7 @@ struct ServerLifecycleCoordinatorTests {
 
     try await stack.lifecycle.addServer(label: "Test", url: "http://test.com", credential: "secret")
 
-    #expect(serviceFactory.buildClientLastCredential == "secret")
+    #expect(clientFactory.buildClientLastCredential == "secret")
     #expect(storage.servers.count == 1)
   }
 
@@ -701,13 +701,13 @@ struct ServerLifecycleCoordinatorTests {
       return
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    serviceFactory.buildClientStub = probe
+    clientFactory.buildClientStub = probe
 
     _ = try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
 
-    #expect(serviceFactory.buildClientCallCount == 2, "start and the probe build bare clients")
-    #expect(serviceFactory.buildClientLastCredential == "fresh-password")
-    #expect(serviceFactory.buildClientLastConfig?.id == id)
+    #expect(clientFactory.buildClientCallCount == 2, "start and the probe build bare clients")
+    #expect(clientFactory.buildClientLastCredential == "fresh-password")
+    #expect(clientFactory.buildClientLastConfig?.id == id)
     #expect(probe.verifyCredentialCallCount == 1)
     #expect(probe.closeCallCount == 1)
   }
@@ -739,7 +739,7 @@ struct ServerLifecycleCoordinatorTests {
       return
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    serviceFactory.buildClientStub = probe
+    clientFactory.buildClientStub = probe
 
     let result = try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
     #expect(result == false, "a real credential on a protected server reports password-protected")
@@ -757,7 +757,7 @@ struct ServerLifecycleCoordinatorTests {
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.isPasswordless = true
-    serviceFactory.buildClientStub = probe
+    clientFactory.buildClientStub = probe
 
     let result = try await stack.lifecycle.verifyCredential(id: id, credential: "")
     #expect(result == true, "a password-less server must report password-less")
@@ -775,7 +775,7 @@ struct ServerLifecycleCoordinatorTests {
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
-    serviceFactory.buildClientStub = probe
+    clientFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
       try await stack.lifecycle.verifyCredential(id: id, credential: "wrong")
@@ -792,7 +792,7 @@ struct ServerLifecycleCoordinatorTests {
     // A failed credential probe must still close the probe.
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
     probe.verifyCredentialStub = .failure(PiholeError.network("blip"))
-    serviceFactory.buildClientStub = probe
+    clientFactory.buildClientStub = probe
 
     await #expect(throws: PiholeError.self) {
       try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
@@ -808,15 +808,15 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let original = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
-    serviceFactory.buildClientStub = original
+    clientFactory.buildClientStub = original
     var changes = 0
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       persistentChangeHandler: { changes += 1 }
     )
-    serviceFactory.buildClientStub = nil
+    clientFactory.buildClientStub = nil
     let failure = PiholeError.unknown("keychain unavailable")
     storage.saveCredentialStub = .failure(failure)
     storage.deleteCredentialStub = .failure(failure)
@@ -835,7 +835,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.first?.label == config.label)
     #expect(stack.registry.servers.first?.icon == config.icon)
     #expect(stack.registry.servers.first?.hasSameConnection(as: config) == true)
-    #expect(serviceFactory.buildClientCallCount == 2, "start plus the discarded replacement client")
+    #expect(clientFactory.buildClientCallCount == 2, "start plus the discarded replacement client")
     #expect(original.closeCallCount == 0)
     #expect(changes == 0)
     _ = await stack.operations.checkServer(id: config.id)
@@ -848,7 +848,7 @@ struct ServerLifecycleCoordinatorTests {
     var changes = 0
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       persistentChangeHandler: { changes += 1 },
       start: false
@@ -856,7 +856,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let built = MockPiholeAPI(url: "http://test.com", version: .v6)
-    serviceFactory.buildClientStub = built
+    clientFactory.buildClientStub = built
     let failure = PiholeError.unknown("keychain unavailable")
     storage.saveCredentialStub = .failure(failure)
     storage.deleteCredentialStub = .failure(failure)
@@ -871,7 +871,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.servers.first?.label == config.label)
     #expect(stack.registry.servers.first?.label == config.label)
     #expect(stack.registry.servers.first?.hasSameConnection(as: config) == true)
-    #expect(serviceFactory.buildClientCallCount == 0, "a failed save must not build a service")
+    #expect(clientFactory.buildClientCallCount == 0, "a failed save must not build a service")
     #expect(built.closeCallCount == 0)
     #expect(changes == 0)
   }
@@ -896,7 +896,7 @@ struct ServerLifecycleCoordinatorTests {
     let second = ServerConfig(label: "B", url: "http://b.local", version: .v6)
     storage.servers = [first, second]
     var builtServices: [MockPiholeAPI] = []
-    serviceFactory.buildClientHandler = { config in
+    clientFactory.buildClientHandler = { config in
       let service = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
       builtServices.append(service)
       return service
@@ -904,13 +904,13 @@ struct ServerLifecycleCoordinatorTests {
 
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector
     )
     stack.lifecycle.start()
     stack.lifecycle.start()
 
-    #expect(serviceFactory.buildClientCallCount == 2, "a second start must not rebuild a handle")
+    #expect(clientFactory.buildClientCallCount == 2, "a second start must not rebuild a handle")
     #expect(builtServices.count == 2)
     for service in builtServices {
       #expect(service.checkStatusCallCount == 0)
@@ -942,7 +942,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers.count == 2)
     #expect(stack.registry.handle(for: first.id)?.connection === firstHandle?.connection)
     #expect(stack.registry.handle(for: second.id)?.connection === secondHandle?.connection)
-    #expect(serviceFactory.buildClientCallCount == 2)
+    #expect(clientFactory.buildClientCallCount == 2)
   }
 
   @Test("edit revives a server without a handle")
@@ -954,7 +954,7 @@ struct ServerLifecycleCoordinatorTests {
 
     #expect(stack.lifecycle.updateServer(id: config.id, label: nil, url: "http://ok.local", credential: nil))
     #expect(stack.registry.handle(for: config.id) != nil)
-    #expect(serviceFactory.buildClientCallCount == 1)
+    #expect(clientFactory.buildClientCallCount == 1)
     let status = await stack.operations.getBlockingStatus(scope: .server(config.id))
     #expect(status[config.id] == .success(.enabled))
 
@@ -968,7 +968,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [config]
     let stack = makeStack()
     let service = MockPiholeAPI(url: "http://ok.local", version: .v6)
-    serviceFactory.buildClientStub = service
+    clientFactory.buildClientStub = service
     storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
 
     let updated = stack.lifecycle.updateServer(
@@ -977,7 +977,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(updated == false)
     #expect(stack.registry.handle(for: config.id) == nil)
     #expect(stack.registry.servers.first?.url == "not a url")
-    #expect(serviceFactory.buildClientCallCount == 0, "a failed save must not build a handle")
+    #expect(clientFactory.buildClientCallCount == 0, "a failed save must not build a handle")
     #expect(service.closeCallCount == 0)
   }
 
@@ -988,11 +988,11 @@ struct ServerLifecycleCoordinatorTests {
     storage.credentials[config.id] = "old-password"
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       start: false
     )
-    serviceFactory.buildClientError = PiholeError.unknown("build failed")
+    clientFactory.buildClientError = PiholeError.unknown("build failed")
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: nil, url: "http://ok.local", credential: "new-password")
@@ -1016,12 +1016,12 @@ struct ServerLifecycleCoordinatorTests {
     let savesBefore = tempStore.saveTemporaryUnblocksCallCount
 
     let sessionFactory = MockURLSessionFactory()
-    let serviceFactory = ConcretePiholeServiceFactory(
+    let clientFactory = ConcretePiholeClientFactory(
       authSessionFactory: MockAuthSessionFactory()
     )
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: sessionFactory,
       tempUnblockStore: tempStore
@@ -1059,7 +1059,7 @@ struct ServerLifecycleCoordinatorTests {
     var changes = 0
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       persistentChangeHandler: { changes += 1 }
     )
@@ -1068,7 +1068,7 @@ struct ServerLifecycleCoordinatorTests {
     candidate.verifyCredentialHandler = {
       await gate.wait()
     }
-    serviceFactory.buildClientStub = candidate
+    clientFactory.buildClientStub = candidate
     defer { gate.releaseAll() }
 
     let add = Task {
@@ -1100,7 +1100,7 @@ struct ServerLifecycleCoordinatorTests {
   @Test("closeAll during version detection rejects the add before building a service")
   func closeAllDuringVersionDetectionRejectsAddBeforeBuild() async {
     let stack = makeStack()
-    let buildsBefore = serviceFactory.buildClientCallCount
+    let buildsBefore = clientFactory.buildClientCallCount
     #expect(buildsBefore == 0, "the empty stack builds nothing at start")
     let gate = CallGate()
     versionDetector.detectHandler = {
@@ -1123,8 +1123,8 @@ struct ServerLifecycleCoordinatorTests {
     await settle()
 
     #expect(error == .storageUnavailable)
-    #expect(serviceFactory.buildClientCallCount == buildsBefore, "shutdown must win before the service build")
-    #expect(serviceFactory.buildClientCallCount == 0)
+    #expect(clientFactory.buildClientCallCount == buildsBefore, "shutdown must win before the service build")
+    #expect(clientFactory.buildClientCallCount == 0)
     #expect(stack.registry.servers.isEmpty)
     #expect(stack.registry.snapshot(.all).isEmpty, "no handle may be attached")
     #expect(storage.servers.isEmpty)
@@ -1138,10 +1138,10 @@ struct ServerLifecycleCoordinatorTests {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     storage.servers = [config]
     let service = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
     let stack = makeStack()
-    #expect(serviceFactory.buildClientCallCount == 1, "start built the one handle")
+    #expect(clientFactory.buildClientCallCount == 1, "start built the one handle")
 
     let closeGate = CallGate()
     service.closeHandler = {
@@ -1183,8 +1183,8 @@ struct ServerLifecycleCoordinatorTests {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     storage.servers = [config]
     let service = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
-    serviceFactory.buildClientStub = service
-    defer { serviceFactory.buildClientStub = nil }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
     let stack = makeStack()
 
     let closeGate = CallGate()
@@ -1256,13 +1256,13 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     let failing = MockPiholeAPI(url: "http://b.local", version: .v6)
     failing.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
-    serviceFactory.buildClientStub = failing
+    clientFactory.buildClientStub = failing
 
     await #expect(throws: PiholeError.invalidCredentials) {
       try await stack.lifecycle.addServer(label: "B", url: "http://b.local", credential: "secret")
     }
 
-    serviceFactory.buildClientStub = nil
+    clientFactory.buildClientStub = nil
     try await stack.lifecycle.addServer(label: "C", url: "http://c.local", credential: "")
     #expect(stack.registry.servers.count == 2)
   }
@@ -1279,11 +1279,11 @@ struct ServerLifecycleCoordinatorTests {
     try keychain.saveCredential("a-secret", for: first.id)
     try keychain.saveCredential("b-secret", for: second.id)
     let storage = makeTestConnectionStore(sharedData: suite, keychain: keychain)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     factory.buildClientHandler = { config in
       MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
     }
-    let stack = makeServerStack(connections: storage, serviceFactory: factory)
+    let stack = makeServerStack(connections: storage, clientFactory: factory)
     let buildsBefore = factory.buildClientCallCount
 
     stack.lifecycle.updateServer(
@@ -1310,7 +1310,7 @@ struct ServerLifecycleCoordinatorTests {
     // A relaunch over the same backing stores sees the saved order and fields.
     let relaunched = makeServerStack(
       connections: makeTestConnectionStore(sharedData: suite, keychain: keychain),
-      serviceFactory: factory
+      clientFactory: factory
     )
     #expect(relaunched.registry.servers.map(\.id) == [first.id, second.id])
     #expect(relaunched.registry.servers.first?.icon == "star")

@@ -1,12 +1,8 @@
 import Foundation
 
-/// Builds a bare Pi-hole API client for a given server configuration.
-///
-/// Split out of `PiholeServiceFactory` so read-only callers can build clients
-/// without access to the temporary-unblock decorator.
+/// Builds a bare Pi-hole API client for a server configuration.
 @MainActor
 public protocol PiholeClientFactory {
-  /// Builds the bare API client for a server, without the temporary-unblock decorator.
   func buildClient(
     config: ServerConfig,
     credential: String,
@@ -14,8 +10,7 @@ public protocol PiholeClientFactory {
   ) throws -> any PiholeAPIProviding
 }
 
-/// Production client factory. Builds the bare API client for a server, without
-/// the temporary-unblock decorator.
+/// Production client factory.
 public struct ConcretePiholeClientFactory: PiholeClientFactory {
   private let authSessionFactory: any AuthSessionFactory
 

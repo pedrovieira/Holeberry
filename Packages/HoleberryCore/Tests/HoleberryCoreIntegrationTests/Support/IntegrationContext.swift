@@ -145,7 +145,7 @@ final class IntegrationContext {
     )
 
     do {
-      let service = try ConcretePiholeServiceFactory(
+      let service = try ConcretePiholeClientFactory(
         authSessionFactory: ConcreteAuthSessionFactory()
       ).buildClient(
         config: config,

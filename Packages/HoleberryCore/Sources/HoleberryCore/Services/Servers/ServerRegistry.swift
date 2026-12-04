@@ -4,7 +4,7 @@ import Foundation
 /// One server's live connection and domain-unblock coordinator.
 ///
 /// Internal: no public API may return a `ServerHandle`, its `ServerConnection`,
-/// or a registry-held client. `PiholeServiceFactory.buildClient` is the stated
+/// or a registry-held client. `PiholeClientFactory.buildClient` is the stated
 /// exception until phase 5.
 @MainActor
 struct ServerHandle {

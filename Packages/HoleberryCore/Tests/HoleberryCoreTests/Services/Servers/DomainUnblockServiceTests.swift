@@ -12,7 +12,7 @@ struct DomainUnblockServiceTests {
     id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
   private let mockService2 = MockPiholeAPI(
     id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
-  private let mockServiceFactory = MockPiholeServiceFactory()
+  private let mockClientFactory = MockPiholeClientFactory()
   private let storage = MockConnectionStore()
   private let tempStore = MockTempUnblockStore()
   private let sleepGate = CallGate()
@@ -20,7 +20,7 @@ struct DomainUnblockServiceTests {
   private func makeStack(start: Bool = true) -> ServerStack {
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: mockServiceFactory,
+      clientFactory: mockClientFactory,
       tempUnblockStore: tempStore,
       start: false
     )
@@ -53,7 +53,7 @@ struct DomainUnblockServiceTests {
       ServerConfig(id: mockService1.id, label: "Server A", url: "http://a.local", version: .v6),
       ServerConfig(id: mockService2.id, label: "Server B", url: "http://b.local", version: .v6)
     ]
-    mockServiceFactory.buildClientHandler = { config in
+    mockClientFactory.buildClientHandler = { config in
       config.id == self.mockService1.id ? self.mockService1 : self.mockService2
     }
     return makeStack()

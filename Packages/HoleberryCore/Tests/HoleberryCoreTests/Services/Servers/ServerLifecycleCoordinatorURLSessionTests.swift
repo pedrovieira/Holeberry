@@ -8,7 +8,7 @@ import Testing
 @Suite("ServerLifecycleCoordinator URL sessions")
 struct ServerLifecycleURLSessionTests {
   private let storage = MockConnectionStore()
-  private let serviceFactory = MockPiholeServiceFactory()
+  private let clientFactory = MockPiholeClientFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
   @Test("loadServers trusts only each server's own host")
@@ -20,7 +20,7 @@ struct ServerLifecycleURLSessionTests {
 
     _ = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
@@ -40,7 +40,7 @@ struct ServerLifecycleURLSessionTests {
     let factory = MockURLSessionFactory()
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
@@ -63,7 +63,7 @@ struct ServerLifecycleURLSessionTests {
     }
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
@@ -77,7 +77,7 @@ struct ServerLifecycleURLSessionTests {
     #expect(sessions[0].invalidateAndCancelCallCount == 1)
     #expect(sessions[1].invalidateAndCancelCallCount == 0)
     // The service must own the second session, not some other transport.
-    let serviceSession = try #require(serviceFactory.buildClientLastSession)
+    let serviceSession = try #require(clientFactory.buildClientLastSession)
     #expect(serviceSession as AnyObject === sessions[1])
   }
 
@@ -92,11 +92,11 @@ struct ServerLifecycleURLSessionTests {
     }
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
-    serviceFactory.buildClientError = URLSessionFactoryTestError.buildFailed
+    clientFactory.buildClientError = URLSessionFactoryTestError.buildFailed
 
     await #expect(throws: URLSessionFactoryTestError.self) {
       try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
@@ -112,10 +112,10 @@ struct ServerLifecycleURLSessionTests {
   func addServerClosesWhenCredentialCheckFails() async throws {
     let service = MockPiholeAPI()
     service.verifyCredentialStub = .failure(URLSessionFactoryTestError.loginFailed)
-    serviceFactory.buildClientStub = service
+    clientFactory.buildClientStub = service
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector
     )
 
@@ -130,12 +130,12 @@ struct ServerLifecycleURLSessionTests {
   @Test("addServer closes the service when credential persistence fails")
   func addServerClosesWhenCredentialSaveFails() async throws {
     let service = MockPiholeAPI()
-    serviceFactory.buildClientStub = service
+    clientFactory.buildClientStub = service
     // The credential check succeeds, so a v6 session may already exist server-side when the save fails.
     storage.saveCredentialStub = .failure(URLSessionFactoryTestError.saveFailed)
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector
     )
 
@@ -160,13 +160,13 @@ struct ServerLifecycleURLSessionTests {
     }
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
     let sessionsAfterLoad = sessions.count
     let id = try #require(stack.registry.servers.first?.id)
-    serviceFactory.buildClientError = URLSessionFactoryTestError.buildFailed
+    clientFactory.buildClientError = URLSessionFactoryTestError.buildFailed
 
     await #expect(throws: URLSessionFactoryTestError.self) {
       _ = try await stack.lifecycle.verifyCredential(id: id, credential: "secret")

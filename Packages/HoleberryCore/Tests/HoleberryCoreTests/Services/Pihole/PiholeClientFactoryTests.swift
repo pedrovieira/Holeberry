@@ -4,9 +4,9 @@ import Testing
 
 @testable import HoleberryCore
 
-@Suite("PiholeServiceFactory")
+@Suite("PiholeClientFactory")
 @MainActor
-struct PiholeServiceFactoryTests {
+struct PiholeClientFactoryTests {
   @Test("buildClient throws on an invalid URL instead of trapping")
   func buildClientThrowsOnBadURL() {
     #expect(URL(string: "") == nil)

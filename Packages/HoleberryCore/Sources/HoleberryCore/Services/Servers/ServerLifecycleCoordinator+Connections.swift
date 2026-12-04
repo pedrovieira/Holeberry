@@ -19,7 +19,7 @@ extension ServerLifecycleCoordinator {
     guard ServerConfig.validatedURL(config.url) != nil else {
       throw PiholeError.invalidServerURL
     }
-    let probe = try builder.buildClient(using: serviceFactory, config: config, credential: credential)
+    let probe = try builder.buildClient(using: clientFactory, config: config, credential: credential)
     do {
       try await probe.verifyCredential()
     } catch {
@@ -163,7 +163,7 @@ extension ServerLifecycleCoordinator {
     credential: String
   ) -> (any PiholeAPIProviding)? {
     do {
-      return try builder.buildClient(using: serviceFactory, config: config, credential: credential)
+      return try builder.buildClient(using: clientFactory, config: config, credential: credential)
     } catch {
       logReconnectFailure(id: id, error: error)
       return nil
@@ -176,7 +176,7 @@ extension ServerLifecycleCoordinator {
     credential: String
   ) -> ServerHandle? {
     do {
-      let client = try builder.buildClient(using: serviceFactory, config: config, credential: credential)
+      let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
       let connection = ServerConnection(client: client)
       return ServerHandle(
         connection: connection,

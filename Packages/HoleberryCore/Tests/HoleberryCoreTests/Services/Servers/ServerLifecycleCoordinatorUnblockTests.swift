@@ -10,7 +10,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
   private let config: ServerConfig
   private let api: MockPiholeAPI
   private let storage = MockConnectionStore()
-  private let serviceFactory = MockPiholeServiceFactory()
+  private let clientFactory = MockPiholeClientFactory()
   private let tempStore = MockTempUnblockStore()
   private let sleepGate = CallGate()
   private let retryGate = CallGate()
@@ -22,13 +22,13 @@ struct ServerLifecycleCoordinatorUnblockTests {
     self.api = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: .v6)
     storage.servers = [config]
     storage.credentials[config.id] = "secret"
-    serviceFactory.buildClientHandler = { [api] _ in api }
+    clientFactory.buildClientHandler = { [api] _ in api }
   }
 
   private func makeStack(start: Bool = false) -> ServerStack {
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: serviceFactory,
+      clientFactory: clientFactory,
       tempUnblockStore: tempStore,
       start: start
     )
@@ -51,6 +51,11 @@ struct ServerLifecycleCoordinatorUnblockTests {
 
   private func entry(for domain: String, uuid: String) -> DomainEntry {
     DomainEntry(id: 1, domain: domain, type: 0, comment: uuid, enabled: true)
+  }
+
+  /// Counts posted `domainUnblockExpired` notifications, with or without a payload.
+  private final class PostedNotificationCountBox: @unchecked Sendable {
+    var count = 0
   }
 
   @Test("Lifecycle start sends no requests with saved records, then unblocks.start reconciles")
@@ -105,13 +110,11 @@ struct ServerLifecycleCoordinatorUnblockTests {
       deletes[domain, default: 0] += 1
       if domain == "b.com" { throw PiholeError.network("offline") }
     }
-    var posted: [String] = []
+    let posted = PostedNotificationCountBox()
     let observer = notificationCenter.addObserver(
       forName: .domainUnblockExpired, object: nil, queue: nil
-    ) { notification in
-      if let domain = notification.userInfo?["domain"] as? String {
-        posted.append(domain)
-      }
+    ) { _ in
+      posted.count += 1
     }
     defer {
       notificationCenter.removeObserver(observer)
@@ -131,7 +134,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     #expect(lookups == ["a.com": 1, "b.com": 1], "each record gets exactly one lookup")
     #expect(deletes == ["a.com": 1, "b.com": 1], "a failed delete must not be retried")
     #expect(tempStore.removeTemporaryUnblocksLastServerID == config.id)
-    #expect(posted.isEmpty, "a revert on delete must not post domainUnblockExpired")
+    #expect(posted.count == 0, "a revert on delete must not post domainUnblockExpired")
   }
 
   @Test("Deleting a configured server without a handle forgets its records")
@@ -148,7 +151,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
 
     #expect(tempStore.removeTemporaryUnblocksCallCount == 1)
     #expect(tempStore.removeTemporaryUnblocksLastServerID == bad.id)
-    #expect(serviceFactory.buildClientCallCount == 0, "an invalid URL builds no client")
+    #expect(clientFactory.buildClientCallCount == 0, "an invalid URL builds no client")
     #expect(api.getDomainCallCount == 0)
     #expect(api.deleteDomainCallCount == 0)
   }
@@ -165,7 +168,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
 
     let newAPI = MockPiholeAPI(id: config.id, label: "Home", url: "http://new.local", version: .v6)
     newAPI.getDomainHandler = { domain in self.entry(for: domain, uuid: record.uuid) }
-    serviceFactory.buildClientHandler = { _ in newAPI }
+    clientFactory.buildClientHandler = { _ in newAPI }
     defer { sleepGate.releaseAll() }
 
     #expect(
@@ -196,7 +199,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
 
     let newAPI = MockPiholeAPI(id: config.id, label: "Home", url: "http://new.local", version: .v6)
     newAPI.getDomainHandler = { domain in self.entry(for: domain, uuid: record.uuid) }
-    serviceFactory.buildClientHandler = { _ in newAPI }
+    clientFactory.buildClientHandler = { _ in newAPI }
     defer { sleepGate.releaseAll() }
     #expect(
       stack.lifecycle.updateServer(

@@ -707,7 +707,7 @@ struct PiholeIntegrationTests {
     }
     let config = ServerConfig(url: context.config.url, version: context.version)
 
-    let service = try ConcretePiholeServiceFactory(
+    let service = try ConcretePiholeClientFactory(
       authSessionFactory: ConcreteAuthSessionFactory()
     ).buildClient(
       config: config,
@@ -740,7 +740,7 @@ struct PiholeIntegrationTests {
         serversSuite: defaults,
         keychain: keychain
       ),
-      serviceFactory: ConcretePiholeServiceFactory(
+      clientFactory: ConcretePiholeClientFactory(
         authSessionFactory: ConcreteAuthSessionFactory()
       ),
       urlSessionFactory: ConcreteURLSessionFactory(),

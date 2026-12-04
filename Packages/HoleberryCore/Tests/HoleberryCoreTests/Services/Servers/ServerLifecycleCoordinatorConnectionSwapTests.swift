@@ -14,7 +14,7 @@ private final class LifecycleChangeCount {
 private final class LifecycleSwapFixture {
   let storage: MockConnectionStore
   let tempStore: MockTempUnblockStore
-  let factory: MockPiholeServiceFactory
+  let factory: MockPiholeClientFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
   let changes: LifecycleChangeCount
@@ -30,7 +30,7 @@ private final class LifecycleSwapFixture {
     self.oldHost = oldHost
     let newHost = MockPiholeAPI(id: oldHost.id, label: "Home", url: "http://old.local", version: .v6)
     self.newHost = newHost
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     self.factory = factory
     var builtInitialClient = false
     factory.buildClientHandler = { config in
@@ -58,7 +58,7 @@ private final class LifecycleSwapFixture {
     self.changes = changes
     self.stack = makeServerStack(
       connections: storage,
-      serviceFactory: factory,
+      clientFactory: factory,
       tempUnblockStore: tempStore,
       persistentChangeHandler: { changes.value += 1 }
     )
@@ -73,7 +73,7 @@ private final class LifecyclePostedDomains: @unchecked Sendable {
 private final class LifecycleTimerSwapFixture {
   let storage: MockConnectionStore
   let tempStore: MockTempUnblockStore
-  let factory: MockPiholeServiceFactory
+  let factory: MockPiholeClientFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
   let expiryGate: CallGate
@@ -97,7 +97,7 @@ private final class LifecycleTimerSwapFixture {
     self.retryGate = retryGate
     let notificationCenter = NotificationCenter()
     self.notificationCenter = notificationCenter
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     self.factory = factory
     var builtInitialClient = false
     factory.buildClientHandler = { config in
@@ -116,7 +116,7 @@ private final class LifecycleTimerSwapFixture {
     storage.credentials[oldHost.id] = "secret"
     let stack = makeServerStack(
       connections: storage,
-      serviceFactory: factory,
+      clientFactory: factory,
       tempUnblockStore: tempStore,
       start: false
     )

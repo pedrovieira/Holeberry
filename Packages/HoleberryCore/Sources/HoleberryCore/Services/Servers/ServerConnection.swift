@@ -3,7 +3,7 @@ import Foundation
 /// One server's live client: leases it per operation, swaps it on edits, and
 /// closes retired clients once their last call ends.
 /// Internal: no public API may return a `ServerConnection` or the client it holds.
-/// `PiholeServiceFactory.buildClient` is the stated exception until phase 5.
+/// `PiholeClientFactory.buildClient` is the stated exception until phase 5.
 @MainActor
 final class ServerConnection {
   private var wrapped: any PiholeAPIProviding

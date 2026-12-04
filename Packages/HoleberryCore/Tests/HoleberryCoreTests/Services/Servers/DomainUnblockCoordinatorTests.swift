@@ -193,6 +193,7 @@ struct DomainUnblockCoordinatorTests {
         if duration < 10 { return }
         try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
       })
+    defer { coordinator.stop() }
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Expiry should attempt deletion once")
@@ -234,6 +235,7 @@ struct DomainUnblockCoordinatorTests {
           try await Task.sleep(nanoseconds: UInt64(10 * 1_000_000))
         }
       })
+    defer { coordinator.stop() }
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     // First expiry delete attempt fails…
@@ -272,6 +274,7 @@ struct DomainUnblockCoordinatorTests {
         if duration < 10 || sleeps <= 3 { return }
         try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
       })
+    defer { coordinator.stop() }
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     // Expiry attempt + two retries (each failing) = 3 delete attempts
@@ -465,7 +468,7 @@ struct DomainUnblockCoordinatorTests {
 
     coordinator.stop()
     readGate.releaseAll()
-    await settle()
+    await coordinator.waitForRunningWork()
 
     #expect(mock.deleteDomainCallCount == 1, "the running removal must still send its delete")
     #expect(
@@ -587,6 +590,7 @@ struct DomainUnblockCoordinatorTests {
 
     addGate.releaseAll()
     #expect(try await renewal.value == .renewed)
+    await coordinator.waitForRunningWork()
     await settle()
 
     #expect(mock.deleteDomainCallCount == 0, "renewal must cancel the queued removal")
@@ -1062,7 +1066,11 @@ struct DomainUnblockCoordinatorTests {
 
   // MARK: - In-progress duplicates
 
-  @Test("Overlapping temporary and permanent requests skip a normalized domain", arguments: [ServerVersion.v5, .v6])
+  @Test(
+    "Overlapping temporary and permanent requests skip a normalized domain",
+    .timeLimit(.minutes(1)),
+    arguments: [ServerVersion.v5, .v6]
+  )
   func overlappingRequests(version: ServerVersion) async throws {
     let api = MockPiholeAPI(version: version)
     let coordinator = makeCoordinator(service: api)
@@ -1112,7 +1120,7 @@ struct DomainUnblockCoordinatorTests {
     _ = try await first.value
   }
 
-  @Test("Failed and cancelled operations allow a subsequent unblock", arguments: [false, true])
+  @Test("Failed and cancelled operations allow a subsequent unblock", .timeLimit(.minutes(1)), arguments: [false, true])
   func releaseAfterFailure(cancel: Bool) async throws {
     let api = MockPiholeAPI()
     let coordinator = makeCoordinator(service: api)
