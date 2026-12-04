@@ -1,0 +1,128 @@
+name: "🐞 Bug report"
+description: Report a problem with Holeberry.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report one problem per issue. Search existing open and closed issues first.
+        Write in English.
+
+  - type: checkboxes
+    id: before_submit
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing open and closed issues
+          required: true
+        - label: I use the latest Holeberry release
+          required: true
+
+  - type: input
+    id: holeberry_version
+    attributes:
+      label: Holeberry version
+      description: "Open Holeberry → Settings → About. The version is next to the app name."
+      placeholder: "1.2.0"
+    validations:
+      required: true
+
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS version
+      description: "Apple menu → About This Mac."
+      placeholder: "macOS 15.2 (24C101)"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mac_chip
+    attributes:
+      label: Mac chip
+      options:
+        - Apple Silicon
+        - Intel
+
+  - type: dropdown
+    id: pihole_version
+    attributes:
+      label: Pi-hole version
+      options:
+        - v5
+        - v6
+        - Both (v5 and v6 servers)
+    validations:
+      required: true
+
+  - type: textarea
+    id: exact_pihole_versions
+    attributes:
+      label: Exact Pi-hole versions
+      description: "Run `pihole -v` on the server. If you use two servers, write one line per server."
+      placeholder: |
+        Server 1: Core v6.1, Web v6.1, FTL v6.1
+        Server 2: Core v5.18, Web v5.21, FTL v5.25
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps_to_reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Holeberry
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Always
+        - Sometimes
+        - Once
+
+  - type: input
+    id: last_working_version
+    attributes:
+      label: Last Holeberry version that worked
+      description: "Leave empty if you do not know or it never worked."
+
+  - type: textarea
+    id: browser_and_permissions
+    attributes:
+      label: Browser and permissions
+      description: "Only for problems with browser tab detection. Give the browser name and version, and the permission state in System Settings → Privacy & Security: Automation (Safari, Orion, Chromium browsers) or Files & Folders (Firefox, Zen, Waterfox, Floorp on macOS 27 and later)."
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Run this command in Terminal, then reproduce the problem. Press Control-C when done and paste the output:
+        `/usr/bin/log stream --level debug --predicate 'subsystem BEGINSWITH "me.pedrovieira.holeberry"'`
+        Remove server addresses, tokens, and passwords before you paste.
+      render: shell
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recording
+      description: "Drag files here."
