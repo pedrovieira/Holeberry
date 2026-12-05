@@ -86,7 +86,7 @@ extension DomainUnblockCoordinator {
 
   private func startRecord(domain: String, duration: TimeInterval, uuid: String) {
     cancelRecords(for: domain)
-    let record = TempUnblockRecord(domain: domain, uuid: uuid, startDateUTC: Date(), durationSeconds: duration)
+    let record = TempUnblockRecord(domain: domain, uuid: uuid, startDateUTC: now(), durationSeconds: duration)
     activeRecords.append(record)
     saveRecords()
     startExpiryTask(for: record)
@@ -97,7 +97,7 @@ extension DomainUnblockCoordinator {
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
     guard let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) else { return }
     let renewed = TempUnblockRecord(
-      domain: record.domain, uuid: record.uuid, startDateUTC: Date(), durationSeconds: duration)
+      domain: record.domain, uuid: record.uuid, startDateUTC: now(), durationSeconds: duration)
     activeRecords[index] = renewed
     saveRecords()
     startExpiryTask(for: renewed)

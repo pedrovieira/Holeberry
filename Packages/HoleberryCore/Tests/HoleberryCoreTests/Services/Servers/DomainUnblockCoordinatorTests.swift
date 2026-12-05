@@ -10,25 +10,26 @@ import Testing
 struct DomainUnblockCoordinatorTests {
   private func makeCoordinator(
     service: any PiholeAPIProviding,
+    spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
-    makeStartedCoordinator(service: service, store: makeTestTempUnblockStore(suite: suite))
+    makeStartedCoordinator(service: service, store: makeTestTempUnblockStore(suite: suite), spawner: spawner)
   }
 
-  /// Like `makeCoordinator`, but real-world durations (≥10s) park for the whole
-  /// test so scheduled records can be observed before any expiry side effect.
+  /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
+  /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
     service: any PiholeAPIProviding,
+    sleeper: SleepRecorder,
+    spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
     makeStartedCoordinator(
       service: service,
       store: makeTestTempUnblockStore(suite: suite),
       retrySleep: { _ in },
-      sleep: { duration in
-        if duration < 10 { return }
-        try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
-      })
+      sleep: sleeper.sleep,
+      spawner: spawner)
   }
 
   /// Builds a coordinator and runs the explicit start step, mirroring the old
@@ -38,7 +39,8 @@ struct DomainUnblockCoordinatorTests {
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
-    sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
+    sleep: @escaping (TimeInterval) async throws -> Void = { _ in },
+    spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner()
   ) -> DomainUnblockCoordinator {
     let connection = ServerConnection(client: service)
     let coordinator = DomainUnblockCoordinator(
@@ -47,28 +49,11 @@ struct DomainUnblockCoordinatorTests {
       store: store,
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
-      sleep: sleep
+      sleep: sleep,
+      spawner: spawner
     )
     coordinator.start()
     return coordinator
-  }
-
-  /// Polls `condition` until it holds or `timeout` elapses. Async side effects
-  /// (start reconciliation, expiry tasks) run on the main actor and can be
-  /// delayed under parallel test load, so fixed sleeps are unreliable.
-  private func eventually(
-    _ condition: @MainActor () -> Bool,
-    // Wall-clock headroom: retry backoffs and expiry timers must fit even on
-    // slow CI runners (locally 2s was enough, CI routinely misses it).
-    timeout: Duration = .seconds(10)
-  ) async -> Bool {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: timeout)
-    while clock.now < deadline {
-      if condition() { return true }
-      try? await Task.sleep(nanoseconds: UInt64(10 * 1_000_000))
-    }
-    return condition()
   }
 
   // MARK: - start
@@ -119,7 +104,9 @@ struct DomainUnblockCoordinatorTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .success(.added)
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
 
     try await coordinator.unblockDomain("doubleclick.net", duration: 300)
 
@@ -162,15 +149,18 @@ struct DomainUnblockCoordinatorTests {
     mock.deleteDomainStub = .success(())
 
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     // Wait for expiry
-    #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Should delete domain after expiry")
+    await tasks.waitUntilIdle()
+    #expect(mock.deleteDomainCallCount == 1, "Should delete domain after expiry")
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "Expiry should remove the stored record"
     )
+    withExtendedLifetime(coordinator) {}
   }
 
   @Test("Auto-expiry failure marks pending")
@@ -182,36 +172,33 @@ struct DomainUnblockCoordinatorTests {
     mock.addDomainStub = .success(.added)
     mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
-    // Expiry delay (the record duration, 0.5s) returns immediately; retry
-    // backoffs (≥10s, from backoffIntervals) are elongated so the retry never
-    // fires during the test.
+    // The expiry delay parks first; resuming it runs the failing delete, which
+    // schedules the first retry backoff and parks again.
     let suite = TestDefaults.makeSuite()
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
       store: makeTestTempUnblockStore(suite: suite),
-      sleep: { duration in
-        if duration < 10 { return }
-        try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
-      })
+      sleep: sleeper.sleep,
+      spawner: tasks)
     defer { coordinator.stop() }
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
-    #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Expiry should attempt deletion once")
+    await sleeper.nextSleep().resume()
+    let retry = await sleeper.nextSleep()
+    #expect(retry.duration == 30, "The first retry backoff follows the failing expiry")
+    #expect(mock.deleteDomainCallCount == 1, "Expiry should attempt deletion once")
+    let records = Defaults[.tempUnblocks(for: mock.id, suite: suite)]
     #expect(
-      await eventually {
-        let records = Defaults[.tempUnblocks(for: mock.id, suite: suite)]
-        return records.count == 1 && records.first?.pendingRemoval == true
-      },
-      "Expiry failure should keep the saved record pending removal"
-    )
+      records.count == 1 && records.first?.pendingRemoval == true,
+      "Expiry failure should keep the saved record pending removal")
+    retry.cancel()
+    await tasks.waitUntilIdle()
   }
 
   // MARK: - Retry
-
-  /// Lets the test deterministically release a parked retry backoff.
-  private final class RetryGate: @unchecked Sendable {
-    var isOpen = false
-  }
 
   @Test("Retry succeeds after transient expiry failure")
   func retrySucceedsAfterTransientFailure() async throws {
@@ -223,35 +210,30 @@ struct DomainUnblockCoordinatorTests {
     mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     let suite = TestDefaults.makeSuite()
-    let gate = RetryGate()
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
       store: makeTestTempUnblockStore(suite: suite),
-      sleep: { duration in
-        // Expiry delay (0.5s) returns immediately; every retry backoff parks on
-        // the gate so the test can swap the stub before the retry runs.
-        if duration < 10 { return }
-        while !gate.isOpen {
-          try await Task.sleep(nanoseconds: UInt64(10 * 1_000_000))
-        }
-      })
+      sleep: sleeper.sleep,
+      spawner: tasks)
     defer { coordinator.stop() }
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     // First expiry delete attempt fails…
-    #expect(await eventually { mock.deleteDomainCallCount >= 1 })
+    await sleeper.nextSleep().resume()
+    let retry = await sleeper.nextSleep()
+    #expect(retry.duration == 30)
+    #expect(mock.deleteDomainCallCount == 1)
     // …then the retry succeeds and the record is cleaned up
     mock.deleteDomainStub = .success(())
-    gate.isOpen = true
-    #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
-      "Record should be removed after successful retry"
-    )
-    #expect(await eventually { mock.deleteDomainCallCount >= 2 })
+    retry.resume()
+    await tasks.waitUntilIdle()
     #expect(
       Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
-      "Record should be removed after successful retry"
-    )
+      "Record should be removed after successful retry")
+    #expect(mock.deleteDomainCallCount == 2)
   }
 
   @Test("Retry failures keep retrying with growing count")
@@ -264,28 +246,35 @@ struct DomainUnblockCoordinatorTests {
     mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     let suite = TestDefaults.makeSuite()
-    var sleeps = 0
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
       store: makeTestTempUnblockStore(suite: suite),
-      sleep: { duration in
-        sleeps += 1
-        // Expiry + first two backoffs are instant; the third backoff stalls
-        if duration < 10 || sleeps <= 3 { return }
-        try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
-      })
+      sleep: sleeper.sleep,
+      spawner: tasks)
     defer { coordinator.stop() }
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
-    // Expiry attempt + two retries (each failing) = 3 delete attempts
-    #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].first?.retryCount == 3 },
-      "Record should reach retryCount 3"
-    )
-    #expect(await eventually { mock.deleteDomainCallCount == 3 })
+    // Expiry plus two retries, each failing, reach retryCount 3.
+    await sleeper.nextSleep().resume()
+    let firstRetry = await sleeper.nextSleep()
+    #expect(firstRetry.duration == 30)
+    firstRetry.resume()
+    let secondRetry = await sleeper.nextSleep()
+    #expect(secondRetry.duration == 120)
+    secondRetry.resume()
+    let thirdRetry = await sleeper.nextSleep()
+    #expect(thirdRetry.duration == 600)
+
+    #expect(Defaults[.tempUnblocks(for: mock.id, suite: suite)].first?.retryCount == 3)
+    #expect(mock.deleteDomainCallCount == 3)
     let record = Defaults[.tempUnblocks(for: mock.id, suite: suite)].first
     #expect(record?.pendingRemoval == true, "Record should stay pending while retries fail")
     #expect(record?.retryCount == 3)
+    thirdRetry.cancel()
+    await tasks.waitUntilIdle()
   }
 
   @Test("Retry with unknown error removes record")
@@ -298,30 +287,26 @@ struct DomainUnblockCoordinatorTests {
     mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     let suite = TestDefaults.makeSuite()
-    let gate = RetryGate()
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
       store: makeTestTempUnblockStore(suite: suite),
-      sleep: { duration in
-        if duration < 10 { return }
-        while !gate.isOpen {
-          try await Task.sleep(nanoseconds: UInt64(10 * 1_000_000))
-        }
-      })
+      sleep: sleeper.sleep,
+      spawner: tasks)
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
-    #expect(await eventually { mock.deleteDomainCallCount >= 1 })
+    await sleeper.nextSleep().resume()
+    let retry = await sleeper.nextSleep()
     mock.deleteDomainStub = .failure(ServerError.unknown("Domain not found"))
-    gate.isOpen = true
-    #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
-      "Unknown error should drop the record without further retries"
-    )
-    #expect(await eventually { mock.deleteDomainCallCount >= 2 })
+    retry.resume()
+    await tasks.waitUntilIdle()
     #expect(
       Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
-      "Unknown error should drop the record without further retries"
-    )
+      "Unknown error should drop the record without further retries")
+    #expect(mock.deleteDomainCallCount == 2)
+    withExtendedLifetime(coordinator) {}
   }
 
   // MARK: - Expiry notifications
@@ -359,17 +344,21 @@ struct DomainUnblockCoordinatorTests {
     }
     defer { center.removeObserver(token) }
 
+    let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
       store: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
       notificationCenter: center,
-      sleep: { _ in })
+      sleep: { _ in },
+      spawner: tasks)
     try await coordinator.unblockDomain("notify-expiry.com", duration: 0.5)
 
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { posted.domains.contains("notify-expiry.com") },
+      posted.domains.contains("notify-expiry.com"),
       "Expiry should post .domainUnblockExpired with the domain"
     )
+    withExtendedLifetime(coordinator) {}
   }
 
   // MARK: - stop
@@ -883,14 +872,16 @@ struct DomainUnblockCoordinatorTests {
     )
     prepopulate(suite: suite, serviceId: mock.id, records: [record])
 
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
     // Expiry fires immediately (sleep is mocked)
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "Record should be removed after expiry"
     )
-    #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Kept record should be expired")
+    #expect(mock.deleteDomainCallCount == 1, "Kept record should be expired")
     #expect(mock.getDomainsCallCount == 1, "Reconciliation should fetch domains")
     let afterExpiry = Defaults[.tempUnblocks(for: mock.id, suite: suite)]
     #expect(afterExpiry.isEmpty, "Record should be removed after expiry")
@@ -910,12 +901,14 @@ struct DomainUnblockCoordinatorTests {
     )
     prepopulate(suite: suite, serviceId: mock.id, records: [record])
 
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
 
     // Stale record should be removed by reconciliation
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "Stale record should be removed during reconciliation"
     )
     #expect(mock.getDomainsCallCount == 1, "Should have fetched domains for reconciliation")
@@ -939,14 +932,16 @@ struct DomainUnblockCoordinatorTests {
     )
     prepopulate(suite: suite, serviceId: mock.id, records: [record])
 
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
 
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "Record should be removed after expiry"
     )
-    #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Fallback expiry should delete domain")
+    #expect(mock.deleteDomainCallCount == 1, "Fallback expiry should delete domain")
     #expect(mock.getDomainsCallCount == 1, "Reconciliation should try to fetch domains")
     let afterExpiry = Defaults[.tempUnblocks(for: mock.id, suite: suite)]
     #expect(afterExpiry.isEmpty, "Record should be removed after expiry")
@@ -977,15 +972,17 @@ struct DomainUnblockCoordinatorTests {
     ]
     prepopulate(suite: suite, serviceId: mock.id, records: records)
 
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
 
     // Reconciliation ran, then expiry cleaned up the surviving record
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "All records should be removed (stale filtered, matching expired)"
     )
-    #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Kept record should be expired")
+    #expect(mock.deleteDomainCallCount == 1, "Kept record should be expired")
     #expect(mock.getDomainsCallCount == 1, "Reconciliation should fetch domains")
     let persisted = Defaults[.tempUnblocks(for: mock.id, suite: suite)]
     #expect(persisted.isEmpty, "All records should be removed (stale filtered, matching expired)")
@@ -998,7 +995,9 @@ struct DomainUnblockCoordinatorTests {
     let mock = MockPiholeAPI(version: .v5)
     mock.addDomainStub = .success(.alreadyPresent)
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
 
     try await coordinator.unblockDomain("x.com", duration: 60)
 
@@ -1015,7 +1014,9 @@ struct DomainUnblockCoordinatorTests {
     let mock = MockPiholeAPI(version: .v5)
     mock.addDomainStub = .success(.added)
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
 
     try await coordinator.unblockDomain("x.com", duration: 60)
 
@@ -1028,7 +1029,9 @@ struct DomainUnblockCoordinatorTests {
     let mock = MockPiholeAPI(version: .v5)
     mock.addDomainStub = .failure(ServerError.network("down"))
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
 
     await #expect(throws: ServerError.network("down")) {
       try await coordinator.unblockDomain("x.com", duration: 60)
@@ -1050,14 +1053,17 @@ struct DomainUnblockCoordinatorTests {
       TempUnblockRecord(domain: "x.com", uuid: "uuid-v5", startDateUTC: Date(), durationSeconds: 0.5)
     ]
 
+    let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
       store: makeTestTempUnblockStore(suite: suite),
-      sleep: { _ in })
+      sleep: { _ in },
+      spawner: tasks)
     defer { coordinator.stop() }
 
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { mock.deleteDomainCallCount == 1 },
+      mock.deleteDomainCallCount == 1,
       "A tracked entry is removed on expiry, from the allow list only")
     #expect(mock.deleteDomainLastList == .allow)
     #expect(mock.getDomainsCallCount == 1, "Reconciliation reads the list once")

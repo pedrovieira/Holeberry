@@ -12,6 +12,8 @@ final class DomainUnblockCoordinator {
   let notificationCenter: NotificationCenter
   let backoffIntervals: [TimeInterval]
   let sleep: (TimeInterval) async throws -> Void
+  let spawner: any BackgroundTaskSpawning
+  let now: () -> Date
   let logger = Logger(subsystem: Logger.appSubsystem, category: "temp-unblock")
   private let retrySleep: @Sendable (Duration) async throws -> Void
 
@@ -47,7 +49,9 @@ final class DomainUnblockCoordinator {
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = {
       try await ContinuousClock().sleep(for: $0)
     },
-    sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
+    sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
+    spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
+    now: @escaping () -> Date = Date.init
   ) {
     self.serverID = serverID
     self.connection = connection
@@ -56,6 +60,8 @@ final class DomainUnblockCoordinator {
     self.backoffIntervals = backoffIntervals
     self.retrySleep = retrySleep
     self.sleep = sleep
+    self.spawner = spawner
+    self.now = now
   }
 
   /// Restores this server's records and reconciles them with the server once.
@@ -67,7 +73,7 @@ final class DomainUnblockCoordinator {
     saveRecords()
     if !activeRecords.isEmpty {
       let records = activeRecords
-      reconcileTask = Task { [weak self] in await self?.reconcileWithServer(records) }
+      reconcileTask = spawner.spawn { [weak self] in await self?.reconcileWithServer(records) }
     }
   }
 
