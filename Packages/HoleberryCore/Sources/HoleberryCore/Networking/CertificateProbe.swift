@@ -73,7 +73,7 @@ enum CertificateProbeResult {
 }
 
 /// Lock-protected handoff from the delegate queue to the async caller.
-private final class CertificateProbeState: @unchecked Sendable {
+final class CertificateProbeState: @unchecked Sendable {
   private let lock = NSLock()
   private var storedOutcome: CertificateProbeOutcome?
 
@@ -87,7 +87,7 @@ private final class CertificateProbeState: @unchecked Sendable {
 }
 
 /// Accepts a rejected certificate only so the probe can complete and record it.
-private final class CertificateProbeDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
+final class CertificateProbeDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   private let host: String?
   private let state: CertificateProbeState
 

@@ -48,7 +48,7 @@ struct ClientBuilderTests {
     let config = ServerConfig(
       url: "https://pi.example:8443/admin",
       version: .v6,
-      certificateSHA256: "abcdef"
+      trust: .pinned(sha256: "abcdef")
     )
     let urlSessionFactory = MockURLSessionFactory()
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)

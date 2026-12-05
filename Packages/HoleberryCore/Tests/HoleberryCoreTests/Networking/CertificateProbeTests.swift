@@ -47,4 +47,16 @@ struct CertificateProbeTests {
       )
     }
   }
+
+  @Test("The delegate responds to the redirect callback")
+  func delegateRespondsToRedirectSelector() {
+    let delegate = CertificateProbeDelegate(host: "pihole.local", state: CertificateProbeState())
+    let selector = #selector(
+      URLSessionTaskDelegate.urlSession(
+        _:task:willPerformHTTPRedirection:newRequest:completionHandler:
+      )
+    )
+
+    #expect((delegate as NSObject).responds(to: selector))
+  }
 }

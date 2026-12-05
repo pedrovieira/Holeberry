@@ -144,8 +144,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     // Probe before version detection so a self-signed server can be pinned and
     // then detected through the same pin.
-    let certificateSHA256 = try await certificatePin(for: validatedURL)
-    let version = try await detectVersion(url: normalizedURL, pin: certificateSHA256)
+    let trust = try await certificateTrust(for: validatedURL)
+    let version = try await detectVersion(url: normalizedURL, pin: trust?.pinnedCertificateSHA256)
 
     guard !isClosing else {
       throw HoleberryError.storageUnavailable
@@ -156,7 +156,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       icon: icon,
       url: normalizedURL,
       version: version,
-      certificateSHA256: certificateSHA256
+      trust: trust
     )
     let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
@@ -231,8 +231,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       url: resolvedURL,
       version: version ?? current.version,
       connectionRevision: current.connectionRevision,
-      // A changed URL invalidates the old pin; the probe below refreshes it.
-      certificateSHA256: urlChanged ? nil : current.certificateSHA256
+      // A changed URL invalidates the old trust decision; the probe below refreshes it.
+      trust: urlChanged ? nil : current.trust
     )
 
     if let existingHandle {
@@ -246,9 +246,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     }
 
     saveServers()
-    // A URL change or a legacy server without a pin both need a probe. An edit
-    // that keeps a pin never probes.
-    if updated.certificateSHA256 == nil, validatedURL.scheme?.lowercased() == "https" {
+    // A URL change or a legacy server without a trust decision both need a
+    // probe. An edit that keeps a decision never probes.
+    if updated.trust == nil, validatedURL.scheme?.lowercased() == "https" {
       schedulePinRefresh(for: id, probeURL: validatedURL, storedURL: resolvedURL)
     }
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
@@ -256,33 +256,33 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     return true
   }
 
-  /// Pins every saved HTTPS server that has no pin yet.
+  /// Probes every saved HTTPS server that has no trust decision yet.
   ///
-  /// A fingerprint is persisted through the normal write path, which swaps the
-  /// server's client so the pin takes effect. Unreachable servers are skipped
-  /// and retried on the next launch.
+  /// The result is persisted through the normal write path, which swaps the
+  /// server's client so the decision takes effect. Unreachable servers are
+  /// skipped and retried on the next launch.
   public func pinLegacyServers() async {
     start()
     guard !isClosing else { return }
 
     for config in registry.servers {
       guard !isClosing else { return }
-      guard config.certificateSHA256 == nil,
+      guard config.trust == nil,
         let url = ServerConfig.validatedURL(config.url),
         url.scheme?.lowercased() == "https"
       else {
         continue
       }
 
-      let pin: String?
+      let trust: ServerTrust?
       do {
-        pin = try await certificateProbe.untrustedCertificateSHA256(for: url)
+        trust = try await certificateTrust(for: url)
       } catch {
         logger.debug("Certificate probe skipped for \(config.id.uuidString, privacy: .public)")
         continue
       }
-      guard let pin else { continue }
-      persistPin(pin, for: config.id, expectedURL: config.url)
+      guard let trust else { continue }
+      persistTrust(trust, for: config.id, expectedURL: config.url)
     }
   }
 

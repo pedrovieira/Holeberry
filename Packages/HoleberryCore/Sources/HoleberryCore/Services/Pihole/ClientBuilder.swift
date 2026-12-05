@@ -21,11 +21,11 @@ struct ClientBuilder {
 
   /// Builds a bare client for `config`, discarding the session when construction fails.
   ///
-  /// The session trusts only `config.url`'s host with `config.certificateSHA256`:
-  /// each session talks to one server. The transport is owned by whoever holds
-  /// the returned client: it releases the session on `close()`. No one else
-  /// keeps it, so a failed build must tear it down here or the orphaned session
-  /// outlives the attempt.
+  /// The session trusts only `config.url`'s host with the pin from
+  /// `config.trust`: each session talks to one server. The transport is owned by
+  /// whoever holds the returned client: it releases the session on `close()`.
+  /// No one else keeps it, so a failed build must tear it down here or the
+  /// orphaned session outlives the attempt.
   func buildClient(
     using factory: any DNSClientFactory,
     config: ServerConfig,
@@ -34,7 +34,7 @@ struct ClientBuilder {
     let session = urlSessionFactory.makeSession(
       configuration: .ephemeral,
       host: host(for: config.url),
-      pinnedCertificateSHA256: config.certificateSHA256
+      pinnedCertificateSHA256: config.trust?.pinnedCertificateSHA256
     )
     do {
       return try factory.buildClient(config: config, credential: credential, session: session)

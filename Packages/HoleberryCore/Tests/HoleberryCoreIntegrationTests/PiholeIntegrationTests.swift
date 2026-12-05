@@ -629,14 +629,19 @@ struct PiholeIntegrationTests {
 
       let server = try #require(registry.servers.first)
       #expect(server.version == .v6)
-      #expect(server.certificateSHA256?.count == 64)
+      let trust = try #require(server.trust)
+      guard case .pinned(let sha256) = trust else {
+        Issue.record("the self-signed certificate must be pinned")
+        return
+      }
+      #expect(sha256.count == 64)
       #expect(keychain.storedCount == 1)
 
       let persisted = ConcreteConnectionStore(
         serversSuite: defaults,
         keychain: keychain
       ).loadServers()
-      #expect(persisted.first?.certificateSHA256 == server.certificateSHA256)
+      #expect(persisted.first?.trust == .pinned(sha256: sha256))
 
       let isPasswordless = try await lifecycle.verifyCredential(
         id: server.id,

@@ -208,16 +208,22 @@ extension ServerLifecycleCoordinator {
     connections.saveServers(registry.servers)
   }
 
-  // MARK: - Certificate pinning
+  // MARK: - Certificate trust
 
-  /// Probes only HTTPS servers; plain HTTP has no TLS layer to pin.
-  func certificatePin(for url: URL) async throws -> String? {
+  /// Probes only HTTPS servers; plain HTTP has no TLS layer to trust. A nil
+  /// probe result means the system trusts the certificate; a fingerprint means
+  /// the system rejected it and the leaf must be pinned.
+  func certificateTrust(for url: URL) async throws -> ServerTrust? {
     guard url.scheme?.lowercased() == "https" else { return nil }
-    return try await certificateProbe.untrustedCertificateSHA256(for: url)
+    guard let pin = try await certificateProbe.untrustedCertificateSHA256(for: url) else {
+      return .system
+    }
+    return .pinned(sha256: pin)
   }
 
-  /// A URL edit returns before the network probe finishes, so the pin cannot
-  /// block the synchronous update path. The old pin is already cleared.
+  /// A URL edit returns before the network probe finishes, so the trust
+  /// decision cannot block the synchronous update path. The old decision is
+  /// already cleared.
   func schedulePinRefresh(for id: UUID, probeURL: URL, storedURL: String) {
     Task { [weak self] in
       await self?.refreshPin(for: id, probeURL: probeURL, storedURL: storedURL)
@@ -226,35 +232,37 @@ extension ServerLifecycleCoordinator {
 
   private func refreshPin(for id: UUID, probeURL: URL, storedURL: String) async {
     guard !isShuttingDown else { return }
-    let pin: String?
+    let trust: ServerTrust?
     do {
-      pin = try await withRetry(.destructive, sleep: retrySleep) {
+      trust = try await withRetry(.destructive, sleep: retrySleep) {
         let isShuttingDown = await self.isShuttingDown
         guard !isShuttingDown else { throw CancellationError() }
-        return try await self.certificateProbe.untrustedCertificateSHA256(for: probeURL)
+        return try await self.certificateTrust(for: probeURL)
       }
     } catch {
       logger.debug("Certificate probe skipped for \(id.uuidString, privacy: .public)")
       return
     }
-    guard let pin else { return }
-    persistPin(pin, for: id, expectedURL: storedURL)
+    guard let trust else { return }
+    persistTrust(trust, for: id, expectedURL: storedURL)
   }
 
-  /// Stores a probed pin through the normal write path so the client is
-  /// rebuilt. Returns false when the server changed or disappeared meanwhile.
+  /// Stores a probed trust decision through the normal write path so the client
+  /// is rebuilt. Only fills an empty decision: a late probe never replaces one
+  /// saved after it started. Returns false when the server changed, disappeared,
+  /// or already has a decision.
   @discardableResult
-  func persistPin(_ pin: String, for id: UUID, expectedURL: String) -> Bool {
+  func persistTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool {
     guard !isShuttingDown,
       let current = registry.servers.first(where: { $0.id == id }),
       current.url == expectedURL,
-      current.certificateSHA256 != pin
+      current.trust == nil
     else {
       return false
     }
 
     var updated = current
-    updated.certificateSHA256 = pin
+    updated.trust = trust
     let saved: Bool
     if let handle = registry.handle(for: id) {
       saved = updateExistingHandle(handle, current: current, updated: updated, credential: nil)

@@ -15,9 +15,9 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
   /// Non-secret credential revision used to reject stale fetches.
   /// Nil in configurations saved before revisions were added.
   public var connectionRevision: UUID?
-  /// Lowercase hex SHA-256 of the leaf certificate, accepted only after the
-  /// system rejects the certificate. Nil for system-trusted and legacy servers.
-  public var certificateSHA256: String?
+  /// The saved TLS trust decision. Nil until the server has been probed; legacy
+  /// servers and plain-HTTP servers stay nil.
+  public var trust: ServerTrust?
 
   public init(
     id: UUID = UUID(),
@@ -26,7 +26,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     url: String,
     version: ServerVersion,
     connectionRevision: UUID? = nil,
-    certificateSHA256: String? = nil
+    trust: ServerTrust? = nil
   ) {
     self.id = id
     self.label = label
@@ -34,7 +34,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     self.url = url
     self.version = version
     self.connectionRevision = connectionRevision
-    self.certificateSHA256 = certificateSHA256
+    self.trust = trust
   }
 
   /// The saved label when nonblank, otherwise the hostname, otherwise the URL.
@@ -70,12 +70,12 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     PiholeURLNormalizer.normalizedURL(string)
   }
 
-  /// Compares connection settings, credential revision, and certificate pin,
+  /// Compares connection settings, credential revision, and TLS trust state,
   /// ignoring display metadata.
   public func hasSameConnection(as other: ServerConfig) -> Bool {
     id == other.id && url == other.url && version == other.version
       && connectionRevision == other.connectionRevision
-      && certificateSHA256 == other.certificateSHA256
+      && trust == other.trust
   }
 
   public static func == (lhs: ServerConfig, rhs: ServerConfig) -> Bool {
