@@ -73,12 +73,13 @@ struct TaskPollSchedulerTests {
     var tickCount = 0
     scheduler.start(interval: 0.05) { tickCount += 1 }
 
-    _ = await sleeper.nextSleep()
+    let pending = await sleeper.nextSleep()
     scheduler.stop()
     #expect(tickCount == 1)
     #expect(scheduler.isRunning == false)
 
-    // No tick may fire after stop.
+    // Release the parked sleep: only the cancellation above may stop the loop.
+    pending.resume()
     await settle()
     #expect(tickCount == 1)
   }

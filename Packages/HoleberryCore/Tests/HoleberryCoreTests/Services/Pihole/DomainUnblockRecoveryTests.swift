@@ -209,9 +209,11 @@ struct DomainUnblockRecoveryTests {
     let wireDomain = version == .v5 && domain == "bücher.de" ? "b&uuml;cher.de (xn--bcher-kva.de)" : identity
     let now = Date(timeIntervalSince1970: 1_000_000)
     var delay: TimeInterval?
+    var deletes = 0
     session.asyncHandler = { request in
       let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
       if request.httpMethod == "DELETE" || items.contains(where: { $0.name == "sub" }) {
+        deletes += 1
         if version == .v5 {
           #expect(items.first(where: { $0.name == "sub" })?.value == identity)
         } else {
@@ -235,6 +237,7 @@ struct DomainUnblockRecoveryTests {
       now: { now })
     await tasks.waitUntilIdle()
     #expect(try #require(delay) == 200, "Restart must count from the original start")
+    #expect(deletes == 1, "An expired record must be removed exactly once")
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
     withExtendedLifetime(coordinator) {}
   }
