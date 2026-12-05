@@ -33,20 +33,12 @@ struct ConcreteDNSClientFactory: DNSClientFactory {
         host: url, password: credential, urlSession: session, piHoleVersion: config.version
       )
       return PiholeV6Service(
-        id: config.id,
-        label: config.label,
-        url: config.url,
-        version: config.version,
         baseURL: url,
         urlSession: session,
         authSession: authSession
       )
     case .v5:
       return PiholeV5Service(
-        id: config.id,
-        label: config.label,
-        url: config.url,
-        version: config.version,
         baseURL: url,
         session: session,
         apiToken: credential

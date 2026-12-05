@@ -9,23 +9,27 @@ import Testing
 @Suite("DomainUnblockCoordinator")
 struct DomainUnblockCoordinatorTests {
   private func makeCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
-    makeStartedCoordinator(service: service, store: makeTestTempUnblockStore(suite: suite), spawner: spawner)
+    makeStartedCoordinator(
+      service: service, version: version, store: makeTestTempUnblockStore(suite: suite), spawner: spawner)
   }
 
   /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
     makeStartedCoordinator(
       service: service,
+      version: version,
       store: makeTestTempUnblockStore(suite: suite),
       retrySleep: { _ in },
       sleep: sleeper.sleep,
@@ -35,7 +39,8 @@ struct DomainUnblockCoordinatorTests {
   /// Builds a coordinator and runs the explicit start step, mirroring the old
   /// decorator init that tests relied on.
   private func makeStartedCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
@@ -47,6 +52,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: service.id,
       connection: connection,
       store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
       sleep: sleep,
@@ -68,7 +74,11 @@ struct DomainUnblockCoordinatorTests {
     ]
     let connection = ServerConnection(client: api)
     let coordinator = DomainUnblockCoordinator(
-      serverID: api.id, connection: connection, store: store, sleep: { _ in })
+      serverID: api.id,
+      connection: connection,
+      store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version),
+      sleep: { _ in })
 
     coordinator.start()
     coordinator.start()
@@ -86,7 +96,12 @@ struct DomainUnblockCoordinatorTests {
       TempUnblockRecord(domain: "tracker.com", uuid: "uuid-build", startDateUTC: Date(), durationSeconds: 3600)
     ]
     let connection = ServerConnection(client: api)
-    _ = DomainUnblockCoordinator(serverID: api.id, connection: connection, store: store, sleep: { _ in })
+    _ = DomainUnblockCoordinator(
+      serverID: api.id,
+      connection: connection,
+      store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version),
+      sleep: { _ in })
     await settle()
 
     #expect(api.getDomainsCallCount == 0)
@@ -106,7 +121,8 @@ struct DomainUnblockCoordinatorTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(
+      service: mock, version: .v6, sleeper: sleeper, suite: suite)
 
     try await coordinator.unblockDomain("doubleclick.net", duration: 300)
 
@@ -128,7 +144,7 @@ struct DomainUnblockCoordinatorTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .success(outcome)
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, suite: suite)
 
     try await coordinator.unblockDomain("permanent.com", duration: nil)
 
@@ -150,7 +166,7 @@ struct DomainUnblockCoordinatorTests {
 
     let suite = TestDefaults.makeSuite()
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, spawner: tasks, suite: suite)
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     // Wait for expiry
@@ -180,6 +196,7 @@ struct DomainUnblockCoordinatorTests {
     let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v6,
       store: makeTestTempUnblockStore(suite: suite),
       sleep: sleeper.sleep,
       spawner: tasks)
@@ -215,6 +232,7 @@ struct DomainUnblockCoordinatorTests {
     let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v6,
       store: makeTestTempUnblockStore(suite: suite),
       sleep: sleeper.sleep,
       spawner: tasks)
@@ -251,6 +269,7 @@ struct DomainUnblockCoordinatorTests {
     let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v6,
       store: makeTestTempUnblockStore(suite: suite),
       sleep: sleeper.sleep,
       spawner: tasks)
@@ -292,6 +311,7 @@ struct DomainUnblockCoordinatorTests {
     let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v6,
       store: makeTestTempUnblockStore(suite: suite),
       sleep: sleeper.sleep,
       spawner: tasks)
@@ -347,6 +367,7 @@ struct DomainUnblockCoordinatorTests {
     let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v6,
       store: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
       notificationCenter: center,
       sleep: { _ in },
@@ -377,6 +398,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: ServerConnection(client: mock),
       store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
       sleep: { _ in })
     coordinator.stop()
     coordinator.start()
@@ -411,6 +433,7 @@ struct DomainUnblockCoordinatorTests {
     let expiryGate = CallGate()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v5,
       store: store,
       sleep: { duration in
         if duration < 60 {
@@ -456,7 +479,7 @@ struct DomainUnblockCoordinatorTests {
     mock.deleteDomainStub = .success(())
 
     let coordinator = makeStartedCoordinator(
-      service: mock, store: store, sleep: { _ in })
+      service: mock, version: .v5, store: store, sleep: { _ in })
     defer { readGate.releaseAll() }
     await waitUntil { readGate.waitingCount == 1 }
 
@@ -476,7 +499,7 @@ struct DomainUnblockCoordinatorTests {
   @Test("unblock after stop throws cancellation without sending a request")
   func unblockAfterStopThrowsCancellation() async {
     let mock = MockPiholeAPI(version: .v5)
-    let coordinator = makeStartedCoordinator(service: mock, store: MockTempUnblockStore())
+    let coordinator = makeStartedCoordinator(service: mock, version: .v5, store: MockTempUnblockStore())
     coordinator.stop()
 
     await #expect(throws: CancellationError.self) {
@@ -498,7 +521,7 @@ struct DomainUnblockCoordinatorTests {
     }
     let store = MockTempUnblockStore()
     let coordinator = makeStartedCoordinator(
-      service: mock, store: store, sleep: { _ in await expiryGate.wait() })
+      service: mock, version: .v5, store: store, sleep: { _ in await expiryGate.wait() })
     defer {
       addGate.releaseAll()
       expiryGate.releaseAll()
@@ -531,6 +554,7 @@ struct DomainUnblockCoordinatorTests {
     let store = MockTempUnblockStore()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v5,
       store: store,
       retrySleep: { _ in await retryGate.wait() },
       sleep: { _ in await expiryGate.wait() })
@@ -569,7 +593,7 @@ struct DomainUnblockCoordinatorTests {
     }
     let expiryGate = CallGate()
     let coordinator = makeStartedCoordinator(
-      service: mock, store: store, sleep: { _ in await expiryGate.wait() })
+      service: mock, version: .v6, store: store, sleep: { _ in await expiryGate.wait() })
     defer {
       coordinator.stop()
       addGate.releaseAll()
@@ -607,7 +631,7 @@ struct DomainUnblockCoordinatorTests {
     }
     let sleepGate = CallGate()
     let coordinator = makeStartedCoordinator(
-      service: mock, store: store, sleep: { _ in await sleepGate.wait() })
+      service: mock, version: .v5, store: store, sleep: { _ in await sleepGate.wait() })
     defer { readGate.releaseAll() }
     await waitUntil { readGate.waitingCount == 1 }
 
@@ -635,7 +659,11 @@ struct DomainUnblockCoordinatorTests {
     let gate = CallGate()
     let connection = ServerConnection(client: mock)
     let coordinator = DomainUnblockCoordinator(
-      serverID: mock.id, connection: connection, store: store, sleep: { _ in await gate.wait() })
+      serverID: mock.id,
+      connection: connection,
+      store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      sleep: { _ in await gate.wait() })
     coordinator.start()
     await waitUntil { gate.waitingCount == 1 }
 
@@ -670,7 +698,11 @@ struct DomainUnblockCoordinatorTests {
     let gate = CallGate()
     let connection = ServerConnection(client: mock)
     let coordinator = DomainUnblockCoordinator(
-      serverID: mock.id, connection: connection, store: store, sleep: { _ in })
+      serverID: mock.id,
+      connection: connection,
+      store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      sleep: { _ in })
     mock.getDomainsHandler = { _ in
       await gate.wait()
       return []
@@ -714,7 +746,11 @@ struct DomainUnblockCoordinatorTests {
     mock.deleteDomainStub = .success(())
     let connection = ServerConnection(client: mock)
     let coordinator = DomainUnblockCoordinator(
-      serverID: mock.id, connection: connection, store: store, sleep: { _ in await expiryGate.wait() })
+      serverID: mock.id,
+      connection: connection,
+      store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      sleep: { _ in await expiryGate.wait() })
     coordinator.start()
     defer {
       addGate.releaseAll()
@@ -748,6 +784,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: ServerConnection(client: restoredMock),
       store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: restoredMock.version),
       sleep: { _ in await restoredExpiryGate.wait() })
     restored.start()
     await waitUntil { restoredMock.getDomainsCallCount == 1 }
@@ -815,6 +852,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: connection,
       store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
       notificationCenter: center,
       sleep: { _ in }
     )
@@ -882,7 +920,7 @@ struct DomainUnblockCoordinatorTests {
     prepopulate(suite: suite, serviceId: mock.id, records: [record])
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
     // Expiry fires immediately (sleep is mocked)
     await tasks.waitUntilIdle()
@@ -911,7 +949,7 @@ struct DomainUnblockCoordinatorTests {
     prepopulate(suite: suite, serviceId: mock.id, records: [record])
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
 
     // Stale record should be removed by reconciliation
@@ -942,7 +980,7 @@ struct DomainUnblockCoordinatorTests {
     prepopulate(suite: suite, serviceId: mock.id, records: [record])
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
 
     await tasks.waitUntilIdle()
@@ -982,7 +1020,7 @@ struct DomainUnblockCoordinatorTests {
     prepopulate(suite: suite, serviceId: mock.id, records: records)
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, spawner: tasks, suite: suite)
     defer { coordinator.stop() }
 
     // Reconciliation ran, then expiry cleaned up the surviving record
@@ -1006,7 +1044,7 @@ struct DomainUnblockCoordinatorTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(service: mock, version: .v5, sleeper: sleeper, suite: suite)
 
     try await coordinator.unblockDomain("x.com", duration: 60)
 
@@ -1025,7 +1063,7 @@ struct DomainUnblockCoordinatorTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(service: mock, version: .v5, sleeper: sleeper, suite: suite)
 
     try await coordinator.unblockDomain("x.com", duration: 60)
 
@@ -1040,7 +1078,7 @@ struct DomainUnblockCoordinatorTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(service: mock, version: .v5, sleeper: sleeper, suite: suite)
 
     await #expect(throws: ServerError.network("down")) {
       try await coordinator.unblockDomain("x.com", duration: 60)
@@ -1065,6 +1103,7 @@ struct DomainUnblockCoordinatorTests {
     let tasks = TrackingTaskSpawner()
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: .v5,
       store: makeTestTempUnblockStore(suite: suite),
       sleep: { _ in },
       spawner: tasks)
@@ -1088,7 +1127,7 @@ struct DomainUnblockCoordinatorTests {
   )
   func overlappingRequests(version: ServerVersion) async throws {
     let api = MockPiholeAPI(version: version)
-    let coordinator = makeCoordinator(service: api)
+    let coordinator = makeCoordinator(service: api, version: version)
     var pending: CheckedContinuation<Void, Never>?
     api.addDomainHandler = { _, _, _ in
       if api.addDomainCallCount == 1 {
@@ -1117,7 +1156,7 @@ struct DomainUnblockCoordinatorTests {
   @Test("A different domain can unblock while one is running")
   func independentDomains() async throws {
     let api = MockPiholeAPI()
-    let coordinator = makeCoordinator(service: api)
+    let coordinator = makeCoordinator(service: api, version: .v6)
     var pending: CheckedContinuation<Void, Never>?
     api.addDomainHandler = { domain, _, _ in
       if domain == "example.com" {
@@ -1138,7 +1177,7 @@ struct DomainUnblockCoordinatorTests {
   @Test("Failed and cancelled operations allow a subsequent unblock", .timeLimit(.minutes(1)), arguments: [false, true])
   func releaseAfterFailure(cancel: Bool) async throws {
     let api = MockPiholeAPI()
-    let coordinator = makeCoordinator(service: api)
+    let coordinator = makeCoordinator(service: api, version: .v6)
     var pending: CheckedContinuation<Void, Never>?
     api.addDomainHandler = { _, _, _ in
       await withCheckedContinuation { pending = $0 }

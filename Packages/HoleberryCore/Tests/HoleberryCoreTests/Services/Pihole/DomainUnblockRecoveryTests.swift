@@ -10,6 +10,8 @@ import Testing
 struct DomainUnblockRecoveryTests {
   private func makeCoordinator(
     service: any DNSControlClient,
+    version: ServerVersion,
+    serverID: UUID,
     suite: UserDefaults,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in },
@@ -18,9 +20,10 @@ struct DomainUnblockRecoveryTests {
   ) -> DomainUnblockCoordinator {
     let connection = ServerConnection(client: service)
     let coordinator = DomainUnblockCoordinator(
-      serverID: service.id,
+      serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       retrySleep: retrySleep,
       sleep: sleep,
       spawner: spawner,
@@ -36,6 +39,7 @@ struct DomainUnblockRecoveryTests {
   )
   func durationStartsAfterConfirmation(version: ServerVersion, recover: Bool) async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = makeService(version, session: session)
     let suite = TestDefaults.makeSuite()
     let duration: TimeInterval = 0.01
@@ -81,7 +85,7 @@ struct DomainUnblockRecoveryTests {
     }
     let tasks = TrackingTaskSpawner()
     let coordinator = makeCoordinator(
-      service: service, suite: suite, retrySleep: { _ in },
+      service: service, version: version, serverID: serverID, suite: suite, retrySleep: { _ in },
       sleep: { remaining in
         expiryDelay = remaining
         await withCheckedContinuation { expire = $0 }
@@ -89,7 +93,7 @@ struct DomainUnblockRecoveryTests {
       spawner: tasks,
       now: { clock })
     #expect(try await coordinator.unblockDomain("example.com", duration: duration) == .added)
-    let record = try #require(Defaults[.tempUnblocks(for: service.id, suite: suite)].first)
+    let record = try #require(Defaults[.tempUnblocks(for: serverID, suite: suite)].first)
     let confirmation = try #require(confirmedAt)
     #expect(record.startDateUTC >= confirmation)
     #expect(record.startDateUTC.addingTimeInterval(record.durationSeconds) >= confirmation.addingTimeInterval(duration))
@@ -99,13 +103,14 @@ struct DomainUnblockRecoveryTests {
     #expect(deletes == 0)
     expire?.resume()
     await tasks.waitUntilIdle()
-    #expect(deletes == 1 && Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(deletes == 1 && Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
     withExtendedLifetime(coordinator) {}
   }
 
   @Test("Lost add responses are recovered with one ownership lookup", arguments: [ServerVersion.v5, .v6])
   func lostResponse(version: ServerVersion) async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = makeService(version, session: session)
     let suite = TestDefaults.makeSuite()
     var marker: String?
@@ -122,7 +127,7 @@ struct DomainUnblockRecoveryTests {
       }
       if request.httpMethod == "POST" {
         adds += 1
-        #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+        #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
         if isV5 {
           #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/x-www-form-urlencoded")
           let form = String(data: request.httpBody!, encoding: .utf8)!
@@ -140,20 +145,20 @@ struct DomainUnblockRecoveryTests {
     defer { sleeper.cancelAll() }
     let tasks = TrackingTaskSpawner()
     let coordinator = makeCoordinator(
-      service: service, suite: suite, retrySleep: { _ in },
+      service: service, version: version, serverID: serverID, suite: suite, retrySleep: { _ in },
       sleep: { try await sleeper.sleep($0) },
       spawner: tasks)
     let outcome = try await coordinator.unblockDomain("Example.COM", duration: 300)
     #expect(outcome == .added)
     #expect(adds == 1, "Recover the committed insert without sending another mutation")
-    let record = try #require(Defaults[.tempUnblocks(for: service.id, suite: suite)].first)
+    let record = try #require(Defaults[.tempUnblocks(for: serverID, suite: suite)].first)
     #expect(record.domain == "example.com")
     #expect(recoveryReads == 1)
     #expect(record.uuid == marker)
     await sleeper.nextSleep().resume()
     await tasks.waitUntilIdle()
-    #expect(deletes == 1 && Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(deletes == 1 && Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
     withExtendedLifetime(coordinator) {}
   }
 
@@ -171,7 +176,7 @@ struct DomainUnblockRecoveryTests {
     }
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
-      service: mock, suite: suite, retrySleep: { _ in },
+      service: mock, version: .v6, serverID: mock.id, suite: suite, retrySleep: { _ in },
       sleep: { _ in
         Issue.record("An unsuccessful recovery must not create an expiry timer")
       })
@@ -192,7 +197,7 @@ struct DomainUnblockRecoveryTests {
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
     let coordinator = makeCoordinator(
-      service: mock, suite: suite, retrySleep: { _ in },
+      service: mock, version: .v6, serverID: mock.id, suite: suite, retrySleep: { _ in },
       sleep: { try await sleeper.sleep($0) })
     #expect(try await coordinator.unblockDomain("example.com", duration: 300) == .added)
     #expect(mock.getDomainCallCount == 0)
@@ -203,6 +208,7 @@ struct DomainUnblockRecoveryTests {
     "Restart keeps mixed-case and Unicode records", arguments: [ServerVersion.v5, .v6], ["Example.COM", "bücher.de"])
   func restartIdentity(version: ServerVersion, domain: String) async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = makeService(version, session: session)
     let suite = TestDefaults.makeSuite()
     let identity = domain == "Example.COM" ? "example.com" : "xn--bcher-kva.de"
@@ -223,13 +229,13 @@ struct DomainUnblockRecoveryTests {
       }
       return reply(listBody(version, marker: "record", domain: wireDomain), request: request)
     }
-    Defaults[.tempUnblocks(for: service.id, suite: suite)] = [
+    Defaults[.tempUnblocks(for: serverID, suite: suite)] = [
       TempUnblockRecord(
         domain: domain, uuid: "record", startDateUTC: now.addingTimeInterval(-100), durationSeconds: 300)
     ]
     let tasks = TrackingTaskSpawner()
     let coordinator = makeCoordinator(
-      service: service, suite: suite, retrySleep: { _ in },
+      service: service, version: version, serverID: serverID, suite: suite, retrySleep: { _ in },
       sleep: { remaining in
         delay = remaining
       },
@@ -238,7 +244,7 @@ struct DomainUnblockRecoveryTests {
     await tasks.waitUntilIdle()
     #expect(try #require(delay) == 200, "Restart must count from the original start")
     #expect(deletes == 1, "An expired record must be removed exactly once")
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
     withExtendedLifetime(coordinator) {}
   }
 
@@ -246,20 +252,12 @@ struct DomainUnblockRecoveryTests {
     let url = URL(string: "http://test.local")!
     if version == .v5 {
       return PiholeV5Service(
-        id: UUID(),
-        label: nil,
-        url: url.absoluteString,
-        version: .v5,
         baseURL: url,
         session: session,
         apiToken: "test-token"
       )
     }
     return PiholeV6Service(
-      id: UUID(),
-      label: nil,
-      url: url.absoluteString,
-      version: .v6,
       baseURL: url,
       urlSession: session,
       authSession: MockAuthSessionProvider()

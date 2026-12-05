@@ -19,7 +19,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
   init() {
     let config = ServerConfig(label: "Home", url: "http://home.local", version: .v6)
     self.config = config
-    self.api = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: .v6)
+    self.api = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
     storage.servers = [config]
     storage.credentials[config.id] = "secret"
     clientFactory.buildClientHandler = { [api] _ in api }
@@ -32,16 +32,18 @@ struct ServerLifecycleCoordinatorUnblockTests {
       tempUnblockStore: tempStore,
       start: start
     )
-    stack.lifecycle.makeUnblockCoordinator = { [tempStore, notificationCenter, sleepGate, retryGate] id, connection in
-      DomainUnblockCoordinator(
-        serverID: id,
-        connection: connection,
-        store: tempStore,
-        notificationCenter: notificationCenter,
-        retrySleep: { _ in await retryGate.wait() },
-        sleep: { _ in await sleepGate.wait() }
-      )
-    }
+    stack.lifecycle.makeUnblockCoordinator =
+      { [tempStore, notificationCenter, sleepGate, retryGate] id, version, connection in
+        DomainUnblockCoordinator(
+          serverID: id,
+          connection: connection,
+          store: tempStore,
+          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+          notificationCenter: notificationCenter,
+          retrySleep: { _ in await retryGate.wait() },
+          sleep: { _ in await sleepGate.wait() }
+        )
+      }
     return stack
   }
 
@@ -167,7 +169,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     let handle = try #require(stack.registry.handle(for: config.id))
     await waitUntil { sleepGate.waitingCount == 1 }
 
-    let newAPI = MockPiholeAPI(id: config.id, label: "Home", url: "http://new.local", version: .v6)
+    let newAPI = MockPiholeAPI(id: config.id, url: "http://new.local", version: .v6)
     newAPI.getDomainHandler = { domain in self.entry(for: domain, uuid: record.uuid) }
     clientFactory.buildClientHandler = { _ in newAPI }
     defer { sleepGate.releaseAll() }
@@ -198,7 +200,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     let record = try #require(tempStore.temporaryUnblocks[config.id]?.first)
     await waitUntil { sleepGate.waitingCount == 1 }
 
-    let newAPI = MockPiholeAPI(id: config.id, label: "Home", url: "http://new.local", version: .v6)
+    let newAPI = MockPiholeAPI(id: config.id, url: "http://new.local", version: .v6)
     newAPI.getDomainHandler = { domain in self.entry(for: domain, uuid: record.uuid) }
     clientFactory.buildClientHandler = { _ in newAPI }
     defer { sleepGate.releaseAll() }

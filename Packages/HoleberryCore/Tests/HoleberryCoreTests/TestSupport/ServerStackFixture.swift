@@ -23,6 +23,7 @@ func makeServerStack(
   versionDetector: any PiholeVersionDetecting = MockPiholeVersionDetector(),
   urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
   tempUnblockStore: any TempUnblockStoring = MockTempUnblockStore(),
+  unblockPolicyFactory: any DomainUnblockPolicyFactory = ConcreteDomainUnblockPolicyFactory(),
   allowsServerChanges: Bool = true,
   persistentChangeHandler: @escaping () -> Void = {},
   start: Bool = true
@@ -35,6 +36,7 @@ func makeServerStack(
     urlSessionFactory: urlSessionFactory,
     versionDetector: versionDetector,
     tempUnblockStore: tempUnblockStore,
+    unblockPolicyFactory: unblockPolicyFactory,
     allowsServerChanges: allowsServerChanges,
     persistentChangeHandler: persistentChangeHandler
   )

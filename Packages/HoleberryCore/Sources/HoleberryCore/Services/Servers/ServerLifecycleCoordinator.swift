@@ -15,8 +15,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
   let tempUnblockStore: any TempUnblockStoring
-  /// Test seam: builds a coordinator for a fresh connection. Overwrite it before `start()`.
-  var makeUnblockCoordinator: @MainActor (UUID, ServerConnection) -> DomainUnblockCoordinator
+  let unblockPolicyFactory: any DomainUnblockPolicyFactory
+  /// Test seam: builds a coordinator for a fresh connection and picks the
+  /// server's unblock policy from its version. Overwrite it before `start()`.
+  var makeUnblockCoordinator: @MainActor (UUID, ServerVersion, ServerConnection) -> DomainUnblockCoordinator
   private let allowsServerChanges: Bool
   private let maxServers: Int
   private let persistentChangeHandler: () -> Void
@@ -35,6 +37,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
     tempUnblockStore: any TempUnblockStoring,
+    unblockPolicyFactory: any DomainUnblockPolicyFactory,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
     persistentChangeHandler: @escaping () -> Void = {}
@@ -45,8 +48,13 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
     self.tempUnblockStore = tempUnblockStore
-    self.makeUnblockCoordinator = { serverID, connection in
-      DomainUnblockCoordinator(serverID: serverID, connection: connection, store: tempUnblockStore)
+    self.unblockPolicyFactory = unblockPolicyFactory
+    self.makeUnblockCoordinator = { serverID, version, connection in
+      DomainUnblockCoordinator(
+        serverID: serverID,
+        connection: connection,
+        store: tempUnblockStore,
+        policy: unblockPolicyFactory.makePolicy(for: version))
     }
     self.allowsServerChanges = allowsServerChanges
     self.maxServers = maxServers
@@ -69,6 +77,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       tempUnblockStore: tempUnblockStore,
+      unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: allowsServerChanges,
       maxServers: maxServers,
       persistentChangeHandler: persistentChangeHandler
@@ -100,7 +109,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         let connection = ServerConnection(client: client)
         handles[config.id] = ServerHandle(
           connection: connection,
-          unblocks: makeUnblockCoordinator(config.id, connection)
+          unblocks: makeUnblockCoordinator(config.id, config.version, connection)
         )
       }
     }
@@ -146,8 +155,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
     do {
-      try await client.verifyCredential()
-      let isPasswordless = await client.isPasswordless
+      let isPasswordless = try await client.verifyCredential()
       guard !isClosing else {
         throw HoleberryError.storageUnavailable
       }
@@ -167,7 +175,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let connection = ServerConnection(client: client)
     let handle = ServerHandle(
       connection: connection,
-      unblocks: makeUnblockCoordinator(config.id, connection)
+      unblocks: makeUnblockCoordinator(config.id, config.version, connection)
     )
     registry.append(config, handle: handle)
     handle.unblocks.start()

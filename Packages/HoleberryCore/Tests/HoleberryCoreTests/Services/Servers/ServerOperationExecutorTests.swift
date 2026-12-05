@@ -20,7 +20,10 @@ struct ServerOperationExecutorTests {
     return ServerHandle(
       connection: connection,
       unblocks: DomainUnblockCoordinator(
-        serverID: api.id, connection: connection, store: MockTempUnblockStore())
+        serverID: api.id,
+        connection: connection,
+        store: MockTempUnblockStore(),
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version))
     )
   }
 
