@@ -11,7 +11,8 @@ public protocol DNSReadClient: AnyObject, Sendable {
   // MARK: - Status & queries
 
   /// Proves the current credential is accepted and the server is reachable.
-  /// May cost more than `checkStatus()`; use it for credential checks only, not polling.
+  /// Use it to check a new or changed credential; poll with `checkStatus()`.
+  /// `checkStatus()` alone does not prove the credential: Pi-hole v5 before 5.18 answers it without one.
   func verifyCredential() async throws
   func checkStatus() async throws -> BlockingStatus
   func getQuerySummary() async throws -> QuerySummary
@@ -26,7 +27,7 @@ public protocol DNSReadClient: AnyObject, Sendable {
 /// A client that can change server state. Package access: the app and widget targets cannot see it.
 /// Rule `noPublicControlPath`: no `public` declaration in HoleberryCore may return or accept
 /// `any DNSControlClient`, a concrete service (`PiholeV5Service`, `PiholeV6Service`), or a client
-/// factory. Read-only consumers outside Core get `any DNSReadClient` (see `ReadOnlyClient`).
+/// factory. Read-only consumers outside Core get `any DNSReadClient` (see `DNSReadOnlyClient`).
 @MainActor
 package protocol DNSControlClient: DNSReadClient {
   // MARK: - Domain operations

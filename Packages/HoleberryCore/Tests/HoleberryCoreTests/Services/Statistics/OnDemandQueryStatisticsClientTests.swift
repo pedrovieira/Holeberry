@@ -256,7 +256,7 @@ struct OnDemandQueryStatisticsClientTests {
     #expect(build.failures.isEmpty)
     #expect(build.clients.map { $0.id } == [fixture.serverA.id, fixture.serverB.id])
     for (_, client) in build.clients {
-      #expect(client is ReadOnlyClient)
+      #expect(client is DNSReadOnlyClient)
       #expect((client as? any DNSControlClient) == nil)
     }
 

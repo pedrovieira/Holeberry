@@ -106,7 +106,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
 
   /// Builds one read-only client per server and reports servers whose client
   /// cannot be built. Internal so tests can pin that every returned client is a
-  /// `ReadOnlyClient`.
+  /// `DNSReadOnlyClient`.
   func buildReadClients(
     for servers: [ServerConfig]
   ) -> (
@@ -131,7 +131,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
           config: server,
           credential: credential
         )
-        clients.append((server.id, ReadOnlyClient(built)))
+        clients.append((server.id, DNSReadOnlyClient(built)))
       } catch {
         failures[server.id] = error as? ServerError ?? .unknown(error.localizedDescription)
       }

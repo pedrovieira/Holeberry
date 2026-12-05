@@ -7,10 +7,10 @@ import Testing
 private final class ReadOnlyClientTestError: Error {}
 
 @MainActor
-@Suite("ReadOnlyClient")
-struct ReadOnlyClientTests {
+@Suite("DNSReadOnlyClient")
+struct DNSReadOnlyClientTests {
   @Test func readOnlyClientIsNotAControlClient() {
-    let client: any DNSReadClient = ReadOnlyClient(MockPiholeAPI())
+    let client: any DNSReadClient = DNSReadOnlyClient(MockPiholeAPI())
 
     #expect((client as? any DNSControlClient) == nil)
   }
@@ -28,7 +28,7 @@ struct ReadOnlyClientTests {
     mock.checkStatusStub = .success(.disabled(remainingSeconds: 30))
     mock.getQuerySummaryStub = .success(QuerySummary(totalQueries: 12, totalBlocked: 5))
     mock.getRecentBlockedStub = .success([blocked])
-    let client = ReadOnlyClient(mock)
+    let client = DNSReadOnlyClient(mock)
 
     #expect(client.id == mock.id)
     #expect(client.version == mock.version)
@@ -65,7 +65,7 @@ struct ReadOnlyClientTests {
 
   @Test func readOnlyClientPropagatesReadErrors() async {
     let mock = MockPiholeAPI()
-    let client = ReadOnlyClient(mock)
+    let client = DNSReadOnlyClient(mock)
     let error = ReadOnlyClientTestError()
     let interval = DateInterval(start: Date(timeIntervalSince1970: 1_700_000_000), duration: 60)
 

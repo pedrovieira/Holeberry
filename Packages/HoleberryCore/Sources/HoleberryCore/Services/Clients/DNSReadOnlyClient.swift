@@ -4,7 +4,7 @@ import Foundation
 /// so an `as?` cast cannot turn it back into a writer.
 /// `OnDemandQueryStatisticsClient` wraps every client it builds in one.
 @MainActor
-final class ReadOnlyClient: DNSReadClient {
+final class DNSReadOnlyClient: DNSReadClient {
   private let client: any DNSControlClient
 
   init(_ client: any DNSControlClient) {
