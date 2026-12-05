@@ -68,8 +68,8 @@ struct ServerOperatorTests {
 
   @Test("All-server reads retain independent results and exact errors")
   func mixedResults() async throws {
-    serviceB.checkStatusStub = .failure(PiholeError.tlsUntrusted)
-    serviceB.getQuerySummaryStub = .failure(PiholeError.decoding("bad summary"))
+    serviceB.checkStatusStub = .failure(ServerError.tlsUntrusted)
+    serviceB.getQuerySummaryStub = .failure(ServerError.decoding("bad summary"))
     let stack = makeStackWithTwoServers()
     let operations: any ServerOperating = stack.operations
 
@@ -109,14 +109,14 @@ struct ServerOperatorTests {
   @Test("Real and mock readers honor the same scope contract", arguments: [false, true])
   func scopedReaderContract(queuedSummaries: Bool) async throws {
     serviceA.getQuerySummaryStub = .success(QuerySummary(totalQueries: 100, totalBlocked: 20))
-    serviceB.checkStatusStub = .failure(PiholeError.tlsUntrusted)
-    serviceB.getQuerySummaryStub = .failure(PiholeError.decoding("bad summary"))
+    serviceB.checkStatusStub = .failure(ServerError.tlsUntrusted)
+    serviceB.getQuerySummaryStub = .failure(ServerError.decoding("bad summary"))
     let stack = makeStackWithTwoServers()
     let real = stack.operations
     let mock = MockServerOperator()
     mock.servers = real.servers
     mock.getBlockingStatusStub = [serviceA.id: .success(.enabled), serviceB.id: .failure(.tlsUntrusted)]
-    let summaries: [UUID: Result<QuerySummary, PiholeError>] = [
+    let summaries: [UUID: Result<QuerySummary, ServerError>] = [
       serviceA.id: .success(QuerySummary(totalQueries: 100, totalBlocked: 20)),
       serviceB.id: .failure(.decoding("bad summary"))
     ]
@@ -195,15 +195,15 @@ struct ServerOperatorTests {
     #expect(serviceB.setBlockingLastDuration == 60)
   }
 
-  @Test("updateGravity respects the selected scope")
-  func updateGravityRespectsScope() async {
+  @Test("refreshBlocklists respects the selected scope")
+  func refreshBlocklistsRespectsScope() async {
     let stack = makeStackWithTwoServers()
 
-    let results = await stack.operations.updateGravity(scope: .server(serviceB.id))
+    let results = await stack.operations.refreshBlocklists(scope: .server(serviceB.id))
 
     #expect(Set(results.keys) == [serviceB.id])
-    #expect(serviceA.updateGravityCallCount == 0)
-    #expect(serviceB.updateGravityCallCount == 1)
+    #expect(serviceA.refreshBlocklistsCallCount == 0)
+    #expect(serviceB.refreshBlocklistsCallCount == 1)
   }
 
   @Test("An unknown blocking target fails without calling any server")
@@ -225,7 +225,7 @@ struct ServerOperatorTests {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     storage.servers = [config]
     let failingService = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
-    failingService.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    failingService.checkStatusStub = .failure(ServerError.invalidCredentials)
     factory.buildClientStub = failingService
     let stack = makeServerStack(connections: storage, clientFactory: factory)
 
@@ -240,7 +240,7 @@ struct ServerOperatorTests {
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
     let failingService = MockPiholeAPI(id: config.id, url: config.url, version: .v6)
-    failingService.checkStatusStub = .failure(PiholeError.invalidCredentials)
+    failingService.checkStatusStub = .failure(ServerError.invalidCredentials)
     factory.buildClientStub = failingService
     let stack = makeServerStack(connections: storage, clientFactory: factory)
 
@@ -251,8 +251,8 @@ struct ServerOperatorTests {
 
   // MARK: - Gravity
 
-  @Test("updateGravity asks all servers and skips the unsupported ones")
-  func updateGravitySkipsUnsupported() async throws {
+  @Test("refreshBlocklists asks all servers and skips the unsupported ones")
+  func refreshBlocklistsSkipsUnsupported() async throws {
     let v5Service = MockPiholeAPI(version: .v5)
     let v6Service = MockPiholeAPI(version: .v6)
     factory.buildClientHandler = { config in
@@ -267,40 +267,40 @@ struct ServerOperatorTests {
     try await stack.lifecycle.addServer(label: "New", url: "http://v6.local", credential: "b")
 
     let v6ID = try #require(stack.registry.servers.first { $0.version == .v6 }?.id)
-    v5Service.updateGravityStub = .failure(
-      PiholeError.unsupported("Gravity updates via API are not supported by Pi-hole v5")
+    v5Service.refreshBlocklistsStub = .failure(
+      ServerError.unsupported("Gravity updates via API are not supported by Pi-hole v5")
     )
-    v6Service.updateGravityStub = .success(())
+    v6Service.refreshBlocklistsStub = .success(())
 
-    let results = await stack.operations.updateGravity(scope: .all)
+    let results = await stack.operations.refreshBlocklists(scope: .all)
 
     #expect(results.count == 1)
     guard case .success = results[v6ID] else {
       Issue.record("expected success, got \(String(describing: results[v6ID]))")
       return
     }
-    #expect(v5Service.updateGravityCallCount == 1, "v5 must be asked before being skipped")
-    #expect(v6Service.updateGravityCallCount == 1)
+    #expect(v5Service.refreshBlocklistsCallCount == 1, "v5 must be asked before being skipped")
+    #expect(v6Service.refreshBlocklistsCallCount == 1)
   }
 
-  @Test("updateGravity aggregates failures")
-  func updateGravityAggregatesFailures() async throws {
+  @Test("refreshBlocklists aggregates failures")
+  func refreshBlocklistsAggregatesFailures() async throws {
     let service = MockPiholeAPI()
     factory.buildClientStub = service
     let stack = makeServerStack(connections: storage, clientFactory: factory)
 
     try await stack.lifecycle.addServer(label: "New", url: "http://v6.local", credential: "b")
     let v6ID = try #require(stack.registry.servers.first?.id)
-    service.updateGravityStub = .failure(PiholeError.network("down"))
+    service.refreshBlocklistsStub = .failure(ServerError.network("down"))
 
-    let results = await stack.operations.updateGravity(scope: .all)
+    let results = await stack.operations.refreshBlocklists(scope: .all)
 
     guard case .failure(let error) = results[v6ID] else {
       Issue.record("expected failure, got \(String(describing: results[v6ID]))")
       return
     }
     #expect(error == .network("down"))
-    #expect(service.updateGravityCallCount == 1)
+    #expect(service.refreshBlocklistsCallCount == 1)
   }
 
   // MARK: - Recent blocked

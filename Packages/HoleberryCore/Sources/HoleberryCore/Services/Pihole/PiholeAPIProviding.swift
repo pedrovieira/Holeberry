@@ -28,8 +28,8 @@ public protocol PiholeAPIProviding: AnyObject, Sendable {
 
   // MARK: - Gravity
 
-  /// Triggers a gravity (filter list) update
-  func updateGravity() async throws
+  /// Triggers a blocklist refresh (gravity update on Pi-hole)
+  func refreshBlocklists() async throws
 
   // MARK: - Session
 

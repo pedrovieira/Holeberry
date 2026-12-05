@@ -174,7 +174,7 @@ private enum WidgetPreviewData {
     checkedAt: Date? = nil,
     scope: ServerScope = .all,
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>]
+    results: [UUID: Result<QuerySummary, ServerError>]
   ) -> QueryStatisticsEntry {
     QueryStatisticsEntry(
       date: now,

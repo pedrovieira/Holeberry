@@ -89,8 +89,8 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
 
   /// Logs the coarse failure categories.
   /// Never logs credentials, response bodies, server URLs, or server UUIDs.
-  private func logSummaryFailures(_ results: [UUID: Result<QuerySummary, PiholeError>]) {
-    let failures = results.values.compactMap { result -> PiholeError? in
+  private func logSummaryFailures(_ results: [UUID: Result<QuerySummary, ServerError>]) {
+    let failures = results.values.compactMap { result -> ServerError? in
       guard case .failure(let error) = result else { return nil }
       return error
     }
@@ -101,7 +101,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     Self.logger.error("\(message, privacy: .public)")
   }
 
-  private static func failureCategory(_ error: PiholeError) -> String {
+  private static func failureCategory(_ error: ServerError) -> String {
     switch error {
     case .unauthorized, .invalidCredentials, .missingCredential:
       return "credential"
@@ -138,7 +138,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   @MainActor
   private func completedEntry(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     observedAt: Date,
     scope: ServerScope
   ) -> QueryStatisticsEntry {

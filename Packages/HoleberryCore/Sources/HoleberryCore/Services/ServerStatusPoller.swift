@@ -171,7 +171,7 @@ public final class ServerStatusPoller: ObservableObject {
 
   /// Triggers a gravity update on all servers via the injected
   /// `gravityUpdater` and reports per-server outcomes. The funnel for gravity
-  /// updates — prefer this over calling `serverOperator.updateGravity(scope:)` directly.
+  /// updates — prefer this over calling `serverOperator.refreshBlocklists(scope:)` directly.
   @discardableResult
   public func applyGravityUpdate() async -> [UUID: GravityUpdateOutcome] {
     await gravityUpdater.applyUpdate()

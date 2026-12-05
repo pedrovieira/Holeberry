@@ -8,7 +8,7 @@ struct ConcreteAuthSessionFactoryTests {
   @Test("Throws for v5")
   func throwsForV5() {
     let factory = ConcreteAuthSessionFactory()
-    #expect(throws: PiholeError.unknown("Auth session is only supported for Pi-hole v6")) {
+    #expect(throws: ServerError.unknown("Auth session is only supported for Pi-hole v6")) {
       try factory.makeSession(
         host: URL(string: "http://test.local")!,
         password: "pass",

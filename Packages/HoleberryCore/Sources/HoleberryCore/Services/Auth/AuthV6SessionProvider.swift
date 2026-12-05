@@ -94,7 +94,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     if closed { throw CancellationError() }
 
     guard let newSid = sid else {
-      throw PiholeError.reauthenticationFailed
+      throw ServerError.reauthenticationFailed
     }
     let (retryResult, retryResponse) = try await operation(newSid)
 
@@ -104,7 +104,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
       throw CancellationError()
     }
     guard retryResponse.statusCode != 401 else {
-      throw PiholeError.reauthenticationFailed
+      throw ServerError.reauthenticationFailed
     }
     return retryResult
   }
@@ -265,21 +265,21 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     do {
       (data, response) = try await urlSession.data(for: request)
     } catch {
-      throw PiholeError.network(error.localizedDescription)
+      throw ServerError.network(error.localizedDescription)
     }
 
     guard let httpResponse = response as? HTTPURLResponse else {
-      throw PiholeError.unknown("Invalid response from auth endpoint")
+      throw ServerError.unknown("Invalid response from auth endpoint")
     }
 
     guard httpResponse.isSuccess else {
       switch httpResponse.statusCode {
       case 401:
-        throw PiholeError.invalidCredentials
+        throw ServerError.invalidCredentials
       case 429:
-        throw Self.isSessionLimit(data) ? PiholeError.sessionLimitReached : PiholeError.rateLimited
+        throw Self.isSessionLimit(data) ? ServerError.sessionLimitReached : ServerError.rateLimited
       default:
-        throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+        throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
     }
 
@@ -293,11 +293,11 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
         Error: \(error.localizedDescription, privacy: .private)
         """
       )
-      throw PiholeError.decoding(error.localizedDescription)
+      throw ServerError.decoding(error.localizedDescription)
     }
 
     if authResponse.totp == true {
-      throw PiholeError.totpRequired
+      throw ServerError.totpRequired
     }
 
     logger.debug("Authenticated successfully")

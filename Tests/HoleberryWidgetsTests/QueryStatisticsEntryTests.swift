@@ -479,7 +479,7 @@ struct QueryStatisticsEntryTests {
 
   private func snapshot(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     checkedAt: Date? = nil,
     scope: ServerScope = .all,
     setupRequired: Bool = false

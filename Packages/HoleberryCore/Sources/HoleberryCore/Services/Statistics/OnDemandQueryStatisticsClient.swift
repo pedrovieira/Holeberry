@@ -11,12 +11,12 @@ public protocol QueryStatisticsFetching {
 /// was observed. `observedAt` is stamped before the clients are closed.
 public struct QueryStatisticsBatch: Sendable, Equatable {
   public let servers: [ServerConfig]
-  public let results: [UUID: Result<QuerySummary, PiholeError>]
+  public let results: [UUID: Result<QuerySummary, ServerError>]
   public let observedAt: Date
 
   public init(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     observedAt: Date
   ) {
     self.servers = servers
@@ -56,7 +56,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     }
 
     var builtClients: [(id: UUID, client: any PiholeAPIProviding)] = []
-    var results: [UUID: Result<QuerySummary, PiholeError>] = [:]
+    var results: [UUID: Result<QuerySummary, ServerError>] = [:]
 
     for server in servers {
       let credential: String
@@ -75,23 +75,23 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
         )
         builtClients.append((server.id, client))
       } catch {
-        results[server.id] = .failure(error as? PiholeError ?? .unknown(error.localizedDescription))
+        results[server.id] = .failure(error as? ServerError ?? .unknown(error.localizedDescription))
       }
     }
 
     let fetchedResults = await withTaskGroup(
-      of: (UUID, Result<QuerySummary, PiholeError>).self
+      of: (UUID, Result<QuerySummary, ServerError>).self
     ) { group in
       for (id, client) in builtClients {
         group.addTask {
           do {
             return (id, .success(try await client.getQuerySummary()))
           } catch {
-            return (id, .failure(error as? PiholeError ?? .unknown(error.localizedDescription)))
+            return (id, .failure(error as? ServerError ?? .unknown(error.localizedDescription)))
           }
         }
       }
-      var values: [UUID: Result<QuerySummary, PiholeError>] = [:]
+      var values: [UUID: Result<QuerySummary, ServerError>] = [:]
       for await (id, result) in group {
         values[id] = result
       }

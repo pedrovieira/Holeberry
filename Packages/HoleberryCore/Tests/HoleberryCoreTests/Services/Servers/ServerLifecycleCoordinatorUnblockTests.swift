@@ -108,7 +108,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     }
     api.deleteDomainHandler = { domain, _ in
       deletes[domain, default: 0] += 1
-      if domain == "b.com" { throw PiholeError.network("offline") }
+      if domain == "b.com" { throw ServerError.network("offline") }
     }
     let posted = PostedNotificationCountBox()
     let observer = notificationCenter.addObserver(

@@ -31,7 +31,7 @@ public final class DomainUnblockService: DomainUnblocking {
   ) async -> [UUID: Result<DomainUnblockOutcome, any Error>] {
     let identity = PiholeDomain.identity(domain)
     let stripped = identity.hasPrefix("www.") ? String(identity.dropFirst(4)) : identity
-    // Keep each server's original error: ServerOperationExecutor wraps non-PiholeError
+    // Keep each server's original error: ServerOperationExecutor wraps non-ServerError
     // values, but callers observe the raw error (including CancellationError).
     let results = await executor.runOnHandles(.all) { handle -> Result<DomainUnblockOutcome, any Error> in
       do {
@@ -46,7 +46,7 @@ public final class DomainUnblockService: DomainUnblocking {
 
   public func unblock(domain: String, duration: TimeInterval) async throws -> [UUID: DomainUnblockOutcome] {
     let targets = registry.snapshot(.all)
-    guard !targets.isEmpty else { throw PiholeError.unknown("No configured Pi-hole instance") }
+    guard !targets.isEmpty else { throw ServerError.unknown("No configured Pi-hole instance") }
 
     let results = await unblockOnAllServers(domain, duration: duration)
     let outcomes = results.compactMapValues { try? $0.get() }
@@ -58,7 +58,7 @@ public final class DomainUnblockService: DomainUnblocking {
           throw error
         }
       }
-      throw PiholeError.unknown("Failed to unblock on all servers")
+      throw ServerError.unknown("Failed to unblock on all servers")
     }
     return outcomes
   }

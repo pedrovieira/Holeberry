@@ -141,7 +141,7 @@ struct DomainUnblockCoordinatorConcurrencyTests {
       }
       return server.entries[domain]
     }
-    mock.deleteDomainHandler = { _, _ in throw PiholeError.server(500, "Offline") }
+    mock.deleteDomainHandler = { _, _ in throw ServerError.server(500, "Offline") }
     let coordinator = makeCoordinator(service: mock, suite: suite, sleep: sleeps.sleep)
     _ = try await coordinator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
@@ -185,7 +185,7 @@ struct DomainUnblockCoordinatorConcurrencyTests {
     _ = try await coordinator.unblockDomain("x.com", duration: 300)
     await waitUntil { sleeps.waiting.count == 1 }
     if isRetry {
-      mock.deleteDomainHandler = { _, _ in throw PiholeError.server(500, "Offline") }
+      mock.deleteDomainHandler = { _, _ in throw ServerError.server(500, "Offline") }
       sleeps.releaseFirst()
       await waitUntil { sleeps.waiting.count == 1 }
       mock.deleteDomainHandler = { domain, _ in server.entries[domain] = nil }
@@ -234,7 +234,7 @@ struct DomainUnblockCoordinatorConcurrencyTests {
     await settle()
     await waitUntil { coordinator.domainWaiterCount(for: "x.com") == 1 }
     cancelled.cancel()
-    network?.resume(throwing: PiholeError.network("offline"))
+    network?.resume(throwing: ServerError.network("offline"))
     mock.getDomainHandler = { domain in server.entries[domain] }
 
     await #expect(throws: CancellationError.self) { _ = try await cancelled.value }

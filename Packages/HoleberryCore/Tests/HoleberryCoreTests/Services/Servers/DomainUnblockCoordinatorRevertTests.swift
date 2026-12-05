@@ -93,7 +93,7 @@ struct DomainUnblockCoordinatorRevertTests {
     }
     mock.deleteDomainHandler = { domain, _ in
       deletes[domain, default: 0] += 1
-      if domain == "b.com" { throw PiholeError.network("offline") }
+      if domain == "b.com" { throw ServerError.network("offline") }
       entries[domain] = nil
     }
     let sleepGate = CallGate()
@@ -194,7 +194,7 @@ struct DomainUnblockCoordinatorRevertTests {
     var addAttempts = 0
     mock.addDomainHandler = { domain, _, comment in
       addAttempts += 1
-      if addAttempts == 1 { throw PiholeError.network("offline") }
+      if addAttempts == 1 { throw ServerError.network("offline") }
       entries[domain] = DomainEntry(id: 1, domain: domain, type: 0, comment: comment, enabled: true)
       return .added
     }
@@ -299,7 +299,7 @@ struct DomainUnblockCoordinatorRevertTests {
     let mock = MockPiholeAPI(version: .v5)
     let store = MockTempUnblockStore()
     store.temporaryUnblocks[mock.id] = [record("offline.com", uuid: "uuid-offline")]
-    mock.getDomainStub = .failure(PiholeError.network("offline"))
+    mock.getDomainStub = .failure(ServerError.network("offline"))
     let sleepGate = CallGate()
     let coordinator = makeCoordinator(service: mock, store: store, sleep: { _ in await sleepGate.wait() })
     defer { sleepGate.releaseAll() }

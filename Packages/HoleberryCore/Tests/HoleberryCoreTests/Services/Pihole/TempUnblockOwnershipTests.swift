@@ -162,7 +162,7 @@ struct TempUnblockOwnershipTests {
   @Test("v6 400 triggers exactly one read-back and classifies")
   func v6FallbackReadBack() async throws {
     let mock = MockPiholeAPI()
-    mock.addDomainStub = .failure(PiholeError.server(400, #"{"error":{"key":"database_error"}}"#))
+    mock.addDomainStub = .failure(ServerError.server(400, #"{"error":{"key":"database_error"}}"#))
     mock.getDomainStub = .success(DomainEntry(id: 3, domain: "x.com", type: 0, comment: "user", enabled: true))
     let coordinator = makeCoordinator(service: mock)
     #expect(
@@ -174,10 +174,10 @@ struct TempUnblockOwnershipTests {
   @Test("v6 400 with an empty read-back rethrows the original error")
   func v6FallbackRethrows() async throws {
     let mock = MockPiholeAPI()
-    mock.addDomainStub = .failure(PiholeError.server(400, "database_error"))
+    mock.addDomainStub = .failure(ServerError.server(400, "database_error"))
     mock.getDomainStub = .success(nil)
     let coordinator = makeCoordinator(service: mock)
-    await #expect(throws: PiholeError.server(400, "database_error")) {
+    await #expect(throws: ServerError.server(400, "database_error")) {
       _ = try await coordinator.unblockDomain("x.com", duration: 60)
     }
     #expect(mock.addDomainCallCount == 1)
@@ -259,7 +259,7 @@ struct TempUnblockOwnershipTests {
     mock.getDomainHandler = { [weak mock] domain in
       DomainEntry(id: 42, domain: domain, type: 0, comment: mock?.addDomainLastComment, enabled: true)
     }
-    mock.deleteDomainStub = .failure(PiholeError.server(404, ""))
+    mock.deleteDomainStub = .failure(ServerError.server(404, ""))
 
     let suite = TestDefaults.makeSuite()
     let center = NotificationCenter()

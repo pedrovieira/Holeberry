@@ -385,7 +385,7 @@ struct ConnectionSheet: View {
       createError = "Re-authentication failed. Timed out (10s)"
       triggerShake()
       isCreating = false
-    } catch PiholeError.totpRequired {
+    } catch ServerError.totpRequired {
       createError = "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
       isTotpError = true
       triggerShake()
@@ -430,7 +430,7 @@ struct ConnectionSheet: View {
         createError = "Creation failed. Timed out (10s)"
         triggerShake()
         isCreating = false
-      } catch PiholeError.totpRequired {
+      } catch ServerError.totpRequired {
         createError = "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
         isTotpError = true
         triggerShake()

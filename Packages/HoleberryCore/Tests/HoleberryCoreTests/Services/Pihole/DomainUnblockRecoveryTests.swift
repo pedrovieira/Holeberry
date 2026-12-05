@@ -145,12 +145,12 @@ struct DomainUnblockRecoveryTests {
   @Test("An unsuccessful recovery preserves the original error", arguments: ["absent", "manual", "offline"])
   func failedRecovery(result: String) async throws {
     let mock = MockPiholeAPI()
-    mock.addDomainStub = .failure(PiholeError.network("response lost"))
+    mock.addDomainStub = .failure(ServerError.network("response lost"))
     switch result {
     case "manual":
       mock.getDomainStub = .success(DomainEntry(id: 1, domain: "example.com", type: 0, comment: "manual"))
     case "offline":
-      mock.getDomainStub = .failure(PiholeError.network("lookup failed"))
+      mock.getDomainStub = .failure(ServerError.network("lookup failed"))
     default:
       mock.getDomainStub = .success(nil)
     }
@@ -160,7 +160,7 @@ struct DomainUnblockRecoveryTests {
       sleep: { _ in
         Issue.record("An unsuccessful recovery must not create an expiry timer")
       })
-    await #expect(throws: PiholeError.network("response lost")) {
+    await #expect(throws: ServerError.network("response lost")) {
       try await coordinator.unblockDomain("example.com", duration: 300)
     }
     #expect(mock.addDomainCallCount == 3)

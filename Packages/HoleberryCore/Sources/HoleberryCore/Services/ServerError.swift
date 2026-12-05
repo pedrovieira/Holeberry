@@ -1,7 +1,7 @@
 import Foundation
 
 /// Typed errors returned by Pi-hole service operations. Conforms to `LocalizedError` for user-facing messages.
-public enum PiholeError: Error, LocalizedError, Equatable {
+public enum ServerError: Error, LocalizedError, Equatable {
   case unauthorized
   case network(String)
   case server(Int, String?)

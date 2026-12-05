@@ -132,16 +132,6 @@ struct DomainListTypeTests {
 
 @Suite("ServerVersion")
 struct ServerVersionTests {
-  @Test("displayName for v5")
-  func displayNameV5() {
-    #expect(ServerVersion.v5.displayName == "Pi-hole v5")
-  }
-
-  @Test("displayName for v6")
-  func displayNameV6() {
-    #expect(ServerVersion.v6.displayName == "Pi-hole v6")
-  }
-
   @Test("allCases")
   func allCases() {
     #expect(ServerVersion.allCases == [.v5, .v6])

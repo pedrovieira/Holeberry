@@ -38,7 +38,7 @@ struct V5DomainMutationResponse: Decodable {
     if message == "Not adding \(domain) as it is already on the list" {
       return .alreadyPresent
     }
-    throw PiholeError.decoding("Domain add did not confirm whether the entry was created")
+    throw ServerError.decoding("Domain add did not confirm whether the entry was created")
   }
 }
 

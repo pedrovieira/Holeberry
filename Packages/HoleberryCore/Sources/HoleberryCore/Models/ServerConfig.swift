@@ -4,13 +4,6 @@ import Foundation
 public enum ServerVersion: String, Codable, Sendable, CaseIterable {
   case v5
   case v6
-
-  public var displayName: String {
-    switch self {
-    case .v5: return "Pi-hole v5"
-    case .v6: return "Pi-hole v6"
-    }
-  }
 }
 
 public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {

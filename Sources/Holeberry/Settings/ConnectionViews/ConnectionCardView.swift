@@ -17,10 +17,7 @@ struct ConnectionCardView: View {
   }
 
   private var versionLabel: String {
-    switch config.version {
-    case .v5: return "v5"
-    case .v6: return "v6"
-    }
+    config.capabilities.kindLabel
   }
 
   private var dotColor: Color {

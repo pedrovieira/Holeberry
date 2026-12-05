@@ -174,7 +174,7 @@ struct ServerLifecycleConnectionSwapTests {
   func failedBuildChangesNothing() async {
     let fixture = LifecycleSwapFixture()
     let handle = fixture.stack.registry.handle(for: fixture.server.id)
-    fixture.factory.buildClientHandler = { _ in throw PiholeError.network("down") }
+    fixture.factory.buildClientHandler = { _ in throw ServerError.network("down") }
 
     let updated = fixture.stack.lifecycle.updateServer(
       id: fixture.server.id, label: "Renamed", icon: "moon", url: "http://new.local", credential: "new-secret")
@@ -198,7 +198,7 @@ struct ServerLifecycleConnectionSwapTests {
   func credentialReadFailureChangesNothing() async {
     let fixture = LifecycleSwapFixture()
     let handle = fixture.stack.registry.handle(for: fixture.server.id)
-    fixture.storage.readCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    fixture.storage.readCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
     let updated = fixture.stack.lifecycle.updateServer(
       id: fixture.server.id, label: "Renamed", url: "http://new.local", credential: nil)
@@ -223,7 +223,7 @@ struct ServerLifecycleConnectionSwapTests {
   func credentialPersistFailureClosesNewClient() async {
     let fixture = LifecycleSwapFixture()
     let handle = fixture.stack.registry.handle(for: fixture.server.id)
-    fixture.storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    fixture.storage.saveCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
     let updated = fixture.stack.lifecycle.updateServer(
       id: fixture.server.id, label: nil, url: fixture.server.url, credential: "new-secret")
@@ -416,8 +416,8 @@ struct ServerLifecycleConnectionSwapTests {
     #expect(secondProbe.verifyCredentialCallCount == 0)
     #expect(secondProbe.closeCallCount == 0)
 
-    secondProbe.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
-    await #expect(throws: PiholeError.invalidCredentials) {
+    secondProbe.verifyCredentialStub = .failure(ServerError.invalidCredentials)
+    await #expect(throws: ServerError.invalidCredentials) {
       _ = try await fixture.stack.lifecycle.verifyCredential(id: fixture.server.id, credential: "wrong")
     }
     #expect(fixture.factory.buildClientCallCount == builds + 2)

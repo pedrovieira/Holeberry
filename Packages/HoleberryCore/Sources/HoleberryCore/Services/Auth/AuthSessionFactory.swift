@@ -22,7 +22,7 @@ public struct ConcreteAuthSessionFactory: AuthSessionFactory {
     piHoleVersion: ServerVersion
   ) throws -> any AuthSessionProviding {
     guard piHoleVersion == .v6 else {
-      throw PiholeError.unknown("Auth session is only supported for Pi-hole v6")
+      throw ServerError.unknown("Auth session is only supported for Pi-hole v6")
     }
     return AuthV6SessionProvider(host: host, password: password, urlSession: urlSession)
   }

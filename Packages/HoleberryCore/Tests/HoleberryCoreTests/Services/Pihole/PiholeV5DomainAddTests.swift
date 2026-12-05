@@ -70,7 +70,7 @@ struct PiholeV5DomainAddTests {
     await #expect {
       try await coordinator.unblockDomain("example.com", duration: 60)
     } throws: { error in
-      guard case PiholeError.decoding = error else { return false }
+      guard case ServerError.decoding = error else { return false }
       return true
     }
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
@@ -127,7 +127,7 @@ struct PiholeV5DomainAddTests {
     let second = Task { try await service.addDomain("example.com", to: .allow, comment: nil) }
     await settle()
     releaseFirst = true
-    await #expect(throws: PiholeError.server(200, "database is locked")) { try await first.value }
+    await #expect(throws: ServerError.server(200, "database is locked")) { try await first.value }
     #expect(try await second.value == .added)
     #expect(session.requests.count == 4)
   }

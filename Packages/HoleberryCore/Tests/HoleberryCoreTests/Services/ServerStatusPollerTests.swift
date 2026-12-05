@@ -789,7 +789,7 @@ struct ServerStatusPollerTests {
   func recentBlockedErrorDoesNotThrow() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getRecentBlockedStub = .failure(PiholeError.unknown("boom"))
+    serverOperator.getRecentBlockedStub = .failure(ServerError.unknown("boom"))
     let poller = makePoller()
     poller.startPolling()
 
@@ -1066,7 +1066,7 @@ struct ServerStatusPollerTests {
           QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 2_000)))
       ]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
     let poller = makePoller(gravityUpdater: LiveGravityUpdater(serverOperator: serverOperator))
     _ = await poller.applyGravityUpdate()
     #expect(poller.gravityCompletedAt[id] != nil)

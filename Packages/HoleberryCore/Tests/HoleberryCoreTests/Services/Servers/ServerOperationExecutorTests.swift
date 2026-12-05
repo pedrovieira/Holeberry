@@ -72,8 +72,8 @@ struct ServerOperationExecutorTests {
     #expect(secondAPI.checkStatusCallCount == 0)
   }
 
-  @Test("A non-PiholeError is wrapped as an unknown error")
-  func nonPiholeErrorMapped() async {
+  @Test("A non-ServerError is wrapped as an unknown error")
+  func nonServerErrorMapped() async {
     let registry = ServerRegistry()
     let config = makeConfig()
     registry.replaceAll([config], handles: [config.id: makeHandle(id: config.id)])

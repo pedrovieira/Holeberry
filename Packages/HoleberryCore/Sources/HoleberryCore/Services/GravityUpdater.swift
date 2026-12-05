@@ -9,7 +9,7 @@ public enum GravityUpdateOutcome: Equatable, Sendable {
   /// likely failed server-side.
   case noChange
   /// The request itself failed (network, auth, server error).
-  case failed(PiholeError)
+  case failed(ServerError)
 }
 
 /// Owns the gravity update state machine (trigger → verify → re-check →
@@ -126,7 +126,7 @@ public final class LiveGravityUpdater: GravityUpdating {
 
   /// Maps results to outcomes, recording app-observed completion times.
   private func computeGravityOutcomes(
-    results: [UUID: Result<Void, PiholeError>],
+    results: [UUID: Result<Void, ServerError>],
     beforeSummaries: [UUID: QuerySummary],
     afterSummaries: [UUID: QuerySummary]
   ) -> [UUID: GravityUpdateOutcome] {
@@ -156,7 +156,7 @@ public final class LiveGravityUpdater: GravityUpdating {
 
   /// Whether a successful trigger's timestamp movement still needs re-verifying.
   private func needsGravityRecheck(
-    results: [UUID: Result<Void, PiholeError>],
+    results: [UUID: Result<Void, ServerError>],
     beforeSummaries: [UUID: QuerySummary],
     afterSummaries: [UUID: QuerySummary]
   ) -> Bool {
@@ -172,19 +172,19 @@ public final class LiveGravityUpdater: GravityUpdating {
   private func triggerGravityWithWatchdog(
     serverIDs: Set<UUID>,
     timeout: TimeInterval
-  ) async -> [UUID: Result<Void, PiholeError>] {
+  ) async -> [UUID: Result<Void, ServerError>] {
     do {
-      return try await withThrowingTaskGroup(of: [UUID: Result<Void, PiholeError>].self) { group in
+      return try await withThrowingTaskGroup(of: [UUID: Result<Void, ServerError>].self) { group in
         // Via `self` so the non-Sendable operations object stays off the `@Sendable` child.
-        group.addTask { await self.serverOperator.updateGravity(scope: .all) }
+        group.addTask { await self.serverOperator.refreshBlocklists(scope: .all) }
         group.addTask {
           try await self.sleepForGravityTimeout(timeout)
-          throw PiholeError.unknown(
+          throw ServerError.unknown(
             "timed out after \(Int(timeout / 60)) minutes — may still finish on the Pi-hole; check its web interface"
           )
         }
         guard let first = try await group.next() else {
-          throw PiholeError.unknown("Gravity trigger produced no result")
+          throw ServerError.unknown("Gravity trigger produced no result")
         }
         group.cancelAll()
         return first
@@ -192,8 +192,8 @@ public final class LiveGravityUpdater: GravityUpdating {
     } catch {
       // Watchdog fired or the trigger was cancelled: report and move on.
       logger.warning("Gravity trigger aborted: \(error.localizedDescription, privacy: .public)")
-      let piholeError = error as? PiholeError ?? PiholeError.unknown(error.localizedDescription)
-      return Dictionary(uniqueKeysWithValues: serverIDs.map { ($0, .failure(piholeError)) })
+      let serverError = error as? ServerError ?? ServerError.unknown(error.localizedDescription)
+      return Dictionary(uniqueKeysWithValues: serverIDs.map { ($0, .failure(serverError)) })
     }
   }
 

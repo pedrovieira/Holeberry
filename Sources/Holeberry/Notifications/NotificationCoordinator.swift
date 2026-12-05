@@ -297,9 +297,9 @@ extension NotificationCoordinator: @preconcurrency UNUserNotificationCenterDeleg
   }
 }
 
-// MARK: - PiholeError category
+// MARK: - ServerError category
 
-extension PiholeError {
+extension ServerError {
   /// Short category for the "Server … failed with …" notification subtext.
   var gravityErrorCategory: String {
     switch self {

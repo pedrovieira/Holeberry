@@ -121,7 +121,7 @@ struct DomainUnblockServiceTests {
     mockService1.getDomainStub = .success(
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: record.uuid, enabled: true))
     mockService1.addDomainStub = .success(.alreadyPresent)
-    mockService2.addDomainStub = .failure(PiholeError.invalidCredentials)
+    mockService2.addDomainStub = .failure(ServerError.invalidCredentials)
     let stack = makeStackWithTwoServers()
     stack.unblocks.start()
     await waitUntil { mockService1.getDomainsCallCount == 1 }
@@ -142,7 +142,7 @@ struct DomainUnblockServiceTests {
   func unblockWithNoServersThrows() async {
     let stack = makeStack()
 
-    await #expect(throws: PiholeError.unknown("No configured Pi-hole instance")) {
+    await #expect(throws: ServerError.unknown("No configured Pi-hole instance")) {
       try await stack.unblocks.unblock(domain: "example.com", duration: 60)
     }
     await stopAllCoordinators(in: stack.registry)
@@ -161,11 +161,11 @@ struct DomainUnblockServiceTests {
   @Test("unblock throws the first failure in saved order")
   func unblockThrowsFirstFailureInSavedOrder() async {
     let stack = makeStackWithTwoServers()
-    mockService1.addDomainStub = .failure(PiholeError.network("a"))
-    mockService2.addDomainStub = .failure(PiholeError.network("b"))
+    mockService1.addDomainStub = .failure(ServerError.network("a"))
+    mockService2.addDomainStub = .failure(ServerError.network("b"))
 
     for _ in 0..<20 {
-      await #expect(throws: PiholeError.network("a")) {
+      await #expect(throws: ServerError.network("a")) {
         try await stack.unblocks.unblock(domain: "example.com", duration: 60)
       }
     }
@@ -259,12 +259,12 @@ struct DomainUnblockServiceTests {
       expiry.cancel()
       persistence.releaseAll()
     }
-    raw.addDomainStub = .failure(PiholeError.network("response lost"))
+    raw.addDomainStub = .failure(ServerError.network("response lost"))
     var addAttempts = 0
     raw.addDomainStubQueue = []
     raw.addDomainHandler = { _, _, _ in
       addAttempts += 1
-      if addAttempts == 1 { throw PiholeError.network("response lost") }
+      if addAttempts == 1 { throw ServerError.network("response lost") }
       await persistence.wait()
       return .added
     }
@@ -295,12 +295,12 @@ struct DomainUnblockServiceTests {
     case .failure:
       raw.addDomainHandler = { _, _, _ in
         addAttempts += 1
-        throw PiholeError.network("response lost")
+        throw ServerError.network("response lost")
       }
       backoff.release()
       await waitUntil { raw.addDomainCallCount == 2 && backoff.waitingCount == 1 }
       backoff.release()
-      await #expect(throws: PiholeError.network("response lost")) { try await first.value }
+      await #expect(throws: ServerError.network("response lost")) { try await first.value }
       #expect(raw.addDomainCallCount == 3)
     case .cancellation:
       first.cancel()

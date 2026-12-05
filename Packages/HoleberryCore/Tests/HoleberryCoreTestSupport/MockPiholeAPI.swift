@@ -33,8 +33,8 @@ public class MockPiholeAPI: PiholeAPIProviding {
   public var getQuerySummaryHandler: (() async throws -> QuerySummary)?
   public private(set) var getQuerySummaryCallCount = 0
 
-  public var updateGravityStub: Result<Void, any Error> = .success(())
-  public private(set) var updateGravityCallCount = 0
+  public var refreshBlocklistsStub: Result<Void, any Error> = .success(())
+  public private(set) var refreshBlocklistsCallCount = 0
 
   public var addDomainStub: Result<DomainAddOutcome, any Error> = .success(.added)
   public var addDomainHandler: ((String, DomainListType, String?) async throws -> DomainAddOutcome)?
@@ -111,9 +111,9 @@ public class MockPiholeAPI: PiholeAPIProviding {
     return try getQuerySummaryStub.get()
   }
 
-  public func updateGravity() async throws {
-    updateGravityCallCount += 1
-    try updateGravityStub.get()
+  public func refreshBlocklists() async throws {
+    refreshBlocklistsCallCount += 1
+    try refreshBlocklistsStub.get()
   }
 
   public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
