@@ -305,7 +305,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
       do {
         (data, response) = try await urlSession.data(for: request)
       } catch {
-        throw ServerError.network(error.localizedDescription)
+        throw ServerError.transport(error)
       }
 
       guard let httpResponse = response as? HTTPURLResponse else {

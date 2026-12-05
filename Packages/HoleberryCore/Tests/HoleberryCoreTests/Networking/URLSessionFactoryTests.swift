@@ -10,7 +10,8 @@ struct URLSessionFactoryTests {
   func concreteFactoryAttachesTrustDelegate() throws {
     let session = ConcreteURLSessionFactory().makeSession(
       configuration: .ephemeral,
-      trustedHosts: ["pihole.local"]
+      host: "pihole.local",
+      pinnedCertificateSHA256: nil
     )
     let urlSession = try #require(session as? URLSession)
 
@@ -24,7 +25,8 @@ struct URLSessionFactoryTests {
     configuration.timeoutIntervalForRequest = 12
     let session = ConcreteURLSessionFactory().makeSession(
       configuration: configuration,
-      trustedHosts: []
+      host: nil,
+      pinnedCertificateSHA256: "abc"
     )
     let urlSession = try #require(session as? URLSession)
 

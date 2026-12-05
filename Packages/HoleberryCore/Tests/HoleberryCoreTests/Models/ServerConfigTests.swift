@@ -99,6 +99,32 @@ struct ServerConfigTests {
     #expect(ServerConfig(url: "http://pihole.local", version: .v6).connectionRevision == nil)
   }
 
+  @Test func certificatePinDefaultsToNil() {
+    #expect(ServerConfig(url: "https://pihole.local", version: .v6).certificateSHA256 == nil)
+  }
+
+  @Test func connectionComparisonIncludesCertificatePin() {
+    let id = UUID()
+    let unpinned = ServerConfig(id: id, url: "https://pihole.local", version: .v6)
+    let pinned = ServerConfig(
+      id: id,
+      url: "https://pihole.local",
+      version: .v6,
+      certificateSHA256: "abc"
+    )
+    let otherPin = ServerConfig(
+      id: id,
+      url: "https://pihole.local",
+      version: .v6,
+      certificateSHA256: "def"
+    )
+
+    #expect(!unpinned.hasSameConnection(as: pinned))
+    #expect(!pinned.hasSameConnection(as: unpinned))
+    #expect(!pinned.hasSameConnection(as: otherPin))
+    #expect(pinned.hasSameConnection(as: pinned))
+  }
+
   @Test(
     "Validated URL accepts http and https servers",
     arguments: [
@@ -185,6 +211,34 @@ struct ServerConfigTests {
     let decoded = try TestJSON.decoder.decode(ServerConfig.self, from: data)
 
     #expect(decoded.connectionRevision == revision)
+    #expect(server.hasSameConnection(as: decoded))
+  }
+
+  @Test func legacyJSONWithoutCertificatePinDecodes() throws {
+    let id = UUID()
+    let json = """
+      {"id":"\(id.uuidString)","label":"Home","url":"https://pihole.local","version":"v6"}
+      """
+    let decoded = try TestJSON.decoder.decode(ServerConfig.self, from: Data(json.utf8))
+
+    #expect(decoded.id == id)
+    #expect(decoded.certificateSHA256 == nil)
+    #expect(
+      decoded.hasSameConnection(
+        as: ServerConfig(id: id, url: "https://pihole.local", version: .v6)))
+  }
+
+  @Test func codablePreservesCertificatePin() throws {
+    let server = ServerConfig(
+      label: "Home",
+      url: "https://pihole.local",
+      version: .v6,
+      certificateSHA256: "abc123"
+    )
+    let data = try TestJSON.encoder.encode(server)
+    let decoded = try TestJSON.decoder.decode(ServerConfig.self, from: data)
+
+    #expect(decoded.certificateSHA256 == "abc123")
     #expect(server.hasSameConnection(as: decoded))
   }
 }

@@ -14,17 +14,20 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let clientFactory: any PiholeClientFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
+  let certificateProbe: any CertificateProbing
   let tempUnblockStore: any TempUnblockStoring
   /// Test seam: builds a coordinator for a fresh connection. Overwrite it before `start()`.
   var makeUnblockCoordinator: @MainActor (UUID, ServerConnection) -> DomainUnblockCoordinator
   private let allowsServerChanges: Bool
   private let maxServers: Int
-  private let persistentChangeHandler: () -> Void
+  let persistentChangeHandler: () -> Void
   let logger = Logger(subsystem: Logger.appSubsystem, category: "server-lifecycle")
   private var reservedSlots = 0
   private var started = false
   /// Set by `closeAll()`. Shutdown is final: no mutator may attach or build a handle.
   private var isClosing = false
+  /// Read-only view for the connection helpers in the extension.
+  var isShuttingDown: Bool { isClosing }
   /// The single drain started by the first `closeAll()`. Overlapping callers await it.
   private var closeAllTask: Task<Void, Never>?
 
@@ -34,6 +37,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     clientFactory: any PiholeClientFactory,
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
+    certificateProbe: any CertificateProbing,
     tempUnblockStore: any TempUnblockStoring,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
@@ -44,6 +48,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.clientFactory = clientFactory
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
+    self.certificateProbe = certificateProbe
     self.tempUnblockStore = tempUnblockStore
     self.makeUnblockCoordinator = { serverID, connection in
       DomainUnblockCoordinator(serverID: serverID, connection: connection, store: tempUnblockStore)
@@ -105,11 +110,14 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     defer { reservedSlots -= 1 }
 
     let normalizedURL = ServerConfig.normalizedURL(url)
-    guard ServerConfig.validatedURL(normalizedURL) != nil else {
+    guard let validatedURL = ServerConfig.validatedURL(normalizedURL) else {
       throw ServerError.invalidServerURL
     }
 
-    let version = try await detectVersion(url: normalizedURL)
+    // Probe before version detection so a self-signed server can be pinned and
+    // then detected through the same pin.
+    let certificateSHA256 = try await certificatePin(for: validatedURL)
+    let version = try await detectVersion(url: normalizedURL, pin: certificateSHA256)
 
     guard !isClosing else {
       throw HoleberryError.storageUnavailable
@@ -119,7 +127,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       label: label,
       icon: icon,
       url: normalizedURL,
-      version: version
+      version: version,
+      certificateSHA256: certificateSHA256
     )
     let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
@@ -182,7 +191,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     // whitespace must not rewrite a legacy stored URL.
     let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
     let resolvedURL = trimmedURL == current.url ? current.url : ServerConfig.normalizedURL(url)
-    guard ServerConfig.validatedURL(resolvedURL) != nil else { return false }
+    guard let validatedURL = ServerConfig.validatedURL(resolvedURL) else { return false }
+    let urlChanged = resolvedURL != current.url
 
     let existingHandle = registry.handle(for: id)
 
@@ -192,7 +202,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       icon: icon,
       url: resolvedURL,
       version: version ?? current.version,
-      connectionRevision: current.connectionRevision
+      connectionRevision: current.connectionRevision,
+      // A changed URL invalidates the old pin; the probe below refreshes it.
+      certificateSHA256: urlChanged ? nil : current.certificateSHA256
     )
 
     if let existingHandle {
@@ -206,9 +218,42 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     }
 
     saveServers()
+    if urlChanged {
+      schedulePinRefresh(for: id, probeURL: validatedURL, storedURL: resolvedURL)
+    }
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true
+  }
+
+  /// Pins every saved HTTPS server that has no pin yet.
+  ///
+  /// A fingerprint is persisted through the normal write path, which swaps the
+  /// server's client so the pin takes effect. Unreachable servers are skipped
+  /// and retried on the next launch.
+  public func pinLegacyServers() async {
+    start()
+    guard !isClosing else { return }
+
+    for config in registry.servers {
+      guard !isClosing else { return }
+      guard config.certificateSHA256 == nil,
+        let url = ServerConfig.validatedURL(config.url),
+        url.scheme?.lowercased() == "https"
+      else {
+        continue
+      }
+
+      let pin: String?
+      do {
+        pin = try await certificateProbe.untrustedCertificateSHA256(for: url)
+      } catch {
+        logger.debug("Certificate probe skipped for \(config.id.uuidString, privacy: .public)")
+        continue
+      }
+      guard let pin else { continue }
+      persistPin(pin, for: config.id, expectedURL: config.url)
+    }
   }
 
   @discardableResult

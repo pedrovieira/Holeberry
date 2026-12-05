@@ -49,6 +49,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     authSessionFactory: authFactory
   )
   private lazy var versionDetector = PiholeVersionDetector()
+  private lazy var certificateProbe = ConcreteCertificateProbe()
   private lazy var urlSessionFactory = ConcreteURLSessionFactory()
   private lazy var connectionStore: any ConnectionStoring = appStorage.storage ?? UnavailableConnectionStore()
   private lazy var serverRegistry = ServerRegistry()
@@ -60,6 +61,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       clientFactory: clientFactory,
       urlSessionFactory: urlSessionFactory,
       versionDetector: versionDetector,
+      certificateProbe: certificateProbe,
       tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {
@@ -108,6 +110,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     NSApp.setActivationPolicy(.accessory)
     serverLifecycle.start()
     domainUnblocks.start()
+    // Legacy servers may lack a certificate pin; probing must not block launch.
+    Task { await serverLifecycle.pinLegacyServers() }
 
     if appStorage.activatedNow {
       WidgetCenter.shared.reloadAllTimelines()

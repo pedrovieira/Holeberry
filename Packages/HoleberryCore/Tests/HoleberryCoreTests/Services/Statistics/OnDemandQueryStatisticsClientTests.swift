@@ -150,7 +150,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     _ = await fixture.client.fetchStatistics(scope: .server(fixture.serverA.id))
 
-    #expect(fixture.urlSessionFactory.trustedHostsHistory == [["a.local"]])
+    #expect(fixture.urlSessionFactory.hostHistory == ["a.local"])
   }
 
   @Test("Each server's session trusts only its own host")
@@ -168,7 +168,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     _ = await client.fetchStatistics(scope: .all)
 
-    #expect(urlSessionFactory.trustedHostsHistory == [["a.example"], ["b.example"]])
+    #expect(urlSessionFactory.hostHistory == ["a.example", "b.example"])
   }
 
   @Test("A bad URL fails only that server")

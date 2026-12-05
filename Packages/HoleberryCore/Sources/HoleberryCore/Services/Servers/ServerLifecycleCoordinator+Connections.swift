@@ -39,7 +39,7 @@ extension ServerLifecycleCoordinator {
     credential: String?
   ) -> Bool {
     var updated = config
-    let needsNewClient = updated.url != current.url || credential != nil
+    let needsNewClient = !updated.hasSameConnection(as: current) || credential != nil
     var newClient: (any PiholeAPIProviding)?
     if needsNewClient {
       let newCredential: String
@@ -193,12 +193,12 @@ extension ServerLifecycleCoordinator {
       "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
   }
 
-  func detectVersion(url urlString: String) async throws -> ServerVersion {
+  func detectVersion(url urlString: String, pin: String?) async throws -> ServerVersion {
     guard let url = ServerConfig.validatedURL(urlString) else {
       throw ServerError.invalidServerURL
     }
 
-    let session = builder.makeDetectionSession(for: urlString)
+    let session = builder.makeDetectionSession(for: urlString, pin: pin)
     defer { session.invalidateAndCancel() }
 
     return try await versionDetector.detect(baseURL: url, session: session)
@@ -206,5 +206,61 @@ extension ServerLifecycleCoordinator {
 
   func saveServers() {
     connections.saveServers(registry.servers)
+  }
+
+  // MARK: - Certificate pinning
+
+  /// Probes only HTTPS servers; plain HTTP has no TLS layer to pin.
+  func certificatePin(for url: URL) async throws -> String? {
+    guard url.scheme?.lowercased() == "https" else { return nil }
+    return try await certificateProbe.untrustedCertificateSHA256(for: url)
+  }
+
+  /// A URL edit returns before the network probe finishes, so the pin cannot
+  /// block the synchronous update path. The old pin is already cleared.
+  func schedulePinRefresh(for id: UUID, probeURL: URL, storedURL: String) {
+    Task { [weak self] in
+      await self?.refreshPin(for: id, probeURL: probeURL, storedURL: storedURL)
+    }
+  }
+
+  private func refreshPin(for id: UUID, probeURL: URL, storedURL: String) async {
+    guard !isShuttingDown else { return }
+    let pin: String?
+    do {
+      pin = try await certificatePin(for: probeURL)
+    } catch {
+      logger.debug("Certificate probe skipped for \(id.uuidString, privacy: .public)")
+      return
+    }
+    guard let pin else { return }
+    persistPin(pin, for: id, expectedURL: storedURL)
+  }
+
+  /// Stores a probed pin through the normal write path so the client is
+  /// rebuilt. Returns false when the server changed or disappeared meanwhile.
+  @discardableResult
+  func persistPin(_ pin: String, for id: UUID, expectedURL: String) -> Bool {
+    guard !isShuttingDown,
+      let current = registry.servers.first(where: { $0.id == id }),
+      current.url == expectedURL,
+      current.certificateSHA256 != pin
+    else {
+      return false
+    }
+
+    var updated = current
+    updated.certificateSHA256 = pin
+    let saved: Bool
+    if let handle = registry.handle(for: id) {
+      saved = updateExistingHandle(handle, current: current, updated: updated, credential: nil)
+    } else {
+      saved = attachNewHandle(config: updated, credential: nil)
+    }
+    if saved {
+      saveServers()
+      persistentChangeHandler()
+    }
+    return saved
   }
 }
