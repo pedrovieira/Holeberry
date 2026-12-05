@@ -64,28 +64,10 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
       return QueryStatisticsBatch(servers: [], results: [:], observedAt: now())
     }
 
-    var builtClients: [(id: UUID, client: any DNSReadClient)] = []
-    var results: [UUID: Result<QuerySummary, ServerError>] = [:]
-
-    for server in servers {
-      let credential: String
-      do {
-        credential = try connections.readCredential(for: server.id) ?? ""
-      } catch {
-        logger.warning("Credential read failed; using empty credential")
-        credential = ""
-      }
-
-      do {
-        let built = try clientBuilder.buildClient(
-          using: clientFactory,
-          config: server,
-          credential: credential
-        )
-        builtClients.append((server.id, ReadOnlyClient(built)))
-      } catch {
-        results[server.id] = .failure(error as? ServerError ?? .unknown(error.localizedDescription))
-      }
+    let build = buildReadClients(for: servers)
+    let builtClients = build.clients
+    var results: [UUID: Result<QuerySummary, ServerError>] = build.failures.mapValues {
+      Result<QuerySummary, ServerError>.failure($0)
     }
 
     let fetchedResults = await withTaskGroup(
@@ -120,5 +102,41 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     }.value
 
     return QueryStatisticsBatch(servers: servers, results: results, observedAt: observedAt)
+  }
+
+  /// Builds one read-only client per server and reports servers whose client
+  /// cannot be built. Internal so tests can pin that every returned client is a
+  /// `ReadOnlyClient`.
+  func buildReadClients(
+    for servers: [ServerConfig]
+  ) -> (
+    clients: [(id: UUID, client: any DNSReadClient)],
+    failures: [UUID: ServerError]
+  ) {
+    var clients: [(id: UUID, client: any DNSReadClient)] = []
+    var failures: [UUID: ServerError] = [:]
+
+    for server in servers {
+      let credential: String
+      do {
+        credential = try connections.readCredential(for: server.id) ?? ""
+      } catch {
+        logger.warning("Credential read failed; using empty credential")
+        credential = ""
+      }
+
+      do {
+        let built = try clientBuilder.buildClient(
+          using: clientFactory,
+          config: server,
+          credential: credential
+        )
+        clients.append((server.id, ReadOnlyClient(built)))
+      } catch {
+        failures[server.id] = error as? ServerError ?? .unknown(error.localizedDescription)
+      }
+    }
+
+    return (clients, failures)
   }
 }

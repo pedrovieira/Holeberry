@@ -251,6 +251,15 @@ struct OnDemandQueryStatisticsClientTests {
   @Test func widgetClientUsesOnlyReadOnlyClients() async {
     let fixture = StatisticsFixture()
 
+    let build = fixture.client.buildReadClients(for: [fixture.serverA, fixture.serverB])
+
+    #expect(build.failures.isEmpty)
+    #expect(build.clients.map { $0.id } == [fixture.serverA.id, fixture.serverB.id])
+    for (_, client) in build.clients {
+      #expect(client is ReadOnlyClient)
+      #expect((client as? any DNSControlClient) == nil)
+    }
+
     _ = await fixture.client.fetchStatistics(scope: .all)
 
     for api in [fixture.apiA, fixture.apiB] {

@@ -26,6 +26,8 @@ public class MockPiholeAPI: DNSControlClient {
 
   public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
   public private(set) var getRecentBlockedCallCount = 0
+  /// Arguments passed to the most recent `getRecentBlocked(forClientIp:interval:)` call.
+  public private(set) var getRecentBlockedLastArgs: (forClientIp: String?, interval: DateInterval)?
 
   public var getQuerySummaryStub: Result<QuerySummary, any Error> = .success(
     QuerySummary(totalQueries: 0, totalBlocked: 0)
@@ -102,6 +104,7 @@ public class MockPiholeAPI: DNSControlClient {
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     getRecentBlockedCallCount += 1
+    getRecentBlockedLastArgs = (forClientIp, interval)
     return try getRecentBlockedStub.get()
   }
 

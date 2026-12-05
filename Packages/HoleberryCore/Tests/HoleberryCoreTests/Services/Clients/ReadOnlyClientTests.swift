@@ -4,6 +4,8 @@ import Testing
 
 @testable import HoleberryCore
 
+private final class ReadOnlyClientTestError: Error {}
+
 @MainActor
 @Suite("ReadOnlyClient")
 struct ReadOnlyClientTests {
@@ -43,6 +45,10 @@ struct ReadOnlyClientTests {
     )
     await client.close()
 
+    let forwarded = try #require(mock.getRecentBlockedLastArgs)
+    #expect(forwarded.forClientIp == "192.168.1.50")
+    #expect(forwarded.interval == interval)
+
     #expect(mock.verifyCredentialCallCount == 1)
     #expect(mock.checkStatusCallCount == 1)
     #expect(mock.getQuerySummaryCallCount == 1)
@@ -55,5 +61,41 @@ struct ReadOnlyClientTests {
     #expect(mock.deleteDomainCallCount == 0)
     #expect(mock.getDomainCallCount == 0)
     #expect(mock.getDomainsCallCount == 0)
+  }
+
+  @Test func readOnlyClientPropagatesReadErrors() async {
+    let mock = MockPiholeAPI()
+    let client = ReadOnlyClient(mock)
+    let error = ReadOnlyClientTestError()
+    let interval = DateInterval(start: Date(timeIntervalSince1970: 1_700_000_000), duration: 60)
+
+    mock.verifyCredentialStub = .failure(error)
+    let verifyError = await #expect(throws: ReadOnlyClientTestError.self) {
+      try await client.verifyCredential()
+    }
+    #expect(verifyError === error)
+
+    mock.checkStatusStub = .failure(error)
+    let statusError = await #expect(throws: ReadOnlyClientTestError.self) {
+      _ = try await client.checkStatus()
+    }
+    #expect(statusError === error)
+
+    mock.getQuerySummaryStub = .failure(error)
+    let summaryError = await #expect(throws: ReadOnlyClientTestError.self) {
+      _ = try await client.getQuerySummary()
+    }
+    #expect(summaryError === error)
+
+    mock.getRecentBlockedStub = .failure(error)
+    let blockedError = await #expect(throws: ReadOnlyClientTestError.self) {
+      _ = try await client.getRecentBlocked(forClientIp: "192.168.1.50", interval: interval)
+    }
+    #expect(blockedError === error)
+
+    #expect(mock.verifyCredentialCallCount == 1)
+    #expect(mock.checkStatusCallCount == 1)
+    #expect(mock.getQuerySummaryCallCount == 1)
+    #expect(mock.getRecentBlockedCallCount == 1)
   }
 }

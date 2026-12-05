@@ -274,6 +274,41 @@ struct ServerLifecycleCoordinatorPersistentChangeTests {
     #expect(fireCount == 0)
   }
 
+  @Test func publicInitializerEditWhileChangesDisabledLeavesConfigurationUnchanged() throws {
+    let suite = TestDefaults.makeSuite()
+    let keychain = MockKeychainManager()
+    let server = ServerConfig(id: UUID(), label: "Old", url: "http://pihole.local", version: .v5)
+    Defaults[.servers(suite: suite)] = [server]
+    try keychain.saveCredential("old-secret", for: server.id)
+    let storage = makeTestConnectionStore(sharedData: suite, keychain: keychain)
+    var fireCount = 0
+    let registry = ServerRegistry()
+    let lifecycle = ServerLifecycleCoordinator(
+      registry: registry,
+      connections: storage,
+      tempUnblockStore: MockTempUnblockStore(),
+      allowsServerChanges: false,
+      persistentChangeHandler: { fireCount += 1 }
+    )
+    lifecycle.start()
+
+    let accepted = lifecycle.updateServer(
+      id: server.id,
+      label: "New",
+      icon: "house",
+      url: "http://changed.local",
+      credential: "new-secret"
+    )
+
+    #expect(accepted == false)
+    #expect(registry.servers.map(\.id) == [server.id])
+    #expect(registry.servers.first?.url == "http://pihole.local")
+    #expect(Defaults[.servers(suite: suite)].first?.label == "Old")
+    #expect(Defaults[.servers(suite: suite)].first?.icon == nil)
+    #expect(try keychain.readCredential(for: server.id) == "old-secret")
+    #expect(fireCount == 0)
+  }
+
   @Test func deleteWhileChangesDisabledLeavesServerAndCredential() throws {
     let suite = TestDefaults.makeSuite()
     let keychain = MockKeychainManager()
