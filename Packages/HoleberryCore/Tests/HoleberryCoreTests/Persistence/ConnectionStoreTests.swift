@@ -52,12 +52,21 @@ struct ConnectionStoreTests {
   }
 
   private func makeConfig(
-    id: UUID = UUID(), label: String? = nil, icon: String? = nil, url: String, version: ServerVersion,
+    id: UUID = UUID(),
+    label: String? = nil,
+    icon: String? = nil,
+    url: String,
+    version: ServerVersion,
     connectionRevision: UUID? = UUID()
   ) -> ServerConfig {
     ServerConfig(
-      id: id, label: label, icon: icon, url: url, version: version,
-      connectionRevision: connectionRevision)
+      id: id,
+      label: label,
+      icon: icon,
+      url: url,
+      version: version,
+      connectionRevision: connectionRevision
+    )
   }
 
   private func expectConfigEquals(_ actual: ServerConfig, _ expected: ServerConfig) {
@@ -382,8 +391,13 @@ struct ConnectionStoreTests {
     let serverID = try #require(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
     let revision = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
     let server = makeConfig(
-      id: serverID, label: "Legacy", icon: "star", url: "http://legacy.local/admin", version: .v5,
-      connectionRevision: revision)
+      id: serverID,
+      label: "Legacy",
+      icon: "star",
+      url: "http://legacy.local/admin",
+      version: .v5,
+      connectionRevision: revision
+    )
     let records = [
       TempUnblockRecord(
         domain: "Legacy.Example",
@@ -410,8 +424,8 @@ struct ConnectionStoreTests {
     let pinnedRecordJSON = Data(
       #"{"domain":"Legacy.Example","durationSeconds":3600,"pendingRemoval":true,"retryCount":2,"startDateUTC":721692800,"uuid":"legacy-token"}"#
         .utf8)
-    let seededServers = [String(decoding: pinnedServerJSON, as: UTF8.self)]
-    let seededRecords = [String(decoding: pinnedRecordJSON, as: UTF8.self)]
+    let seededServers = [String(bytes: pinnedServerJSON, encoding: .utf8)!]
+    let seededRecords = [String(bytes: pinnedRecordJSON, encoding: .utf8)!]
     setRawDefaultsValue(seededServers, for: serversKey)
     setRawDefaultsValue(seededRecords, for: recordsKey)
 

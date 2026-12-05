@@ -2,18 +2,18 @@ import Foundation
 import OSLog
 
 /// Pi-hole v6 API implementation using session-based auth (X-FTL-SID) and JSON REST endpoints.
-public final class PiholeV6Service: PiholeAPIProviding {
+final class PiholeV6Service: DNSControlClient {
   private static let blockedStatus = "GRAVITY"
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
   private static let queryLimit = 5000
 
   // MARK: - Identity & Config
-  public let id: UUID
-  public var label: String?
-  public var url: String
-  public var version: ServerVersion
-  public var isPasswordless: Bool {
+  let id: UUID
+  var label: String?
+  var url: String
+  var version: ServerVersion
+  var isPasswordless: Bool {
     get async { await authSession.isPasswordless }
   }
 
@@ -37,7 +37,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
   /// `urlSession` must be the same transport `authSession` uses: the auth
   /// session releases it on `close()`.  The production factory shares one
   /// session between both.
-  public init(
+  init(
     id: UUID,
     label: String?,
     url: String,
@@ -55,18 +55,18 @@ public final class PiholeV6Service: PiholeAPIProviding {
     self.authSession = authSession
   }
 
-  public func close() async {
+  func close() async {
     guard !isClosed else { return }
     isClosed = true
     // The v6 auth session owns transport release, including any late-login DELETE.
     await authSession.close()
   }
 
-  public func verifyCredential() async throws {
+  func verifyCredential() async throws {
     _ = try await checkStatus()
   }
 
-  public func checkStatus() async throws -> BlockingStatus {
+  func checkStatus() async throws -> BlockingStatus {
     let status: V6BlockingResponse = try await send(
       url: baseURL.appendingPathComponent("/api/dns/blocking"), context: "Blocking status")
 
@@ -76,7 +76,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     return .disabled(remainingSeconds: status.timer)
   }
 
-  public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
+  func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
     let body = V6SetBlockingBody(blocking: enabled, timer: enabled ? nil : duration)
     let (data, httpResponse) = try await authenticatedRequest(
       path: "/api/dns/blocking", method: .post, body: body
@@ -87,7 +87,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
   }
 
-  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
+  func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     let queriesURL = baseURL.appendingPathComponent("/api/queries")
     guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
       throw ServerError.unknown("Invalid base URL")
@@ -120,7 +120,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
 
   // MARK: - Summary
 
-  public func getQuerySummary() async throws -> QuerySummary {
+  func getQuerySummary() async throws -> QuerySummary {
     let response: V6SummaryResponse = try await send(
       url: baseURL.appendingPathComponent("/api/stats/summary"),
       context: "Query summary",
@@ -133,7 +133,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     )
   }
 
-  public func refreshBlocklists() async throws {
+  func refreshBlocklists() async throws {
     // The response body streams `pihole -g` output and only completes when
     // the gravity process exits, so this request can legitimately run for
     // minutes. 900s covers the longest realistic run.
@@ -147,7 +147,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
   }
 
   /// Adds an exact entry, classifying insert outcomes from the HTTP status and JSON response.
-  public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
+  func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
     let body = V6AddDomainBody(domain: try PiholeDomain.validatedIdentity(domain), comment: comment)
     let path = "/api/domains/\(listTypeName(for: list))/exact"
     let (data, httpResponse) = try await authenticatedRequest(
@@ -192,7 +192,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     return .added
   }
 
-  public func deleteDomain(_ domain: String, from list: DomainListType) async throws {
+  func deleteDomain(_ domain: String, from list: DomainListType) async throws {
     let url = try domainURL(domain, from: list)
     let (data, httpResponse) = try await authenticatedRequest(url: url, method: .delete)
 
@@ -203,14 +203,14 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
   }
 
-  public func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
+  func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
     // Server-side filter. `/exact` (not the read-only `/allow` and `/deny`
     // forms) lines up with v5's `?list=white|black`, which is exact-only too.
     let url = baseURL.appendingPathComponent("/api/domains/\(listTypeName(for: list))/exact")
     return try await getDomains(url: url)
   }
 
-  public func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
+  func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
     // Foundation converts Unicode DNS names to their ASCII (punycode) identity.
     let identity = try PiholeDomain.validatedIdentity(domain)
     let entries: [DomainEntry]

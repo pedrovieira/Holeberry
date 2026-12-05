@@ -77,17 +77,27 @@ struct PiholeDomainSafetyTests {
     #expect(try await service.addDomain("example.com", to: .allow, comment: comment) == .added)
   }
 
-  private func makeService(_ version: ServerVersion, session: MockURLSession) -> any PiholeAPIProviding {
+  private func makeService(_ version: ServerVersion, session: MockURLSession) -> any DNSControlClient {
     let url = URL(string: "http://test.local")!
     if version == .v5 {
       return PiholeV5Service(
-        id: UUID(), label: nil, url: url.absoluteString, version: .v5,
-        baseURL: url, session: session, apiToken: "test-token"
+        id: UUID(),
+        label: nil,
+        url: url.absoluteString,
+        version: .v5,
+        baseURL: url,
+        session: session,
+        apiToken: "test-token"
       )
     }
     return PiholeV6Service(
-      id: UUID(), label: nil, url: url.absoluteString, version: .v6,
-      baseURL: url, urlSession: session, authSession: MockAuthSessionProvider()
+      id: UUID(),
+      label: nil,
+      url: url.absoluteString,
+      version: .v6,
+      baseURL: url,
+      urlSession: session,
+      authSession: MockAuthSessionProvider()
     )
   }
 }

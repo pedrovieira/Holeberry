@@ -14,7 +14,7 @@ private struct StatisticsFixture {
   let connections: MockConnectionStore
   let apiA: MockPiholeAPI
   let apiB: MockPiholeAPI
-  let factory: MockPiholeClientFactory
+  let factory: MockDNSClientFactory
   let urlSessionFactory: MockURLSessionFactory
   let client: OnDemandQueryStatisticsClient
 
@@ -25,7 +25,7 @@ private struct StatisticsFixture {
     connections.servers = [serverA, serverB]
     let apiA = MockPiholeAPI(id: serverA.id, url: serverA.url, version: .v6)
     let apiB = MockPiholeAPI(id: serverB.id, url: serverB.url, version: .v6)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
     factory.buildClientHandler = { config in
       config.id == serverA.id ? apiA : apiB
     }
@@ -110,7 +110,7 @@ struct OnDemandQueryStatisticsClientTests {
     let connections = MockConnectionStore()
     connections.servers = [server]
     let api = MockPiholeAPI(id: server.id, url: server.url, version: .v6)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
     factory.buildClientStub = api
     let client = OnDemandQueryStatisticsClient(
       connections: connections,
@@ -120,7 +120,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     let batch = await client.fetchStatistics(scope: .all)
 
-    #expect(factory.buildClientLastCredential == "")
+    #expect(factory.buildClientLastCredential?.isEmpty == true)
     #expect(batch.results[server.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
 
@@ -139,7 +139,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(credentials[fixture.serverA.id] == "")
+    #expect(credentials[fixture.serverA.id]?.isEmpty == true)
     #expect(credentials[fixture.serverB.id] == "secret-b")
     #expect(batch.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
@@ -162,7 +162,7 @@ struct OnDemandQueryStatisticsClientTests {
     let urlSessionFactory = MockURLSessionFactory()
     let client = OnDemandQueryStatisticsClient(
       connections: connections,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       urlSessionFactory: urlSessionFactory
     )
 
@@ -246,5 +246,31 @@ struct OnDemandQueryStatisticsClientTests {
     _ = await fixture.client.fetchStatistics(scope: .all)
 
     #expect(fixture.factory.buildClientCallCount == 2, "the widget builds one bare client per server")
+  }
+
+  @Test func widgetClientUsesOnlyReadOnlyClients() async {
+    let fixture = StatisticsFixture()
+
+    let build = fixture.client.buildReadClients(for: [fixture.serverA, fixture.serverB])
+
+    #expect(build.failures.isEmpty)
+    #expect(build.clients.map { $0.id } == [fixture.serverA.id, fixture.serverB.id])
+    for (_, client) in build.clients {
+      #expect(client is DNSReadOnlyClient)
+      #expect((client as? any DNSControlClient) == nil)
+    }
+
+    _ = await fixture.client.fetchStatistics(scope: .all)
+
+    for api in [fixture.apiA, fixture.apiB] {
+      #expect(api.getQuerySummaryCallCount == 1)
+      #expect(api.closeCallCount == 1)
+      #expect(api.setBlockingCallCount == 0)
+      #expect(api.refreshBlocklistsCallCount == 0)
+      #expect(api.addDomainCallCount == 0)
+      #expect(api.deleteDomainCallCount == 0)
+      #expect(api.getDomainCallCount == 0)
+      #expect(api.getDomainsCallCount == 0)
+    }
   }
 }

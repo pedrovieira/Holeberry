@@ -14,7 +14,7 @@ private final class LifecycleChangeCount {
 private final class LifecycleSwapFixture {
   let storage: MockConnectionStore
   let tempStore: MockTempUnblockStore
-  let factory: MockPiholeClientFactory
+  let factory: MockDNSClientFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
   let changes: LifecycleChangeCount
@@ -30,7 +30,7 @@ private final class LifecycleSwapFixture {
     self.oldHost = oldHost
     let newHost = MockPiholeAPI(id: oldHost.id, label: "Home", url: "http://old.local", version: .v6)
     self.newHost = newHost
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
     self.factory = factory
     var builtInitialClient = false
     factory.buildClientHandler = { config in
@@ -73,7 +73,7 @@ private final class LifecyclePostedDomains: @unchecked Sendable {
 private final class LifecycleTimerSwapFixture {
   let storage: MockConnectionStore
   let tempStore: MockTempUnblockStore
-  let factory: MockPiholeClientFactory
+  let factory: MockDNSClientFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
   let expiryGate: CallGate
@@ -97,7 +97,7 @@ private final class LifecycleTimerSwapFixture {
     self.retryGate = retryGate
     let notificationCenter = NotificationCenter()
     self.notificationCenter = notificationCenter
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
     self.factory = factory
     var builtInitialClient = false
     factory.buildClientHandler = { config in

@@ -10,7 +10,7 @@ struct ClientBuilderTests {
   @Test("A failed build invalidates the session it created")
   func failedBuildInvalidatesSession() {
     let config = ServerConfig(url: "http://test.local", version: .v6)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
 
     let clientSession = MockURLSession()
     let clientSessionFactory = MockURLSessionFactory()
@@ -31,7 +31,7 @@ struct ClientBuilderTests {
     let urlSessionFactory = MockURLSessionFactory()
     urlSessionFactory.makeSessionHandler = { session }
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
 
     let client = try builder.buildClient(using: factory, config: config, credential: "x")
 
@@ -52,7 +52,7 @@ struct ClientBuilderTests {
     )
     let urlSessionFactory = MockURLSessionFactory()
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
 
     _ = try builder.buildClient(using: factory, config: config, credential: "x")
 
@@ -65,7 +65,7 @@ struct ClientBuilderTests {
     let config = ServerConfig(url: "https://pi.example:8443/admin", version: .v6)
     let urlSessionFactory = MockURLSessionFactory()
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
 
     _ = try builder.buildClient(using: factory, config: config, credential: "x")
     #expect(urlSessionFactory.lastHost == "pi.example")
@@ -87,7 +87,7 @@ struct ClientBuilderTests {
     let config = ServerConfig(url: "ftp://host", version: .v6)
     let urlSessionFactory = MockURLSessionFactory()
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
 
     _ = try? builder.buildClient(using: factory, config: config, credential: "x")
 

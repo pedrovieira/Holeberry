@@ -1,14 +1,14 @@
 import Foundation
 import HoleberryCore
 
-/// Configurable mock implementing `PiholeClientFactory` with stub injection and
+/// Configurable mock implementing `DNSClientFactory` with stub injection and
 /// call-count tracking. Without an explicit stub, `buildClient` returns a fresh
 /// `MockPiholeAPI`.
 @MainActor
-public final class MockPiholeClientFactory: PiholeClientFactory {
-  public var buildClientStub: (any PiholeAPIProviding)?
+public final class MockDNSClientFactory: DNSClientFactory {
+  package var buildClientStub: (any DNSControlClient)?
   /// Optional per-config handler; takes precedence over `buildClientStub`.
-  public var buildClientHandler: ((ServerConfig) throws -> (any PiholeAPIProviding))?
+  package var buildClientHandler: ((ServerConfig) throws -> (any DNSControlClient))?
   public var buildClientError: (any Error)?
   public private(set) var buildClientCallCount = 0
   public private(set) var buildClientLastConfig: ServerConfig?
@@ -17,11 +17,11 @@ public final class MockPiholeClientFactory: PiholeClientFactory {
 
   public init() {}
 
-  public func buildClient(
+  package func buildClient(
     config: ServerConfig,
     credential: String,
     session: any HTTPRequestable
-  ) throws -> any PiholeAPIProviding {
+  ) throws -> any DNSControlClient {
     buildClientCallCount += 1
     buildClientLastConfig = config
     buildClientLastCredential = credential

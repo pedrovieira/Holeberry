@@ -1,9 +1,9 @@
 import Foundation
 import HoleberryCore
 
-/// Configurable mock implementing `PiholeAPIProviding` with stub injection, call-count tracking, and failure injection.
+/// Configurable mock implementing `DNSControlClient` with stub injection, call-count tracking, and failure injection.
 @MainActor
-public class MockPiholeAPI: PiholeAPIProviding {
+public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
   public var label: String?
   public var url: String
@@ -26,6 +26,8 @@ public class MockPiholeAPI: PiholeAPIProviding {
 
   public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
   public private(set) var getRecentBlockedCallCount = 0
+  /// Arguments passed to the most recent `getRecentBlocked(forClientIp:interval:)` call.
+  public private(set) var getRecentBlockedLastArgs: (forClientIp: String?, interval: DateInterval)?
 
   public var getQuerySummaryStub: Result<QuerySummary, any Error> = .success(
     QuerySummary(totalQueries: 0, totalBlocked: 0)
@@ -102,6 +104,7 @@ public class MockPiholeAPI: PiholeAPIProviding {
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     getRecentBlockedCallCount += 1
+    getRecentBlockedLastArgs = (forClientIp, interval)
     return try getRecentBlockedStub.get()
   }
 

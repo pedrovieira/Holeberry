@@ -220,7 +220,9 @@ struct ContainerCLI {
   func v5Token(on service: ContainerService = .v5) async throws -> String {
     let output = try await run(
       service,
-      "sh", "-c", "grep -m1 '^WEBPASSWORD=' /etc/pihole/setupVars.conf"
+      "sh",
+      "-c",
+      "grep -m1 '^WEBPASSWORD=' /etc/pihole/setupVars.conf"
     )
     guard
       let line = output.split(whereSeparator: \.isNewline).first,

@@ -6,9 +6,9 @@ import Testing
 
 @MainActor
 @Suite("ServerLifecycleCoordinator certificate pinning")
-struct ServerLifecycleCoordinatorCertificateTests {
+struct ServerLifecycleCertificateTests {
   private let storage = MockConnectionStore()
-  private let clientFactory = MockPiholeClientFactory()
+  private let clientFactory = MockDNSClientFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
   private func makeStack(

@@ -256,8 +256,13 @@ struct DomainUnblockCoordinatorConcurrencyTests {
     server.entries["x.com"] = DomainEntry(id: 1, domain: "x.com", type: 0, comment: token)
     Defaults[.tempUnblocks(for: mock.id, suite: suite)] = [
       TempUnblockRecord(
-        domain: "x.com", uuid: token, startDateUTC: Date(), durationSeconds: 300,
-        pendingRemoval: true, retryCount: 2)
+        domain: "x.com",
+        uuid: token,
+        startDateUTC: Date(),
+        durationSeconds: 300,
+        pendingRemoval: true,
+        retryCount: 2
+      )
     ]
     var network: CheckedContinuation<[DomainEntry], any Error>?
     mock.getDomainsHandler = { _ in

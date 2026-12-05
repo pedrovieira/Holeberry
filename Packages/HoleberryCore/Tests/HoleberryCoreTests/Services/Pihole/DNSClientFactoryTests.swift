@@ -4,16 +4,16 @@ import Testing
 
 @testable import HoleberryCore
 
-@Suite("PiholeClientFactory")
+@Suite("DNSClientFactory")
 @MainActor
-struct PiholeClientFactoryTests {
+struct DNSClientFactoryTests {
   @Test("buildClient throws on an invalid URL instead of trapping")
   func buildClientThrowsOnBadURL() {
     #expect(URL(string: "") == nil)
     let config = ServerConfig(url: "", version: .v6)
 
     #expect(throws: ServerError.invalidServerURL) {
-      try ConcretePiholeClientFactory(authSessionFactory: MockAuthSessionFactory())
+      try ConcreteDNSClientFactory(authSessionFactory: MockAuthSessionFactory())
         .buildClient(config: config, credential: "x", session: MockURLSession())
     }
   }
@@ -23,7 +23,7 @@ struct PiholeClientFactoryTests {
     let config = ServerConfig(url: url, version: .v6)
 
     #expect(throws: ServerError.invalidServerURL) {
-      try ConcretePiholeClientFactory(authSessionFactory: MockAuthSessionFactory())
+      try ConcreteDNSClientFactory(authSessionFactory: MockAuthSessionFactory())
         .buildClient(config: config, credential: "x", session: MockURLSession())
     }
   }

@@ -683,7 +683,11 @@ struct PiholeIntegrationTests {
       SELECT EXISTS(SELECT 1 FROM gravity WHERE domain = 'gravity.holeberry.test');
       """
     let before = try await context.cli.run(
-      context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db", fixtureExists
+      context.container,
+      "pihole-FTL",
+      "sqlite3",
+      "/etc/pihole/gravity.db",
+      fixtureExists
     )
     try #require(before.trimmingCharacters(in: .whitespacesAndNewlines) == "1")
 
@@ -691,7 +695,10 @@ struct PiholeIntegrationTests {
       // Remove only the compiled fixture row. Its source adlist stays unchanged,
       // so a real gravity rebuild must import it again.
       let removed = try await context.cli.run(
-        context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db",
+        context.container,
+        "pihole-FTL",
+        "sqlite3",
+        "/etc/pihole/gravity.db",
         "DELETE FROM gravity WHERE domain = 'gravity.holeberry.test'; \(fixtureExists)"
       )
       try #require(removed.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
@@ -815,7 +822,7 @@ struct PiholeIntegrationTests {
 
   private func withWrongCredentialService(
     for context: IntegrationContext,
-    operation: (any PiholeAPIProviding) async throws -> Void
+    operation: (any DNSControlClient) async throws -> Void
   ) async throws {
     let suiteName = "com.holeberry.integration.wrong.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -832,7 +839,7 @@ struct PiholeIntegrationTests {
     }
     let config = ServerConfig(url: context.config.url, version: context.version)
 
-    let service = try ConcretePiholeClientFactory(
+    let service = try ConcreteDNSClientFactory(
       authSessionFactory: ConcreteAuthSessionFactory()
     ).buildClient(
       config: config,
@@ -865,7 +872,7 @@ struct PiholeIntegrationTests {
         serversSuite: defaults,
         keychain: keychain
       ),
-      clientFactory: ConcretePiholeClientFactory(
+      clientFactory: ConcreteDNSClientFactory(
         authSessionFactory: ConcreteAuthSessionFactory()
       ),
       urlSessionFactory: ConcreteURLSessionFactory(),

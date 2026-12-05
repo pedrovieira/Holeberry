@@ -27,10 +27,10 @@ struct ClientBuilder {
   /// keeps it, so a failed build must tear it down here or the orphaned session
   /// outlives the attempt.
   func buildClient(
-    using factory: any PiholeClientFactory,
+    using factory: any DNSClientFactory,
     config: ServerConfig,
     credential: String
-  ) throws -> any PiholeAPIProviding {
+  ) throws -> any DNSControlClient {
     let session = urlSessionFactory.makeSession(
       configuration: .ephemeral,
       host: host(for: config.url),

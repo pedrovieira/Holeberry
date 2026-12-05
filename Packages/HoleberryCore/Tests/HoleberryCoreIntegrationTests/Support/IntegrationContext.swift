@@ -64,7 +64,7 @@ struct IntegrationOperationFailure: Error, LocalizedError {
 final class IntegrationContext {
   let target: IntegrationTarget
   let config: ServerConfig
-  let service: any PiholeAPIProviding
+  let service: any DNSControlClient
   let connection: ServerConnection
   let unblocks: DomainUnblockCoordinator
   let defaults: UserDefaults
@@ -91,7 +91,7 @@ final class IntegrationContext {
   private init(
     target: IntegrationTarget,
     config: ServerConfig,
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     connection: ServerConnection,
     unblocks: DomainUnblockCoordinator,
     defaults: UserDefaults,
@@ -145,7 +145,7 @@ final class IntegrationContext {
     )
 
     do {
-      let service = try ConcretePiholeClientFactory(
+      let service = try ConcreteDNSClientFactory(
         authSessionFactory: ConcreteAuthSessionFactory()
       ).buildClient(
         config: config,

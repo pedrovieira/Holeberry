@@ -8,7 +8,7 @@ import Testing
 @Suite("ServerLifecycleCoordinator URL sessions")
 struct ServerLifecycleURLSessionTests {
   private let storage = MockConnectionStore()
-  private let clientFactory = MockPiholeClientFactory()
+  private let clientFactory = MockDNSClientFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
   @Test("loadServers targets only each server's own host")

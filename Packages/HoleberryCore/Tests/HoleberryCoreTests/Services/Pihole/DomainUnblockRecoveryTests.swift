@@ -9,7 +9,7 @@ import Testing
 @Suite("Domain unblock recovery")
 struct DomainUnblockRecoveryTests {
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     suite: UserDefaults,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in },
@@ -242,17 +242,27 @@ struct DomainUnblockRecoveryTests {
     withExtendedLifetime(coordinator) {}
   }
 
-  private func makeService(_ version: ServerVersion, session: MockURLSession) -> any PiholeAPIProviding {
+  private func makeService(_ version: ServerVersion, session: MockURLSession) -> any DNSControlClient {
     let url = URL(string: "http://test.local")!
     if version == .v5 {
       return PiholeV5Service(
-        id: UUID(), label: nil, url: url.absoluteString, version: .v5,
-        baseURL: url, session: session, apiToken: "test-token"
+        id: UUID(),
+        label: nil,
+        url: url.absoluteString,
+        version: .v5,
+        baseURL: url,
+        session: session,
+        apiToken: "test-token"
       )
     }
     return PiholeV6Service(
-      id: UUID(), label: nil, url: url.absoluteString, version: .v6,
-      baseURL: url, urlSession: session, authSession: MockAuthSessionProvider()
+      id: UUID(),
+      label: nil,
+      url: url.absoluteString,
+      version: .v6,
+      baseURL: url,
+      urlSession: session,
+      authSession: MockAuthSessionProvider()
     )
   }
 

@@ -12,7 +12,7 @@ struct DomainUnblockServiceTests {
     id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
   private let mockService2 = MockPiholeAPI(
     id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
-  private let mockClientFactory = MockPiholeClientFactory()
+  private let mockClientFactory = MockDNSClientFactory()
   private let storage = MockConnectionStore()
   private let tempStore = MockTempUnblockStore()
   private let sleepGate = CallGate()

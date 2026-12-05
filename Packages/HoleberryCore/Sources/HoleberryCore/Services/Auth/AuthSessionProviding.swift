@@ -7,7 +7,7 @@ import Foundation
 /// re-login for each session generation.  No proactive refresh is performed;
 /// Pi-hole v6 uses sliding-window sessions so every authenticated request is
 /// itself a refresh.
-public protocol AuthSessionProviding: Sendable {
+package protocol AuthSessionProviding: Sendable {
   /// True when the server reported no password is set (FTL EMPTYPASS): no
   /// session exists and requests run without a SID.  Stays readable after
   /// ``close()``.

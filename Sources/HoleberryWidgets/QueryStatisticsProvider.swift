@@ -39,11 +39,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     } catch {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
-    let client = OnDemandQueryStatisticsClient(
-      connections: connections,
-      clientFactory: ConcretePiholeClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
-      urlSessionFactory: ConcreteURLSessionFactory()
-    )
+    let client = OnDemandQueryStatisticsClient(connections: connections)
     let batch = await client.fetchStatistics(scope: scope)
     // observedAt is stamped inside the client before it closes the transports.
     logSummaryFailures(batch.results)

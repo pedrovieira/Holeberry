@@ -126,7 +126,9 @@ struct GravityCadenceSchedulerTests {
     trigger.outcome = [UUID(): .failed(.network("unreachable"))]
     var reported: [UUID: GravityUpdateOutcome] = [:]
     let scheduler = makeScheduler(
-      suite: suite, sleep: sleep, trigger: trigger,
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
       outcomes: { reported = $0 }
     )
 
@@ -191,7 +193,9 @@ struct GravityCadenceSchedulerTests {
     let trigger = TriggerStub()
     var reported = false
     let scheduler = makeScheduler(
-      suite: suite, sleep: sleep, trigger: trigger,
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
       outcomes: { _ in reported = true }
     )
 
@@ -217,7 +221,9 @@ struct GravityCadenceSchedulerTests {
     let trigger = TriggerStub()
     var reported = false
     let scheduler = makeScheduler(
-      suite: suite, sleep: sleep, trigger: trigger,
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
       outcomes: { _ in reported = true }
     )
 

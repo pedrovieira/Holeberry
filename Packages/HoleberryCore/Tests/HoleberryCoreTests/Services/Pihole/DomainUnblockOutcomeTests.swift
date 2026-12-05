@@ -9,7 +9,7 @@ import Testing
 @Suite("Domain unblock outcomes")
 struct DomainUnblockOutcomeTests {
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     suite: UserDefaults = TestDefaults.makeSuite(),
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
   ) -> DomainUnblockCoordinator {
@@ -36,7 +36,8 @@ struct DomainUnblockOutcomeTests {
     )
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
-      service: service, suite: suite,
+      service: service,
+      suite: suite,
       sleep: { _ in
         Issue.record("An existing entry must not start an expiry timer")
       })
@@ -57,7 +58,8 @@ struct DomainUnblockOutcomeTests {
     service.getDomainStub = .failure(ServerError.network("offline"))
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
-      service: service, suite: suite,
+      service: service,
+      suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
       })
@@ -84,16 +86,26 @@ struct DomainUnblockOutcomeTests {
   func internationalExistingEntry(version: ServerVersion) async throws {
     let session = MockURLSession()
     let baseURL = URL(string: "http://test.local")!
-    let service: any PiholeAPIProviding
+    let service: any DNSControlClient
     if version == .v5 {
       service = PiholeV5Service(
-        id: UUID(), label: nil, url: baseURL.absoluteString, version: .v5,
-        baseURL: baseURL, session: session, apiToken: "test-token"
+        id: UUID(),
+        label: nil,
+        url: baseURL.absoluteString,
+        version: .v5,
+        baseURL: baseURL,
+        session: session,
+        apiToken: "test-token"
       )
     } else {
       service = PiholeV6Service(
-        id: UUID(), label: nil, url: baseURL.absoluteString, version: .v6,
-        baseURL: baseURL, urlSession: session, authSession: MockAuthSessionProvider()
+        id: UUID(),
+        label: nil,
+        url: baseURL.absoluteString,
+        version: .v6,
+        baseURL: baseURL,
+        urlSession: session,
+        authSession: MockAuthSessionProvider()
       )
     }
     session.asyncHandler = { request in
@@ -127,8 +139,13 @@ struct DomainUnblockOutcomeTests {
   func v5ExistingConfigurationPreserved() async throws {
     let session = MockURLSession()
     let service = PiholeV5Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v5,
-      baseURL: URL(string: "http://test.local")!, session: session, apiToken: "test-token"
+      id: UUID(),
+      label: nil,
+      url: "http://test.local",
+      version: .v5,
+      baseURL: URL(string: "http://test.local")!,
+      session: session,
+      apiToken: "test-token"
     )
     let body = #"{"data":[{"id":1,"type":0,"domain":"example.com","enabled":0,"comment":"manual","groups":[2]}]}"#
     session.asyncHandler = { request in
@@ -152,8 +169,13 @@ struct DomainUnblockOutcomeTests {
   func v5ExternalDuplicateIsNotTracked() async throws {
     let session = MockURLSession()
     let service = PiholeV5Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v5,
-      baseURL: URL(string: "http://test.local")!, session: session, apiToken: "test-token"
+      id: UUID(),
+      label: nil,
+      url: "http://test.local",
+      version: .v5,
+      baseURL: URL(string: "http://test.local")!,
+      session: session,
+      apiToken: "test-token"
     )
     let bodies = [
       #"{"data":[]}"#,
@@ -167,7 +189,8 @@ struct DomainUnblockOutcomeTests {
     }
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
-      service: service, suite: suite,
+      service: service,
+      suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
       })
@@ -185,8 +208,13 @@ struct DomainUnblockOutcomeTests {
   func v6ExistingConfigurationPreserved(status: Int, duration: TimeInterval?) async throws {
     let session = MockURLSession()
     let service = PiholeV6Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v6,
-      baseURL: URL(string: "http://test.local")!, urlSession: session, authSession: MockAuthSessionProvider()
+      id: UUID(),
+      label: nil,
+      url: "http://test.local",
+      version: .v6,
+      baseURL: URL(string: "http://test.local")!,
+      urlSession: session,
+      authSession: MockAuthSessionProvider()
     )
     let duplicate: String
     if status == 201 {
@@ -202,8 +230,11 @@ struct DomainUnblockOutcomeTests {
         return (
           Data(duplicate.utf8),
           HTTPURLResponse(
-            url: request.url!, statusCode: status,
-            httpVersion: nil, headerFields: nil)!
+            url: request.url!,
+            statusCode: status,
+            httpVersion: nil,
+            headerFields: nil
+          )!
         )
       },
       { request in
@@ -214,8 +245,11 @@ struct DomainUnblockOutcomeTests {
         return (
           Data(body.utf8),
           HTTPURLResponse(
-            url: request.url!, statusCode: 200,
-            httpVersion: nil, headerFields: nil)!
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: nil
+          )!
         )
       }
     ]
@@ -235,8 +269,13 @@ struct DomainUnblockOutcomeTests {
   func v6UnknownExistingState(status: Int, body: String) async throws {
     let session = MockURLSession()
     let service = PiholeV6Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v6,
-      baseURL: URL(string: "http://test.local")!, urlSession: session, authSession: MockAuthSessionProvider()
+      id: UUID(),
+      label: nil,
+      url: "http://test.local",
+      version: .v6,
+      baseURL: URL(string: "http://test.local")!,
+      urlSession: session,
+      authSession: MockAuthSessionProvider()
     )
     session.handlers = [
       { request in
