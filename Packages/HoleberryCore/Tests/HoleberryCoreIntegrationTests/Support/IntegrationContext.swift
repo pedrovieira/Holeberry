@@ -157,7 +157,7 @@ final class IntegrationContext {
         serverID: config.id,
         connection: connection,
         store: ConcreteTempUnblockStore(suite: defaults),
-        policy: PiholeDomainUnblockPolicy(version: config.version)
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: config.version)
       )
       return IntegrationContext(
         target: target,

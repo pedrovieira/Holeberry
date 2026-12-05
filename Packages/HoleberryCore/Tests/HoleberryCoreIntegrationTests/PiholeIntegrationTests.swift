@@ -42,7 +42,7 @@ struct PiholeIntegrationTests {
       }
 
       if target.isPasswordless {
-        let passwordless = await context.service.isPasswordless
+        let passwordless = try await context.service.verifyCredential()
         #expect(passwordless == true, "an empty v6 password must be treated as password-less")
       } else {
         // A wrong credential must fail an authenticated mutation, and it must
@@ -70,7 +70,6 @@ struct PiholeIntegrationTests {
   func v5WrongTokenIsUnauthorized(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let wrongService = PiholeV5Service(
-        id: UUID(),
         baseURL: context.baseURL,
         session: context.session,
         apiToken: "definitely-wrong-token"
@@ -117,7 +116,6 @@ struct PiholeIntegrationTests {
   func v5VerifyCredentialRejectsWrongToken(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let wrongService = PiholeV5Service(
-        id: UUID(),
         baseURL: context.baseURL,
         session: context.session,
         apiToken: "definitely-wrong-token"
@@ -747,6 +745,7 @@ struct PiholeIntegrationTests {
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       tempUnblockStore: ConcreteTempUnblockStore(suite: defaults),
+      unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: true
     )
     lifecycle.start()

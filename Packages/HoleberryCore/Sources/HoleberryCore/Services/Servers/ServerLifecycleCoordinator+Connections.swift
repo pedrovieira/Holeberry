@@ -20,14 +20,15 @@ extension ServerLifecycleCoordinator {
       throw ServerError.invalidServerURL
     }
     let probe = try builder.buildClient(using: clientFactory, config: config, credential: credential)
+    let isPasswordless: Bool
     do {
-      try await probe.verifyCredential()
+      isPasswordless = try await probe.verifyCredential()
     } catch {
       await probe.close()
       throw error
     }
     await probe.close()
-    return await probe.isPasswordless
+    return isPasswordless
   }
 
   // MARK: - Helpers

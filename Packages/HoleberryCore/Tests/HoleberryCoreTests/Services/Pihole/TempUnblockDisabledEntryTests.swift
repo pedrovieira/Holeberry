@@ -19,7 +19,7 @@ struct TempUnblockDisabledEntryTests {
       serverID: mock.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
       retrySleep: { _ in },
       sleep: { _ in
         try await Task.sleep(for: .seconds(60))
@@ -54,7 +54,7 @@ struct TempUnblockDisabledEntryTests {
       serverID: mock.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
       retrySleep: { _ in },
       sleep: { _ in
         try await Task.sleep(for: .seconds(60))

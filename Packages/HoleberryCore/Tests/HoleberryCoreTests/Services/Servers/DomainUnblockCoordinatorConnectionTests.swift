@@ -44,7 +44,7 @@ struct DomainUnblockCoordinatorConnectionTests {
         serverID: oldClient.id,
         connection: connection,
         store: tempStore,
-        policy: PiholeDomainUnblockPolicy(version: oldClient.version),
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: oldClient.version),
         notificationCenter: notificationCenter,
         retrySleep: { _ in await retryGate.wait() },
         sleep: { _ in await expiryGate.wait() }

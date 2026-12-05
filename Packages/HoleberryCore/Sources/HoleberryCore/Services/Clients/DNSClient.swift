@@ -1,17 +1,17 @@
 import Foundation
 
-/// Read-only Pi-hole API operations: identity, status checks, query reads, and session teardown.
+/// Read-only Pi-hole API operations: status checks, query reads, and session teardown.
 @MainActor
 public protocol DNSReadClient: AnyObject, Sendable {
-  var id: UUID { get }
-  var isPasswordless: Bool { get async }
-
   // MARK: - Status & queries
 
   /// Proves the current credential is accepted and the server is reachable.
   /// Use it to check a new or changed credential; poll with `checkStatus()`.
   /// `checkStatus()` alone does not prove the credential: Pi-hole v5 before 5.18 answers it without one.
-  func verifyCredential() async throws
+  /// Returns `true` when the server accepts requests without a password (Pi-hole v5: empty API token;
+  /// v6: the login reply carries no session).
+  @discardableResult
+  func verifyCredential() async throws -> Bool
   func checkStatus() async throws -> BlockingStatus
   func getQuerySummary() async throws -> QuerySummary
   func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain]

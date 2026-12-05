@@ -30,12 +30,10 @@ struct DNSReadOnlyClientTests {
     mock.getRecentBlockedStub = .success([blocked])
     let client = DNSReadOnlyClient(mock)
 
-    #expect(client.id == mock.id)
-    #expect(await client.isPasswordless == mock.isPasswordless)
-
     let interval = DateInterval(start: blockedAt, duration: 60)
 
-    try await client.verifyCredential()
+    let passwordless = try await client.verifyCredential()
+    #expect(passwordless == mock.isPasswordless)
     #expect(try await client.checkStatus() == .disabled(remainingSeconds: 30))
     #expect(try await client.getQuerySummary() == QuerySummary(totalQueries: 12, totalBlocked: 5))
     #expect(

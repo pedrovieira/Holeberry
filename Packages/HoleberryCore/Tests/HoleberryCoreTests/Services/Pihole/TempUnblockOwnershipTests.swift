@@ -9,7 +9,7 @@ import Testing
 @Suite("Temporary unblock ownership")
 struct TempUnblockOwnershipTests {
   private func makeCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
     version: ServerVersion,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite(),
@@ -20,7 +20,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       notificationCenter: notificationCenter,
       retrySleep: { _ in },
       sleep: { _ in },
@@ -33,7 +33,7 @@ struct TempUnblockOwnershipTests {
   /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
     version: ServerVersion,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
@@ -44,7 +44,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       retrySleep: { _ in },
       sleep: sleeper.sleep,
       spawner: spawner

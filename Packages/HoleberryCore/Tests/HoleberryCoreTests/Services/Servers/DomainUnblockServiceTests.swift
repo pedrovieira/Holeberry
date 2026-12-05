@@ -29,7 +29,7 @@ struct DomainUnblockServiceTests {
         serverID: id,
         connection: connection,
         store: tempStore,
-        policy: PiholeDomainUnblockPolicy(version: version),
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
         retrySleep: { _ in },
         sleep: { _ in try await sleepGate.waitCancellable() }
       )
@@ -228,7 +228,7 @@ struct DomainUnblockServiceTests {
           serverID: service.id,
           connection: connection,
           store: store,
-          policy: PiholeDomainUnblockPolicy(version: service.version),
+          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: service.version),
           retrySleep: retrySleep,
           sleep: sleep
         ))
@@ -337,7 +337,7 @@ struct DomainUnblockServiceTests {
         serverID: busy.id,
         connection: busyConnection,
         store: store,
-        policy: PiholeDomainUnblockPolicy(version: busy.version)))
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: busy.version)))
     let configs = [
       ServerConfig(id: busy.id, url: busy.url, version: busy.version),
       ServerConfig(id: available.id, url: available.url, version: available.version)
@@ -361,7 +361,7 @@ struct DomainUnblockServiceTests {
             serverID: available.id,
             connection: availableConnection,
             store: store,
-            policy: PiholeDomainUnblockPolicy(version: available.version)))
+            policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: available.version)))
       ]
     )
     let duplicate = try await scopedService.unblock(domain: "example.com", duration: 60)

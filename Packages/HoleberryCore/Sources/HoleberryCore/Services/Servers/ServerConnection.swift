@@ -25,12 +25,6 @@ final class ServerConnection {
     self.wrapped = client
   }
 
-  var isPasswordless: Bool {
-    get async {
-      await withClient { await $0.isPasswordless }
-    }
-  }
-
   // MARK: - Connection
 
   /// Swaps the client for later calls; in-flight calls finish on the previous one,
@@ -83,7 +77,8 @@ final class ServerConnection {
 
   // MARK: - Passthrough methods
 
-  func verifyCredential() async throws {
+  @discardableResult
+  func verifyCredential() async throws -> Bool {
     try await withClient { try await $0.verifyCredential() }
   }
 

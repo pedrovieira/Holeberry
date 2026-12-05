@@ -81,14 +81,12 @@ struct PiholeDomainSafetyTests {
     let url = URL(string: "http://test.local")!
     if version == .v5 {
       return PiholeV5Service(
-        id: UUID(),
         baseURL: url,
         session: session,
         apiToken: "test-token"
       )
     }
     return PiholeV6Service(
-      id: UUID(),
       baseURL: url,
       urlSession: session,
       authSession: MockAuthSessionProvider()

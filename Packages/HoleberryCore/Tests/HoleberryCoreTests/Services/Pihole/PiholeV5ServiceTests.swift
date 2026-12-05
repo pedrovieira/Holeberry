@@ -19,7 +19,6 @@ final class PiholeV5ServiceTests {
 
   private func makeService() -> PiholeV5Service {
     PiholeV5Service(
-      id: UUID(),
       baseURL: v5BaseURL,
       session: mockSession,
       apiToken: "test-token"
@@ -182,7 +181,6 @@ final class PiholeV5ServiceTests {
   @Test("password-less instances work with an empty api token")
   func emptyApiTokenRequests() async throws {
     let passwordlessService = PiholeV5Service(
-      id: UUID(),
       baseURL: v5BaseURL,
       session: mockSession,
       apiToken: ""
@@ -192,11 +190,16 @@ final class PiholeV5ServiceTests {
         #expect(request.url?.query?.contains("auth=") == true, "empty token is sent as an empty auth param")
         let response = try #require(v5Response())
         return (Data(#"{"status":"enabled"}"#.utf8), response)
+      },
+      { request in
+        #expect(request.url?.query?.contains("getQueryTypes") == true)
+        let response = try #require(v5Response())
+        return (Data(#"{"querytypes":[]}"#.utf8), response)
       }
     ]
     let status = try await passwordlessService.checkStatus()
     #expect(status == .enabled)
-    #expect(await passwordlessService.isPasswordless == true)
+    #expect(try await passwordlessService.verifyCredential() == true)
   }
 
   // MARK: - verifyCredential
@@ -550,20 +553,21 @@ final class PiholeV5ServiceTests {
       }
     ]
     let service = makeService()
+    let serverID = UUID()
     let suite = TestDefaults.makeSuite()
     let connection = ServerConnection(client: service)
     let coordinator = DomainUnblockCoordinator(
-      serverID: service.id,
+      serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
       sleep: { _ in })
     coordinator.start()
 
     await #expect(throws: ServerError.server(200, "database is locked")) {
       try await coordinator.unblockDomain("example.com", duration: 60)
     }
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
     #expect(mockSession.requests.count == 3, "An add error triggers one ownership lookup")
   }
 
@@ -584,14 +588,15 @@ final class PiholeV5ServiceTests {
       { _ in (Data(#"{"success":true,"message":null}"#.utf8), try #require(v5Response())) }
     ]
     let service = makeService()
+    let serverID = UUID()
     let suite = TestDefaults.makeSuite()
     var releaseRetry = false
     let connection = ServerConnection(client: service)
     let coordinator = DomainUnblockCoordinator(
-      serverID: service.id,
+      serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
       sleep: { duration in
         if duration < 10 { return }
         await waitUntil { releaseRetry }
@@ -599,7 +604,7 @@ final class PiholeV5ServiceTests {
     coordinator.start()
     try await coordinator.unblockDomain("example.com", duration: 1)
 
-    let key = Defaults.Keys.tempUnblocks(for: service.id, suite: suite)
+    let key = Defaults.Keys.tempUnblocks(for: serverID, suite: suite)
     await waitUntil { Defaults[key].first?.pendingRemoval == true }
     #expect(Defaults[key].count == 1)
     #expect(Defaults[key].first?.retryCount == 1)

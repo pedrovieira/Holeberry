@@ -125,7 +125,7 @@ private final class LifecycleTimerSwapFixture {
           serverID: id,
           connection: connection,
           store: tempStore,
-          policy: PiholeDomainUnblockPolicy(version: version),
+          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
           notificationCenter: notificationCenter,
           retrySleep: { _ in await retryGate.wait() },
           sleep: { _ in await expiryGate.wait() }

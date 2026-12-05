@@ -8,12 +8,6 @@ final class PiholeV6Service: DNSControlClient {
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
   private static let queryLimit = 5000
 
-  // MARK: - Identity & Config
-  let id: UUID
-  var isPasswordless: Bool {
-    get async { await authSession.isPasswordless }
-  }
-
   // MARK: - API
   private var baseURL: URL
   private var urlSession: any HTTPRequestable
@@ -35,12 +29,10 @@ final class PiholeV6Service: DNSControlClient {
   /// session releases it on `close()`.  The production factory shares one
   /// session between both.
   init(
-    id: UUID,
     baseURL: URL,
     urlSession: any HTTPRequestable,
     authSession: any AuthSessionProviding
   ) {
-    self.id = id
     self.baseURL = baseURL
     self.urlSession = urlSession
     self.authSession = authSession
@@ -53,8 +45,10 @@ final class PiholeV6Service: DNSControlClient {
     await authSession.close()
   }
 
-  func verifyCredential() async throws {
+  @discardableResult
+  func verifyCredential() async throws -> Bool {
     _ = try await checkStatus()
+    return await authSession.isPasswordless
   }
 
   func checkStatus() async throws -> BlockingStatus {

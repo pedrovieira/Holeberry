@@ -59,7 +59,7 @@ struct DomainUnblockCoordinatorConcurrencyTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: PiholeDomainUnblockPolicy(version: service.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: service.version),
       retrySleep: { _ in },
       sleep: sleep
     )

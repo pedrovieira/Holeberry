@@ -23,7 +23,7 @@ struct ServerOperationExecutorTests {
         serverID: api.id,
         connection: connection,
         store: MockTempUnblockStore(),
-        policy: PiholeDomainUnblockPolicy(version: api.version))
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version))
     )
   }
 

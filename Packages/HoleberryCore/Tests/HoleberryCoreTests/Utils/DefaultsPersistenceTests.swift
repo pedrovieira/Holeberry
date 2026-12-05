@@ -86,6 +86,7 @@ struct DefaultsPersistenceTests {
       urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       tempUnblockStore: MockTempUnblockStore(),
+      unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: true
     )
     lifecycle.start()

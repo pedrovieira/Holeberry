@@ -38,7 +38,7 @@ struct DomainUnblockCoordinatorRevertTests {
   }
 
   private func makeCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
     version: ServerVersion,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
@@ -49,7 +49,7 @@ struct DomainUnblockCoordinatorRevertTests {
       serverID: service.id,
       connection: ServerConnection(client: service),
       store: store,
-      policy: PiholeDomainUnblockPolicy(version: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
       sleep: sleep
@@ -57,7 +57,7 @@ struct DomainUnblockCoordinatorRevertTests {
   }
 
   private func makeStartedCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
     version: ServerVersion,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
