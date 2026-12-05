@@ -11,31 +11,43 @@ struct GeckoSessionFileTests {
     let home = try makeProfile(supportDirName: "Pale Moon", files: ["sessionstore.js": json])
     defer { try? FileManager.default.removeItem(at: home) }
     let strategy = GeckoSessionStoreUrlFetchingStrategy(
-      browser: .firefox, supportDirName: "Pale Moon", category: "test",
-      sessionStoreFiles: ["sessionstore.js"], homeDirectory: home)
+      browser: .firefox,
+      supportDirName: "Pale Moon",
+      category: "test",
+      sessionStoreFiles: ["sessionstore.js"],
+      homeDirectory: home
+    )
     #expect(strategy.getCurrentURL() == URL(string: "https://pale.example/x"))
   }
 
   @Test("the first readable file in the list wins")
   func firstReadableFileWins() throws {
-    let a = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://a.example/"], selectedWindow: 1)
-    let b = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://b.example/"], selectedWindow: 1)
-    let home = try makeProfile(supportDirName: "Firefox", files: ["a.json": a, "b.json": b])
+    let firstSession = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://a.example/"], selectedWindow: 1)
+    let secondSession = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://b.example/"], selectedWindow: 1)
+    let home = try makeProfile(supportDirName: "Firefox", files: ["a.json": firstSession, "b.json": secondSession])
     defer { try? FileManager.default.removeItem(at: home) }
     let strategy = GeckoSessionStoreUrlFetchingStrategy(
-      browser: .firefox, supportDirName: "Firefox", category: "test",
-      sessionStoreFiles: ["a.json", "b.json"], homeDirectory: home)
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      sessionStoreFiles: ["a.json", "b.json"],
+      homeDirectory: home
+    )
     #expect(strategy.getCurrentURL() == URL(string: "https://a.example/"))
   }
 
   @Test("a later file is used when earlier files are missing")
   func laterFileUsedWhenEarlierMissing() throws {
-    let b = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://b.example/"], selectedWindow: 1)
-    let home = try makeProfile(supportDirName: "Firefox", files: ["b.json": b])
+    let secondSession = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://b.example/"], selectedWindow: 1)
+    let home = try makeProfile(supportDirName: "Firefox", files: ["b.json": secondSession])
     defer { try? FileManager.default.removeItem(at: home) }
     let strategy = GeckoSessionStoreUrlFetchingStrategy(
-      browser: .firefox, supportDirName: "Firefox", category: "test",
-      sessionStoreFiles: ["a.json", "b.json"], homeDirectory: home)
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      sessionStoreFiles: ["a.json", "b.json"],
+      homeDirectory: home
+    )
     #expect(strategy.getCurrentURL() == URL(string: "https://b.example/"))
   }
 
@@ -48,7 +60,11 @@ struct GeckoSessionFileTests {
     )
     defer { try? FileManager.default.removeItem(at: home) }
     let strategy = GeckoSessionStoreUrlFetchingStrategy(
-      browser: .firefox, supportDirName: "Firefox", category: "test", homeDirectory: home)
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home
+    )
     #expect(strategy.getCurrentURL() == URL(string: "https://fx.example/"))
   }
 
@@ -57,8 +73,12 @@ struct GeckoSessionFileTests {
     let home = try makeProfile(supportDirName: "Firefox", files: [:])
     defer { try? FileManager.default.removeItem(at: home) }
     let strategy = GeckoSessionStoreUrlFetchingStrategy(
-      browser: .firefox, supportDirName: "Firefox", category: "test",
-      sessionStoreFiles: ["sessionstore.json"], homeDirectory: home)
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      sessionStoreFiles: ["sessionstore.json"],
+      homeDirectory: home
+    )
     #expect(strategy.getCurrentURL() == nil)
   }
 

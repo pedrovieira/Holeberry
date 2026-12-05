@@ -558,7 +558,11 @@ struct PiholeIntegrationTests {
       SELECT EXISTS(SELECT 1 FROM gravity WHERE domain = 'gravity.holeberry.test');
       """
     let before = try await context.cli.run(
-      context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db", fixtureExists
+      context.container,
+      "pihole-FTL",
+      "sqlite3",
+      "/etc/pihole/gravity.db",
+      fixtureExists
     )
     try #require(before.trimmingCharacters(in: .whitespacesAndNewlines) == "1")
 
@@ -566,7 +570,10 @@ struct PiholeIntegrationTests {
       // Remove only the compiled fixture row. Its source adlist stays unchanged,
       // so a real gravity rebuild must import it again.
       let removed = try await context.cli.run(
-        context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db",
+        context.container,
+        "pihole-FTL",
+        "sqlite3",
+        "/etc/pihole/gravity.db",
         "DELETE FROM gravity WHERE domain = 'gravity.holeberry.test'; \(fixtureExists)"
       )
       try #require(removed.trimmingCharacters(in: .whitespacesAndNewlines) == "0")

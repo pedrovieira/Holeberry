@@ -12,8 +12,13 @@ struct PiholeV5DomainAddTests {
 
   private func makeService() -> PiholeV5Service {
     PiholeV5Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v5,
-      baseURL: URL(string: "http://test.local")!, session: session, apiToken: "test-token"
+      id: UUID(),
+      label: nil,
+      url: "http://test.local",
+      version: .v5,
+      baseURL: URL(string: "http://test.local")!,
+      session: session,
+      apiToken: "test-token"
     )
   }
 
@@ -21,8 +26,11 @@ struct PiholeV5DomainAddTests {
     (
       Data(body.utf8),
       HTTPURLResponse(
-        url: URL(string: "http://test.local")!, statusCode: 200,
-        httpVersion: nil, headerFields: nil)!
+        url: URL(string: "http://test.local")!,
+        statusCode: 200,
+        httpVersion: nil,
+        headerFields: nil
+      )!
     )
   }
 

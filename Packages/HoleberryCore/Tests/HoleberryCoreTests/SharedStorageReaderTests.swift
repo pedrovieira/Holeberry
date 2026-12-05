@@ -165,8 +165,12 @@ struct SharedStorageReaderTests {
   @Test func connectionReaderReadsSameServersAndCredentials() throws {
     let fixture = ReaderFixture()
     let server = ServerConfig(
-      label: "Shared", icon: "star", url: "http://shared.local", version: .v6,
-      connectionRevision: UUID())
+      label: "Shared",
+      icon: "star",
+      url: "http://shared.local",
+      version: .v6,
+      connectionRevision: UUID()
+    )
     Defaults[.servers(suite: fixture.sharedSuite)] = [server]
     Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] = SharedStorageValidation.currentVersion
     try fixture.keychain.saveCredential("shared-secret", for: server.id)

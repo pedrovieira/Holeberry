@@ -120,7 +120,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     let batch = await client.fetchStatistics(scope: .all)
 
-    #expect(factory.buildClientLastCredential == "")
+    #expect(factory.buildClientLastCredential?.isEmpty == true)
     #expect(batch.results[server.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }
 
@@ -139,7 +139,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 
-    #expect(credentials[fixture.serverA.id] == "")
+    #expect(credentials[fixture.serverA.id]?.isEmpty == true)
     #expect(credentials[fixture.serverB.id] == "secret-b")
     #expect(batch.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 0, totalBlocked: 0)))
   }

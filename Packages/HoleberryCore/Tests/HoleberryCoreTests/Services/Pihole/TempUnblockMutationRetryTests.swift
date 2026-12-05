@@ -88,7 +88,8 @@ struct TempUnblockMutationRetryTests {
     let suite = TestDefaults.makeSuite()
     let backoff = Backoff()
     let coordinator = makeCoordinator(
-      service: raw, suite: suite,
+      service: raw,
+      suite: suite,
       retrySleep: { duration in await backoff.record(duration) },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
 
@@ -98,6 +99,8 @@ struct TempUnblockMutationRetryTests {
     #expect(raw.getDomainCallCount == 3)
     #expect(raw.addDomainLastDomain == "example.com")
     #expect(backoff.durations == [.seconds(1), .seconds(2)])
+    // `?? nil` flattens `[String?].first` from `String??` to `String?`; it is not redundant.
+    // swiftlint:disable:next redundant_nil_coalescing
     let token = try #require(raw.addDomainComments.first ?? nil)
     #expect(token.hasPrefix("via holeberryapp.com / "))
     #expect(UUID(uuidString: String(token.dropFirst("via holeberryapp.com / ".count))) != nil)
@@ -150,7 +153,8 @@ struct TempUnblockMutationRetryTests {
     raw.addDomainStub = .failure(failure)
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
-      service: raw, suite: suite,
+      service: raw,
+      suite: suite,
       retrySleep: { _ in Issue.record("Nonretryable errors must not back off") },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
 
@@ -215,7 +219,8 @@ struct TempUnblockMutationRetryTests {
     let backoff = Backoff()
     let expiry = SleepGate()
     let coordinator = makeCoordinator(
-      service: raw, suite: suite,
+      service: raw,
+      suite: suite,
       retrySleep: { try await backoff.sleep($0) },
       sleep: { _ in try await expiry.wait() })
     // The restored record's expiry waits on the injected sleep until released.

@@ -497,7 +497,7 @@ struct ServerLifecycleCoordinatorTests {
     _ = makeStack()
 
     #expect(clientFactory.buildClientCallCount == 1, "service must be built so the UI can offer re-auth")
-    #expect(clientFactory.buildClientLastCredential == "", "an absent credential becomes an empty one")
+    #expect(clientFactory.buildClientLastCredential?.isEmpty == true, "an absent credential becomes an empty one")
   }
 
   @Test("loadServers builds a service with an empty credential when the read throws")
@@ -511,7 +511,7 @@ struct ServerLifecycleCoordinatorTests {
 
     #expect(clientFactory.buildClientCallCount == 1)
     #expect(
-      clientFactory.buildClientLastCredential == "",
+      clientFactory.buildClientLastCredential?.isEmpty == true,
       "an unreadable credential still yields a service so the UI can offer re-authentication")
   }
 

@@ -648,14 +648,14 @@ final class AuthV6SessionProviderTests {
     let operation = Self.makeOperation(session: mockSession)
 
     // A holds SID-1 while B's 401 refreshes the session to SID-2.
-    let a = Task { try await session.authorizedRequest(operation) }
+    let firstRequest = Task { try await session.authorizedRequest(operation) }
     await waitUntil { firstOperationGate.waitingCount == 1 }
-    let b = Task { try await session.authorizedRequest(operation) }
-    let bResult = try await b.value
-    #expect(bResult == "sid-2")
+    let secondRequest = Task { try await session.authorizedRequest(operation) }
+    let secondResult = try await secondRequest.value
+    #expect(secondResult == "sid-2")
 
     // C's 401 on SID-2 starts a second refresh, which stays in flight.
-    let c = Task { try await session.authorizedRequest(operation) }
+    let thirdRequest = Task { try await session.authorizedRequest(operation) }
     await waitUntil { refreshGate.waitingCount == 1 }
 
     // A's 401 arrives while that refresh is still in flight.
@@ -669,10 +669,10 @@ final class AuthV6SessionProviderTests {
       "joining an in-flight refresh must not start another login")
 
     refreshGate.releaseAll()
-    let aResult = try await a.value
-    let cResult = try await c.value
-    #expect(aResult == "sid-3", "A must retry with the SID from the joined refresh")
-    #expect(cResult == "sid-3")
+    let firstResult = try await firstRequest.value
+    let thirdResult = try await thirdRequest.value
+    #expect(firstResult == "sid-3", "A must retry with the SID from the joined refresh")
+    #expect(thirdResult == "sid-3")
     #expect(
       mockSession.requests.filter { $0.value(forHTTPHeaderField: "X-FTL-SID") == "sid-3" }.count == 2,
       "both retries must carry the newest SID")
@@ -1374,10 +1374,10 @@ final class AuthV6SessionProviderTests {
 
     async let first = session.authorizedRequest(Self.alwaysSucceed)
     async let second = session.authorizedRequest(Self.alwaysSucceed)
-    let (a, b) = try await (first, second)
+    let (firstResult, secondResult) = try await (first, second)
 
-    #expect(a == "test-sid")
-    #expect(b == "test-sid")
+    #expect(firstResult == "test-sid")
+    #expect(secondResult == "test-sid")
     #expect(mockSession.requests.count == 1, "Both callers should share a single login request")
   }
 }

@@ -330,7 +330,7 @@ final class PiholeV6ServiceTests {
         let data = Data(
           #"""
           {"domains":[{"id":1,"domain":"example.com","type":"allow","comment":""}],
-           "processed":{"success":[{"item":"example.com"}],"errors":[]}}
+          "processed":{"success":[{"item":"example.com"}],"errors":[]}}
           """#.utf8)
         return (data, response)
       }
@@ -417,8 +417,8 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"domains":[{"id":1,"domain":"dupe.com","type":"allow","comment":"manual"}],
-           "processed":{"success":[],"errors":[{"item":"dupe.com",
-           "error":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}]}}
+          "processed":{"success":[],"errors":[{"item":"dupe.com",
+          "error":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}]}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 201)))
       }
@@ -433,7 +433,7 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"error":{"key":"database_error","message":"Could not add to gravity database",
-           "hint":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}}
+          "hint":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 400)))
       }
@@ -448,7 +448,7 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"error":{"key":"database_error","message":"Could not add to gravity database",
-           "hint":"The item is already present"}}
+          "hint":"The item is already present"}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 400)))
       }
@@ -481,7 +481,7 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"domains":[],"processed":{"success":[],"errors":[{"item":"example.com",
-           "error":"attempt to write a readonly database"}]}}
+          "error":"attempt to write a readonly database"}]}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 201)))
       }
@@ -495,7 +495,7 @@ final class PiholeV6ServiceTests {
   func addDomainOther400() async throws {
     let body = #"""
       {"error":{"key":"database_error","message":"Could not add to gravity database",
-       "hint":"attempt to write a readonly database"}}
+      "hint":"attempt to write a readonly database"}}
       """#
     mockSession.handlers = [
       { _ in (Data(body.utf8), try #require(v6Response(statusCode: 400))) }
@@ -537,7 +537,7 @@ final class PiholeV6ServiceTests {
         #expect(request.httpMethod == "POST")
         let body = #"""
           {"domains":[{"id":1,"domain":"example.com","type":"allow","comment":"uuid"}],
-           "processed":{"success":[{"item":"example.com"}],"errors":[]}}
+          "processed":{"success":[{"item":"example.com"}],"errors":[]}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 201)))
       }
@@ -840,7 +840,7 @@ final class PiholeV6ServiceTests {
         let data = Data(
           #"""
           {"domains":[{"id":1,"domain":"example.com","type":"allow","comment":""}],
-           "processed":{"success":[{"item":"example.com"}],"errors":[]}}
+          "processed":{"success":[{"item":"example.com"}],"errors":[]}}
           """#.utf8)
         return (data, response)
       }
