@@ -20,10 +20,6 @@ final class PiholeV6ServiceTests {
   ) -> PiholeV6Service {
     let mockAuth = authSession ?? MockAuthSessionProvider()
     return PiholeV6Service(
-      id: UUID(),
-      label: "Test v6",
-      url: baseURL,
-      version: .v6,
       baseURL: URL(string: baseURL)!,
       urlSession: mockSession,
       authSession: mockAuth
@@ -112,12 +108,18 @@ final class PiholeV6ServiceTests {
         #expect(request.value(forHTTPHeaderField: "X-FTL-SID") == nil, "no session header for password-less servers")
         let response = try #require(v6Response())
         return (Data(#"{"blocking":"enabled"}"#.utf8), response)
+      },
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        #expect(request.value(forHTTPHeaderField: "X-FTL-SID") == nil, "no session header for password-less servers")
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"enabled"}"#.utf8), response)
       }
     ]
     let service = makeService(authSession: mockAuth)
     let status = try await service.checkStatus()
     #expect(status == .enabled)
-    #expect(await service.isPasswordless == true)
+    #expect(try await service.verifyCredential() == true)
   }
 
   @Test("attaches X-FTL-SID header for a real session")

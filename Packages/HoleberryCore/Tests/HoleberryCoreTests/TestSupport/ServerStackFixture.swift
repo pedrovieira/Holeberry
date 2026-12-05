@@ -25,6 +25,7 @@ func makeServerStack(
   certificateProbe: any CertificateProbing = MockCertificateProbe(),
   retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
   tempUnblockStore: any TempUnblockStoring = MockTempUnblockStore(),
+  unblockPolicyFactory: any DomainUnblockPolicyFactory = ConcreteDomainUnblockPolicyFactory(),
   allowsServerChanges: Bool = true,
   persistentChangeHandler: @escaping () -> Void = {},
   start: Bool = true
@@ -39,6 +40,7 @@ func makeServerStack(
     certificateProbe: certificateProbe,
     retrySleep: retrySleep,
     tempUnblockStore: tempUnblockStore,
+    unblockPolicyFactory: unblockPolicyFactory,
     allowsServerChanges: allowsServerChanges,
     persistentChangeHandler: persistentChangeHandler
   )

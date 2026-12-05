@@ -26,9 +26,9 @@ private final class LifecycleSwapFixture {
     self.storage = storage
     let tempStore = MockTempUnblockStore()
     self.tempStore = tempStore
-    let oldHost = MockPiholeAPI(label: "Home", url: "http://old.local", version: .v6)
+    let oldHost = MockPiholeAPI(url: "http://old.local", version: .v6)
     self.oldHost = oldHost
-    let newHost = MockPiholeAPI(id: oldHost.id, label: "Home", url: "http://old.local", version: .v6)
+    let newHost = MockPiholeAPI(id: oldHost.id, url: "http://old.local", version: .v6)
     self.newHost = newHost
     let factory = MockDNSClientFactory()
     self.factory = factory
@@ -38,7 +38,6 @@ private final class LifecycleSwapFixture {
         builtInitialClient = true
         return oldHost
       }
-      newHost.label = config.label
       newHost.url = config.url
       newHost.version = config.version
       return newHost
@@ -87,9 +86,9 @@ private final class LifecycleTimerSwapFixture {
     self.storage = storage
     let tempStore = MockTempUnblockStore()
     self.tempStore = tempStore
-    let oldHost = MockPiholeAPI(label: "Home", url: "http://old.local", version: .v6)
+    let oldHost = MockPiholeAPI(url: "http://old.local", version: .v6)
     self.oldHost = oldHost
-    let newHost = MockPiholeAPI(id: oldHost.id, label: "Home", url: "http://old.local", version: .v6)
+    let newHost = MockPiholeAPI(id: oldHost.id, url: "http://old.local", version: .v6)
     self.newHost = newHost
     let expiryGate = CallGate()
     self.expiryGate = expiryGate
@@ -105,7 +104,6 @@ private final class LifecycleTimerSwapFixture {
         builtInitialClient = true
         return oldHost
       }
-      newHost.label = config.label
       newHost.url = config.url
       newHost.version = config.version
       return newHost
@@ -121,16 +119,18 @@ private final class LifecycleTimerSwapFixture {
       start: false
     )
     self.stack = stack
-    stack.lifecycle.makeUnblockCoordinator = { [tempStore, notificationCenter, expiryGate, retryGate] id, connection in
-      DomainUnblockCoordinator(
-        serverID: id,
-        connection: connection,
-        store: tempStore,
-        notificationCenter: notificationCenter,
-        retrySleep: { _ in await retryGate.wait() },
-        sleep: { _ in await expiryGate.wait() }
-      )
-    }
+    stack.lifecycle.makeUnblockCoordinator =
+      { [tempStore, notificationCenter, expiryGate, retryGate] id, version, connection in
+        DomainUnblockCoordinator(
+          serverID: id,
+          connection: connection,
+          store: tempStore,
+          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+          notificationCenter: notificationCenter,
+          retrySleep: { _ in await retryGate.wait() },
+          sleep: { _ in await expiryGate.wait() }
+        )
+      }
     stack.lifecycle.start()
     stack.unblocks.start()
   }
@@ -183,7 +183,7 @@ struct ServerLifecycleConnectionSwapTests {
     #expect(updated == false)
     #expect(fixture.factory.buildClientCallCount == 2, "start plus the failed replacement build")
     #expect(fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection)
-    #expect(handle?.connection.version == .v6)
+    #expect(fixture.stack.registry.servers.first?.version == .v6)
     #expect(fixture.stack.registry.servers.first?.url == "http://old.local")
     #expect(fixture.stack.registry.servers.first?.connectionRevision == fixture.server.connectionRevision)
     #expect(fixture.storage.credentials[fixture.server.id] == "secret")
@@ -395,12 +395,11 @@ struct ServerLifecycleConnectionSwapTests {
     // per-build construction and conflate the call counts below.
     let firstProbe = fixture.newHost
     let secondProbe = MockPiholeAPI(
-      id: fixture.oldHost.id, label: "Home", url: "http://old.local", version: .v6)
+      id: fixture.oldHost.id, url: "http://old.local", version: .v6)
     var probeBuilds = 0
     fixture.factory.buildClientHandler = { config in
       probeBuilds += 1
       let probe = probeBuilds == 1 ? firstProbe : secondProbe
-      probe.label = config.label
       probe.url = config.url
       probe.version = config.version
       return probe

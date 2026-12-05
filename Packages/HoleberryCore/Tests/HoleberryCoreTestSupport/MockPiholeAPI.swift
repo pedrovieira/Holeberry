@@ -5,10 +5,9 @@ import HoleberryCore
 @MainActor
 public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
-  public var label: String?
   public var url: String
   public var version: ServerVersion
-  /// Simulated password-less state reported to the manager.
+  /// Simulated password-less state returned by `verifyCredential()`.
   public var isPasswordless = false
 
   public var checkStatusStub: Result<BlockingStatus, any Error> = .success(.enabled)
@@ -73,12 +72,10 @@ public class MockPiholeAPI: DNSControlClient {
 
   public init(
     id: UUID = UUID(),
-    label: String? = nil,
     url: String = "http://test.local",
     version: ServerVersion = .v6
   ) {
     self.id = id
-    self.label = label
     self.url = url
     self.version = version
   }
@@ -89,10 +86,15 @@ public class MockPiholeAPI: DNSControlClient {
     return try checkStatusStub.get()
   }
 
-  public func verifyCredential() async throws {
+  @discardableResult
+  public func verifyCredential() async throws -> Bool {
     verifyCredentialCallCount += 1
-    if let verifyCredentialHandler { return try await verifyCredentialHandler() }
+    if let verifyCredentialHandler {
+      try await verifyCredentialHandler()
+      return isPasswordless
+    }
     try verifyCredentialStub.get()
+    return isPasswordless
   }
 
   public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {

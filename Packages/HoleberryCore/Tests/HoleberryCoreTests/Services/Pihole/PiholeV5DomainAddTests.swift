@@ -12,10 +12,6 @@ struct PiholeV5DomainAddTests {
 
   private func makeService() -> PiholeV5Service {
     PiholeV5Service(
-      id: UUID(),
-      label: nil,
-      url: "http://test.local",
-      version: .v5,
       baseURL: URL(string: "http://test.local")!,
       session: session,
       apiToken: "test-token"
@@ -65,12 +61,14 @@ struct PiholeV5DomainAddTests {
   func unconfirmedAdd(body: String) async throws {
     session.handlers = [{ _ in reply(#"{"data":[]}"#) }, { _ in reply(body) }]
     let service = makeService()
+    let serverID = UUID()
     let suite = TestDefaults.makeSuite()
     let connection = ServerConnection(client: service)
     let coordinator = DomainUnblockCoordinator(
-      serverID: service.id,
+      serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
       sleep: { _ in
         Issue.record("An unconfirmed add must not start an expiry timer")
       })
@@ -81,7 +79,7 @@ struct PiholeV5DomainAddTests {
       guard case ServerError.decoding = error else { return false }
       return true
     }
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
     #expect(session.requests.count == 3, "The add error triggers one recovery lookup")
   }
 

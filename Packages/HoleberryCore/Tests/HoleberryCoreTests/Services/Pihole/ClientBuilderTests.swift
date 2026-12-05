@@ -35,7 +35,7 @@ struct ClientBuilderTests {
 
     let client = try builder.buildClient(using: factory, config: config, credential: "x")
 
-    #expect(client.id == config.id)
+    #expect(factory.buildClientLastConfig?.id == config.id)
     #expect(factory.buildClientLastSession as? MockURLSession === session)
     #expect(session.invalidateAndCancelCallCount == 0)
     #expect(urlSessionFactory.lastHost == "a.local")

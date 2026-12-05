@@ -42,29 +42,18 @@ extension DomainUnblockCoordinator {
     }
   }
 
-  enum RemovalOutcome {
-    case removed
-    case alreadyGone
-    case notOurs
-    case retry
-  }
-
   func attemptRemoval(_ record: TempUnblockRecord) async -> RemovalOutcome {
     do {
       return try await connection.withClient { client in
         guard let entry = try await client.getDomain(record.domain, from: .allow) else {
           return .alreadyGone
         }
-        if client.version == .v6, entry.comment != record.uuid { return .notOurs }
+        guard policy.isOwned(entry, by: record) else { return .notOurs }
         try await client.deleteDomain(record.domain, from: .allow)
         return .removed
       }
-    } catch ServerError.unknown, ServerError.invalidDomain {
-      return .alreadyGone
-    } catch ServerError.server(let code, _) where code == 404 {
-      return .alreadyGone
     } catch {
-      return .retry
+      return policy.removalOutcome(for: error)
     }
   }
 

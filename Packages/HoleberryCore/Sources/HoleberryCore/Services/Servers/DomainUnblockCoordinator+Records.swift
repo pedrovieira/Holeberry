@@ -9,36 +9,24 @@ extension DomainUnblockCoordinator {
     await acquireDomain(identity)
     defer { releaseDomain(identity) }
     try Task.checkCancellation()
-    let comment = duration == nil ? "via holeberryapp.com" : token
+    let comment = policy.comment(forToken: duration == nil ? nil : token)
     return try await connection.withClient { client in
       let outcome: DomainAddOutcome
       do {
         outcome = try await client.addDomain(identity, to: .allow, comment: comment)
       } catch {
-        // An insert may commit before its response is lost. This call's token
-        // stays stable across mutation retries, so that attempt can be adopted.
         guard let existing = try? await client.getDomain(identity, from: .allow) else { throw error }
-        if existing.comment == token, duration != nil {
-          return classifyExisting(
-            existing, key: identity, duration: duration, token: token, version: client.version)
+        guard
+          policy.shouldAdoptAfterFailedAdd(
+            error: error, existing: existing, token: token, temporary: duration != nil)
+        else {
+          throw error
         }
-        // Failed v6 inserts can use 400, a 201 with processed errors, or an
-        // unparseable reply. Resolve them from the row rather than hint text.
-        if client.version == .v6 {
-          switch error {
-          case ServerError.server(400, _), ServerError.server(201, _), ServerError.decoding:
-            return classifyExisting(
-              existing, key: identity, duration: duration, token: token, version: client.version)
-          default:
-            break
-          }
-        }
-        throw error
+        return classifyExisting(existing, key: identity, duration: duration, token: token)
       }
       guard outcome == .added else {
         let existing = try? await client.getDomain(identity, from: .allow)
-        return classifyExisting(
-          existing, key: identity, duration: duration, token: token, version: client.version)
+        return classifyExisting(existing, key: identity, duration: duration, token: token)
       }
       if let duration {
         startRecord(domain: identity, duration: duration, uuid: token)
@@ -49,39 +37,40 @@ extension DomainUnblockCoordinator {
 
   /// Classifies an existing allow entry as request recovery, renewal, promotion, or an unrelated entry.
   ///
+  /// The policy decides ownership from the entry's comment and the saved record.
   /// A comment matching this request's token recovers its earlier insert and returns `.added`,
   /// starting or resetting the temporary timer even if no local record was saved yet.
-  /// A later unblock has a new token: ownership is checked against the saved record's token instead.
-  /// On v6, the entry's comment must match that saved token; v5 relies on the local record alone.
+  /// A later unblock has a new token: the policy checks ownership against the saved record's token instead.
   /// A finite duration renews the saved record from now with the selected duration, retaining its token.
   /// A nil duration promotes it by cancelling local cleanup. Neither operation changes the server comment.
   /// Disabled entries always report `.alreadyPresent(enabled: false)` without changing local timers.
-  /// Missing entries, missing ownership records, or changed v6 comments report `.alreadyPresent`,
+  /// Missing entries, missing ownership records, or entries the policy does not own report `.alreadyPresent`,
   /// unless the current request's token matched and allowed recovery above.
   private func classifyExisting(
-    _ entry: DomainEntry?, key: String, duration: TimeInterval?, token: String, version: ServerVersion
+    _ entry: DomainEntry?, key: String, duration: TimeInterval?, token: String
   ) -> DomainUnblockOutcome {
     guard let entry else { return .alreadyPresent(enabled: nil) }
     if entry.enabled == false { return .alreadyPresent(enabled: false) }
-    if entry.comment == token, let duration {
+    let record = activeRecords.first { $0.domain == key }
+    switch policy.classifyExisting(entry, token: token, record: record, temporary: duration != nil) {
+    case .recover:
+      guard let duration else { return .alreadyPresent(enabled: entry.enabled) }
       if let record = activeRecords.first(where: { $0.domain == key && $0.uuid == token }) {
         renewRecord(record, duration: duration)
       } else {
         startRecord(domain: key, duration: duration, uuid: token)
       }
       return .added
-    }
-    if let record = activeRecords.first(where: { $0.domain == key }),
-      version == .v5 || entry.comment == record.uuid
-    {
-      if let duration {
-        renewRecord(record, duration: duration)
-        return .renewed
-      }
+    case .renew:
+      guard let record, let duration else { return .alreadyPresent(enabled: entry.enabled) }
+      renewRecord(record, duration: duration)
+      return .renewed
+    case .promote:
       cancelRecords(for: key)
       return .promoted
+    case .alreadyPresent(let enabled):
+      return .alreadyPresent(enabled: enabled)
     }
-    return .alreadyPresent(enabled: entry.enabled)
   }
 
   private func startRecord(domain: String, duration: TimeInterval, uuid: String) {
@@ -117,7 +106,7 @@ extension DomainUnblockCoordinator {
   func restoreFromStorage() -> [TempUnblockRecord] {
     storage.loadTemporaryUnblocks(for: serverID).map { record in
       TempUnblockRecord(
-        domain: PiholeDomain.identity(record.domain),
+        domain: policy.identity(for: record.domain),
         uuid: record.uuid,
         startDateUTC: record.startDateUTC,
         durationSeconds: record.durationSeconds,
@@ -142,7 +131,7 @@ extension DomainUnblockCoordinator {
     beginWork()
     defer { endWork() }
     let domains = try? await connection.withClient { try await $0.getDomains(from: .allow) }
-    let serverDomains = domains.map { Set($0.map { PiholeDomain.identity($0.domain) }) }
+    let serverDomains = domains.map { Set($0.map { policy.identity(for: $0.domain) }) }
     await withTaskGroup(of: Void.self) { group in
       for record in records {
         group.addTask {

@@ -9,6 +9,7 @@ final class DomainUnblockCoordinator {
   let serverID: UUID
   let connection: ServerConnection
   let storage: any TempUnblockStoring
+  let policy: any DomainUnblockPolicy
   let notificationCenter: NotificationCenter
   let backoffIntervals: [TimeInterval]
   let sleep: (TimeInterval) async throws -> Void
@@ -44,6 +45,7 @@ final class DomainUnblockCoordinator {
     serverID: UUID,
     connection: ServerConnection,
     store: any TempUnblockStoring,
+    policy: any DomainUnblockPolicy,
     notificationCenter: NotificationCenter = .default,
     backoffIntervals: [TimeInterval] = [10, 30, 120, 600],
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = {
@@ -56,6 +58,7 @@ final class DomainUnblockCoordinator {
     self.serverID = serverID
     self.connection = connection
     self.storage = store
+    self.policy = policy
     self.notificationCenter = notificationCenter
     self.backoffIntervals = backoffIntervals
     self.retrySleep = retrySleep
@@ -117,7 +120,7 @@ final class DomainUnblockCoordinator {
   func unblockDomain(_ domain: String, duration: TimeInterval?) async throws -> DomainUnblockOutcome {
     try Task.checkCancellation()
     guard !stopped else { throw CancellationError() }
-    let key = PiholeDomain.identity(domain)
+    let key = policy.identity(for: domain)
     // MainActor serializes this insertion, but calls can overlap across awaits.
     // Hold the key through retries and timer persistence: duplicates skip silently
     // (first request wins), while other domain keys can proceed.
@@ -128,9 +131,9 @@ final class DomainUnblockCoordinator {
       endWork()
     }
 
-    let identity = try PiholeDomain.validatedIdentity(domain)
+    let identity = try policy.validatedIdentity(for: domain)
     try Task.checkCancellation()
-    let token = "via holeberryapp.com / \(UUID().uuidString)"
+    let token = policy.makeToken()
     return try await withRetry(.destructive, sleep: retrySleep) {
       try await self.attemptUnblock(identity, duration: duration, token: token)
     }

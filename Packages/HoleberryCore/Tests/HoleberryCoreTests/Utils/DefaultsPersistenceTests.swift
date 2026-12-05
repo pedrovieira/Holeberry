@@ -88,6 +88,7 @@ struct DefaultsPersistenceTests {
       certificateProbe: MockCertificateProbe(),
       retrySleep: { _ in },
       tempUnblockStore: MockTempUnblockStore(),
+      unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: true
     )
     lifecycle.start()

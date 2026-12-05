@@ -38,7 +38,8 @@ struct DomainUnblockCoordinatorRevertTests {
   }
 
   private func makeCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
@@ -48,6 +49,7 @@ struct DomainUnblockCoordinatorRevertTests {
       serverID: service.id,
       connection: ServerConnection(client: service),
       store: store,
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
       sleep: sleep
@@ -55,7 +57,8 @@ struct DomainUnblockCoordinatorRevertTests {
   }
 
   private func makeStartedCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
@@ -63,6 +66,7 @@ struct DomainUnblockCoordinatorRevertTests {
   ) -> DomainUnblockCoordinator {
     let coordinator = makeCoordinator(
       service: service,
+      version: version,
       store: store,
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
@@ -111,6 +115,7 @@ struct DomainUnblockCoordinatorRevertTests {
 
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: mock.version,
       store: store,
       notificationCenter: center,
       sleep: { _ in await sleepGate.wait() })
@@ -138,7 +143,7 @@ struct DomainUnblockCoordinatorRevertTests {
     mock.getDomainHandler = { domain in
       DomainEntry(id: 1, domain: domain, type: 0, comment: "someone else", enabled: true)
     }
-    let coordinator = makeCoordinator(service: mock, store: store)
+    let coordinator = makeCoordinator(service: mock, version: mock.version, store: store)
 
     await coordinator.revertAndForget()
 
@@ -159,7 +164,7 @@ struct DomainUnblockCoordinatorRevertTests {
     mock.getDomainHandler = { [weak mock] domain in
       DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment, enabled: true)
     }
-    let coordinator = makeStartedCoordinator(service: mock, store: store)
+    let coordinator = makeStartedCoordinator(service: mock, version: mock.version, store: store)
     defer { addGate.releaseAll() }
 
     let unblock = Task { try await coordinator.unblockDomain("b.com", duration: 300) }
@@ -201,6 +206,7 @@ struct DomainUnblockCoordinatorRevertTests {
     mock.getDomainHandler = { entries[$0] }
     let coordinator = makeStartedCoordinator(
       service: mock,
+      version: mock.version,
       store: store,
       retrySleep: { _ in await retryGate.wait() })
     defer { retryGate.releaseAll() }
@@ -242,7 +248,7 @@ struct DomainUnblockCoordinatorRevertTests {
       await readGate.wait()
       return []
     }
-    let coordinator = makeStartedCoordinator(service: mock, store: store)
+    let coordinator = makeStartedCoordinator(service: mock, version: mock.version, store: store)
     defer { readGate.releaseAll() }
     await waitUntil { readGate.waitingCount == 1 }
 
@@ -284,7 +290,7 @@ struct DomainUnblockCoordinatorRevertTests {
     mock.deleteDomainHandler = { domain, _ in
       deletes[domain, default: 0] += 1
     }
-    let coordinator = makeCoordinator(service: mock, store: store)
+    let coordinator = makeCoordinator(service: mock, version: mock.version, store: store)
 
     await coordinator.revertAndForget()
 
@@ -301,7 +307,8 @@ struct DomainUnblockCoordinatorRevertTests {
     store.temporaryUnblocks[mock.id] = [record("offline.com", uuid: "uuid-offline")]
     mock.getDomainStub = .failure(ServerError.network("offline"))
     let sleepGate = CallGate()
-    let coordinator = makeCoordinator(service: mock, store: store, sleep: { _ in await sleepGate.wait() })
+    let coordinator = makeCoordinator(
+      service: mock, version: mock.version, store: store, sleep: { _ in await sleepGate.wait() })
     defer { sleepGate.releaseAll() }
 
     await coordinator.revertAndForget()

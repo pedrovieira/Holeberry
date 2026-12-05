@@ -11,13 +11,8 @@ final class DNSReadOnlyClient: DNSReadClient {
     self.client = client
   }
 
-  var id: UUID { client.id }
-  var version: ServerVersion { client.version }
-  var isPasswordless: Bool {
-    get async { await client.isPasswordless }
-  }
-
-  func verifyCredential() async throws {
+  @discardableResult
+  func verifyCredential() async throws -> Bool {
     try await client.verifyCredential()
   }
 

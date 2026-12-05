@@ -3,13 +3,6 @@ import OSLog
 
 /// Pi-hole v5 API implementation using static token auth and query-string endpoints.
 final class PiholeV5Service: DNSControlClient {
-  // MARK: - Identity & Config
-  let id: UUID
-  var label: String?
-  var url: String
-  var version: ServerVersion
-  var isPasswordless: Bool { apiToken.isEmpty }
-
   // MARK: - API
   private var baseURL: URL
   private var session: any HTTPRequestable
@@ -30,18 +23,10 @@ final class PiholeV5Service: DNSControlClient {
     blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason), kindLabel: "v5")
 
   init(
-    id: UUID,
-    label: String?,
-    url: String,
-    version: ServerVersion,
     baseURL: URL,
     session: any HTTPRequestable,
     apiToken: String
   ) {
-    self.id = id
-    self.label = label
-    self.url = url
-    self.version = version
     self.baseURL = baseURL
     self.session = session
     self.apiToken = apiToken
@@ -52,7 +37,8 @@ final class PiholeV5Service: DNSControlClient {
     session.invalidateAndCancel()
   }
 
-  func verifyCredential() async throws {
+  @discardableResult
+  func verifyCredential() async throws -> Bool {
     // One request is enough: `getQueryTypes` is auth-gated on every v5 web version,
     // while `status` is ungated before v5.18 and adds no auth proof.
     let response: V5CredentialProbeResponse = try await send(
@@ -65,6 +51,7 @@ final class PiholeV5Service: DNSControlClient {
     guard response.querytypes != nil else {
       throw ServerError.unexpectedResponse("missing querytypes key")
     }
+    return apiToken.isEmpty
   }
 
   func checkStatus() async throws -> BlockingStatus {

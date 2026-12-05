@@ -9,7 +9,8 @@ import Testing
 @Suite("Temporary unblock ownership")
 struct TempUnblockOwnershipTests {
   private func makeCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite(),
     notificationCenter: NotificationCenter = .default
@@ -19,6 +20,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       notificationCenter: notificationCenter,
       retrySleep: { _ in },
       sleep: { _ in },
@@ -31,7 +33,8 @@ struct TempUnblockOwnershipTests {
   /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
-    service: any DNSControlClient,
+    service: MockPiholeAPI,
+    version: ServerVersion,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
@@ -41,6 +44,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
       retrySleep: { _ in },
       sleep: sleeper.sleep,
       spawner: spawner
@@ -58,7 +62,7 @@ struct TempUnblockOwnershipTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .success(.alreadyPresent)
     mock.getDomainStub = .success(DomainEntry(id: 9, domain: "x.com", type: 0, comment: "user", enabled: true))
-    let coordinator = makeCoordinator(service: mock)
+    let coordinator = makeCoordinator(service: mock, version: .v6)
     let outcome = try await coordinator.unblockDomain(
       "x.com", duration: 300)
     #expect(outcome == .alreadyPresent(enabled: true))
@@ -70,7 +74,7 @@ struct TempUnblockOwnershipTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .success(.alreadyPresent)
     mock.getDomainStub = .success(DomainEntry(id: 9, domain: "x.com", type: 0, comment: "user", enabled: false))
-    let coordinator = makeCoordinator(service: mock)
+    let coordinator = makeCoordinator(service: mock, version: .v6)
     let outcome = try await coordinator.unblockDomain(
       "x.com", duration: 300)
     #expect(outcome == .alreadyPresent(enabled: false))
@@ -87,7 +91,7 @@ struct TempUnblockOwnershipTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(service: mock, version: .v6, sleeper: sleeper, suite: suite)
     let outcome = try await coordinator.unblockDomain(
       "x.com", duration: 300)
     #expect(outcome == .added)
@@ -105,7 +109,7 @@ struct TempUnblockOwnershipTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(service: mock, version: .v6, sleeper: sleeper, suite: suite)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 300)
     #expect(Defaults[.tempUnblocks(for: mock.id, suite: suite)].count == 1)
@@ -131,7 +135,7 @@ struct TempUnblockOwnershipTests {
     let suite = TestDefaults.makeSuite()
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
-    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
+    let coordinator = makeParkingCoordinator(service: mock, version: .v6, sleeper: sleeper, suite: suite)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 300)
 
@@ -153,7 +157,7 @@ struct TempUnblockOwnershipTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .failure(ServerError.server(400, #"{"error":{"key":"database_error"}}"#))
     mock.getDomainStub = .success(DomainEntry(id: 3, domain: "x.com", type: 0, comment: "user", enabled: true))
-    let coordinator = makeCoordinator(service: mock)
+    let coordinator = makeCoordinator(service: mock, version: .v6)
     #expect(
       try await coordinator.unblockDomain("x.com", duration: 60)
         == .alreadyPresent(enabled: true))
@@ -165,7 +169,7 @@ struct TempUnblockOwnershipTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .failure(ServerError.server(400, "database_error"))
     mock.getDomainStub = .success(nil)
-    let coordinator = makeCoordinator(service: mock)
+    let coordinator = makeCoordinator(service: mock, version: .v6)
     await #expect(throws: ServerError.server(400, "database_error")) {
       _ = try await coordinator.unblockDomain("x.com", duration: 60)
     }
@@ -190,7 +194,8 @@ struct TempUnblockOwnershipTests {
     defer { center.removeObserver(token) }
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite, notificationCenter: center)
+    let coordinator = makeCoordinator(
+      service: mock, version: .v6, spawner: tasks, suite: suite, notificationCenter: center)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
@@ -222,7 +227,8 @@ struct TempUnblockOwnershipTests {
     defer { center.removeObserver(token) }
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, notificationCenter: center)
+    let coordinator = makeCoordinator(
+      service: mock, version: .v6, spawner: tasks, notificationCenter: center)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
@@ -240,7 +246,7 @@ struct TempUnblockOwnershipTests {
 
     let suite = TestDefaults.makeSuite()
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v6, spawner: tasks, suite: suite)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
@@ -270,7 +276,8 @@ struct TempUnblockOwnershipTests {
     defer { center.removeObserver(token) }
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite, notificationCenter: center)
+    let coordinator = makeCoordinator(
+      service: mock, version: .v6, spawner: tasks, suite: suite, notificationCenter: center)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
@@ -295,7 +302,7 @@ struct TempUnblockOwnershipTests {
     ]
 
     let tasks = TrackingTaskSpawner()
-    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
+    let coordinator = makeCoordinator(service: mock, version: .v5, spawner: tasks, suite: suite)
 
     await tasks.waitUntilIdle()
     #expect(
