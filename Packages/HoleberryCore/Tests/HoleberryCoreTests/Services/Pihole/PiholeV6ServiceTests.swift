@@ -21,9 +21,6 @@ final class PiholeV6ServiceTests {
     let mockAuth = authSession ?? MockAuthSessionProvider()
     return PiholeV6Service(
       id: UUID(),
-      label: "Test v6",
-      url: baseURL,
-      version: .v6,
       baseURL: URL(string: baseURL)!,
       urlSession: mockSession,
       authSession: mockAuth

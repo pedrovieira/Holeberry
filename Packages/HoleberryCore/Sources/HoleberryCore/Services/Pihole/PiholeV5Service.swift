@@ -5,9 +5,6 @@ import OSLog
 final class PiholeV5Service: DNSControlClient {
   // MARK: - Identity & Config
   let id: UUID
-  var label: String?
-  var url: String
-  var version: ServerVersion
   var isPasswordless: Bool { apiToken.isEmpty }
 
   // MARK: - API
@@ -31,17 +28,11 @@ final class PiholeV5Service: DNSControlClient {
 
   init(
     id: UUID,
-    label: String?,
-    url: String,
-    version: ServerVersion,
     baseURL: URL,
     session: any HTTPRequestable,
     apiToken: String
   ) {
     self.id = id
-    self.label = label
-    self.url = url
-    self.version = version
     self.baseURL = baseURL
     self.session = session
     self.apiToken = apiToken

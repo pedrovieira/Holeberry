@@ -25,10 +25,6 @@ final class ServerConnection {
     self.wrapped = client
   }
 
-  var version: ServerVersion {
-    wrapped.version
-  }
-
   var isPasswordless: Bool {
     get async {
       await withClient { await $0.isPasswordless }

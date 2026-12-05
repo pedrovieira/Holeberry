@@ -606,7 +606,7 @@ struct ServerLifecycleCoordinatorTests {
     var replacement: (any DNSControlClient)?
     clientFactory.buildClientHandler = { config in
       #expect(storage.credentials[id] == "old-password", "build the replacement client before persisting")
-      let client = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
+      let client = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
       replacement = client
       return client
     }
@@ -807,7 +807,7 @@ struct ServerLifecycleCoordinatorTests {
       label: "Original", icon: "house", url: "http://test.com", version: .v6, connectionRevision: revision)
     storage.servers = [config]
     storage.credentials[config.id] = "old-password"
-    let original = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
+    let original = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
     clientFactory.buildClientStub = original
     var changes = 0
     let stack = makeServerStack(
@@ -1281,7 +1281,7 @@ struct ServerLifecycleCoordinatorTests {
     let storage = makeTestConnectionStore(sharedData: suite, keychain: keychain)
     let factory = MockDNSClientFactory()
     factory.buildClientHandler = { config in
-      MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
+      MockPiholeAPI(id: config.id, url: config.url, version: config.version)
     }
     let stack = makeServerStack(connections: storage, clientFactory: factory)
     let buildsBefore = factory.buildClientCallCount

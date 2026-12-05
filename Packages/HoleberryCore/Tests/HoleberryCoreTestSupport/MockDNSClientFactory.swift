@@ -35,6 +35,6 @@ public final class MockDNSClientFactory: DNSClientFactory {
     if let buildClientStub {
       return buildClientStub
     }
-    return MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
+    return MockPiholeAPI(id: config.id, url: config.url, version: config.version)
   }
 }

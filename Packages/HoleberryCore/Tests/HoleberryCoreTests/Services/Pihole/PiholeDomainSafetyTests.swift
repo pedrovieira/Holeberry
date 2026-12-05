@@ -82,9 +82,6 @@ struct PiholeDomainSafetyTests {
     if version == .v5 {
       return PiholeV5Service(
         id: UUID(),
-        label: nil,
-        url: url.absoluteString,
-        version: .v5,
         baseURL: url,
         session: session,
         apiToken: "test-token"
@@ -92,9 +89,6 @@ struct PiholeDomainSafetyTests {
     }
     return PiholeV6Service(
       id: UUID(),
-      label: nil,
-      url: url.absoluteString,
-      version: .v6,
       baseURL: url,
       urlSession: session,
       authSession: MockAuthSessionProvider()

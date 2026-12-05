@@ -8,9 +8,9 @@ import Testing
 @Suite("ServerOperator")
 struct ServerOperatorTests {
   private let serviceA = MockPiholeAPI(
-    id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
+    id: UUID(), url: "http://a.local", version: .v6)
   private let serviceB = MockPiholeAPI(
-    id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
+    id: UUID(), url: "http://b.local", version: .v6)
   private let factory = MockDNSClientFactory()
   private let storage = MockConnectionStore()
 

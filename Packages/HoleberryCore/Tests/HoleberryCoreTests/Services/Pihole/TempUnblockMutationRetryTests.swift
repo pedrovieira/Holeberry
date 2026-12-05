@@ -10,6 +10,7 @@ import Testing
 struct TempUnblockMutationRetryTests {
   private func makeCoordinator(
     service: any DNSControlClient,
+    version: ServerVersion,
     suite: UserDefaults = TestDefaults.makeSuite(),
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
@@ -19,6 +20,7 @@ struct TempUnblockMutationRetryTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: PiholeDomainUnblockPolicy(version: version),
       retrySleep: retrySleep,
       sleep: sleep
     )
@@ -89,6 +91,7 @@ struct TempUnblockMutationRetryTests {
     let backoff = Backoff()
     let coordinator = makeCoordinator(
       service: raw,
+      version: .v6,
       suite: suite,
       retrySleep: { duration in await backoff.record(duration) },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
@@ -123,7 +126,7 @@ struct TempUnblockMutationRetryTests {
       return committed
     }
     let coordinator = makeCoordinator(
-      service: raw, suite: suite, retrySleep: { _ in },
+      service: raw, version: .v6, suite: suite, retrySleep: { _ in },
       sleep: { _ in throw CancellationError() })
 
     #expect(try await coordinator.unblockDomain("Example.COM", duration: 300) == .added)
@@ -154,6 +157,7 @@ struct TempUnblockMutationRetryTests {
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
       service: raw,
+      version: .v6,
       suite: suite,
       retrySleep: { _ in Issue.record("Nonretryable errors must not back off") },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
@@ -171,7 +175,7 @@ struct TempUnblockMutationRetryTests {
     let suite = TestDefaults.makeSuite()
     let backoff = Backoff()
     let coordinator = makeCoordinator(
-      service: raw, suite: suite, retrySleep: { try await backoff.sleep($0) },
+      service: raw, version: .v6, suite: suite, retrySleep: { try await backoff.sleep($0) },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
     let unblock = Task { try await coordinator.unblockDomain("example.com", duration: 300) }
     await waitUntil { backoff.continuation != nil }
@@ -193,7 +197,7 @@ struct TempUnblockMutationRetryTests {
     raw.addDomainStub = .failure(ServerError.network("offline"))
     let backoff = Backoff()
     let coordinator = makeCoordinator(
-      service: raw, retrySleep: { try await backoff.sleepIgnoringCancellation($0) })
+      service: raw, version: .v6, retrySleep: { try await backoff.sleepIgnoringCancellation($0) })
     let unblock = Task { try await coordinator.unblockDomain("example.com", duration: nil) }
     await waitUntil { backoff.continuation != nil }
     unblock.cancel()
@@ -220,6 +224,7 @@ struct TempUnblockMutationRetryTests {
     let expiry = SleepGate()
     let coordinator = makeCoordinator(
       service: raw,
+      version: .v6,
       suite: suite,
       retrySleep: { try await backoff.sleep($0) },
       sleep: { _ in try await expiry.wait() })
@@ -250,7 +255,9 @@ struct TempUnblockMutationRetryTests {
     let failure = ServerError.network("offline")
     raw.addDomainStub = .failure(failure)
     _ = makeCoordinator(
-      service: raw, retrySleep: { _ in Issue.record("General adds must not use managed retries") })
+      service: raw,
+      version: .v6,
+      retrySleep: { _ in Issue.record("General adds must not use managed retries") })
 
     await #expect(throws: failure) { try await raw.addDomain("example.com", to: .allow, comment: "manual") }
     #expect(raw.addDomainCallCount == 1)

@@ -10,6 +10,7 @@ import Testing
 struct DomainUnblockRecoveryTests {
   private func makeCoordinator(
     service: any DNSControlClient,
+    version: ServerVersion,
     suite: UserDefaults,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in },
@@ -21,6 +22,7 @@ struct DomainUnblockRecoveryTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: PiholeDomainUnblockPolicy(version: version),
       retrySleep: retrySleep,
       sleep: sleep,
       spawner: spawner,
@@ -81,7 +83,7 @@ struct DomainUnblockRecoveryTests {
     }
     let tasks = TrackingTaskSpawner()
     let coordinator = makeCoordinator(
-      service: service, suite: suite, retrySleep: { _ in },
+      service: service, version: version, suite: suite, retrySleep: { _ in },
       sleep: { remaining in
         expiryDelay = remaining
         await withCheckedContinuation { expire = $0 }
@@ -140,7 +142,7 @@ struct DomainUnblockRecoveryTests {
     defer { sleeper.cancelAll() }
     let tasks = TrackingTaskSpawner()
     let coordinator = makeCoordinator(
-      service: service, suite: suite, retrySleep: { _ in },
+      service: service, version: version, suite: suite, retrySleep: { _ in },
       sleep: { try await sleeper.sleep($0) },
       spawner: tasks)
     let outcome = try await coordinator.unblockDomain("Example.COM", duration: 300)
@@ -171,7 +173,7 @@ struct DomainUnblockRecoveryTests {
     }
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
-      service: mock, suite: suite, retrySleep: { _ in },
+      service: mock, version: .v6, suite: suite, retrySleep: { _ in },
       sleep: { _ in
         Issue.record("An unsuccessful recovery must not create an expiry timer")
       })
@@ -192,7 +194,7 @@ struct DomainUnblockRecoveryTests {
     let sleeper = SleepRecorder()
     defer { sleeper.cancelAll() }
     let coordinator = makeCoordinator(
-      service: mock, suite: suite, retrySleep: { _ in },
+      service: mock, version: .v6, suite: suite, retrySleep: { _ in },
       sleep: { try await sleeper.sleep($0) })
     #expect(try await coordinator.unblockDomain("example.com", duration: 300) == .added)
     #expect(mock.getDomainCallCount == 0)
@@ -229,7 +231,7 @@ struct DomainUnblockRecoveryTests {
     ]
     let tasks = TrackingTaskSpawner()
     let coordinator = makeCoordinator(
-      service: service, suite: suite, retrySleep: { _ in },
+      service: service, version: version, suite: suite, retrySleep: { _ in },
       sleep: { remaining in
         delay = remaining
       },
@@ -247,9 +249,6 @@ struct DomainUnblockRecoveryTests {
     if version == .v5 {
       return PiholeV5Service(
         id: UUID(),
-        label: nil,
-        url: url.absoluteString,
-        version: .v5,
         baseURL: url,
         session: session,
         apiToken: "test-token"
@@ -257,9 +256,6 @@ struct DomainUnblockRecoveryTests {
     }
     return PiholeV6Service(
       id: UUID(),
-      label: nil,
-      url: url.absoluteString,
-      version: .v6,
       baseURL: url,
       urlSession: session,
       authSession: MockAuthSessionProvider()

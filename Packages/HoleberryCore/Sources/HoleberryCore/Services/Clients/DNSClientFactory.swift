@@ -34,9 +34,6 @@ struct ConcreteDNSClientFactory: DNSClientFactory {
       )
       return PiholeV6Service(
         id: config.id,
-        label: config.label,
-        url: config.url,
-        version: config.version,
         baseURL: url,
         urlSession: session,
         authSession: authSession
@@ -44,9 +41,6 @@ struct ConcreteDNSClientFactory: DNSClientFactory {
     case .v5:
       return PiholeV5Service(
         id: config.id,
-        label: config.label,
-        url: config.url,
-        version: config.version,
         baseURL: url,
         session: session,
         apiToken: credential

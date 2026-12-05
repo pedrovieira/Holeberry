@@ -23,7 +23,7 @@ struct DNSReadOnlyClientTests {
       count: 4,
       fromClientIp: "192.168.1.50"
     )
-    let mock = MockPiholeAPI(label: "Read only", url: "https://ro.local", version: .v5)
+    let mock = MockPiholeAPI(url: "https://ro.local", version: .v5)
     mock.isPasswordless = true
     mock.checkStatusStub = .success(.disabled(remainingSeconds: 30))
     mock.getQuerySummaryStub = .success(QuerySummary(totalQueries: 12, totalBlocked: 5))
@@ -31,7 +31,6 @@ struct DNSReadOnlyClientTests {
     let client = DNSReadOnlyClient(mock)
 
     #expect(client.id == mock.id)
-    #expect(client.version == mock.version)
     #expect(await client.isPasswordless == mock.isPasswordless)
 
     let interval = DateInterval(start: blockedAt, duration: 60)

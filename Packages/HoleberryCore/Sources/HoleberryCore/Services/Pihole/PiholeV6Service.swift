@@ -10,9 +10,6 @@ final class PiholeV6Service: DNSControlClient {
 
   // MARK: - Identity & Config
   let id: UUID
-  var label: String?
-  var url: String
-  var version: ServerVersion
   var isPasswordless: Bool {
     get async { await authSession.isPasswordless }
   }
@@ -39,17 +36,11 @@ final class PiholeV6Service: DNSControlClient {
   /// session between both.
   init(
     id: UUID,
-    label: String?,
-    url: String,
-    version: ServerVersion,
     baseURL: URL,
     urlSession: any HTTPRequestable,
     authSession: any AuthSessionProviding
   ) {
     self.id = id
-    self.label = label
-    self.url = url
-    self.version = version
     self.baseURL = baseURL
     self.urlSession = urlSession
     self.authSession = authSession

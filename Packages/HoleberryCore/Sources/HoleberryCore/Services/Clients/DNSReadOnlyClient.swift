@@ -12,7 +12,6 @@ final class DNSReadOnlyClient: DNSReadClient {
   }
 
   var id: UUID { client.id }
-  var version: ServerVersion { client.version }
   var isPasswordless: Bool {
     get async { await client.isPasswordless }
   }
