@@ -243,7 +243,11 @@ struct DomainUnblockServiceTests {
     let registry: ServerRegistry
   }
 
-  @Test("The manager guard spans managed retry and persistence, then releases", arguments: Completion.allCases)
+  @Test(
+    "The manager guard spans managed retry and persistence, then releases",
+    .timeLimit(.minutes(1)),
+    arguments: Completion.allCases
+  )
   func guardDuringManagedRetry(completion: Completion) async throws {
     let raw = MockPiholeAPI()
     let store = MockTempUnblockStore()
