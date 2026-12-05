@@ -224,13 +224,13 @@ extension ServerLifecycleCoordinator {
   /// A URL edit returns before the network probe finishes, so the trust
   /// decision cannot block the synchronous update path. The old decision is
   /// already cleared.
-  func schedulePinRefresh(for id: UUID, probeURL: URL, storedURL: String) {
+  func schedulePinRefresh(for id: UUID, probeURL: URL, storedURL: String, generation: Int) {
     Task { [weak self] in
-      await self?.refreshPin(for: id, probeURL: probeURL, storedURL: storedURL)
+      await self?.refreshPin(for: id, probeURL: probeURL, storedURL: storedURL, generation: generation)
     }
   }
 
-  private func refreshPin(for id: UUID, probeURL: URL, storedURL: String) async {
+  private func refreshPin(for id: UUID, probeURL: URL, storedURL: String, generation: Int) async {
     guard !isShuttingDown else { return }
     let trust: ServerTrust?
     do {
@@ -244,19 +244,21 @@ extension ServerLifecycleCoordinator {
       return
     }
     guard let trust else { return }
-    persistTrust(trust, for: id, expectedURL: storedURL)
+    persistTrust(trust, for: id, expectedURL: storedURL, generation: generation)
   }
 
   /// Stores a probed trust decision through the normal write path so the client
   /// is rebuilt. Only fills an empty decision: a late probe never replaces one
-  /// saved after it started. Returns false when the server changed, disappeared,
-  /// or already has a decision.
+  /// saved after it started, and a probe superseded by a URL edit never writes.
+  /// Returns false when the server changed, disappeared, or already has a
+  /// decision.
   @discardableResult
-  func persistTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool {
+  func persistTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String, generation: Int) -> Bool {
     guard !isShuttingDown,
       let current = registry.servers.first(where: { $0.id == id }),
       current.url == expectedURL,
-      current.trust == nil
+      current.trust == nil,
+      trustGeneration(for: id) == generation
     else {
       return false
     }

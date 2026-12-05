@@ -364,6 +364,164 @@ struct ServerLifecycleCertificateTests {
     #expect(storage.servers.first?.trust == .pinned(sha256: "y-pin"))
   }
 
+  @Test("an older probe cannot fill trust when the URL returns to its value")
+  func supersededProbeIsNotSavedWhenURLReturnsToSameValue() async {
+    let original = ServerConfig(label: "Test", url: "https://b.local", version: .v6)
+    storage.servers = [original]
+    let firstProbeGate = CallGate()
+    let newestProbeGate = CallGate()
+    let aProbeCount = LockedCounter()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { url in
+      guard url.host == "a.local" else { return "b-pin" }
+      if aProbeCount.next() == 1 {
+        await firstProbeGate.wait()
+        return "x-pin"
+      }
+      await newestProbeGate.wait()
+      return "y-pin"
+    }
+    let stack = makeStack(certificateProbe: probe)
+
+    // Start probe P1 for A from a URL edit B → A, and hold it.
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: nil,
+        url: "https://a.local",
+        credential: nil
+      ))
+    await waitUntil { firstProbeGate.waitingCount == 1 }
+
+    // Edit A → B → A while P1 is in flight: P2 (B) and P3 (A) start.
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: nil,
+        url: "https://b.local",
+        credential: nil
+      ))
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: nil,
+        url: "https://a.local",
+        credential: nil
+      ))
+    await waitUntil { newestProbeGate.waitingCount == 1 }
+
+    // P1 finishes first: its URL matches again, but its generation is stale.
+    firstProbeGate.releaseAll()
+    await settle()
+
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+
+    // The newest probe for A still fills the decision.
+    newestProbeGate.releaseAll()
+    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "y-pin") }
+    #expect(storage.servers.first?.trust == .pinned(sha256: "y-pin"))
+  }
+
+  @Test("an older legacy probe cannot fill trust when the URL returns to its value")
+  func supersededLegacyProbeIsNotSavedWhenURLReturnsToSameValue() async {
+    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
+    storage.servers = [original]
+    let launchProbeGate = CallGate()
+    let editProbeGate = CallGate()
+    let aProbeCount = LockedCounter()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { url in
+      guard url.host == "a.local" else { return "b-pin" }
+      if aProbeCount.next() == 1 {
+        await launchProbeGate.wait()
+        return "x-pin"
+      }
+      await editProbeGate.wait()
+      return "y-pin"
+    }
+    let stack = makeStack(certificateProbe: probe)
+
+    // The launch probe starts first and is held.
+    let pinning = Task { await stack.lifecycle.pinLegacyServers() }
+    await waitUntil { launchProbeGate.waitingCount == 1 }
+
+    // Edit A → B → A while the launch probe is in flight.
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: nil,
+        url: "https://b.local",
+        credential: nil
+      ))
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: nil,
+        url: "https://a.local",
+        credential: nil
+      ))
+    await waitUntil { editProbeGate.waitingCount == 1 }
+
+    // The launch probe finishes first, but its generation is stale.
+    launchProbeGate.releaseAll()
+    await pinning.value
+
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+
+    // The edit's probe still fills the decision.
+    editProbeGate.releaseAll()
+    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "y-pin") }
+    #expect(storage.servers.first?.trust == .pinned(sha256: "y-pin"))
+  }
+
+  @Test("a metadata-only edit keeps the probe generation")
+  func metadataOnlyEditDoesNotInvalidateProbe() async {
+    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
+    storage.servers = [original]
+    let firstProbeGate = CallGate()
+    let secondProbeGate = CallGate()
+    let aProbeCount = LockedCounter()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { _ in
+      if aProbeCount.next() == 1 {
+        await firstProbeGate.wait()
+        return "x-pin"
+      }
+      await secondProbeGate.wait()
+      return "y-pin"
+    }
+    let stack = makeStack(certificateProbe: probe)
+
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: "First",
+        url: "https://a.local",
+        credential: nil
+      ))
+    await waitUntil { firstProbeGate.waitingCount == 1 }
+
+    // A metadata edit keeps the URL, so the in-flight probe stays valid.
+    #expect(
+      stack.lifecycle.updateServer(
+        id: original.id,
+        label: "Second",
+        url: "https://a.local",
+        credential: nil
+      ))
+    await waitUntil { secondProbeGate.waitingCount == 1 }
+
+    firstProbeGate.releaseAll()
+    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "x-pin") }
+    #expect(storage.servers.first?.trust == .pinned(sha256: "x-pin"))
+
+    secondProbeGate.releaseAll()
+    await settle()
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "x-pin"))
+  }
+
   // MARK: - persistTrust
 
   @Test("persistTrust fills an empty trust decision")
@@ -375,7 +533,8 @@ struct ServerLifecycleCertificateTests {
     let saved = stack.lifecycle.persistTrust(
       .pinned(sha256: "x-pin"),
       for: original.id,
-      expectedURL: original.url
+      expectedURL: original.url,
+      generation: stack.lifecycle.trustGeneration(for: original.id)
     )
 
     #expect(saved)
@@ -397,7 +556,8 @@ struct ServerLifecycleCertificateTests {
     let saved = stack.lifecycle.persistTrust(
       .pinned(sha256: "x-pin"),
       for: original.id,
-      expectedURL: original.url
+      expectedURL: original.url,
+      generation: stack.lifecycle.trustGeneration(for: original.id)
     )
 
     #expect(!saved)
@@ -420,7 +580,8 @@ struct ServerLifecycleCertificateTests {
     let saved = stack.lifecycle.persistTrust(
       .pinned(sha256: "x-pin"),
       for: original.id,
-      expectedURL: original.url
+      expectedURL: original.url,
+      generation: stack.lifecycle.trustGeneration(for: original.id)
     )
 
     #expect(!saved)

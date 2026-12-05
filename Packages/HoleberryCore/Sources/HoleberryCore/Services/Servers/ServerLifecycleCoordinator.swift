@@ -24,11 +24,18 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let persistentChangeHandler: () -> Void
   let logger = Logger(subsystem: Logger.appSubsystem, category: "server-lifecycle")
   private var reservedSlots = 0
+  /// In-memory trust-probe generations, one per server. A URL edit bumps the
+  /// value so a probe started before the edit cannot persist its result.
+  private(set) var trustGenerations: [UUID: Int] = [:]
   private var started = false
   /// Set by `closeAll()`. Shutdown is final: no mutator may attach or build a handle.
   private var isClosing = false
   /// Read-only view for the connection helpers in the extension.
   var isShuttingDown: Bool { isClosing }
+  /// The current trust-probe generation for a server; unset servers start at 0.
+  func trustGeneration(for id: UUID) -> Int {
+    trustGenerations[id, default: 0]
+  }
   /// The single drain started by the first `closeAll()`. Overlapping callers await it.
   private var closeAllTask: Task<Void, Never>?
 
@@ -245,11 +252,19 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       }
     }
 
+    if urlChanged {
+      trustGenerations[id, default: 0] += 1
+    }
     saveServers()
     // A URL change or a legacy server without a trust decision both need a
     // probe. An edit that keeps a decision never probes.
     if updated.trust == nil, validatedURL.scheme?.lowercased() == "https" {
-      schedulePinRefresh(for: id, probeURL: validatedURL, storedURL: resolvedURL)
+      schedulePinRefresh(
+        for: id,
+        probeURL: validatedURL,
+        storedURL: resolvedURL,
+        generation: trustGeneration(for: id)
+      )
     }
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
@@ -274,6 +289,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         continue
       }
 
+      let generation = trustGeneration(for: config.id)
       let trust: ServerTrust?
       do {
         trust = try await certificateTrust(for: url)
@@ -282,7 +298,12 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         continue
       }
       guard let trust else { continue }
-      persistTrust(trust, for: config.id, expectedURL: config.url)
+      persistTrust(
+        trust,
+        for: config.id,
+        expectedURL: config.url,
+        generation: generation
+      )
     }
   }
 
@@ -296,6 +317,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       logger.error("Server removal failed: \(error.localizedDescription, privacy: .public)")
       return false
     }
+    trustGenerations[id] = nil
     let wasConfigured = registry.servers.contains { $0.id == id }
     if let handle = registry.remove(id: id) {
       Task {
