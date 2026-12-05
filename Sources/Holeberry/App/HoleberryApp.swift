@@ -44,12 +44,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   private lazy var appStorage = makeAppStorage()
   private lazy var tempUnblockStore = ConcreteTempUnblockStore(suite: .standard)
-  private lazy var authFactory = ConcreteAuthSessionFactory()
-  private lazy var clientFactory = ConcretePiholeClientFactory(
-    authSessionFactory: authFactory
-  )
-  private lazy var versionDetector = PiholeVersionDetector()
-  private lazy var urlSessionFactory = ConcreteURLSessionFactory()
   private lazy var connectionStore: any ConnectionStoring = appStorage.storage ?? UnavailableConnectionStore()
   private lazy var serverRegistry = ServerRegistry()
   private lazy var serverLifecycle: ServerLifecycleCoordinator = {
@@ -57,9 +51,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     return ServerLifecycleCoordinator(
       registry: serverRegistry,
       connections: connectionStore,
-      clientFactory: clientFactory,
-      urlSessionFactory: urlSessionFactory,
-      versionDetector: versionDetector,
       tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {

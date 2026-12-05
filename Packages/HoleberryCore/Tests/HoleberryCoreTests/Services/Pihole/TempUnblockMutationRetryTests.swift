@@ -9,7 +9,7 @@ import Testing
 @Suite("Managed unblock mutation retries")
 struct TempUnblockMutationRetryTests {
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     suite: UserDefaults = TestDefaults.makeSuite(),
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }

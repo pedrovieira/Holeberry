@@ -9,7 +9,7 @@ import OSLog
 /// SID.  ``close()`` is final: later requests throw `CancellationError`, a login
 /// that lands after close deletes its own session, and the shared transport is
 /// released once that happens.
-public actor AuthV6SessionProvider: AuthSessionProviding {
+actor AuthV6SessionProvider: AuthSessionProviding {
   private let host: URL
   private let password: String
   private let urlSession: any HTTPRequestable
@@ -31,11 +31,11 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
   /// Set when ``close()`` starts; never reset.
   private var closed = false
 
-  public var isPasswordless: Bool { passwordless }
+  var isPasswordless: Bool { passwordless }
 
   // MARK: - Init
 
-  public init(
+  init(
     host: URL,
     password: String,
     urlSession: any HTTPRequestable
@@ -47,7 +47,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
 
   // MARK: - AuthSessionProviding
 
-  public func authorizedRequest<T>(
+  func authorizedRequest<T>(
     _ operation: @Sendable (String) async throws -> (T, HTTPURLResponse)
   ) async throws -> T where T: Sendable {
     if closed { throw CancellationError() }
@@ -109,7 +109,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     return retryResult
   }
 
-  public func close() async {
+  func close() async {
     guard !closed else { return }
     closed = true
     let pendingLogin = loginTask

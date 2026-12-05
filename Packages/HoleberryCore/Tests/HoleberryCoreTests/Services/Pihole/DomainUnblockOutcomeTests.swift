@@ -9,7 +9,7 @@ import Testing
 @Suite("Domain unblock outcomes")
 struct DomainUnblockOutcomeTests {
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     suite: UserDefaults = TestDefaults.makeSuite(),
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
   ) -> DomainUnblockCoordinator {
@@ -84,7 +84,7 @@ struct DomainUnblockOutcomeTests {
   func internationalExistingEntry(version: ServerVersion) async throws {
     let session = MockURLSession()
     let baseURL = URL(string: "http://test.local")!
-    let service: any PiholeAPIProviding
+    let service: any DNSControlClient
     if version == .v5 {
       service = PiholeV5Service(
         id: UUID(), label: nil, url: baseURL.absoluteString, version: .v5,

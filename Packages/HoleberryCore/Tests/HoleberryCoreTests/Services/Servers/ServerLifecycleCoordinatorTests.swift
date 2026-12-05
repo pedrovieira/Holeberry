@@ -9,7 +9,7 @@ import Testing
 @Suite("ServerLifecycleCoordinator")
 struct ServerLifecycleCoordinatorTests {
   private let storage = MockConnectionStore()
-  private let clientFactory = MockPiholeClientFactory()
+  private let clientFactory = MockDNSClientFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
   private func makeStack(start: Bool = true) -> ServerStack {
@@ -603,7 +603,7 @@ struct ServerLifecycleCoordinatorTests {
     let handle = stack.registry.handle(for: id)
     #expect(handle != nil)
 
-    var replacement: (any PiholeAPIProviding)?
+    var replacement: (any DNSControlClient)?
     clientFactory.buildClientHandler = { config in
       #expect(storage.credentials[id] == "old-password", "build the replacement client before persisting")
       let client = MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
@@ -1016,7 +1016,7 @@ struct ServerLifecycleCoordinatorTests {
     let savesBefore = tempStore.saveTemporaryUnblocksCallCount
 
     let sessionFactory = MockURLSessionFactory()
-    let clientFactory = ConcretePiholeClientFactory(
+    let clientFactory = ConcreteDNSClientFactory(
       authSessionFactory: MockAuthSessionFactory()
     )
     let stack = makeServerStack(
@@ -1279,7 +1279,7 @@ struct ServerLifecycleCoordinatorTests {
     try keychain.saveCredential("a-secret", for: first.id)
     try keychain.saveCredential("b-secret", for: second.id)
     let storage = makeTestConnectionStore(sharedData: suite, keychain: keychain)
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
     factory.buildClientHandler = { config in
       MockPiholeAPI(id: config.id, label: config.label, url: config.url, version: config.version)
     }

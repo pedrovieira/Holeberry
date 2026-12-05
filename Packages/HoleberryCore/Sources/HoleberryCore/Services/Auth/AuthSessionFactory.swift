@@ -3,7 +3,7 @@ import Foundation
 /// Creates ``AuthSessionProviding`` instances for a Pi-hole host.
 ///
 /// Returns an auth session for v6 instances; throws for unsupported versions.
-public protocol AuthSessionFactory: Sendable {
+package protocol AuthSessionFactory: Sendable {
   func makeSession(
     host: URL,
     password: String,
@@ -12,10 +12,8 @@ public protocol AuthSessionFactory: Sendable {
   ) throws -> any AuthSessionProviding
 }
 
-public struct ConcreteAuthSessionFactory: AuthSessionFactory {
-  public init() {}
-
-  public func makeSession(
+struct ConcreteAuthSessionFactory: AuthSessionFactory {
+  func makeSession(
     host: URL,
     password: String,
     urlSession: any HTTPRequestable,

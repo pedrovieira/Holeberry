@@ -11,7 +11,7 @@ struct ServerOperatorTests {
     id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
   private let serviceB = MockPiholeAPI(
     id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
-  private let factory = MockPiholeClientFactory()
+  private let factory = MockDNSClientFactory()
   private let storage = MockConnectionStore()
 
   /// Creates a started stack backed by both mock services.

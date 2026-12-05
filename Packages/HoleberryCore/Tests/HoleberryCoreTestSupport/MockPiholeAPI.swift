@@ -1,9 +1,9 @@
 import Foundation
 import HoleberryCore
 
-/// Configurable mock implementing `PiholeAPIProviding` with stub injection, call-count tracking, and failure injection.
+/// Configurable mock implementing `DNSControlClient` with stub injection, call-count tracking, and failure injection.
 @MainActor
-public class MockPiholeAPI: PiholeAPIProviding {
+public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
   public var label: String?
   public var url: String

@@ -40,7 +40,7 @@ extension ServerLifecycleCoordinator {
   ) -> Bool {
     var updated = config
     let needsNewClient = updated.url != current.url || credential != nil
-    var newClient: (any PiholeAPIProviding)?
+    var newClient: (any DNSControlClient)?
     if needsNewClient {
       let newCredential: String
       if let credential {
@@ -161,7 +161,7 @@ extension ServerLifecycleCoordinator {
     id: UUID,
     config: ServerConfig,
     credential: String
-  ) -> (any PiholeAPIProviding)? {
+  ) -> (any DNSControlClient)? {
     do {
       return try builder.buildClient(using: clientFactory, config: config, credential: credential)
     } catch {

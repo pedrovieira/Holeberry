@@ -31,14 +31,14 @@ public struct QueryStatisticsBatch: Sendable, Equatable {
 @MainActor
 public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
   private let connections: any ConnectionReading
-  private let clientFactory: any PiholeClientFactory
+  private let clientFactory: any DNSClientFactory
   private let clientBuilder: ClientBuilder
   private let now: () -> Date
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "statistics-client")
 
-  public init(
+  init(
     connections: any ConnectionReading,
-    clientFactory: any PiholeClientFactory,
+    clientFactory: any DNSClientFactory,
     urlSessionFactory: any URLSessionFactory,
     now: @escaping () -> Date = Date.init
   ) {
@@ -48,6 +48,15 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     self.now = now
   }
 
+  /// Creates a client that builds production clients for each server.
+  public convenience init(connections: any ConnectionReading) {
+    self.init(
+      connections: connections,
+      clientFactory: ConcreteDNSClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
+      urlSessionFactory: ConcreteURLSessionFactory()
+    )
+  }
+
   public func fetchStatistics(scope: ServerScope) async -> QueryStatisticsBatch {
     let allServers = connections.loadServers()
     let servers = scope.select(from: allServers)
@@ -55,7 +64,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
       return QueryStatisticsBatch(servers: [], results: [:], observedAt: now())
     }
 
-    var builtClients: [(id: UUID, client: any PiholeAPIProviding)] = []
+    var builtClients: [(id: UUID, client: any DNSReadClient)] = []
     var results: [UUID: Result<QuerySummary, ServerError>] = [:]
 
     for server in servers {
@@ -68,12 +77,12 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
       }
 
       do {
-        let client = try clientBuilder.buildClient(
+        let built = try clientBuilder.buildClient(
           using: clientFactory,
           config: server,
           credential: credential
         )
-        builtClients.append((server.id, client))
+        builtClients.append((server.id, ReadOnlyClient(built)))
       } catch {
         results[server.id] = .failure(error as? ServerError ?? .unknown(error.localizedDescription))
       }

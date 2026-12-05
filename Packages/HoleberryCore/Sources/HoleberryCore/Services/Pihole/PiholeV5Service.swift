@@ -2,13 +2,13 @@ import Foundation
 import OSLog
 
 /// Pi-hole v5 API implementation using static token auth and query-string endpoints.
-public final class PiholeV5Service: PiholeAPIProviding {
+final class PiholeV5Service: DNSControlClient {
   // MARK: - Identity & Config
-  public let id: UUID
-  public var label: String?
-  public var url: String
-  public var version: ServerVersion
-  public var isPasswordless: Bool { apiToken.isEmpty }
+  let id: UUID
+  var label: String?
+  var url: String
+  var version: ServerVersion
+  var isPasswordless: Bool { apiToken.isEmpty }
 
   // MARK: - API
   private var baseURL: URL
@@ -29,7 +29,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
   nonisolated static let capabilities = ServerCapabilities(
     blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason), kindLabel: "v5")
 
-  public init(
+  init(
     id: UUID,
     label: String?,
     url: String,
@@ -47,12 +47,12 @@ public final class PiholeV5Service: PiholeAPIProviding {
     self.apiToken = apiToken
   }
 
-  public func close() async {
+  func close() async {
     // v5 has no session-based auth — just tear down the session
     session.invalidateAndCancel()
   }
 
-  public func verifyCredential() async throws {
+  func verifyCredential() async throws {
     // One request is enough: `getQueryTypes` is auth-gated on every v5 web version,
     // while `status` is ungated before v5.18 and adds no auth proof.
     let response: V5CredentialProbeResponse = try await send(
@@ -67,7 +67,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     }
   }
 
-  public func checkStatus() async throws -> BlockingStatus {
+  func checkStatus() async throws -> BlockingStatus {
     let status: V5StatusResponse = try await send(
       params: ["status": nil], context: "Blocking status")
     if status.ftlNotRunning == true { throw ServerError.server(200, "FTL not running") }
@@ -82,7 +82,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
   }
   // MARK: - Summary
 
-  public func getQuerySummary() async throws -> QuerySummary {
+  func getQuerySummary() async throws -> QuerySummary {
     let (data, httpResponse) = try await getRequest(
       path: "/admin/api.php", params: ["summaryRaw": nil]
     )
@@ -121,14 +121,14 @@ public final class PiholeV5Service: PiholeAPIProviding {
     )
   }
 
-  public func refreshBlocklists() async throws {
+  func refreshBlocklists() async throws {
     // v5 has no token-authenticated gravity trigger (the web UI's internal
     // script requires a PHP session cookie). Supported automation is
     // server-side only (cron / `pihole -g`).
     throw ServerError.unsupported(Self.blocklistRefreshUnsupportedReason)
   }
 
-  public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
+  func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
     if enabled {
       let (data, httpResponse) = try await getRequest(
         path: "/admin/api.php", params: ["enable": nil]
@@ -149,7 +149,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     }
   }
 
-  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
+  func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     // Pass server-side filtering params; silently ignored on FTL < v5.2
     var params: [String: String?] = [
       "getAllQueries": String(Self.queryLimit),
@@ -193,7 +193,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
   }
 
   /// Adds an exact entry, reading the list first to skip existing entries and classifying the add response message.
-  public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
+  func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
     let identity = try PiholeDomain.validatedIdentity(domain)
     await acquireDomainMutation()
     defer { releaseDomainMutation() }
@@ -233,7 +233,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     }
   }
 
-  public func deleteDomain(_ domain: String, from list: DomainListType) async throws {
+  func deleteDomain(_ domain: String, from list: DomainListType) async throws {
     let identity = try PiholeDomain.validatedIdentity(domain)
     await acquireDomainMutation()
     defer { releaseDomainMutation() }
@@ -265,11 +265,11 @@ public final class PiholeV5Service: PiholeAPIProviding {
     return response
   }
 
-  public func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
+  func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
     try await fetchDomainList(listType: listName(for: list))
   }
 
-  public func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
+  func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
     // Foundation converts Unicode DNS names to their ASCII (punycode) identity.
     let identity = try PiholeDomain.validatedIdentity(domain)
     let entries = try await getDomains(from: list)

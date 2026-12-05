@@ -563,7 +563,7 @@ final class PiholeV6ServiceTests {
         return (Data(body.utf8), try #require(v6Response()))
       }
     ]
-    let service: any PiholeAPIProviding = makeService()
+    let service: any DNSControlClient = makeService()
     let entry = try #require(try await service.getDomain("example.com", from: list))
     #expect(entry.domain == "example.com")
     #expect(entry.type == list.rawValue)

@@ -10,7 +10,7 @@ import Testing
 struct TempUnblockOwnershipTests {
 
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite(),
     notificationCenter: NotificationCenter = .default
@@ -32,7 +32,7 @@ struct TempUnblockOwnershipTests {
   /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()

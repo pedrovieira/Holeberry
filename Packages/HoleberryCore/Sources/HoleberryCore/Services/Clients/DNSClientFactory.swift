@@ -2,27 +2,27 @@ import Foundation
 
 /// Builds a bare Pi-hole API client for a server configuration.
 @MainActor
-public protocol PiholeClientFactory {
+package protocol DNSClientFactory {
   func buildClient(
     config: ServerConfig,
     credential: String,
     session: any HTTPRequestable
-  ) throws -> any PiholeAPIProviding
+  ) throws -> any DNSControlClient
 }
 
 /// Production client factory.
-public struct ConcretePiholeClientFactory: PiholeClientFactory {
+struct ConcreteDNSClientFactory: DNSClientFactory {
   private let authSessionFactory: any AuthSessionFactory
 
-  public init(authSessionFactory: any AuthSessionFactory) {
+  init(authSessionFactory: any AuthSessionFactory) {
     self.authSessionFactory = authSessionFactory
   }
 
-  public func buildClient(
+  func buildClient(
     config: ServerConfig,
     credential: String,
     session: any HTTPRequestable
-  ) throws -> any PiholeAPIProviding {
+  ) throws -> any DNSControlClient {
     guard let url = ServerConfig.validatedURL(config.url) else {
       throw ServerError.invalidServerURL
     }

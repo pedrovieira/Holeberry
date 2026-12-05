@@ -690,7 +690,7 @@ struct PiholeIntegrationTests {
 
   private func withWrongCredentialService(
     for context: IntegrationContext,
-    operation: (any PiholeAPIProviding) async throws -> Void
+    operation: (any DNSControlClient) async throws -> Void
   ) async throws {
     let suiteName = "com.holeberry.integration.wrong.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -707,7 +707,7 @@ struct PiholeIntegrationTests {
     }
     let config = ServerConfig(url: context.config.url, version: context.version)
 
-    let service = try ConcretePiholeClientFactory(
+    let service = try ConcreteDNSClientFactory(
       authSessionFactory: ConcreteAuthSessionFactory()
     ).buildClient(
       config: config,
@@ -740,7 +740,7 @@ struct PiholeIntegrationTests {
         serversSuite: defaults,
         keychain: keychain
       ),
-      clientFactory: ConcretePiholeClientFactory(
+      clientFactory: ConcreteDNSClientFactory(
         authSessionFactory: ConcreteAuthSessionFactory()
       ),
       urlSessionFactory: ConcreteURLSessionFactory(),
