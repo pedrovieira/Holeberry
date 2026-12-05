@@ -27,6 +27,11 @@ public final class PiholeV6Service: PiholeAPIProviding {
   private static let encoder = JSONEncoder()
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "v6-service")
 
+  // MARK: - Capabilities
+
+  /// What a v6 server can do; read through `ServerConfig.capabilities`, never from a live client.
+  nonisolated static let capabilities = ServerCapabilities(blocklistRefresh: .available, kindLabel: "v6")
+
   /// Creates a v6 service.
   ///
   /// `urlSession` must be the same transport `authSession` uses: the auth
@@ -78,14 +83,14 @@ public final class PiholeV6Service: PiholeAPIProviding {
     )
 
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
   }
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     let queriesURL = baseURL.appendingPathComponent("/api/queries")
     guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
-      throw PiholeError.unknown("Invalid base URL")
+      throw ServerError.unknown("Invalid base URL")
     }
     var queryItems: [URLQueryItem] = [
       URLQueryItem(name: "status", value: Self.blockedStatus),
@@ -98,7 +103,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
     components.queryItems = queryItems
     guard let url = components.url else {
-      throw PiholeError.unknown("Invalid URL for /api/queries")
+      throw ServerError.unknown("Invalid URL for /api/queries")
     }
 
     let result: V6QueriesResponse = try await send(
@@ -128,7 +133,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     )
   }
 
-  public func updateGravity() async throws {
+  public func refreshBlocklists() async throws {
     // The response body streams `pihole -g` output and only completes when
     // the gravity process exits, so this request can legitimately run for
     // minutes. 900s covers the longest realistic run.
@@ -137,7 +142,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     )
 
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
   }
 
@@ -163,14 +168,14 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
 
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
 
     let response: V6DomainAddResponse
     do {
       response = try Self.decoder.decode(V6DomainAddResponse.self, from: data)
     } catch {
-      throw PiholeError.decoding("Domain add: \(error.localizedDescription)")
+      throw ServerError.decoding("Domain add: \(error.localizedDescription)")
     }
 
     // FTL v6.0 returns 201 even when the insert failed. Only processed.success
@@ -179,10 +184,10 @@ public final class PiholeV6Service: PiholeAPIProviding {
       if V6DomainAddResponse.isDuplicateError(failure.error) {
         return .alreadyPresent
       }
-      throw PiholeError.server(httpResponse.statusCode, failure.error)
+      throw ServerError.server(httpResponse.statusCode, failure.error)
     }
     guard response.processed.success.count == 1 else {
-      throw PiholeError.decoding("Domain add did not confirm a created entry")
+      throw ServerError.decoding("Domain add did not confirm a created entry")
     }
     return .added
   }
@@ -194,7 +199,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     // 404 is "Item not found": the entry is already gone, which is the state the
     // caller asked for. Anything else is a real failure.
     guard httpResponse.isSuccess || httpResponse.statusCode == 404 else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
   }
 
@@ -211,7 +216,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     let entries: [DomainEntry]
     do {
       entries = try await getDomains(url: domainURL(identity, from: list))
-    } catch PiholeError.server(let code, _) where code == 404 {
+    } catch ServerError.server(let code, _) where code == 404 {
       // 404 is "Item not found": no such entry, so `nil` is the honest answer.
       // Same status `deleteDomain` treats as already done.
       return nil
@@ -248,7 +253,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     let (data, response) = try await authenticatedRequest(
       url: url, method: method, body: body, timeoutInterval: timeoutInterval)
     guard response.isSuccess else {
-      throw PiholeError.server(response.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(response.statusCode, String(data: data, encoding: .utf8))
     }
     do {
       return try Self.decoder.decode(Response.self, from: data)
@@ -260,7 +265,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
         """
       )
       let prefix = decodingErrorPrefix.map { "\($0): " } ?? ""
-      throw PiholeError.decoding("\(prefix)\(error.localizedDescription)")
+      throw ServerError.decoding("\(prefix)\(error.localizedDescription)")
     }
   }
 
@@ -300,11 +305,11 @@ public final class PiholeV6Service: PiholeAPIProviding {
       do {
         (data, response) = try await urlSession.data(for: request)
       } catch {
-        throw PiholeError.network(error.localizedDescription)
+        throw ServerError.network(error.localizedDescription)
       }
 
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response for \(url.absoluteString)")
+        throw ServerError.unknown("Invalid response for \(url.absoluteString)")
       }
 
       return ((data, httpResponse), httpResponse)

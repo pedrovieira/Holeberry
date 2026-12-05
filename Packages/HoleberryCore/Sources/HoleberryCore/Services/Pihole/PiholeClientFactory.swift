@@ -24,7 +24,7 @@ public struct ConcretePiholeClientFactory: PiholeClientFactory {
     session: any HTTPRequestable
   ) throws -> any PiholeAPIProviding {
     guard let url = ServerConfig.validatedURL(config.url) else {
-      throw PiholeError.invalidServerURL
+      throw ServerError.invalidServerURL
     }
 
     switch config.version {

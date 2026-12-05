@@ -27,8 +27,8 @@ extension RetryPolicy {
     maxAttempts: 3,
     backoff: { .seconds(pow(2.0, Double($0))) },
     shouldRetry: { error in
-      guard let piholeError = error as? PiholeError else { return false }
-      switch piholeError {
+      guard let serverError = error as? ServerError else { return false }
+      switch serverError {
       case .network:
         return true
       case .server(let code, _):
@@ -66,5 +66,5 @@ public func withRetry<T: Sendable>(
     }
   }
   // Unreachable given the loop + guard above, but compiler needs a path.
-  throw PiholeError.unknown("RetryPolicy exhausted with empty attempt range")
+  throw ServerError.unknown("RetryPolicy exhausted with empty attempt range")
 }

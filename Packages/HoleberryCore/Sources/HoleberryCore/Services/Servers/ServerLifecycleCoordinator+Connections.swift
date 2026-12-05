@@ -14,10 +14,10 @@ extension ServerLifecycleCoordinator {
   ///   HTTP 200 with a null SID, even if a credential was supplied).
   public func verifyCredential(id: UUID, credential: String) async throws -> Bool {
     guard let config = registry.servers.first(where: { $0.id == id }) else {
-      throw PiholeError.unknown("Server not found")
+      throw ServerError.unknown("Server not found")
     }
     guard ServerConfig.validatedURL(config.url) != nil else {
-      throw PiholeError.invalidServerURL
+      throw ServerError.invalidServerURL
     }
     let probe = try builder.buildClient(using: clientFactory, config: config, credential: credential)
     do {
@@ -195,7 +195,7 @@ extension ServerLifecycleCoordinator {
 
   func detectVersion(url urlString: String) async throws -> ServerVersion {
     guard let url = ServerConfig.validatedURL(urlString) else {
-      throw PiholeError.invalidServerURL
+      throw ServerError.invalidServerURL
     }
 
     let session = builder.makeDetectionSession(for: urlString)

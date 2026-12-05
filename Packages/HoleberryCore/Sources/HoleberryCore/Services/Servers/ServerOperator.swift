@@ -26,24 +26,24 @@ public final class ServerOperator: ServerOperating {
 
   /// Returns blocking status for the selected servers. Each entry carries the typed
   /// error when that server's check failed (after its own retries).
-  public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, PiholeError>] {
+  public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, ServerError>] {
     await executor.run(scope) { try await $0.checkStatus() }
   }
 
   /// Single-server health check. Returns nil for an unknown server id.
-  public func checkServer(id: UUID) async -> Result<BlockingStatus, PiholeError>? {
+  public func checkServer(id: UUID) async -> Result<BlockingStatus, ServerError>? {
     guard let connection = registry.handle(for: id)?.connection else { return nil }
     do {
       let status = try await connection.checkStatus()
       return .success(status)
     } catch {
-      let piholeError = error as? PiholeError ?? PiholeError.unknown(error.localizedDescription)
-      if isCredentialFailure(piholeError) && !hasStoredCredential(id: id) {
+      let serverError = error as? ServerError ?? ServerError.unknown(error.localizedDescription)
+      if isCredentialFailure(serverError) && !hasStoredCredential(id: id) {
         // No saved credential (never stored, or the keychain is unreadable):
         // surface "re-authenticate" instead of "password may have changed".
         return .failure(.missingCredential)
       }
-      return .failure(piholeError)
+      return .failure(serverError)
     }
   }
 
@@ -60,15 +60,15 @@ public final class ServerOperator: ServerOperating {
     }
   }
 
-  public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, PiholeError>] {
+  public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, ServerError>] {
     await executor.run(scope) { try await $0.getQuerySummary() }
   }
 
-  /// Triggers a gravity update on the selected servers; unsupported ones are skipped.
-  public func updateGravity(scope: ServerScope) async -> [UUID: Result<Void, PiholeError>] {
-    let results = await executor.run(scope) { try await $0.updateGravity() }
+  /// Triggers a blocklist refresh (gravity) on the selected servers; unsupported ones are skipped.
+  public func refreshBlocklists(scope: ServerScope) async -> [UUID: Result<Void, ServerError>] {
+    let results = await executor.run(scope) { try await $0.refreshBlocklists() }
     return results.filter { entry in
-      if case .failure(PiholeError.unsupported) = entry.value { return false }
+      if case .failure(ServerError.unsupported) = entry.value { return false }
       return true
     }
   }
@@ -124,7 +124,7 @@ public final class ServerOperator: ServerOperating {
 
   /// Whether the error means "the credential we tried was rejected" (as
   /// opposed to TOTP, rate limiting, or network problems).
-  private func isCredentialFailure(_ error: PiholeError) -> Bool {
+  private func isCredentialFailure(_ error: ServerError) -> Bool {
     switch error {
     case .invalidCredentials, .unauthorized:
       return true

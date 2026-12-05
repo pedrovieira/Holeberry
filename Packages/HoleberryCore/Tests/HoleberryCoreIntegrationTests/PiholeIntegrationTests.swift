@@ -79,7 +79,7 @@ struct PiholeIntegrationTests {
         apiToken: "definitely-wrong-token"
       )
       if target == .v5 {
-        await #expect(throws: PiholeError.unauthorized) {
+        await #expect(throws: ServerError.unauthorized) {
           try await wrongService.checkStatus()
         }
       } else {
@@ -102,7 +102,7 @@ struct PiholeIntegrationTests {
         } catch {
           thrown = error
         }
-        #expect((thrown as? PiholeError) == .unauthorized)
+        #expect((thrown as? ServerError) == .unauthorized)
         #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
         let persisted = ConcreteConnectionStore(
@@ -130,7 +130,7 @@ struct PiholeIntegrationTests {
       )
       // `getQueryTypes` is auth-gated on every v5 web version, so this one
       // request rejects the token even where `status` is not gated.
-      await #expect(throws: PiholeError.unauthorized) {
+      await #expect(throws: ServerError.unauthorized) {
         try await wrongService.verifyCredential()
       }
     }
@@ -197,7 +197,7 @@ struct PiholeIntegrationTests {
           id: server.id, credential: credential)
         #expect(isPasswordless == false)
 
-        await #expect(throws: PiholeError.unauthorized) {
+        await #expect(throws: ServerError.unauthorized) {
           _ = try await lifecycle.verifyCredential(
             id: server.id, credential: "definitely-wrong-token")
         }
@@ -536,9 +536,9 @@ struct PiholeIntegrationTests {
       switch target.version {
       case .v5:
         do {
-          try await context.service.updateGravity()
+          try await context.service.refreshBlocklists()
           Issue.record("v5 must report API gravity updates as unsupported")
-        } catch let error as PiholeError {
+        } catch let error as ServerError {
           guard case .unsupported = error else {
             Issue.record("unexpected v5 gravity error: \(error)")
             return
@@ -571,7 +571,7 @@ struct PiholeIntegrationTests {
       )
       try #require(removed.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
 
-      try await context.service.updateGravity()
+      try await context.service.refreshBlocklists()
 
       let rebuilt = try await context.cli.run(
         context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db", fixtureExists

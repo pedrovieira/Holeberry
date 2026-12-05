@@ -64,7 +64,7 @@ final class PiholeV5ServiceTests {
         return (Data("Internal Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Internal Error")) {
+    await #expect(throws: ServerError.server(500, "Internal Error")) {
       try await makeService().checkStatus()
     }
   }
@@ -78,7 +78,7 @@ final class PiholeV5ServiceTests {
         return (Data(#"{}"#.utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await makeService().checkStatus()
     }
   }
@@ -91,7 +91,7 @@ final class PiholeV5ServiceTests {
         return (Data(#"{"FTLnotrunning":true}"#.utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(200, "FTL not running")) {
+    await #expect(throws: ServerError.server(200, "FTL not running")) {
       try await makeService().checkStatus()
     }
   }
@@ -135,7 +135,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data("[]".utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await call.perform(on: makeService())
     }
   }
@@ -145,7 +145,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data(" \n[]\t".utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await makeService().checkStatus()
     }
   }
@@ -155,7 +155,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data("Not authorized!".utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await makeService().getDomains(from: .allow)
     }
   }
@@ -166,7 +166,7 @@ final class PiholeV5ServiceTests {
       { _ in (Data(#"{"data":[]}"#.utf8), try #require(v5Response())) },
       { _ in (Data("Not authorized!".utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await makeService().addDomain("example.com", to: .allow, comment: nil)
     }
     #expect(mockSession.requests.count == 2)
@@ -177,7 +177,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data("Not authorized!".utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await makeService().deleteDomain("example.com", from: .allow)
     }
   }
@@ -215,7 +215,7 @@ final class PiholeV5ServiceTests {
         return (Data("[]".utf8), try #require(v5Response()))
       }
     ]
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await makeService().verifyCredential()
     }
     #expect(mockSession.requests.count == 1, "status is not requested after a rejection")
@@ -227,7 +227,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data("{}".utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.unexpectedResponse("missing querytypes key")) {
+    await #expect(throws: ServerError.unexpectedResponse("missing querytypes key")) {
       try await makeService().verifyCredential()
     }
     #expect(mockSession.requests.count == 1)
@@ -238,7 +238,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data(#"{"FTLnotrunning":true}"#.utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.server(200, "FTL not running")) {
+    await #expect(throws: ServerError.server(200, "FTL not running")) {
       try await makeService().verifyCredential()
     }
     #expect(mockSession.requests.count == 1)
@@ -249,7 +249,7 @@ final class PiholeV5ServiceTests {
     mockSession.handlers = [
       { _ in (Data(#"{"error":"Could not send data to server"}"#.utf8), try #require(v5Response())) }
     ]
-    await #expect(throws: PiholeError.server(200, "Could not send data to server")) {
+    await #expect(throws: ServerError.server(200, "Could not send data to server")) {
       try await makeService().verifyCredential()
     }
     #expect(mockSession.requests.count == 1)
@@ -348,17 +348,17 @@ final class PiholeV5ServiceTests {
         return (data, response)
       }
     ]
-    await #expect(throws: PiholeError.decoding("Unexpected summary format: {\"other\":\"data\"}")) {
+    await #expect(throws: ServerError.decoding("Unexpected summary format: {\"other\":\"data\"}")) {
       try await makeService().getQuerySummary()
     }
   }
 
-  // MARK: - updateGravity
+  // MARK: - refreshBlocklists
 
-  @Test("updateGravity is unsupported on v5")
-  func updateGravityUnsupported() async {
-    await #expect(throws: PiholeError.unsupported("Gravity updates via API are not supported by Pi-hole v5")) {
-      try await makeService().updateGravity()
+  @Test("refreshBlocklists is unsupported on v5")
+  func refreshBlocklistsUnsupported() async {
+    await #expect(throws: ServerError.unsupported("Gravity updates via API are not supported by Pi-hole v5")) {
+      try await makeService().refreshBlocklists()
     }
   }
 
@@ -493,7 +493,7 @@ final class PiholeV5ServiceTests {
     }
     mockSession.handlers.append { _ in (Data(body.utf8), try #require(v5Response())) }
 
-    await #expect(throws: PiholeError.server(200, "database is locked")) {
+    await #expect(throws: ServerError.server(200, "database is locked")) {
       if adding {
         _ = try await makeService().addDomain("example.com", to: .allow, comment: nil)
       } else {
@@ -513,7 +513,7 @@ final class PiholeV5ServiceTests {
       (Data(#"{"success":false,"message":null}"#.utf8), try #require(v5Response()))
     }
 
-    await #expect(throws: PiholeError.server(200, nil)) {
+    await #expect(throws: ServerError.server(200, nil)) {
       if adding {
         _ = try await makeService().addDomain("example.com", to: .allow, comment: nil)
       } else {
@@ -542,7 +542,7 @@ final class PiholeV5ServiceTests {
         try await makeService().deleteDomain("example.com", from: .allow)
       }
     } throws: { error in
-      guard case PiholeError.decoding = error else { return false }
+      guard case ServerError.decoding = error else { return false }
       return true
     }
   }
@@ -565,7 +565,7 @@ final class PiholeV5ServiceTests {
       sleep: { _ in })
     coordinator.start()
 
-    await #expect(throws: PiholeError.server(200, "database is locked")) {
+    await #expect(throws: ServerError.server(200, "database is locked")) {
       try await coordinator.unblockDomain("example.com", duration: 60)
     }
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
@@ -664,7 +664,7 @@ final class PiholeV5ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getDomains(from: .allow)
     }
   }
@@ -680,7 +680,7 @@ final class PiholeV5ServiceTests {
     await #expect {
       try await makeService().getDomains(from: .deny)
     } throws: { error in
-      guard case PiholeError.decoding(let message) = error else {
+      guard case ServerError.decoding(let message) = error else {
         Issue.record("Expected decoding error, got \(error)")
         return false
       }
@@ -725,7 +725,7 @@ final class PiholeV5ServiceTests {
     await #expect {
       try await makeService().checkStatus()
     } throws: { error in
-      guard case PiholeError.decoding = error else {
+      guard case ServerError.decoding = error else {
         Issue.record("Expected decoding error, got \(error)")
         return false
       }
@@ -741,7 +741,7 @@ final class PiholeV5ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getQuerySummary()
     }
   }
@@ -759,10 +759,10 @@ final class PiholeV5ServiceTests {
       }
     ]
     let service = makeService()
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await service.setBlocking(enabled: true, duration: nil)
     }
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await service.setBlocking(enabled: false, duration: 300)
     }
   }
@@ -775,7 +775,7 @@ final class PiholeV5ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getRecentBlocked(
         forClientIp: nil,
         interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
@@ -823,7 +823,7 @@ final class PiholeV5ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().addDomain("example.com", to: .allow, comment: nil)
     }
   }
@@ -836,7 +836,7 @@ final class PiholeV5ServiceTests {
         return (Data("Error".utf8), try #require(v5Response(statusCode: 500)))
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().addDomain("example.com", to: .allow, comment: nil)
     }
     #expect(mockSession.requests.count == 1)
@@ -850,7 +850,7 @@ final class PiholeV5ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().deleteDomain("example.com", from: .allow)
     }
   }

@@ -232,7 +232,7 @@ struct ServerLifecycleCoordinatorTests {
     let legacyURL = "https://proxy/admin/pihole"
     let config = ServerConfig(label: "Proxy", url: legacyURL, version: .v5)
     storage.servers = [config]
-    clientFactory.buildClientError = PiholeError.unknown("service not built at start")
+    clientFactory.buildClientError = ServerError.unknown("service not built at start")
     let stack = makeStack()
     #expect(stack.registry.handle(for: config.id) == nil, "start could not build a handle")
     clientFactory.buildClientError = nil
@@ -291,7 +291,7 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     let detectCallsBefore = versionDetector.detectCallCount
 
-    let error = await #expect(throws: PiholeError.self) {
+    let error = await #expect(throws: ServerError.self) {
       try await stack.lifecycle.addServer(label: "Bad", url: "ftp://host", credential: "secret")
     }
 
@@ -363,9 +363,9 @@ struct ServerLifecycleCoordinatorTests {
   @Test("addServer throws and leaves nothing registered when credential save fails")
   func addServerKeychainFailureLeavesNoPartialState() async {
     let stack = makeStack()
-    storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    storage.saveCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
-    await #expect(throws: PiholeError.self) {
+    await #expect(throws: ServerError.self) {
       try await stack.lifecycle.addServer(label: "Test", url: "http://test.com", credential: "secret")
     }
     #expect(stack.registry.servers.isEmpty)
@@ -391,11 +391,11 @@ struct ServerLifecycleCoordinatorTests {
   func addServerCredentialFailureSavesNothing() async {
     let stack = makeStack()
     let service = MockPiholeAPI(url: "http://test.com", version: .v6)
-    service.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
+    service.verifyCredentialStub = .failure(ServerError.invalidCredentials)
     clientFactory.buildClientStub = service
     defer { clientFactory.buildClientStub = nil }
 
-    await #expect(throws: PiholeError.invalidCredentials) {
+    await #expect(throws: ServerError.invalidCredentials) {
       try await stack.lifecycle.addServer(label: "Home", url: "http://test.com", credential: "pw")
     }
 
@@ -409,11 +409,11 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     versionDetector.detectStub = .success(.v5)
     let service = MockPiholeAPI(url: "http://test.com", version: .v5)
-    service.verifyCredentialStub = .failure(PiholeError.unauthorized)
+    service.verifyCredentialStub = .failure(ServerError.unauthorized)
     clientFactory.buildClientStub = service
     defer { clientFactory.buildClientStub = nil }
 
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await stack.lifecycle.addServer(label: "Old", url: "http://test.com", credential: "wrong")
     }
 
@@ -438,10 +438,10 @@ struct ServerLifecycleCoordinatorTests {
     #expect(probe.closeCallCount == 1)
 
     let failingProbe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    failingProbe.verifyCredentialStub = .failure(PiholeError.unauthorized)
+    failingProbe.verifyCredentialStub = .failure(ServerError.unauthorized)
     clientFactory.buildClientStub = failingProbe
 
-    await #expect(throws: PiholeError.unauthorized) {
+    await #expect(throws: ServerError.unauthorized) {
       try await stack.lifecycle.verifyCredential(id: id, credential: "wrong")
     }
     #expect(failingProbe.verifyCredentialCallCount == 1)
@@ -456,7 +456,7 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     let buildsBefore = clientFactory.buildClientCallCount
 
-    await #expect(throws: PiholeError.invalidServerURL) {
+    await #expect(throws: ServerError.invalidServerURL) {
       try await stack.lifecycle.verifyCredential(id: server.id, credential: "secret")
     }
 
@@ -481,7 +481,7 @@ struct ServerLifecycleCoordinatorTests {
     #expect(service.setBlockingCallCount == 0)
     #expect(service.getRecentBlockedCallCount == 0)
     #expect(service.getQuerySummaryCallCount == 0)
-    #expect(service.updateGravityCallCount == 0)
+    #expect(service.refreshBlocklistsCallCount == 0)
     #expect(service.addDomainCallCount == 0)
     #expect(service.deleteDomainCallCount == 0)
     #expect(service.getDomainsCallCount == 0)
@@ -505,7 +505,7 @@ struct ServerLifecycleCoordinatorTests {
     let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
     storage.servers = [config]
     storage.credentials[config.id] = "stored"
-    storage.readCredentialStub = .failure(PiholeError.unknown("keychain unreadable"))
+    storage.readCredentialStub = .failure(ServerError.unknown("keychain unreadable"))
 
     _ = makeStack()
 
@@ -651,7 +651,7 @@ struct ServerLifecycleCoordinatorTests {
     )
     storage.servers = [config]
     storage.credentials[config.id] = "stored"
-    storage.readCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    storage.readCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: "Renamed", url: "http://new.local", credential: nil)
@@ -719,7 +719,7 @@ struct ServerLifecycleCoordinatorTests {
       Issue.record("No server")
       return
     }
-    storage.deleteCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    storage.deleteCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
     #expect(stack.lifecycle.deleteServer(id: id) == false)
 
@@ -774,10 +774,10 @@ struct ServerLifecycleCoordinatorTests {
       return
     }
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    probe.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
+    probe.verifyCredentialStub = .failure(ServerError.invalidCredentials)
     clientFactory.buildClientStub = probe
 
-    await #expect(throws: PiholeError.self) {
+    await #expect(throws: ServerError.self) {
       try await stack.lifecycle.verifyCredential(id: id, credential: "wrong")
     }
   }
@@ -791,10 +791,10 @@ struct ServerLifecycleCoordinatorTests {
     }
     // A failed credential probe must still close the probe.
     let probe = MockPiholeAPI(id: id, url: "http://test.com", version: .v6)
-    probe.verifyCredentialStub = .failure(PiholeError.network("blip"))
+    probe.verifyCredentialStub = .failure(ServerError.network("blip"))
     clientFactory.buildClientStub = probe
 
-    await #expect(throws: PiholeError.self) {
+    await #expect(throws: ServerError.self) {
       try await stack.lifecycle.verifyCredential(id: id, credential: "fresh-password")
     }
     #expect(probe.closeCallCount == 1, "probe must not leak a session")
@@ -817,7 +817,7 @@ struct ServerLifecycleCoordinatorTests {
       persistentChangeHandler: { changes += 1 }
     )
     clientFactory.buildClientStub = nil
-    let failure = PiholeError.unknown("keychain unavailable")
+    let failure = ServerError.unknown("keychain unavailable")
     storage.saveCredentialStub = .failure(failure)
     storage.deleteCredentialStub = .failure(failure)
 
@@ -857,7 +857,7 @@ struct ServerLifecycleCoordinatorTests {
     storage.credentials[config.id] = "old-password"
     let built = MockPiholeAPI(url: "http://test.com", version: .v6)
     clientFactory.buildClientStub = built
-    let failure = PiholeError.unknown("keychain unavailable")
+    let failure = ServerError.unknown("keychain unavailable")
     storage.saveCredentialStub = .failure(failure)
     storage.deleteCredentialStub = .failure(failure)
 
@@ -917,7 +917,7 @@ struct ServerLifecycleCoordinatorTests {
       #expect(service.setBlockingCallCount == 0)
       #expect(service.getRecentBlockedCallCount == 0)
       #expect(service.getQuerySummaryCallCount == 0)
-      #expect(service.updateGravityCallCount == 0)
+      #expect(service.refreshBlocklistsCallCount == 0)
       #expect(service.addDomainCallCount == 0)
       #expect(service.deleteDomainCallCount == 0)
       #expect(service.getDomainsCallCount == 0)
@@ -969,7 +969,7 @@ struct ServerLifecycleCoordinatorTests {
     let stack = makeStack()
     let service = MockPiholeAPI(url: "http://ok.local", version: .v6)
     clientFactory.buildClientStub = service
-    storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    storage.saveCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: nil, url: "http://ok.local", credential: "secret")
@@ -992,7 +992,7 @@ struct ServerLifecycleCoordinatorTests {
       versionDetector: versionDetector,
       start: false
     )
-    clientFactory.buildClientError = PiholeError.unknown("build failed")
+    clientFactory.buildClientError = ServerError.unknown("build failed")
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: nil, url: "http://ok.local", credential: "new-password")
@@ -1027,7 +1027,7 @@ struct ServerLifecycleCoordinatorTests {
       tempUnblockStore: tempStore
     )
     #expect(stack.registry.handle(for: config.id) == nil)
-    storage.saveCredentialStub = .failure(PiholeError.unknown("keychain unavailable"))
+    storage.saveCredentialStub = .failure(ServerError.unknown("keychain unavailable"))
 
     let updated = stack.lifecycle.updateServer(
       id: config.id, label: nil, url: "http://live.local", credential: "secret")
@@ -1255,10 +1255,10 @@ struct ServerLifecycleCoordinatorTests {
     storage.servers = [first]
     let stack = makeStack()
     let failing = MockPiholeAPI(url: "http://b.local", version: .v6)
-    failing.verifyCredentialStub = .failure(PiholeError.invalidCredentials)
+    failing.verifyCredentialStub = .failure(ServerError.invalidCredentials)
     clientFactory.buildClientStub = failing
 
-    await #expect(throws: PiholeError.invalidCredentials) {
+    await #expect(throws: ServerError.invalidCredentials) {
       try await stack.lifecycle.addServer(label: "B", url: "http://b.local", credential: "secret")
     }
 

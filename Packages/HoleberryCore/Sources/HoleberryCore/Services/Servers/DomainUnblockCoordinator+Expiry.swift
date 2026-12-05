@@ -59,9 +59,9 @@ extension DomainUnblockCoordinator {
         try await client.deleteDomain(record.domain, from: .allow)
         return .removed
       }
-    } catch PiholeError.unknown, PiholeError.invalidDomain {
+    } catch ServerError.unknown, ServerError.invalidDomain {
       return .alreadyGone
-    } catch PiholeError.server(let code, _) where code == 404 {
+    } catch ServerError.server(let code, _) where code == 404 {
       return .alreadyGone
     } catch {
       return .retry

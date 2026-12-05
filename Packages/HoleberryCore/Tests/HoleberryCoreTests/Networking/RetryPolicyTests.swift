@@ -6,10 +6,10 @@ import Testing
 private struct NonRetryableError: Error, Equatable {}
 
 /// A test error that simulates a network error.
-private let testNetworkError = PiholeError.network("connection lost")
+private let testNetworkError = ServerError.network("connection lost")
 
 /// A test error that simulates a server error.
-private let testServerError = PiholeError.server(500, "Internal Error")
+private let testServerError = ServerError.server(500, "Internal Error")
 
 /// A never-failing sleep that completes instantly — injectable for deterministic tests.
 private let noSleep: @Sendable (Duration) async throws -> Void = { _ in }
@@ -78,9 +78,9 @@ struct RetryPolicyTests {
 
   @Test("destructive policy does not retry 4xx errors")
   func destructiveNoRetryOn4xx() async throws {
-    let clientError = PiholeError.server(404, "Not Found")
+    let clientError = ServerError.server(404, "Not Found")
     let callCount = CallCount()
-    await #expect(throws: PiholeError.server(404, "Not Found")) {
+    await #expect(throws: ServerError.server(404, "Not Found")) {
       try await withRetry(.destructive, sleep: noSleep) {
         callCount.value += 1
         throw clientError
@@ -91,9 +91,9 @@ struct RetryPolicyTests {
 
   @Test("destructive policy does not retry decoding errors")
   func destructiveNoRetryOnDecoding() async throws {
-    let decodingError = PiholeError.decoding("bad json")
+    let decodingError = ServerError.decoding("bad json")
     let callCount = CallCount()
-    await #expect(throws: PiholeError.decoding("bad json")) {
+    await #expect(throws: ServerError.decoding("bad json")) {
       try await withRetry(.destructive, sleep: noSleep) {
         callCount.value += 1
         throw decodingError

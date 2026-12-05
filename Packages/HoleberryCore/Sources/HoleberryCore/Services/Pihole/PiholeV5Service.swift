@@ -23,6 +23,12 @@ public final class PiholeV5Service: PiholeAPIProviding {
   /// (which ignore those params) still bound their response.
   private static let queryLimit = 5000
 
+  /// Shown as the `.unsupported` reason and as the capability's unavailable reason.
+  nonisolated static let blocklistRefreshUnsupportedReason = "Gravity updates via API are not supported by Pi-hole v5"
+  /// What a v5 server can do; read through `ServerConfig.capabilities`, never from a live client.
+  nonisolated static let capabilities = ServerCapabilities(
+    blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason), kindLabel: "v5")
+
   public init(
     id: UUID,
     label: String?,
@@ -51,23 +57,23 @@ public final class PiholeV5Service: PiholeAPIProviding {
     // while `status` is ungated before v5.18 and adds no auth proof.
     let response: V5CredentialProbeResponse = try await send(
       params: ["getQueryTypes": nil], context: "Credential check")
-    if response.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
+    if response.ftlNotRunning == true { throw ServerError.server(200, "FTL not running") }
     // AdminLTE answers HTTP 200 with an `error` message when it cannot reach FTL.
-    if let error = response.error { throw PiholeError.server(200, error) }
+    if let error = response.error { throw ServerError.server(200, error) }
     // A valid token always gets a `querytypes` key; a rejected one answers `[]`, which
     // `throwIfAuthenticationRejected` already handles. Any other reply is unexpected.
     guard response.querytypes != nil else {
-      throw PiholeError.unexpectedResponse("missing querytypes key")
+      throw ServerError.unexpectedResponse("missing querytypes key")
     }
   }
 
   public func checkStatus() async throws -> BlockingStatus {
     let status: V5StatusResponse = try await send(
       params: ["status": nil], context: "Blocking status")
-    if status.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
+    if status.ftlNotRunning == true { throw ServerError.server(200, "FTL not running") }
 
     // v5.18+ answers 200 `[]` for a rejected token; `{}` still means unauthenticated.
-    guard let rawStatus = status.status else { throw PiholeError.unauthorized }
+    guard let rawStatus = status.status else { throw ServerError.unauthorized }
 
     if rawStatus == "enabled" {
       return .enabled
@@ -86,16 +92,16 @@ public final class PiholeV5Service: PiholeAPIProviding {
     do {
       response = try decodeResponse(
         data: data, response: httpResponse, context: "Query summary")
-    } catch PiholeError.decoding {
+    } catch ServerError.decoding {
       let body = String(data: data, encoding: .utf8) ?? ""
-      throw PiholeError.decoding("Unexpected summary format: \(body)")
+      throw ServerError.decoding("Unexpected summary format: \(body)")
     }
 
     guard let totalQueries = Int(exactly: response.dnsQueriesToday),
       let totalBlocked = Int(exactly: response.adsBlockedToday)
     else {
       let body = String(data: data, encoding: .utf8) ?? ""
-      throw PiholeError.decoding("Unexpected summary format: \(body)")
+      throw ServerError.decoding("Unexpected summary format: \(body)")
     }
 
     let gravityLastUpdated: Date?
@@ -115,11 +121,11 @@ public final class PiholeV5Service: PiholeAPIProviding {
     )
   }
 
-  public func updateGravity() async throws {
+  public func refreshBlocklists() async throws {
     // v5 has no token-authenticated gravity trigger (the web UI's internal
     // script requires a PHP session cookie). Supported automation is
     // server-side only (cron / `pihole -g`).
-    throw PiholeError.unsupported("Gravity updates via API are not supported by Pi-hole v5")
+    throw ServerError.unsupported(Self.blocklistRefreshUnsupportedReason)
   }
 
   public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
@@ -128,7 +134,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
         path: "/admin/api.php", params: ["enable": nil]
       )
       guard httpResponse.isSuccess else {
-        throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+        throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
       try throwIfAuthenticationRejected(data)
     } else {
@@ -137,7 +143,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
         path: "/admin/api.php", params: ["disable": String(seconds)]
       )
       guard httpResponse.isSuccess else {
-        throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+        throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
       try throwIfAuthenticationRejected(data)
     }
@@ -159,7 +165,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     do {
       response = try await send(
         params: params, context: "Recent blocked queries")
-    } catch PiholeError.decoding {
+    } catch ServerError.decoding {
       return []
     }
     let rows = response.data
@@ -244,17 +250,17 @@ public final class PiholeV5Service: PiholeAPIProviding {
     _ data: Data, _ httpResponse: HTTPURLResponse
   ) throws -> V5DomainMutationResponse {
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
     try throwIfAuthenticationRejected(data)
 
     guard let response = try? Self.decoder.decode(V5DomainMutationResponse.self, from: data) else {
-      throw PiholeError.decoding("Domain operation: expected a success flag and optional message")
+      throw ServerError.decoding("Domain operation: expected a success flag and optional message")
     }
 
     // v5 reports operation errors in JSON without changing the HTTP 200 status.
     guard response.success else {
-      throw PiholeError.server(httpResponse.statusCode, response.message)
+      throw ServerError.server(httpResponse.statusCode, response.message)
     }
     return response
   }
@@ -319,7 +325,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
   private func throwIfAuthenticationRejected(_ data: Data) throws {
     let body = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     if body == "[]" || body == "Not authorized!" {
-      throw PiholeError.unauthorized
+      throw ServerError.unauthorized
     }
   }
 
@@ -327,7 +333,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     data: Data, response: HTTPURLResponse, context: String, decodingErrorPrefix: String? = nil
   ) throws -> Response {
     guard response.isSuccess else {
-      throw PiholeError.server(response.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(response.statusCode, String(data: data, encoding: .utf8))
     }
     try throwIfAuthenticationRejected(data)
     do {
@@ -340,7 +346,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
         """
       )
       let prefix = decodingErrorPrefix.map { "\($0): " } ?? ""
-      throw PiholeError.decoding("\(prefix)\(error.localizedDescription)")
+      throw ServerError.decoding("\(prefix)\(error.localizedDescription)")
     }
   }
 
@@ -363,7 +369,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     components?.queryItems = queryItems
 
     guard let url = components?.url else {
-      throw PiholeError.unknown("Invalid URL for path: \(path)")
+      throw ServerError.unknown("Invalid URL for path: \(path)")
     }
 
     var request = URLRequest(url: url)
@@ -373,7 +379,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
       // api.php forwards domain/type to groups.php, which reads the comment from $_POST.
       let allowed = CharacterSet.alphanumerics
       guard let encoded = (comment ?? "").addingPercentEncoding(withAllowedCharacters: allowed) else {
-        throw PiholeError.unknown("Invalid domain comment")
+        throw ServerError.unknown("Invalid domain comment")
       }
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
       request.httpBody = Data("comment=\(encoded)".utf8)
@@ -383,11 +389,11 @@ public final class PiholeV5Service: PiholeAPIProviding {
     do {
       (data, response) = try await session.data(for: request)
     } catch {
-      throw PiholeError.network(error.localizedDescription)
+      throw ServerError.network(error.localizedDescription)
     }
 
     guard let httpResponse = response as? HTTPURLResponse else {
-      throw PiholeError.unknown("Invalid response for \(path)")
+      throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
   }

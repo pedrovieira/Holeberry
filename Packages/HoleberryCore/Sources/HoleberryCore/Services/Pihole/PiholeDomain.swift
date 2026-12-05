@@ -16,7 +16,7 @@ enum PiholeDomain {
     guard !identity.isEmpty, !identity.hasPrefix("."), !identity.contains(".."),
       identity.rangeOfCharacter(from: allowed.inverted) == nil
     else {
-      throw PiholeError.invalidDomain(domain)
+      throw ServerError.invalidDomain(domain)
     }
     return identity
   }

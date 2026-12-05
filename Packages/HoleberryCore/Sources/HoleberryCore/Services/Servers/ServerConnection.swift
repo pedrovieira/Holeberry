@@ -97,8 +97,8 @@ final class ServerConnection {
     try await withClient { try await $0.getQuerySummary() }
   }
 
-  func updateGravity() async throws {
-    try await withClient { try await $0.updateGravity() }
+  func refreshBlocklists() async throws {
+    try await withClient { try await $0.refreshBlocklists() }
   }
 
   func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {

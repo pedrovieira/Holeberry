@@ -316,7 +316,7 @@ struct QueryStatisticsSnapshotTests {
 
   private func makeSnapshot(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     checkedAt: Date? = nil
   ) -> QueryStatisticsSnapshot {
     QueryStatisticsSnapshot(

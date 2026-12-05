@@ -128,7 +128,7 @@ struct OnDemandQueryStatisticsClientTests {
   func credentialReadErrorFallsBackToEmptyCredential() async {
     let fixture = StatisticsFixture()
     fixture.connections.readCredentialHandler = { id in
-      if id == fixture.serverA.id { throw PiholeError.unknown("keychain unreadable") }
+      if id == fixture.serverA.id { throw ServerError.unknown("keychain unreadable") }
       return "secret-b"
     }
     var credentials: [UUID: String] = [:]
@@ -175,7 +175,7 @@ struct OnDemandQueryStatisticsClientTests {
   func badURLFailsOnlyThatServer() async {
     let fixture = StatisticsFixture()
     fixture.factory.buildClientHandler = { config in
-      if config.id == fixture.serverA.id { throw PiholeError.invalidServerURL }
+      if config.id == fixture.serverA.id { throw ServerError.invalidServerURL }
       return fixture.apiB
     }
 
@@ -188,7 +188,7 @@ struct OnDemandQueryStatisticsClientTests {
   @Test("Every built client closes, including one whose fetch failed")
   func closesEveryBuiltClient() async {
     let fixture = StatisticsFixture()
-    fixture.apiA.getQuerySummaryStub = .failure(PiholeError.network("x"))
+    fixture.apiA.getQuerySummaryStub = .failure(ServerError.network("x"))
 
     let batch = await fixture.client.fetchStatistics(scope: .all)
 

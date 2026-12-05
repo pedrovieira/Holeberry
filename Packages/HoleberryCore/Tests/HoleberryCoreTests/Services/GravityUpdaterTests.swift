@@ -31,13 +31,13 @@ struct GravityUpdaterTests {
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
 
     #expect(outcomes == [id: .succeeded])
-    #expect(serverOperator.updateGravityCallCount == 1)
+    #expect(serverOperator.refreshBlocklistsCallCount == 1)
     #expect(updater.isUpdating == false)
     #expect(updater.completedAt[id] != nil)
   }
@@ -56,7 +56,7 @@ struct GravityUpdaterTests {
           QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 2_000)))
       ]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
     let updater = makeUpdater()
 
     // Runs during the post-trigger verification fetch.
@@ -80,7 +80,7 @@ struct GravityUpdaterTests {
       [id: .failure(.network("offline"))],
       [id: .failure(.network("offline"))]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -102,7 +102,7 @@ struct GravityUpdaterTests {
       [id: .failure(.network("offline"))],
       [id: .failure(.network("offline"))]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -118,7 +118,7 @@ struct GravityUpdaterTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     // Simulate a trigger that never returns until cancelled.
-    serverOperator.updateGravityGate = {
+    serverOperator.refreshBlocklistsGate = {
       try? await Task.sleep(nanoseconds: UInt64(60 * 1_000_000_000))
     }
     let updater = makeUpdater(timeout: 0.05)
@@ -144,7 +144,7 @@ struct GravityUpdaterTests {
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: date))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: date))]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -165,7 +165,7 @@ struct GravityUpdaterTests {
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -179,7 +179,7 @@ struct GravityUpdaterTests {
   func reportsFailure() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.updateGravityStub = [id: .failure(.network("down"))]
+    serverOperator.refreshBlocklistsStub = [id: .failure(.network("down"))]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -195,11 +195,11 @@ struct GravityUpdaterTests {
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: nil))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date()))]
     ]
-    serverOperator.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
     let updater = makeUpdater()
 
     // Hold the first update open; the second trigger arrives meanwhile.
-    serverOperator.updateGravityGate = {
+    serverOperator.refreshBlocklistsGate = {
       let second = await updater.applyUpdate()
       #expect(second.isEmpty)
       #expect(updater.isUpdating)
@@ -209,7 +209,7 @@ struct GravityUpdaterTests {
 
     #expect(outcomes == [id: .succeeded])
     #expect(updater.isUpdating == false)
-    #expect(serverOperator.updateGravityCallCount == 1)
+    #expect(serverOperator.refreshBlocklistsCallCount == 1)
   }
 
   @Test("applyUpdate ignores servers that report gravity as unsupported")
@@ -227,7 +227,7 @@ struct GravityUpdaterTests {
       [v6ID: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))]
     ]
     // Simulate an unsupported result slipping through the server operations.
-    serverOperator.updateGravityStub = [
+    serverOperator.refreshBlocklistsStub = [
       v6ID: .success(()),
       v5ID: .failure(.unsupported("Gravity updates via API are not supported by Pi-hole v5"))
     ]
@@ -259,7 +259,7 @@ struct GravityUpdaterTests {
         removed: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))
       ]
     ]
-    serverOperator.updateGravityStub = [kept: .success(()), removed: .success(())]
+    serverOperator.refreshBlocklistsStub = [kept: .success(()), removed: .success(())]
 
     let updater = makeUpdater()
     _ = await updater.applyUpdate()

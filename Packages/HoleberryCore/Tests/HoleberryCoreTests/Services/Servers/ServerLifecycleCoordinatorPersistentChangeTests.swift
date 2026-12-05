@@ -349,7 +349,7 @@ struct ServerLifecycleCoordinatorPersistentChangeTests {
     )
     // Simulate an authentication failure from before the credential edit.
     let inFlightConfigs = storage.loadServers()
-    let staleResults: [UUID: Result<QuerySummary, PiholeError>] = [
+    let staleResults: [UUID: Result<QuerySummary, ServerError>] = [
       server.id: .failure(.invalidCredentials)
     ]
     let checkedAt = Date(timeIntervalSince1970: 1_000)

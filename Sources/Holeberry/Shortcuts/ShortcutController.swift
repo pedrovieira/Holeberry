@@ -244,11 +244,11 @@ final class ShortcutController {
   // MARK: - Gravity
 
   private func triggerGravityUpdate() async {
-    // No-op without a connected v6 instance or while an update is in flight.
-    let hasConnectedV6 = serverCatalog.servers.contains {
-      $0.version == .v6 && statusMonitor.connectionStatuses[$0.id] == .connected
+    // No-op without a connected server that can refresh blocklists, or while an update is in flight.
+    let hasConnectedRefreshCapable = serverCatalog.servers.contains {
+      $0.capabilities.blocklistRefresh.isAvailable && statusMonitor.connectionStatuses[$0.id] == .connected
     }
-    guard hasConnectedV6, !statusMonitor.isGravityUpdating else { return }
+    guard hasConnectedRefreshCapable, !statusMonitor.isGravityUpdating else { return }
 
     let outcomes = await statusMonitor.applyGravityUpdate()
     notificationCoordinator.scheduleGravityOutcomeNotifications(outcomes, labelFor: serverCatalog.displayLabel(for:))

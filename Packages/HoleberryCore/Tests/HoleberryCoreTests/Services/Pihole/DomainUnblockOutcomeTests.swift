@@ -54,7 +54,7 @@ struct DomainUnblockOutcomeTests {
   func unknownExistingState() async throws {
     let service = MockPiholeAPI()
     service.addDomainStub = .success(.alreadyPresent)
-    service.getDomainStub = .failure(PiholeError.network("offline"))
+    service.getDomainStub = .failure(ServerError.network("offline"))
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
       service: service, suite: suite,

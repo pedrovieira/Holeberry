@@ -82,9 +82,9 @@ struct TempUnblockMutationRetryTests {
   @Test("One direct call exhausts three attempts and propagates the mutation error")
   func exhaustion() async throws {
     let raw = MockPiholeAPI()
-    let failure = PiholeError.network("mutation response lost")
+    let failure = ServerError.network("mutation response lost")
     raw.addDomainStub = .failure(failure)
-    raw.getDomainStub = .failure(PiholeError.network("recovery read failed"))
+    raw.getDomainStub = .failure(ServerError.network("recovery read failed"))
     let suite = TestDefaults.makeSuite()
     let backoff = Backoff()
     let coordinator = makeCoordinator(
@@ -113,10 +113,10 @@ struct TempUnblockMutationRetryTests {
     raw.addDomainHandler = { domain, _, comment in
       if committed != nil { return .alreadyPresent }
       committed = DomainEntry(id: 1, domain: domain, type: 0, comment: comment, enabled: true)
-      throw PiholeError.network("insert committed but response lost")
+      throw ServerError.network("insert committed but response lost")
     }
     raw.getDomainHandler = { _ in
-      if raw.getDomainCallCount == 1 { throw PiholeError.network("first recovery read failed") }
+      if raw.getDomainCallCount == 1 { throw ServerError.network("first recovery read failed") }
       return committed
     }
     let coordinator = makeCoordinator(
@@ -146,7 +146,7 @@ struct TempUnblockMutationRetryTests {
   @Test("Nonretryable mutation errors propagate after one attempt")
   func nonretryable() async throws {
     let raw = MockPiholeAPI()
-    let failure = PiholeError.server(403, "forbidden")
+    let failure = ServerError.server(403, "forbidden")
     raw.addDomainStub = .failure(failure)
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
@@ -163,7 +163,7 @@ struct TempUnblockMutationRetryTests {
   @Test("Cancellation during mutation backoff prevents any later attempt")
   func cancellationInBackoff() async throws {
     let raw = MockPiholeAPI()
-    raw.addDomainStub = .failure(PiholeError.network("offline"))
+    raw.addDomainStub = .failure(ServerError.network("offline"))
     let suite = TestDefaults.makeSuite()
     let backoff = Backoff()
     let coordinator = makeCoordinator(
@@ -186,7 +186,7 @@ struct TempUnblockMutationRetryTests {
   @Test("A cancelled call cannot mutate even if its backoff ignores cancellation")
   func cancellationBeforeNextAttempt() async throws {
     let raw = MockPiholeAPI()
-    raw.addDomainStub = .failure(PiholeError.network("offline"))
+    raw.addDomainStub = .failure(ServerError.network("offline"))
     let backoff = Backoff()
     let coordinator = makeCoordinator(
       service: raw, retrySleep: { try await backoff.sleepIgnoringCancellation($0) })
@@ -202,7 +202,7 @@ struct TempUnblockMutationRetryTests {
   @Test("The decorator releases its domain gate during mutation backoff")
   func releasesGateBetweenAttempts() async throws {
     let raw = MockPiholeAPI()
-    raw.addDomainStubQueue = [.failure(PiholeError.network("offline")), .success(.added)]
+    raw.addDomainStubQueue = [.failure(ServerError.network("offline")), .success(.added)]
     let suite = TestDefaults.makeSuite()
     let record = TempUnblockRecord(
       domain: "example.com", uuid: "gate-record", startDateUTC: Date(), durationSeconds: 0.5)
@@ -242,7 +242,7 @@ struct TempUnblockMutationRetryTests {
   @Test("General add remains outside managed retry policy")
   func generalAddDoesNotRetry() async throws {
     let raw = MockPiholeAPI()
-    let failure = PiholeError.network("offline")
+    let failure = ServerError.network("offline")
     raw.addDomainStub = .failure(failure)
     _ = makeCoordinator(
       service: raw, retrySleep: { _ in Issue.record("General adds must not use managed retries") })

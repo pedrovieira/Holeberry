@@ -15,7 +15,7 @@ public final class MockServerOperator: ServerOperating {
     servers.first { $0.id == id }?.displayName
   }
 
-  public var getBlockingStatusStub: [UUID: Result<BlockingStatus, PiholeError>] = [:]
+  public var getBlockingStatusStub: [UUID: Result<BlockingStatus, ServerError>] = [:]
   public private(set) var getBlockingStatusCallCount = 0
   /// One-shot: the next `getBlockingStatus()` awaits this before returning.
   public var getBlockingStatusGate: (@MainActor () async -> Void)?
@@ -26,23 +26,23 @@ public final class MockServerOperator: ServerOperating {
   public var setBlockingLastDuration: TimeInterval?
   public private(set) var setBlockingLastScope: ServerScope?
 
-  public var getQuerySummaryStub: [UUID: Result<QuerySummary, PiholeError>] = [:]
+  public var getQuerySummaryStub: [UUID: Result<QuerySummary, ServerError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
-  public var getQuerySummaryResponses: [[UUID: Result<QuerySummary, PiholeError>]] = []
+  public var getQuerySummaryResponses: [[UUID: Result<QuerySummary, ServerError>]] = []
   /// One-shot: runs inside `getQuerySummary()` after the last queued response.
   public var getQuerySummaryGate: (@MainActor () async -> Void)?
 
-  public var updateGravityStub: [UUID: Result<Void, PiholeError>] = [:]
-  public private(set) var updateGravityCallCount = 0
-  public private(set) var updateGravityLastScope: ServerScope?
-  /// One-shot: the next `updateGravity()` awaits this before returning.
-  public var updateGravityGate: (@MainActor () async -> Void)?
+  public var refreshBlocklistsStub: [UUID: Result<Void, ServerError>] = [:]
+  public private(set) var refreshBlocklistsCallCount = 0
+  public private(set) var refreshBlocklistsLastScope: ServerScope?
+  /// One-shot: the next `refreshBlocklists()` awaits this before returning.
+  public var refreshBlocklistsGate: (@MainActor () async -> Void)?
 
   public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
   public private(set) var getRecentBlockedCallCount = 0
   public private(set) var getRecentBlockedLastClientIp: String?
 
-  public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, PiholeError>] {
+  public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, ServerError>] {
     getBlockingStatusCallCount += 1
     if let gate = getBlockingStatusGate {
       getBlockingStatusGate = nil
@@ -51,13 +51,13 @@ public final class MockServerOperator: ServerOperating {
     return scoped(getBlockingStatusStub, to: scope)
   }
 
-  public var checkServerStub: [UUID: Result<BlockingStatus, PiholeError>] = [:]
+  public var checkServerStub: [UUID: Result<BlockingStatus, ServerError>] = [:]
   public private(set) var checkServerCallCount = 0
   public private(set) var checkServerLastID: UUID?
   /// One-shot: the next `checkServer(id:)` awaits this before returning.
   public var checkServerGate: (@MainActor () async -> Void)?
 
-  public func checkServer(id: UUID) async -> Result<BlockingStatus, PiholeError>? {
+  public func checkServer(id: UUID) async -> Result<BlockingStatus, ServerError>? {
     checkServerCallCount += 1
     checkServerLastID = id
     if let gate = checkServerGate {
@@ -75,7 +75,7 @@ public final class MockServerOperator: ServerOperating {
     return setBlockingStub
   }
 
-  public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, PiholeError>] {
+  public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, ServerError>] {
     getQuerySummaryCallCount += 1
     if !getQuerySummaryResponses.isEmpty {
       let result = getQuerySummaryResponses.removeFirst()
@@ -91,8 +91,8 @@ public final class MockServerOperator: ServerOperating {
   }
 
   private func scoped<Value>(
-    _ results: [UUID: Result<Value, PiholeError>], to scope: ServerScope
-  ) -> [UUID: Result<Value, PiholeError>] {
+    _ results: [UUID: Result<Value, ServerError>], to scope: ServerScope
+  ) -> [UUID: Result<Value, ServerError>] {
     switch scope {
     case .all:
       let configuredIDs = Set(servers.map(\.id))
@@ -107,14 +107,14 @@ public final class MockServerOperator: ServerOperating {
     }
   }
 
-  public func updateGravity(scope: ServerScope) async -> [UUID: Result<Void, PiholeError>] {
-    updateGravityCallCount += 1
-    updateGravityLastScope = scope
-    if let gate = updateGravityGate {
-      updateGravityGate = nil
+  public func refreshBlocklists(scope: ServerScope) async -> [UUID: Result<Void, ServerError>] {
+    refreshBlocklistsCallCount += 1
+    refreshBlocklistsLastScope = scope
+    if let gate = refreshBlocklistsGate {
+      refreshBlocklistsGate = nil
       await gate()
     }
-    return updateGravityStub
+    return refreshBlocklistsStub
   }
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {

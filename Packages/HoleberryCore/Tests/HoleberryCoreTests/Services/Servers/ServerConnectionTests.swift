@@ -115,7 +115,7 @@ struct ServerConnectionTests {
     defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
-      throw PiholeError.unsupported("nope")
+      throw ServerError.unsupported("nope")
     }
 
     let read = Task { try await fixture.connection.checkStatus() }
@@ -123,7 +123,7 @@ struct ServerConnectionTests {
     fixture.connection.replaceConnection(with: fixture.newClient)
     gate.releaseFirst()
 
-    await #expect(throws: PiholeError.unsupported("nope")) {
+    await #expect(throws: ServerError.unsupported("nope")) {
       _ = try await read.value
     }
     await waitUntil { fixture.oldClient.closeCallCount == 1 }

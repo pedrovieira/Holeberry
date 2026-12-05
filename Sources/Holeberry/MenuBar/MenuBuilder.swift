@@ -317,7 +317,7 @@ struct MenuBuilder {
     gravityState: GravityMenuState,
     target: MenuActionTarget
   ) {
-    let v6Servers = servers.filter { $0.version == .v6 }
+    let refreshCapableServers = servers.filter { $0.capabilities.blocklistRefresh.isAvailable }
 
     switch gravityState {
     case .hidden:
@@ -338,17 +338,17 @@ struct MenuBuilder {
       menu.addItem(makeGravityUpdatingItem())
 
     case .ready(let completedAt):
-      guard !v6Servers.isEmpty else { return }
+      guard !refreshCapableServers.isEmpty else { return }
 
       menu.addItem(.separator())
 
-      let connectedV6 = v6Servers.filter { connectionStatuses[$0.id] == .connected }
-      let hasConnectedV6 = !connectedV6.isEmpty
+      let connectedRefreshCapable = refreshCapableServers.filter { connectionStatuses[$0.id] == .connected }
+      let hasConnectedRefreshCapable = !connectedRefreshCapable.isEmpty
       // Show the stalest server: the oldest "last updated" date = the max age.
       // Pi-hole stamps `last_update` mid-run, so it lags the actual completion.
       // Clamp to the app-observed completion time when it's newer.
       let maxAge =
-        connectedV6
+        connectedRefreshCapable
         .compactMap { server -> Date? in
           guard let serverDate = querySummaries[server.id]?.gravityLastUpdated else { return nil }
           guard let appCompletedAt = completedAt[server.id] else { return serverDate }
@@ -362,10 +362,10 @@ struct MenuBuilder {
         keyEquivalent: ""
       )
       item.target = target
-      item.isEnabled = hasConnectedV6
+      item.isEnabled = hasConnectedRefreshCapable
       item.setAccessibilityLabel("Update gravity filter lists")
       if let maxAge {
-        item.attributedTitle = gravityAttributedTitle(maxAge: maxAge, showAtMost: connectedV6.count > 1)
+        item.attributedTitle = gravityAttributedTitle(maxAge: maxAge, showAtMost: connectedRefreshCapable.count > 1)
       }
       menu.addItem(item)
     }

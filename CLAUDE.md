@@ -62,7 +62,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 
 - Swift 6 language mode, strict concurrency. `ExistentialAny` is enabled in app and package: ALWAYS write `any Protocol` — bare existentials are compile errors.
 - Protocol-driven: every dependency sits behind a protocol; concrete types are named `ConcreteXxx` / `LiveXxx`. Manual constructor injection, no DI framework. Add a protocol + mock when adding a service.
-- Errors: typed `PiholeError` (`LocalizedError` + `Equatable`). Network calls: `RetryPolicy.destructive` / `withRetry` (3 attempts, 1s/2s/4s backoff).
+- Errors: typed `ServerError` (`LocalizedError` + `Equatable`). Network calls: `RetryPolicy.destructive` / `withRetry` (3 attempts, 1s/2s/4s backoff).
 - Persistence goes through typed `Defaults` keys only; no raw `UserDefaults`/`@AppStorage` outside `App+Defaults.swift`.
 - Logging: OSLog with `Logger.appSubsystem`.
 - Style: 2-space indent, 120 columns, no force-unwrap in `Sources/` (relaxed in tests).

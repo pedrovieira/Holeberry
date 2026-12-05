@@ -180,7 +180,7 @@ struct DomainUnblockCoordinatorTests {
       DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment)
     }
     mock.addDomainStub = .success(.added)
-    mock.deleteDomainStub = .failure(PiholeError.server(500, "Overloaded"))
+    mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     // Expiry delay (the record duration, 0.5s) returns immediately; retry
     // backoffs (≥10s, from backoffIntervals) are elongated so the retry never
@@ -220,7 +220,7 @@ struct DomainUnblockCoordinatorTests {
       DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment)
     }
     mock.addDomainStub = .success(.added)
-    mock.deleteDomainStub = .failure(PiholeError.server(500, "Overloaded"))
+    mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     let suite = TestDefaults.makeSuite()
     let gate = RetryGate()
@@ -261,7 +261,7 @@ struct DomainUnblockCoordinatorTests {
       DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment)
     }
     mock.addDomainStub = .success(.added)
-    mock.deleteDomainStub = .failure(PiholeError.server(500, "Overloaded"))
+    mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     let suite = TestDefaults.makeSuite()
     var sleeps = 0
@@ -295,7 +295,7 @@ struct DomainUnblockCoordinatorTests {
       DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment)
     }
     mock.addDomainStub = .success(.added)
-    mock.deleteDomainStub = .failure(PiholeError.server(500, "Overloaded"))
+    mock.deleteDomainStub = .failure(ServerError.server(500, "Overloaded"))
 
     let suite = TestDefaults.makeSuite()
     let gate = RetryGate()
@@ -311,7 +311,7 @@ struct DomainUnblockCoordinatorTests {
     try await coordinator.unblockDomain("test.com", duration: 0.5)
 
     #expect(await eventually { mock.deleteDomainCallCount >= 1 })
-    mock.deleteDomainStub = .failure(PiholeError.unknown("Domain not found"))
+    mock.deleteDomainStub = .failure(ServerError.unknown("Domain not found"))
     gate.isOpen = true
     #expect(
       await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
@@ -530,7 +530,7 @@ struct DomainUnblockCoordinatorTests {
   @Test("an unblock in retry backoff keeps retrying after stop")
   func inFlightUnblockKeepsRetryingAfterStop() async throws {
     let mock = MockPiholeAPI(version: .v5)
-    mock.addDomainStubQueue = [.failure(PiholeError.network("offline")), .success(.added)]
+    mock.addDomainStubQueue = [.failure(ServerError.network("offline")), .success(.added)]
     mock.getDomainStub = .success(nil)
     let retryGate = CallGate()
     let expiryGate = CallGate()
@@ -927,7 +927,7 @@ struct DomainUnblockCoordinatorTests {
   func reconcileServerUnreachable() async throws {
     let mock = MockPiholeAPI()
     mock.getDomainStub = .success(DomainEntry(id: 1, domain: "tracker.com", type: 0, comment: "uuid-3"))
-    mock.getDomainsStub = .failure(PiholeError.server(500, "Down"))
+    mock.getDomainsStub = .failure(ServerError.server(500, "Down"))
     mock.deleteDomainStub = .success(())
 
     let suite = TestDefaults.makeSuite()
@@ -1026,11 +1026,11 @@ struct DomainUnblockCoordinatorTests {
   @Test("An add failure propagates when recovery cannot confirm ownership")
   func addFailurePropagates() async throws {
     let mock = MockPiholeAPI(version: .v5)
-    mock.addDomainStub = .failure(PiholeError.network("down"))
+    mock.addDomainStub = .failure(ServerError.network("down"))
     let suite = TestDefaults.makeSuite()
     let coordinator = makeParkingCoordinator(service: mock, suite: suite)
 
-    await #expect(throws: PiholeError.network("down")) {
+    await #expect(throws: ServerError.network("down")) {
       try await coordinator.unblockDomain("x.com", duration: 60)
     }
     #expect(mock.addDomainCallCount == 3)
@@ -1128,7 +1128,7 @@ struct DomainUnblockCoordinatorTests {
     api.addDomainHandler = { _, _, _ in
       await withCheckedContinuation { pending = $0 }
       try Task.checkCancellation()
-      throw PiholeError.invalidCredentials
+      throw ServerError.invalidCredentials
     }
     let first = Task { try await coordinator.unblockDomain("example.com", duration: 60) }
     await waitUntil { pending != nil }

@@ -26,7 +26,7 @@ extension DomainUnblockCoordinator {
         // unparseable reply. Resolve them from the row rather than hint text.
         if client.version == .v6 {
           switch error {
-          case PiholeError.server(400, _), PiholeError.server(201, _), PiholeError.decoding:
+          case ServerError.server(400, _), ServerError.server(201, _), ServerError.decoding:
             return classifyExisting(
               existing, key: identity, duration: duration, token: token, version: client.version)
           default:

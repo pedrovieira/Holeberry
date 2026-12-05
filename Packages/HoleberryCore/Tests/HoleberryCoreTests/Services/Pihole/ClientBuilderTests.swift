@@ -16,9 +16,9 @@ struct ClientBuilderTests {
     let clientSessionFactory = MockURLSessionFactory()
     clientSessionFactory.makeSessionHandler = { clientSession }
     let clientBuilder = ClientBuilder(urlSessionFactory: clientSessionFactory)
-    factory.buildClientError = PiholeError.unknown("x")
+    factory.buildClientError = ServerError.unknown("x")
 
-    #expect(throws: PiholeError.self) {
+    #expect(throws: ServerError.self) {
       try clientBuilder.buildClient(using: factory, config: config, credential: "x")
     }
     #expect(clientSession.invalidateAndCancelCallCount == 1)

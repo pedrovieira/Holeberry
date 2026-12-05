@@ -5,7 +5,7 @@ public enum ServerCheckFailure: Equatable, Sendable {
   case unreachable
   case unsupported
 
-  public static func classify(_ error: PiholeError) -> ServerCheckFailure {
+  public static func classify(_ error: ServerError) -> ServerCheckFailure {
     switch error {
     case .invalidCredentials, .reauthenticationFailed:
       return .auth(.passwordMayHaveChanged)

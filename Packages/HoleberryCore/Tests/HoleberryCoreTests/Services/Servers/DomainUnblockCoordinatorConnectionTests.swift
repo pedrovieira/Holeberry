@@ -147,7 +147,7 @@ struct DomainUnblockCoordinatorConnectionTests {
     }
     fixture.oldClient.addDomainHandler = { _, _, _ in
       await addGate.wait()
-      throw PiholeError.network("lost")
+      throw ServerError.network("lost")
     }
 
     let unblock = Task { try await fixture.coordinator.unblockDomain("retry.com", duration: 300) }
@@ -181,7 +181,7 @@ struct DomainUnblockCoordinatorConnectionTests {
     }
     fixture.oldClient.addDomainHandler = { _, _, _ in
       await addGate.wait()
-      throw PiholeError.network("lost")
+      throw ServerError.network("lost")
     }
 
     let unblock = Task { try await fixture.coordinator.unblockDomain("lost.com", duration: 300) }
@@ -215,7 +215,7 @@ struct DomainUnblockCoordinatorConnectionTests {
     }
     fixture.oldClient.addDomainHandler = { _, _, _ in
       await addGate.wait()
-      throw PiholeError.server(400, "exists")
+      throw ServerError.server(400, "exists")
     }
 
     let unblock = Task { try await fixture.coordinator.unblockDomain("recover.com", duration: 300) }
@@ -326,7 +326,7 @@ struct DomainUnblockCoordinatorConnectionTests {
     defer { deleteGate.releaseAll() }
     fixture.oldClient.deleteDomainHandler = { _, _ in
       await deleteGate.wait()
-      throw PiholeError.network("lost")
+      throw ServerError.network("lost")
     }
     fixture.expiryGate.releaseFirst()
     await waitUntil { deleteGate.waitingCount == 1 }

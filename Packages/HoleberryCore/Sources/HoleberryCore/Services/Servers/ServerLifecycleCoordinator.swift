@@ -106,7 +106,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     let normalizedURL = ServerConfig.normalizedURL(url)
     guard ServerConfig.validatedURL(normalizedURL) != nil else {
-      throw PiholeError.invalidServerURL
+      throw ServerError.invalidServerURL
     }
 
     let version = try await detectVersion(url: normalizedURL)
