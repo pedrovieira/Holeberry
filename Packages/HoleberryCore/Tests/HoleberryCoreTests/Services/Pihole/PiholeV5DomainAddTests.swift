@@ -58,13 +58,17 @@ struct PiholeV5DomainAddTests {
     session.handlers = [{ _ in reply(#"{"data":[]}"#) }, { _ in reply(body) }]
     let service = makeService()
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
       sleep: { _ in
         Issue.record("An unconfirmed add must not start an expiry timer")
       })
+    coordinator.start()
     await #expect {
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
     } throws: { error in
       guard case PiholeError.decoding = error else { return false }
       return true

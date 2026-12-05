@@ -4,15 +4,19 @@ import OSLog
 /// Applies server configuration changes to the registry and the connection store.
 ///
 /// The coordinator is the only writer of both. It loads the saved servers in an
-/// explicit, idempotent `start()` and keeps one decorated handle per server,
-/// swapping only the client inside a handle when an edit needs a new connection.
+/// explicit, idempotent `start()` and keeps one connection and one domain-unblock
+/// coordinator per server, swapping only the client inside a connection when an
+/// edit needs a new connection.
 @MainActor
 public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let registry: ServerRegistry
   let connections: any ConnectionStoring
-  let serviceFactory: any PiholeServiceFactory
+  let clientFactory: any PiholeClientFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
+  let tempUnblockStore: any TempUnblockStoring
+  /// Test seam: builds a coordinator for a fresh connection. Overwrite it before `start()`.
+  var makeUnblockCoordinator: @MainActor (UUID, ServerConnection) -> DomainUnblockCoordinator
   private let allowsServerChanges: Bool
   private let maxServers: Int
   private let persistentChangeHandler: () -> Void
@@ -27,26 +31,31 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   public init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
-    serviceFactory: any PiholeServiceFactory,
+    clientFactory: any PiholeClientFactory,
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
+    tempUnblockStore: any TempUnblockStoring,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
     persistentChangeHandler: @escaping () -> Void = {}
   ) {
     self.registry = registry
     self.connections = connections
-    self.serviceFactory = serviceFactory
+    self.clientFactory = clientFactory
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
+    self.tempUnblockStore = tempUnblockStore
+    self.makeUnblockCoordinator = { serverID, connection in
+      DomainUnblockCoordinator(serverID: serverID, connection: connection, store: tempUnblockStore)
+    }
     self.allowsServerChanges = allowsServerChanges
     self.maxServers = maxServers
     self.persistentChangeHandler = persistentChangeHandler
   }
 
-  /// Loads the saved servers and builds their handles once. It does not probe
-  /// servers; a handle restored with saved temporary unblocks reconciles them
-  /// with one allow-list request.
+  /// Loads the saved servers and builds one connection and one coordinator per
+  /// server. It sends no requests and restores no temporary unblocks;
+  /// `DomainUnblockService.start()` does that.
   public func start() {
     guard !isClosing else { return }
     guard !started else { return }
@@ -58,15 +67,19 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       logger.debug("loadServers: Defaults returned empty — no persisted servers")
     }
 
-    var handles: [UUID: any PiholeServiceProviding] = [:]
+    var handles: [UUID: ServerHandle] = [:]
     for config in configs {
-      // Build the service even without a stored credential (using an empty
+      // Build the client even without a stored credential (using an empty
       // one): the health check then fails as an auth error and the UI can
       // offer a "Re-authenticate" affordance instead of "unreachable".
       let credential = (try? connections.readCredential(for: config.id)) ?? ""
       guard ServerConfig.validatedURL(config.url) != nil else { continue }
-      if let handle = try? builder.buildService(using: serviceFactory, config: config, credential: credential) {
-        handles[config.id] = handle
+      if let client = try? builder.buildClient(using: clientFactory, config: config, credential: credential) {
+        let connection = ServerConnection(client: client)
+        handles[config.id] = ServerHandle(
+          connection: connection,
+          unblocks: makeUnblockCoordinator(config.id, connection)
+        )
       }
     }
 
@@ -108,11 +121,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       url: normalizedURL,
       version: version
     )
-    let service = try builder.buildService(using: serviceFactory, config: config, credential: credential)
+    let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
     do {
-      try await service.verifyCredential()
-      let isPasswordless = await service.isPasswordless
+      try await client.verifyCredential()
+      let isPasswordless = await client.isPasswordless
       guard !isClosing else {
         throw HoleberryError.storageUnavailable
       }
@@ -123,21 +136,27 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         try connections.saveCredential(credential, for: config.id)
       }
     } catch {
-      // The service owns its transport; close discards it, so a failed add
+      // The client owns its transport; close discards it, so a failed add
       // leaves no session behind.
-      await service.close()
+      await client.close()
       throw error
     }
 
-    registry.append(config, handle: service)
+    let connection = ServerConnection(client: client)
+    let handle = ServerHandle(
+      connection: connection,
+      unblocks: makeUnblockCoordinator(config.id, connection)
+    )
+    registry.append(config, handle: handle)
+    handle.unblocks.start()
     saveServers()
 
     logger.info("Added server: \(config.label ?? config.url, privacy: .public)")
     persistentChangeHandler()
   }
 
-  /// Returns false without changing anything if the URL is invalid, a replacement
-  /// build fails, credential persistence fails, or edits are unavailable.
+  /// Returns false without changing anything if the URL is invalid, the version changes,
+  /// a replacement build fails, credential persistence fails, or edits are unavailable.
   @discardableResult
   public func updateServer(
     id: UUID,
@@ -151,6 +170,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     guard !isClosing else { return false }
 
     guard allowsServerChanges, let current = registry.servers.first(where: { $0.id == id }) else {
+      return false
+    }
+
+    if let version, version != current.version {
+      logger.error("Server update refused: version change")
       return false
     }
 
@@ -197,12 +221,19 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       logger.error("Server removal failed: \(error.localizedDescription, privacy: .public)")
       return false
     }
-    let hadServer = registry.servers.contains { $0.id == id }
+    let wasConfigured = registry.servers.contains { $0.id == id }
     if let handle = registry.remove(id: id) {
-      Task { await handle.close() }
+      Task {
+        await handle.unblocks.revertAndForget()
+        await handle.connection.close()
+      }
+    } else if wasConfigured {
+      // A configured server without a handle (bad stored URL) has no usable
+      // URL to revert through; forget its records without a request.
+      tempUnblockStore.removeTemporaryUnblocks(for: id)
     }
     logger.info("Deleted server: \(id.uuidString, privacy: .public)")
-    if hadServer {
+    if wasConfigured {
       persistentChangeHandler()
     }
     return true
@@ -212,17 +243,22 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     (try? connections.readCredential(for: id)) != nil
   }
 
-  /// Closes every handle concurrently. The saved configurations stay.
-  /// Shutdown is final: later edits are refused. Overlapping calls wait for the
-  /// same drain. Cancelling the caller cancels the shared drain.
+  /// Stops every coordinator, then closes every connection concurrently. The
+  /// saved configurations stay. Shutdown is final: later edits are refused.
+  /// Overlapping calls wait for the same drain. Cancelling the caller cancels
+  /// the shared drain.
   public func closeAll() async {
     isClosing = true
     if closeAllTask == nil {
       closeAllTask = Task { [registry] in
+        let handles = registry.removeAllHandles()
+        for handle in handles {
+          handle.unblocks.stop()
+        }
         await withTaskGroup(of: Void.self) { group in
-          for handle in registry.removeAllHandles() {
+          for handle in handles {
             group.addTask {
-              await handle.close()
+              await handle.connection.close()
             }
           }
         }

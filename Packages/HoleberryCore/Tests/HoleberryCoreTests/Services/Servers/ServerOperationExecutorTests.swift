@@ -11,6 +11,19 @@ struct ServerOperationExecutorTests {
     ServerConfig(label: label, url: "http://test.local", version: .v6)
   }
 
+  private func makeHandle(id: UUID? = nil) -> ServerHandle {
+    makeHandle(from: MockPiholeAPI(id: id ?? UUID()))
+  }
+
+  private func makeHandle(from api: MockPiholeAPI) -> ServerHandle {
+    let connection = ServerConnection(client: api)
+    return ServerHandle(
+      connection: connection,
+      unblocks: DomainUnblockCoordinator(
+        serverID: api.id, connection: connection, store: MockTempUnblockStore())
+    )
+  }
+
   @Test("An unknown selected server fails without contacting anything")
   func missingTargetFails() async {
     let registry = ServerRegistry()
@@ -41,26 +54,29 @@ struct ServerOperationExecutorTests {
     let registry = ServerRegistry()
     let first = makeConfig(label: "First")
     let second = makeConfig(label: "Second")
-    let firstHandle = MockPiholeService()
-    let secondHandle = MockPiholeService()
-    registry.replaceAll([first, second], handles: [first.id: firstHandle, second.id: secondHandle])
+    let firstAPI = MockPiholeAPI(id: first.id)
+    let secondAPI = MockPiholeAPI(id: second.id)
+    registry.replaceAll(
+      [first, second],
+      handles: [first.id: makeHandle(from: firstAPI), second.id: makeHandle(from: secondAPI)]
+    )
     let executor = ServerOperationExecutor(registry: registry)
 
-    let results = await executor.run(.noTarget) { service in
-      _ = try await service.checkStatus()
+    let results = await executor.run(.noTarget) { connection in
+      _ = try await connection.checkStatus()
       return true
     }
 
     #expect(results.isEmpty)
-    #expect(firstHandle.checkStatusCallCount == 0)
-    #expect(secondHandle.checkStatusCallCount == 0)
+    #expect(firstAPI.checkStatusCallCount == 0)
+    #expect(secondAPI.checkStatusCallCount == 0)
   }
 
   @Test("A non-PiholeError is wrapped as an unknown error")
   func nonPiholeErrorMapped() async {
     let registry = ServerRegistry()
     let config = makeConfig()
-    registry.replaceAll([config], handles: [config.id: MockPiholeService()])
+    registry.replaceAll([config], handles: [config.id: makeHandle(id: config.id)])
     let executor = ServerOperationExecutor(registry: registry)
     let error = URLError(.timedOut)
 
@@ -75,7 +91,7 @@ struct ServerOperationExecutorTests {
   func snapshotBeforeAwait() async {
     let registry = ServerRegistry()
     let config = makeConfig()
-    registry.append(config, handle: MockPiholeService())
+    registry.append(config, handle: makeHandle(id: config.id))
     let executor = ServerOperationExecutor(registry: registry)
     let gate = CallGate()
 

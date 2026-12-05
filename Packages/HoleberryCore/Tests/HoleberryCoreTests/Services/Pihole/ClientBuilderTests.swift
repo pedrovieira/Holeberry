@@ -10,7 +10,7 @@ struct ClientBuilderTests {
   @Test("A failed build invalidates the session it created")
   func failedBuildInvalidatesSession() {
     let config = ServerConfig(url: "http://test.local", version: .v6)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
 
     let clientSession = MockURLSession()
     let clientSessionFactory = MockURLSessionFactory()
@@ -22,17 +22,6 @@ struct ClientBuilderTests {
       try clientBuilder.buildClient(using: factory, config: config, credential: "x")
     }
     #expect(clientSession.invalidateAndCancelCallCount == 1)
-
-    let serviceSession = MockURLSession()
-    let serviceSessionFactory = MockURLSessionFactory()
-    serviceSessionFactory.makeSessionHandler = { serviceSession }
-    let serviceBuilder = ClientBuilder(urlSessionFactory: serviceSessionFactory)
-    factory.buildServiceError = PiholeError.unknown("x")
-
-    #expect(throws: PiholeError.self) {
-      try serviceBuilder.buildService(using: factory, config: config, credential: "x")
-    }
-    #expect(serviceSession.invalidateAndCancelCallCount == 1)
   }
 
   @Test("A successful build keeps the session and trusts only the server's host")
@@ -42,7 +31,7 @@ struct ClientBuilderTests {
     let urlSessionFactory = MockURLSessionFactory()
     urlSessionFactory.makeSessionHandler = { session }
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
 
     let client = try builder.buildClient(using: factory, config: config, credential: "x")
 
@@ -58,12 +47,9 @@ struct ClientBuilderTests {
     let config = ServerConfig(url: "https://pi.example:8443/admin", version: .v6)
     let urlSessionFactory = MockURLSessionFactory()
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
 
     _ = try builder.buildClient(using: factory, config: config, credential: "x")
-    #expect(urlSessionFactory.lastTrustedHosts == ["pi.example"])
-
-    _ = try builder.buildService(using: factory, config: config, credential: "x")
     #expect(urlSessionFactory.lastTrustedHosts == ["pi.example"])
   }
 
@@ -72,7 +58,7 @@ struct ClientBuilderTests {
     let config = ServerConfig(url: "ftp://host", version: .v6)
     let urlSessionFactory = MockURLSessionFactory()
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
 
     _ = try? builder.buildClient(using: factory, config: config, credential: "x")
 

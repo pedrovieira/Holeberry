@@ -8,6 +8,24 @@ import Testing
 @MainActor
 @Suite("Managed unblock mutation retries")
 struct TempUnblockMutationRetryTests {
+  private func makeCoordinator(
+    service: any PiholeAPIProviding,
+    suite: UserDefaults = TestDefaults.makeSuite(),
+    retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
+    sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
+  ) -> DomainUnblockCoordinator {
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
+      retrySleep: retrySleep,
+      sleep: sleep
+    )
+    coordinator.start()
+    return coordinator
+  }
+
   @MainActor
   private final class Backoff {
     var durations: [Duration] = []
@@ -43,6 +61,24 @@ struct TempUnblockMutationRetryTests {
     }
   }
 
+  @MainActor
+  private final class SleepGate {
+    private(set) var isWaiting = false
+    private var continuation: CheckedContinuation<Void, any Error>?
+
+    func wait() async throws {
+      isWaiting = true
+      try await withCheckedThrowingContinuation { continuation = $0 }
+    }
+
+    func release() {
+      isWaiting = false
+      let pending = continuation
+      continuation = nil
+      pending?.resume()
+    }
+  }
+
   @Test("One direct call exhausts three attempts and propagates the mutation error")
   func exhaustion() async throws {
     let raw = MockPiholeAPI()
@@ -51,12 +87,12 @@ struct TempUnblockMutationRetryTests {
     raw.getDomainStub = .failure(PiholeError.network("recovery read failed"))
     let suite = TestDefaults.makeSuite()
     let backoff = Backoff()
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: raw, suite: suite,
       retrySleep: { duration in await backoff.record(duration) },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
 
-    await #expect(throws: failure) { try await service.unblockDomain("Example.COM", duration: 300) }
+    await #expect(throws: failure) { try await coordinator.unblockDomain("Example.COM", duration: 300) }
 
     #expect(raw.addDomainCallCount == 3)
     #expect(raw.getDomainCallCount == 3)
@@ -83,11 +119,11 @@ struct TempUnblockMutationRetryTests {
       if raw.getDomainCallCount == 1 { throw PiholeError.network("first recovery read failed") }
       return committed
     }
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { _ in },
+    let coordinator = makeCoordinator(
+      service: raw, suite: suite, retrySleep: { _ in },
       sleep: { _ in throw CancellationError() })
 
-    #expect(try await service.unblockDomain("Example.COM", duration: 300) == .added)
+    #expect(try await coordinator.unblockDomain("Example.COM", duration: 300) == .added)
     let records = Defaults[.tempUnblocks(for: raw.id, suite: suite)]
     let record = try #require(records.first)
     #expect(records.count == 1)
@@ -97,13 +133,13 @@ struct TempUnblockMutationRetryTests {
     #expect(record.domain == "example.com")
     #expect(record.uuid == committed?.comment)
 
-    #expect(try await service.unblockDomain("example.com", duration: 600) == .renewed)
+    #expect(try await coordinator.unblockDomain("example.com", duration: 600) == .renewed)
     #expect(raw.addDomainComments.last != raw.addDomainComments.first)
     let renewed = Defaults[.tempUnblocks(for: raw.id, suite: suite)]
     #expect(renewed.count == 1)
     #expect(renewed.first?.uuid == record.uuid)
     #expect(renewed.first?.durationSeconds == 600)
-    try await service.deleteDomain("example.com", from: .allow)
+    #expect(try await coordinator.unblockDomain("example.com", duration: nil) == .promoted)
     #expect(Defaults[.tempUnblocks(for: raw.id, suite: suite)].isEmpty)
   }
 
@@ -113,12 +149,12 @@ struct TempUnblockMutationRetryTests {
     let failure = PiholeError.server(403, "forbidden")
     raw.addDomainStub = .failure(failure)
     let suite = TestDefaults.makeSuite()
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: raw, suite: suite,
       retrySleep: { _ in Issue.record("Nonretryable errors must not back off") },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
 
-    await #expect(throws: failure) { try await service.unblockDomain("example.com", duration: 300) }
+    await #expect(throws: failure) { try await coordinator.unblockDomain("example.com", duration: 300) }
     #expect(raw.addDomainCallCount == 1)
     #expect(raw.getDomainCallCount == 1)
     #expect(Defaults[.tempUnblocks(for: raw.id, suite: suite)].isEmpty)
@@ -130,10 +166,10 @@ struct TempUnblockMutationRetryTests {
     raw.addDomainStub = .failure(PiholeError.network("offline"))
     let suite = TestDefaults.makeSuite()
     let backoff = Backoff()
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: suite), retrySleep: { try await backoff.sleep($0) },
+    let coordinator = makeCoordinator(
+      service: raw, suite: suite, retrySleep: { try await backoff.sleep($0) },
       sleep: { _ in Issue.record("Failed mutations must not schedule expiry") })
-    let unblock = Task { try await service.unblockDomain("example.com", duration: 300) }
+    let unblock = Task { try await coordinator.unblockDomain("example.com", duration: 300) }
     await waitUntil { backoff.continuation != nil }
     unblock.cancel()
 
@@ -143,7 +179,7 @@ struct TempUnblockMutationRetryTests {
     #expect(backoff.durations == [.seconds(1)])
     #expect(Defaults[.tempUnblocks(for: raw.id, suite: suite)].isEmpty)
     raw.addDomainStub = .success(.added)
-    #expect(try await service.unblockDomain("example.com", duration: nil) == .added)
+    #expect(try await coordinator.unblockDomain("example.com", duration: nil) == .added)
     #expect(raw.addDomainCallCount == 2)
   }
 
@@ -152,10 +188,9 @@ struct TempUnblockMutationRetryTests {
     let raw = MockPiholeAPI()
     raw.addDomainStub = .failure(PiholeError.network("offline"))
     let backoff = Backoff()
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
-      retrySleep: { try await backoff.sleepIgnoringCancellation($0) })
-    let unblock = Task { try await service.unblockDomain("example.com", duration: nil) }
+    let coordinator = makeCoordinator(
+      service: raw, retrySleep: { try await backoff.sleepIgnoringCancellation($0) })
+    let unblock = Task { try await coordinator.unblockDomain("example.com", duration: nil) }
     await waitUntil { backoff.continuation != nil }
     unblock.cancel()
     backoff.release()
@@ -168,23 +203,38 @@ struct TempUnblockMutationRetryTests {
   func releasesGateBetweenAttempts() async throws {
     let raw = MockPiholeAPI()
     raw.addDomainStubQueue = [.failure(PiholeError.network("offline")), .success(.added)]
+    let suite = TestDefaults.makeSuite()
+    let record = TempUnblockRecord(
+      domain: "example.com", uuid: "gate-record", startDateUTC: Date(), durationSeconds: 0.5)
+    Defaults[.tempUnblocks(for: raw.id, suite: suite)] = [record]
+    raw.getDomainsStub = .success([
+      DomainEntry(id: 1, domain: "example.com", type: 0, comment: record.uuid)
+    ])
+    raw.getDomainStub = .success(
+      DomainEntry(id: 1, domain: "example.com", type: 0, comment: record.uuid, enabled: true))
     let backoff = Backoff()
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
-      retrySleep: { try await backoff.sleep($0) })
-    let unblock = Task { try await service.unblockDomain("example.com", duration: nil) }
+    let expiry = SleepGate()
+    let coordinator = makeCoordinator(
+      service: raw, suite: suite,
+      retrySleep: { try await backoff.sleep($0) },
+      sleep: { _ in try await expiry.wait() })
+    // The restored record's expiry waits on the injected sleep until released.
+    await waitUntil { expiry.isWaiting }
+
+    let unblock = Task { try await coordinator.unblockDomain("example.com", duration: nil) }
     await waitUntil { backoff.continuation != nil }
-    var deleted = false
-    let deletion = Task {
-      try await service.deleteDomain("example.com", from: .allow)
-      deleted = true
-    }
-    await waitUntil { deleted }
-    #expect(raw.deleteDomainCallCount == 1)
-    #expect(raw.addDomainCallCount == 1)
+    #expect(coordinator.domainWaiterCount(for: "example.com") == 0)
+    #expect(raw.deleteDomainCallCount == 0, "The expiry removal must still be waiting")
+
+    // If the unblock held the domain gate through its backoff, this removal would
+    // queue; it reaches the server only because the gate was released.
+    expiry.release()
+    await waitUntil { raw.deleteDomainCallCount == 1 }
+    #expect(raw.getDomainCallCount == 2, "The removal read the entry while the retry slept")
+    #expect(raw.addDomainCallCount == 1, "The retry must still be in its backoff")
+    #expect(Defaults[.tempUnblocks(for: raw.id, suite: suite)].isEmpty)
     backoff.release()
 
-    try await deletion.value
     #expect(try await unblock.value == .added)
     #expect(raw.addDomainCallCount == 2)
   }
@@ -194,11 +244,10 @@ struct TempUnblockMutationRetryTests {
     let raw = MockPiholeAPI()
     let failure = PiholeError.network("offline")
     raw.addDomainStub = .failure(failure)
-    let service = TemporaryUnblockPiholeServiceDecorator(
-      service: raw, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()),
-      retrySleep: { _ in Issue.record("General adds must not use managed retries") })
+    _ = makeCoordinator(
+      service: raw, retrySleep: { _ in Issue.record("General adds must not use managed retries") })
 
-    await #expect(throws: failure) { try await service.addDomain("example.com", to: .allow, comment: "manual") }
+    await #expect(throws: failure) { try await raw.addDomain("example.com", to: .allow, comment: "manual") }
     #expect(raw.addDomainCallCount == 1)
     #expect(raw.addDomainLastComment == "manual")
     #expect(raw.getDomainCallCount == 0)

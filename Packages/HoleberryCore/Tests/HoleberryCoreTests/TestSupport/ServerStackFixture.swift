@@ -11,6 +11,7 @@ struct ServerStack {
   let lifecycle: ServerLifecycleCoordinator
   let operations: ServerOperator
   let unblocks: DomainUnblockService
+  let tempUnblocks: any TempUnblockStoring
 }
 
 /// Builds a registry and a lifecycle over the supplied dependencies, optionally
@@ -18,9 +19,10 @@ struct ServerStack {
 @MainActor
 func makeServerStack(
   connections: any ConnectionStoring,
-  serviceFactory: any PiholeServiceFactory,
+  clientFactory: any PiholeClientFactory,
   versionDetector: any PiholeVersionDetecting = MockPiholeVersionDetector(),
   urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
+  tempUnblockStore: any TempUnblockStoring = MockTempUnblockStore(),
   allowsServerChanges: Bool = true,
   persistentChangeHandler: @escaping () -> Void = {},
   start: Bool = true
@@ -29,9 +31,10 @@ func makeServerStack(
   let lifecycle = ServerLifecycleCoordinator(
     registry: registry,
     connections: connections,
-    serviceFactory: serviceFactory,
+    clientFactory: clientFactory,
     urlSessionFactory: urlSessionFactory,
     versionDetector: versionDetector,
+    tempUnblockStore: tempUnblockStore,
     allowsServerChanges: allowsServerChanges,
     persistentChangeHandler: persistentChangeHandler
   )
@@ -42,6 +45,7 @@ func makeServerStack(
     registry: registry,
     lifecycle: lifecycle,
     operations: ServerOperator(registry: registry, connections: connections),
-    unblocks: DomainUnblockService(registry: registry)
+    unblocks: DomainUnblockService(registry: registry),
+    tempUnblocks: tempUnblockStore
   )
 }

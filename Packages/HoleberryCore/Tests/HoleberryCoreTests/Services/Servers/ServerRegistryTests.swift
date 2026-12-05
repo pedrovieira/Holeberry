@@ -12,6 +12,16 @@ struct ServerRegistryTests {
     ServerConfig(label: label, url: url, version: .v6)
   }
 
+  private func makeHandle(id: UUID? = nil) -> ServerHandle {
+    let api = MockPiholeAPI(id: id ?? UUID())
+    let connection = ServerConnection(client: api)
+    return ServerHandle(
+      connection: connection,
+      unblocks: DomainUnblockCoordinator(
+        serverID: api.id, connection: connection, store: MockTempUnblockStore())
+    )
+  }
+
   @Test("A new registry starts empty")
   func startsEmpty() {
     let registry = ServerRegistry()
@@ -27,7 +37,7 @@ struct ServerRegistryTests {
     let cancellable = registry.serversPublisher.dropFirst().sink { _ in emissions += 1 }
     defer { cancellable.cancel() }
 
-    registry.append(makeConfig(), handle: MockPiholeService())
+    registry.append(makeConfig(), handle: makeHandle())
 
     #expect(emissions == 1)
     #expect(registry.servers.count == 1)
@@ -37,7 +47,7 @@ struct ServerRegistryTests {
   func updateKeepsHandle() {
     let registry = ServerRegistry()
     let config = makeConfig(label: "Old")
-    let handle = MockPiholeService()
+    let handle = makeHandle(id: config.id)
     registry.append(config, handle: handle)
 
     var updated = config
@@ -45,19 +55,19 @@ struct ServerRegistryTests {
     registry.update(updated)
 
     #expect(registry.servers.first?.label == "New")
-    #expect(registry.handle(for: config.id) === handle)
+    #expect(registry.handle(for: config.id)?.connection === handle.connection)
   }
 
   @Test("Removing a server returns its handle")
   func removeReturnsHandle() {
     let registry = ServerRegistry()
     let config = makeConfig()
-    let handle = MockPiholeService()
+    let handle = makeHandle(id: config.id)
     registry.append(config, handle: handle)
 
     let removed = registry.remove(id: config.id)
 
-    #expect(removed === handle)
+    #expect(removed?.connection === handle.connection)
     #expect(registry.servers.isEmpty)
     #expect(registry.handle(for: config.id) == nil)
   }
@@ -67,16 +77,16 @@ struct ServerRegistryTests {
     let registry = ServerRegistry()
     let first = makeConfig(label: "First")
     let second = makeConfig(label: "Second")
-    let firstHandle = MockPiholeService()
-    let secondHandle = MockPiholeService()
+    let firstHandle = makeHandle(id: first.id)
+    let secondHandle = makeHandle(id: second.id)
     registry.replaceAll([first, second], handles: [first.id: firstHandle, second.id: secondHandle])
 
     let removed = registry.removeAllHandles()
 
     #expect(removed.count == 2)
     #expect(
-      Set(removed.map { ObjectIdentifier($0) })
-        == Set([ObjectIdentifier(firstHandle), ObjectIdentifier(secondHandle)]))
+      Set(removed.map { ObjectIdentifier($0.connection) })
+        == Set([ObjectIdentifier(firstHandle.connection), ObjectIdentifier(secondHandle.connection)]))
     #expect(registry.servers.map(\.id) == [first.id, second.id])
     #expect(registry.handle(for: first.id) == nil)
     #expect(registry.handle(for: second.id) == nil)
@@ -87,12 +97,12 @@ struct ServerRegistryTests {
     let registry = ServerRegistry()
     let first = makeConfig(label: "First", url: "http://first.local")
     let second = makeConfig(label: "Second", url: "http://second.local")
-    let handle = MockPiholeService()
+    let handle = makeHandle(id: first.id)
     registry.replaceAll([first, second], handles: [first.id: handle])
 
     let all = registry.snapshot(.all)
     #expect(all.map { $0.id } == [first.id, second.id])
-    #expect(all[0].handle === handle)
+    #expect(all[0].handle?.connection === handle.connection)
     #expect(all[1].handle == nil)
 
     let unknown = UUID()
@@ -110,8 +120,25 @@ struct ServerRegistryTests {
       await MainActor.run {
         let registry = ServerRegistry()
         let config = ServerConfig(label: "A", url: "http://a.local", version: .v6)
-        registry.append(config, handle: MockPiholeService())
-        registry.attachHandle(MockPiholeService(), for: config.id)
+        let firstAPI = MockPiholeAPI(id: config.id)
+        let firstConnection = ServerConnection(client: firstAPI)
+        registry.append(
+          config,
+          handle: ServerHandle(
+            connection: firstConnection,
+            unblocks: DomainUnblockCoordinator(
+              serverID: config.id, connection: firstConnection, store: MockTempUnblockStore())
+          ))
+        let secondAPI = MockPiholeAPI(id: config.id)
+        let secondConnection = ServerConnection(client: secondAPI)
+        registry.attachHandle(
+          ServerHandle(
+            connection: secondConnection,
+            unblocks: DomainUnblockCoordinator(
+              serverID: config.id, connection: secondConnection, store: MockTempUnblockStore())
+          ),
+          for: config.id
+        )
       }
     }
   }

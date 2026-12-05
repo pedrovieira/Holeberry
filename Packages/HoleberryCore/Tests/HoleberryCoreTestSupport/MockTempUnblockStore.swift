@@ -13,6 +13,8 @@ public final class MockTempUnblockStore: TempUnblockStoring {
   public private(set) var loadTemporaryUnblocksLastServerID: UUID?
   public private(set) var saveTemporaryUnblocksCallCount = 0
   public private(set) var saveTemporaryUnblocksLastArgs: (records: [TempUnblockRecord], serverID: UUID)?
+  public private(set) var removeTemporaryUnblocksCallCount = 0
+  public private(set) var removeTemporaryUnblocksLastServerID: UUID?
 
   public init() {}
 
@@ -28,5 +30,11 @@ public final class MockTempUnblockStore: TempUnblockStoring {
     saveTemporaryUnblocksCallCount += 1
     saveTemporaryUnblocksLastArgs = (records, serverID)
     temporaryUnblocks[serverID] = records
+  }
+
+  public func removeTemporaryUnblocks(for serverID: UUID) {
+    removeTemporaryUnblocksCallCount += 1
+    removeTemporaryUnblocksLastServerID = serverID
+    temporaryUnblocks[serverID] = nil
   }
 }

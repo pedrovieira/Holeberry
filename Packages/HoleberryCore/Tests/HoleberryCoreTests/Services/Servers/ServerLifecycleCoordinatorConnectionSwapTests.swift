@@ -13,33 +13,31 @@ private final class LifecycleChangeCount {
 @MainActor
 private final class LifecycleSwapFixture {
   let storage: MockConnectionStore
-  let factory: MockPiholeServiceFactory
+  let tempStore: MockTempUnblockStore
+  let factory: MockPiholeClientFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
-  let decorator: TemporaryUnblockPiholeServiceDecorator
   let changes: LifecycleChangeCount
   let stack: ServerStack
   let server: ServerConfig
 
   init() {
-    let suite = TestDefaults.makeSuite()
-    let tempStore = makeTestTempUnblockStore(suite: suite)
     let storage = MockConnectionStore()
     self.storage = storage
+    let tempStore = MockTempUnblockStore()
+    self.tempStore = tempStore
     let oldHost = MockPiholeAPI(label: "Home", url: "http://old.local", version: .v6)
     self.oldHost = oldHost
     let newHost = MockPiholeAPI(id: oldHost.id, label: "Home", url: "http://old.local", version: .v6)
     self.newHost = newHost
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: oldHost,
-      storage: tempStore,
-      sleep: { _ in }
-    )
-    self.decorator = decorator
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     self.factory = factory
-    factory.buildServiceHandler = { _ in decorator }
+    var builtInitialClient = false
     factory.buildClientHandler = { config in
+      if !builtInitialClient {
+        builtInitialClient = true
+        return oldHost
+      }
       newHost.label = config.label
       newHost.url = config.url
       newHost.version = config.version
@@ -60,7 +58,8 @@ private final class LifecycleSwapFixture {
     self.changes = changes
     self.stack = makeServerStack(
       connections: storage,
-      serviceFactory: factory,
+      clientFactory: factory,
+      tempUnblockStore: tempStore,
       persistentChangeHandler: { changes.value += 1 }
     )
   }
@@ -72,25 +71,21 @@ private final class LifecyclePostedDomains: @unchecked Sendable {
 
 @MainActor
 private final class LifecycleTimerSwapFixture {
-  let suite: UserDefaults
-  let storage: ConcreteConnectionStore
-  let tempStore: ConcreteTempUnblockStore
-  let factory: MockPiholeServiceFactory
+  let storage: MockConnectionStore
+  let tempStore: MockTempUnblockStore
+  let factory: MockPiholeClientFactory
   let oldHost: MockPiholeAPI
   let newHost: MockPiholeAPI
   let expiryGate: CallGate
   let retryGate: CallGate
   let notificationCenter: NotificationCenter
-  let decorator: TemporaryUnblockPiholeServiceDecorator
   let stack: ServerStack
   let server: ServerConfig
 
   init() {
-    let suite = TestDefaults.makeSuite()
-    self.suite = suite
-    let storage = makeTestConnectionStore(sharedData: suite)
+    let storage = MockConnectionStore()
     self.storage = storage
-    let tempStore = makeTestTempUnblockStore(suite: suite)
+    let tempStore = MockTempUnblockStore()
     self.tempStore = tempStore
     let oldHost = MockPiholeAPI(label: "Home", url: "http://old.local", version: .v6)
     self.oldHost = oldHost
@@ -102,18 +97,14 @@ private final class LifecycleTimerSwapFixture {
     self.retryGate = retryGate
     let notificationCenter = NotificationCenter()
     self.notificationCenter = notificationCenter
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: oldHost,
-      storage: tempStore,
-      notificationCenter: notificationCenter,
-      retrySleep: { _ in await retryGate.wait() },
-      sleep: { _ in await expiryGate.wait() }
-    )
-    self.decorator = decorator
-    let factory = MockPiholeServiceFactory()
+    let factory = MockPiholeClientFactory()
     self.factory = factory
-    factory.buildServiceHandler = { _ in decorator }
+    var builtInitialClient = false
     factory.buildClientHandler = { config in
+      if !builtInitialClient {
+        builtInitialClient = true
+        return oldHost
+      }
       newHost.label = config.label
       newHost.url = config.url
       newHost.version = config.version
@@ -121,9 +112,27 @@ private final class LifecycleTimerSwapFixture {
     }
     let server = ServerConfig(id: oldHost.id, label: "Home", icon: "star", url: oldHost.url, version: .v6)
     self.server = server
-    storage.saveServers([server])
-    try? storage.saveCredential("secret", for: oldHost.id)
-    self.stack = makeServerStack(connections: storage, serviceFactory: factory)
+    storage.servers = [server]
+    storage.credentials[oldHost.id] = "secret"
+    let stack = makeServerStack(
+      connections: storage,
+      clientFactory: factory,
+      tempUnblockStore: tempStore,
+      start: false
+    )
+    self.stack = stack
+    stack.lifecycle.makeUnblockCoordinator = { [tempStore, notificationCenter, expiryGate, retryGate] id, connection in
+      DomainUnblockCoordinator(
+        serverID: id,
+        connection: connection,
+        store: tempStore,
+        notificationCenter: notificationCenter,
+        retrySleep: { _ in await retryGate.wait() },
+        sleep: { _ in await expiryGate.wait() }
+      )
+    }
+    stack.lifecycle.start()
+    stack.unblocks.start()
   }
 
   var records: [TempUnblockRecord] {
@@ -145,7 +154,7 @@ private final class LifecycleTimerSwapFixture {
 
 @MainActor
 @Suite("ServerLifecycleCoordinator connection swap")
-struct ServerLifecycleCoordinatorConnectionSwapTests {
+struct ServerLifecycleConnectionSwapTests {
   @Test("A label or icon edit keeps the connection")
   func labelOrIconEditKeepsConnection() async {
     let fixture = LifecycleSwapFixture()
@@ -155,8 +164,7 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
         id: fixture.server.id, label: "Renamed", icon: "moon", url: fixture.server.url, credential: nil))
 
     await settle()
-    #expect(fixture.factory.buildClientCallCount == 0)
-    #expect(fixture.factory.buildServiceCallCount == 1)
+    #expect(fixture.factory.buildClientCallCount == 1)
     #expect(fixture.oldHost.closeCallCount == 0)
     #expect(fixture.stack.registry.servers.first?.label == "Renamed")
     #expect(fixture.stack.registry.servers.first?.icon == "moon")
@@ -173,16 +181,15 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     await settle()
 
     #expect(updated == false)
-    #expect(fixture.factory.buildClientCallCount == 1)
-    #expect(fixture.stack.registry.handle(for: fixture.server.id) === handle)
-    #expect(handle?.url == "http://old.local")
-    #expect(handle?.version == .v6)
+    #expect(fixture.factory.buildClientCallCount == 2, "start plus the failed replacement build")
+    #expect(fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection)
+    #expect(handle?.connection.version == .v6)
     #expect(fixture.stack.registry.servers.first?.url == "http://old.local")
     #expect(fixture.stack.registry.servers.first?.connectionRevision == fixture.server.connectionRevision)
     #expect(fixture.storage.credentials[fixture.server.id] == "secret")
     #expect(fixture.changes.value == 0)
 
-    _ = try? await handle?.checkStatus()
+    _ = try? await handle?.connection.checkStatus()
     #expect(fixture.oldHost.checkStatusCallCount == 1, "the installed client stays in place")
     #expect(fixture.newHost.checkStatusCallCount == 0)
   }
@@ -198,9 +205,10 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     await settle()
 
     #expect(updated == false)
-    #expect(fixture.factory.buildClientCallCount == 0, "no replacement client may be built")
-    #expect(fixture.factory.buildServiceCallCount == 1)
-    #expect(fixture.stack.registry.handle(for: fixture.server.id) === handle, "the old handle stays installed")
+    #expect(fixture.factory.buildClientCallCount == 1, "no replacement client may be built")
+    #expect(
+      fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection,
+      "the old handle stays installed")
     #expect(fixture.stack.registry.servers.first?.label == "Home")
     #expect(fixture.stack.registry.servers.first?.url == "http://old.local")
     #expect(fixture.storage.servers.first?.label == "Home")
@@ -224,12 +232,12 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     #expect(updated == false)
     #expect(fixture.newHost.closeCallCount == 1)
     #expect(fixture.oldHost.closeCallCount == 0)
-    #expect(fixture.stack.registry.handle(for: fixture.server.id) === handle)
+    #expect(fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection)
     #expect(fixture.stack.registry.servers.first?.connectionRevision == fixture.server.connectionRevision)
     #expect(fixture.storage.credentials[fixture.server.id] == "secret")
     #expect(fixture.changes.value == 0)
 
-    _ = try? await handle?.checkStatus()
+    _ = try? await handle?.connection.checkStatus()
     #expect(fixture.oldHost.checkStatusCallCount == 1)
     #expect(fixture.newHost.checkStatusCallCount == 0)
   }
@@ -243,31 +251,30 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     #expect(
       fixture.stack.lifecycle.updateServer(
         id: fixture.server.id, label: "Renamed", url: fixture.server.url, credential: nil))
-    #expect(fixture.stack.registry.handle(for: fixture.server.id) === handle)
+    #expect(fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection)
 
     #expect(
       fixture.stack.lifecycle.updateServer(
         id: fixture.server.id, label: nil, url: "http://new.local", credential: nil))
-    #expect(fixture.stack.registry.handle(for: fixture.server.id) === handle)
+    #expect(fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection)
 
     #expect(
       fixture.stack.lifecycle.updateServer(
         id: fixture.server.id, label: nil, url: "http://new.local", credential: "new-secret"))
-    #expect(fixture.stack.registry.handle(for: fixture.server.id) === handle)
+    #expect(fixture.stack.registry.handle(for: fixture.server.id)?.connection === handle?.connection)
   }
 
-  @Test("A URL edit swaps the client and keeps the decorator")
+  @Test("A URL edit swaps the client and keeps the coordinator")
   func urlEditSwapsClient() async {
     let fixture = LifecycleSwapFixture()
-    let builds = fixture.factory.buildServiceCallCount
+    let builds = fixture.factory.buildClientCallCount
     #expect(builds == 1)
 
     #expect(
       fixture.stack.lifecycle.updateServer(
         id: fixture.server.id, label: "Home", url: "http://new.local", credential: nil))
 
-    #expect(fixture.factory.buildServiceCallCount == builds)
-    #expect(fixture.factory.buildClientCallCount == 1)
+    #expect(fixture.factory.buildClientCallCount == builds + 1)
     #expect(fixture.factory.buildClientLastConfig?.url == "http://new.local")
     #expect(fixture.factory.buildClientLastCredential == "secret")
     await waitUntil { fixture.oldHost.closeCallCount == 1 }
@@ -285,14 +292,13 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
   @Test("A credential-only edit swaps the client")
   func credentialEditSwapsClient() async {
     let fixture = LifecycleSwapFixture()
-    let builds = fixture.factory.buildServiceCallCount
+    let builds = fixture.factory.buildClientCallCount
 
     #expect(
       fixture.stack.lifecycle.updateServer(
         id: fixture.server.id, label: nil, url: fixture.server.url, credential: "new-secret"))
 
-    #expect(fixture.factory.buildServiceCallCount == builds)
-    #expect(fixture.factory.buildClientCallCount == 1)
+    #expect(fixture.factory.buildClientCallCount == builds + 1)
     #expect(fixture.factory.buildClientLastCredential == "new-secret")
     await waitUntil { fixture.oldHost.closeCallCount == 1 }
 
@@ -382,7 +388,8 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     #expect(outcomes[fixture.server.id] == .added)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let before = fixture.records
-    let builds = fixture.factory.buildServiceCallCount
+    let builds = fixture.factory.buildClientCallCount
+    #expect(builds == 1, "the lifecycle start builds one client")
 
     // Each probe gets its own client: reusing a closed one would hide a missing
     // per-build construction and conflate the call counts below.
@@ -402,8 +409,7 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     let passwordless = try await fixture.stack.lifecycle.verifyCredential(
       id: fixture.server.id, credential: "fresh")
     #expect(passwordless == false)
-    #expect(fixture.factory.buildClientCallCount == 1)
-    #expect(fixture.factory.buildServiceCallCount == builds)
+    #expect(fixture.factory.buildClientCallCount == builds + 1)
     #expect(fixture.factory.buildClientLastCredential == "fresh")
     #expect(firstProbe.verifyCredentialCallCount == 1)
     #expect(firstProbe.closeCallCount == 1)
@@ -414,8 +420,7 @@ struct ServerLifecycleCoordinatorConnectionSwapTests {
     await #expect(throws: PiholeError.invalidCredentials) {
       _ = try await fixture.stack.lifecycle.verifyCredential(id: fixture.server.id, credential: "wrong")
     }
-    #expect(fixture.factory.buildClientCallCount == 2)
-    #expect(fixture.factory.buildServiceCallCount == builds)
+    #expect(fixture.factory.buildClientCallCount == builds + 2)
     #expect(firstProbe.verifyCredentialCallCount == 1, "the first probe must not be reused")
     #expect(firstProbe.closeCallCount == 1, "the first probe must not be closed again")
     #expect(secondProbe.verifyCredentialCallCount == 1)

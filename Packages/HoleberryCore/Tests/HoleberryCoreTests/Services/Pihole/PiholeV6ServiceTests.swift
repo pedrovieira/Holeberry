@@ -212,7 +212,6 @@ final class PiholeV6ServiceTests {
     try await makeService().setBlocking(enabled: false, duration: nil)
   }
 
-
   // MARK: - getQuerySummary
 
   @Test("getQuerySummary decodes v6 format")
@@ -306,7 +305,7 @@ final class PiholeV6ServiceTests {
   @Test("updateGravity throws on server error")
   func updateGravityServerError() async throws {
     mockSession.handlers = [
-      { request in
+      { _ in
         let response = try #require(v6Response(statusCode: 500))
         return (Data("Error".utf8), response)
       }
@@ -564,9 +563,7 @@ final class PiholeV6ServiceTests {
         return (Data(body.utf8), try #require(v6Response()))
       }
     ]
-    let service: any PiholeAPIProviding = TemporaryUnblockPiholeServiceDecorator(
-      service: makeService(), storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite())
-    )
+    let service: any PiholeAPIProviding = makeService()
     let entry = try #require(try await service.getDomain("example.com", from: list))
     #expect(entry.domain == "example.com")
     #expect(entry.type == list.rawValue)

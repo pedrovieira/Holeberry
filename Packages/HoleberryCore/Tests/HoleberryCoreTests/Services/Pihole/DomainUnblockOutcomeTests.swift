@@ -8,6 +8,22 @@ import Testing
 @MainActor
 @Suite("Domain unblock outcomes")
 struct DomainUnblockOutcomeTests {
+  private func makeCoordinator(
+    service: any PiholeAPIProviding,
+    suite: UserDefaults = TestDefaults.makeSuite(),
+    sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
+  ) -> DomainUnblockCoordinator {
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: service.id,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
+      sleep: sleep
+    )
+    coordinator.start()
+    return coordinator
+  }
+
   @Test(
     "Existing entries report their enabled state and never start a timer",
     arguments: [ServerVersion.v5, .v6], [Bool?.some(true), .some(false), nil]
@@ -19,13 +35,13 @@ struct DomainUnblockOutcomeTests {
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: "manual", enabled: enabled)
     )
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: service, suite: suite,
       sleep: { _ in
         Issue.record("An existing entry must not start an expiry timer")
       })
     #expect(
-      try await decorator.unblockDomain("Example.COM", duration: 60)
+      try await coordinator.unblockDomain("Example.COM", duration: 60)
         == .alreadyPresent(enabled: enabled))
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
     #expect(service.deleteDomainCallCount == 0)
@@ -40,13 +56,13 @@ struct DomainUnblockOutcomeTests {
     service.addDomainStub = .success(.alreadyPresent)
     service.getDomainStub = .failure(PiholeError.network("offline"))
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: service, suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
       })
     #expect(
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: nil))
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
   }
@@ -58,10 +74,9 @@ struct DomainUnblockOutcomeTests {
     service.getDomainStub = .success(
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: "manual", enabled: false)
     )
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()))
+    let coordinator = makeCoordinator(service: service)
     #expect(
-      try await decorator.unblockDomain("example.com", duration: nil)
+      try await coordinator.unblockDomain("example.com", duration: nil)
         == .alreadyPresent(enabled: false))
   }
 
@@ -101,10 +116,9 @@ struct DomainUnblockOutcomeTests {
         Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
       )
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()))
+    let coordinator = makeCoordinator(service: service)
     #expect(
-      try await decorator.unblockDomain("BÜCHER.de", duration: nil)
+      try await coordinator.unblockDomain("BÜCHER.de", duration: nil)
         == .alreadyPresent(enabled: false))
     #expect(session.requests.count == 2)
   }
@@ -126,10 +140,9 @@ struct DomainUnblockOutcomeTests {
       )
     }
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite))
+    let coordinator = makeCoordinator(service: service, suite: suite)
     #expect(
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: false))
     #expect(session.requests.count == 2)
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
@@ -153,13 +166,13 @@ struct DomainUnblockOutcomeTests {
       }
     }
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: service, suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
       })
     #expect(
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: true))
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
     #expect(session.requests.count == 3)
@@ -207,10 +220,9 @@ struct DomainUnblockOutcomeTests {
       }
     ]
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite))
+    let coordinator = makeCoordinator(service: service, suite: suite)
     #expect(
-      try await decorator.unblockDomain("Example.COM", duration: duration)
+      try await coordinator.unblockDomain("Example.COM", duration: duration)
         == .alreadyPresent(enabled: false))
     #expect(session.requests.count == 2)
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
@@ -241,10 +253,9 @@ struct DomainUnblockOutcomeTests {
         )
       }
     ]
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()))
+    let coordinator = makeCoordinator(service: service)
     #expect(
-      try await decorator.unblockDomain("Example.COM", duration: nil)
+      try await coordinator.unblockDomain("Example.COM", duration: nil)
         == .alreadyPresent(enabled: nil))
     #expect(session.requests.count == 2)
   }

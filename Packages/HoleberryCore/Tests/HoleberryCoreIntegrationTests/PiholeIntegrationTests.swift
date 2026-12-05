@@ -409,7 +409,7 @@ struct PiholeIntegrationTests {
       try await seedDeny([domain], context: context)
       try await waitForBlocked(domain, context: context)
 
-      let outcome = try await context.service.unblockDomain(domain, duration: 20)
+      let outcome = try await context.unblocks.unblockDomain(domain, duration: 20)
       #expect(outcome == .added)
 
       try await pollUntil(timeout: .seconds(10), description: "temporary unblock returns the local DNS answer") {
@@ -453,7 +453,7 @@ struct PiholeIntegrationTests {
       let existingComment = existing?.comment
       #expect(existing != nil)
 
-      let existingOutcome = try await context.service.unblockDomain(
+      let existingOutcome = try await context.unblocks.unblockDomain(
         "allowed.holeberry.test", duration: 2
       )
       if case .alreadyPresent = existingOutcome {
@@ -690,7 +690,7 @@ struct PiholeIntegrationTests {
 
   private func withWrongCredentialService(
     for context: IntegrationContext,
-    operation: (any PiholeServiceProviding) async throws -> Void
+    operation: (any PiholeAPIProviding) async throws -> Void
   ) async throws {
     let suiteName = "com.holeberry.integration.wrong.\(UUID().uuidString)"
     guard let defaults = UserDefaults(suiteName: suiteName) else {
@@ -707,10 +707,9 @@ struct PiholeIntegrationTests {
     }
     let config = ServerConfig(url: context.config.url, version: context.version)
 
-    let service = try ConcretePiholeServiceFactory(
-      authSessionFactory: ConcreteAuthSessionFactory(),
-      tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
-    ).buildService(
+    let service = try ConcretePiholeClientFactory(
+      authSessionFactory: ConcreteAuthSessionFactory()
+    ).buildClient(
       config: config,
       credential: "wrong-credential",
       session: session
@@ -741,12 +740,12 @@ struct PiholeIntegrationTests {
         serversSuite: defaults,
         keychain: keychain
       ),
-      serviceFactory: ConcretePiholeServiceFactory(
-        authSessionFactory: ConcreteAuthSessionFactory(),
-        tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
+      clientFactory: ConcretePiholeClientFactory(
+        authSessionFactory: ConcreteAuthSessionFactory()
       ),
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
+      tempUnblockStore: ConcreteTempUnblockStore(suite: defaults),
       allowsServerChanges: true
     )
     lifecycle.start()

@@ -57,13 +57,16 @@ struct IntegrationOperationFailure: Error, LocalizedError {
 
 /// One production-stack context for a single integration lane.
 ///
-/// Owns an isolated defaults suite, a real ephemeral URL session and the
-/// factory-built service (already wrapped by the temporary-unblock decorator).
+/// Owns an isolated defaults suite, a real ephemeral URL session, the bare
+/// client built through the factory, its `ServerConnection`, and the
+/// per-server `DomainUnblockCoordinator`.
 @MainActor
 final class IntegrationContext {
   let target: IntegrationTarget
   let config: ServerConfig
-  let service: any PiholeServiceProviding
+  let service: any PiholeAPIProviding
+  let connection: ServerConnection
+  let unblocks: DomainUnblockCoordinator
   let defaults: UserDefaults
   let session: URLSession
   let cli: ContainerCLI
@@ -88,7 +91,9 @@ final class IntegrationContext {
   private init(
     target: IntegrationTarget,
     config: ServerConfig,
-    service: any PiholeServiceProviding,
+    service: any PiholeAPIProviding,
+    connection: ServerConnection,
+    unblocks: DomainUnblockCoordinator,
     defaults: UserDefaults,
     session: URLSession,
     defaultsSuiteName: String,
@@ -97,6 +102,8 @@ final class IntegrationContext {
     self.target = target
     self.config = config
     self.service = service
+    self.connection = connection
+    self.unblocks = unblocks
     self.defaults = defaults
     self.session = session
     self.defaultsSuiteName = defaultsSuiteName
@@ -138,18 +145,25 @@ final class IntegrationContext {
     )
 
     do {
-      let service = try ConcretePiholeServiceFactory(
-        authSessionFactory: ConcreteAuthSessionFactory(),
-        tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
-      ).buildService(
+      let service = try ConcretePiholeClientFactory(
+        authSessionFactory: ConcreteAuthSessionFactory()
+      ).buildClient(
         config: config,
         credential: credential,
         session: session
+      )
+      let connection = ServerConnection(client: service)
+      let unblocks = DomainUnblockCoordinator(
+        serverID: config.id,
+        connection: connection,
+        store: ConcreteTempUnblockStore(suite: defaults)
       )
       return IntegrationContext(
         target: target,
         config: config,
         service: service,
+        connection: connection,
+        unblocks: unblocks,
         defaults: defaults,
         session: session,
         defaultsSuiteName: suiteName,
@@ -205,6 +219,11 @@ final class IntegrationContext {
 
     var failures: [String] = []
 
+    // Stop background work first: a removal still in flight would otherwise
+    // save records after the defaults domain is removed below.
+    unblocks.stop()
+    await unblocks.waitForRunningWork()
+
     if let restoration = blockingRestoration {
       do {
         try await service.setBlocking(enabled: restoration, duration: nil)
@@ -221,7 +240,7 @@ final class IntegrationContext {
       }
     }
 
-    await service.close()
+    await connection.close()
     session.invalidateAndCancel()
     defaults.removePersistentDomain(forName: defaultsSuiteName)
 
