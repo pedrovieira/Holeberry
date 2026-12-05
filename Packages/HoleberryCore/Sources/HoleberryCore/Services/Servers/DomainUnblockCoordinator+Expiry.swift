@@ -31,8 +31,8 @@ extension DomainUnblockCoordinator {
   func startExpiryTask(for record: TempUnblockRecord) {
     guard !stopped else { return }
     expiryTasks.removeValue(forKey: record.uuid)?.cancel()
-    let remaining = max(0, record.startDateUTC.addingTimeInterval(record.durationSeconds).timeIntervalSinceNow)
-    expiryTasks[record.uuid] = Task { [weak self] in
+    let remaining = max(0, record.startDateUTC.addingTimeInterval(record.durationSeconds).timeIntervalSince(now()))
+    expiryTasks[record.uuid] = spawner.spawn { [weak self] in
       do {
         try await self?.sleep(remaining)
       } catch {
@@ -98,7 +98,7 @@ extension DomainUnblockCoordinator {
   func scheduleRetry(for record: TempUnblockRecord) {
     guard !stopped else { return }
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
-    retryTasks[record.uuid] = Task { [weak self] in
+    retryTasks[record.uuid] = spawner.spawn { [weak self] in
       guard let self else { return }
       let backoff = self.backoffIntervals[min(record.retryCount, self.backoffIntervals.count - 1)]
       do {

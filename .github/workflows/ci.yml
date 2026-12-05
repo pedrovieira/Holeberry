@@ -28,6 +28,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: xcode-27
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Select Xcode
@@ -41,6 +42,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: xcode-27
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Select Xcode

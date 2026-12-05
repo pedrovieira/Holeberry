@@ -19,24 +19,30 @@ public protocol PollScheduler: AnyObject {
   func stop()
 }
 
-/// Default `PollScheduler` backed by a `Task` loop and `Task.sleep`.
+/// Default `PollScheduler` backed by a `Task` loop.
+///
+/// The loop's sleep is injectable so tests can step the loop without real time.
 @MainActor
 public final class TaskPollScheduler: PollScheduler {
   private var task: Task<Void, Never>?
+  private let sleep: (TimeInterval) async throws -> Void
 
   /// True while the loop task exists. The loop only ends via `stop()`, which
   /// cancels and clears the task, so `task != nil` is equivalent to "running".
   public var isRunning: Bool { task != nil }
 
-  public init() {}
+  public init(sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }) {
+    self.sleep = sleep
+  }
 
   public func start(interval: TimeInterval, onTick: @escaping @MainActor () async -> Void) {
     stop()
+    let sleep = self.sleep
     task = Task { [weak self] in
       while !Task.isCancelled {
         guard self != nil else { return }
         await onTick()
-        try? await sleepForSeconds(interval)
+        try? await sleep(interval)
       }
     }
   }

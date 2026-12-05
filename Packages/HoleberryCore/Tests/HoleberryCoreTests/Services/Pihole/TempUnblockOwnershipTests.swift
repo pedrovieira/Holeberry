@@ -11,6 +11,7 @@ struct TempUnblockOwnershipTests {
 
   private func makeCoordinator(
     service: any PiholeAPIProviding,
+    spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite(),
     notificationCenter: NotificationCenter = .default
   ) -> DomainUnblockCoordinator {
@@ -21,16 +22,19 @@ struct TempUnblockOwnershipTests {
       store: makeTestTempUnblockStore(suite: suite),
       notificationCenter: notificationCenter,
       retrySleep: { _ in },
-      sleep: { _ in }
+      sleep: { _ in },
+      spawner: spawner
     )
     coordinator.start()
     return coordinator
   }
 
-  /// Like `makeCoordinator`, but real-world durations (≥10s) park for the whole
-  /// test so scheduled records can be observed before any expiry side effect.
+  /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
+  /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
     service: any PiholeAPIProviding,
+    sleeper: SleepRecorder,
+    spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
     let connection = ServerConnection(client: service)
@@ -39,31 +43,11 @@ struct TempUnblockOwnershipTests {
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
       retrySleep: { _ in },
-      sleep: { duration in
-        if duration < 10 { return }
-        try await Task.sleep(nanoseconds: UInt64(60000 * 1_000_000))
-      }
+      sleep: sleeper.sleep,
+      spawner: spawner
     )
     coordinator.start()
     return coordinator
-  }
-
-  /// Polls `condition` until it holds or `timeout` elapses. Async side effects
-  /// (init reconciliation, expiry tasks) run on the main actor and can be
-  /// delayed under parallel test load, so fixed sleeps are unreliable.
-  private func eventually(
-    _ condition: @MainActor () -> Bool,
-    // Wall-clock headroom: retry backoffs and expiry timers must fit even on
-    // slow CI runners (locally 2s was enough, CI routinely misses it).
-    timeout: Duration = .seconds(10)
-  ) async -> Bool {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: timeout)
-    while clock.now < deadline {
-      if condition() { return true }
-      try? await Task.sleep(nanoseconds: UInt64(10 * 1_000_000))
-    }
-    return condition()
   }
 
   private final class PostedDomainsBox: @unchecked Sendable {
@@ -102,7 +86,9 @@ struct TempUnblockOwnershipTests {
       DomainEntry(id: 9, domain: domain, type: 0, comment: mock?.addDomainLastComment, enabled: true)
     }
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
     let outcome = try await coordinator.unblockDomain(
       "x.com", duration: 300)
     #expect(outcome == .added)
@@ -118,7 +104,9 @@ struct TempUnblockOwnershipTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .success(.added)
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 300)
     #expect(Defaults[.tempUnblocks(for: mock.id, suite: suite)].count == 1)
@@ -142,7 +130,9 @@ struct TempUnblockOwnershipTests {
     let mock = MockPiholeAPI()
     mock.addDomainStub = .success(.added)
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeParkingCoordinator(service: mock, suite: suite)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let coordinator = makeParkingCoordinator(service: mock, sleeper: sleeper, suite: suite)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 300)
 
@@ -200,15 +190,18 @@ struct TempUnblockOwnershipTests {
     }
     defer { center.removeObserver(token) }
 
-    let coordinator = makeCoordinator(service: mock, suite: suite, notificationCenter: center)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite, notificationCenter: center)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "Record should be dropped after a not-ours expiry")
     #expect(mock.deleteDomainCallCount == 0, "A foreign entry must never be deleted")
     #expect(posted.domains.isEmpty, "A foreign entry must not claim 'blocked again'")
+    withExtendedLifetime(coordinator) {}
   }
 
   @Test("expiry: our comment deletes and notifies")
@@ -229,12 +222,15 @@ struct TempUnblockOwnershipTests {
     }
     defer { center.removeObserver(token) }
 
-    let coordinator = makeCoordinator(service: mock, notificationCenter: center)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, notificationCenter: center)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
-    #expect(await eventually { mock.deleteDomainCallCount == 1 }, "Our own entry must be deleted")
-    #expect(await eventually { posted.domains.contains("x.com") }, "The user is told the unblock ended")
+    await tasks.waitUntilIdle()
+    #expect(mock.deleteDomainCallCount == 1, "Our own entry must be deleted")
+    #expect(posted.domains.contains("x.com"), "The user is told the unblock ended")
+    withExtendedLifetime(coordinator) {}
   }
 
   @Test("expiry: entry already absent finalizes without delete")
@@ -244,12 +240,15 @@ struct TempUnblockOwnershipTests {
     mock.getDomainStub = .success(nil)
 
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeCoordinator(service: mock, suite: suite)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
-    #expect(await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty })
+    await tasks.waitUntilIdle()
+    #expect(Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty)
     #expect(mock.deleteDomainCallCount == 0)
+    withExtendedLifetime(coordinator) {}
   }
 
   @Test("expiry: delete 404 finalizes")
@@ -271,14 +270,17 @@ struct TempUnblockOwnershipTests {
     }
     defer { center.removeObserver(token) }
 
-    let coordinator = makeCoordinator(service: mock, suite: suite, notificationCenter: center)
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite, notificationCenter: center)
     _ = try await coordinator.unblockDomain(
       "x.com", duration: 0.5)
 
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty },
+      Defaults[.tempUnblocks(for: mock.id, suite: suite)].isEmpty,
       "A 404 means the entry is already gone — finalize, do not retry")
-    #expect(await eventually { posted.domains.contains("x.com") })
+    #expect(posted.domains.contains("x.com"))
+    withExtendedLifetime(coordinator) {}
   }
 
   @Test("expiry: v5 ignores ownership")
@@ -293,12 +295,14 @@ struct TempUnblockOwnershipTests {
       TempUnblockRecord(domain: "x.com", uuid: "uuid-v5", startDateUTC: Date(), durationSeconds: 0.5)
     ]
 
-    let coordinator = makeCoordinator(service: mock, suite: suite)
-    _ = coordinator
+    let tasks = TrackingTaskSpawner()
+    let coordinator = makeCoordinator(service: mock, spawner: tasks, suite: suite)
 
+    await tasks.waitUntilIdle()
     #expect(
-      await eventually { mock.deleteDomainCallCount == 1 },
+      mock.deleteDomainCallCount == 1,
       "v5 has no ownership marker — the allow entry is deleted as today, but typed")
+    withExtendedLifetime(coordinator) {}
   }
 
 }
