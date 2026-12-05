@@ -19,7 +19,7 @@ struct ServerStack {
 @MainActor
 func makeServerStack(
   connections: any ConnectionStoring,
-  clientFactory: any PiholeClientFactory,
+  clientFactory: any DNSClientFactory,
   versionDetector: any PiholeVersionDetecting = MockPiholeVersionDetector(),
   urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
   tempUnblockStore: any TempUnblockStoring = MockTempUnblockStore(),

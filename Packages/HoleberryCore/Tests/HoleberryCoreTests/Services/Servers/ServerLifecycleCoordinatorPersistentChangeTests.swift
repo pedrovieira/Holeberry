@@ -25,7 +25,7 @@ struct ServerLifecyclePersistentChangeTests {
     )
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
     legacy.readErrorStub = PersistentChangeTestError()
@@ -56,7 +56,7 @@ struct ServerLifecyclePersistentChangeTests {
     var changes = 0
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector(),
       persistentChangeHandler: { changes += 1 }
     )
@@ -94,7 +94,7 @@ struct ServerLifecyclePersistentChangeTests {
     )
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
 
@@ -274,6 +274,41 @@ struct ServerLifecyclePersistentChangeTests {
     #expect(fireCount == 0)
   }
 
+  @Test func publicInitializerEditWhileChangesDisabledLeavesConfigurationUnchanged() throws {
+    let suite = TestDefaults.makeSuite()
+    let keychain = MockKeychainManager()
+    let server = ServerConfig(id: UUID(), label: "Old", url: "http://pihole.local", version: .v5)
+    Defaults[.servers(suite: suite)] = [server]
+    try keychain.saveCredential("old-secret", for: server.id)
+    let storage = makeTestConnectionStore(sharedData: suite, keychain: keychain)
+    var fireCount = 0
+    let registry = ServerRegistry()
+    let lifecycle = ServerLifecycleCoordinator(
+      registry: registry,
+      connections: storage,
+      tempUnblockStore: MockTempUnblockStore(),
+      allowsServerChanges: false,
+      persistentChangeHandler: { fireCount += 1 }
+    )
+    lifecycle.start()
+
+    let accepted = lifecycle.updateServer(
+      id: server.id,
+      label: "New",
+      icon: "house",
+      url: "http://changed.local",
+      credential: "new-secret"
+    )
+
+    #expect(accepted == false)
+    #expect(registry.servers.map(\.id) == [server.id])
+    #expect(registry.servers.first?.url == "http://pihole.local")
+    #expect(Defaults[.servers(suite: suite)].first?.label == "Old")
+    #expect(Defaults[.servers(suite: suite)].first?.icon == nil)
+    #expect(try keychain.readCredential(for: server.id) == "old-secret")
+    #expect(fireCount == 0)
+  }
+
   @Test func deleteWhileChangesDisabledLeavesServerAndCredential() throws {
     let suite = TestDefaults.makeSuite()
     let keychain = MockKeychainManager()
@@ -305,7 +340,7 @@ struct ServerLifecyclePersistentChangeTests {
     var snapshots: [PersistentChangeSnapshot] = []
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector(),
       persistentChangeHandler: {
         snapshots.append(
@@ -344,7 +379,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
     // Simulate an authentication failure from before the credential edit.
@@ -389,7 +424,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
 
@@ -419,7 +454,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
 
@@ -450,7 +485,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
 
@@ -478,7 +513,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
     let inFlightConfigs = storage.loadServers()
@@ -511,7 +546,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
     let readsAfterInitialization = keychain.readCredentialCallCount
@@ -532,7 +567,7 @@ struct ServerLifecyclePersistentChangeTests {
   @Test func byteDistinctCredentialReplacementAdvancesRevisionAndSwapsWithExactBytes() throws {
     let suite = TestDefaults.makeSuite()
     let keychain = MockKeychainManager()
-    let factory = MockPiholeClientFactory()
+    let factory = MockDNSClientFactory()
     let server = ServerConfig(id: UUID(), url: "http://pihole.local", version: .v6)
     Defaults[.servers(suite: suite)] = [server]
     // Canonically equal strings with different UTF-8 bytes, as a keychain can hold.
@@ -577,7 +612,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
     let previousRevision = storage.loadServers().first?.connectionRevision
@@ -609,7 +644,7 @@ struct ServerLifecyclePersistentChangeTests {
       sharedData: suite, keychain: keychain)
     let stack = makeServerStack(
       connections: storage,
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: MockPiholeVersionDetector()
     )
 
@@ -643,7 +678,7 @@ struct ServerLifecyclePersistentChangeTests {
       connections: makeTestConnectionStore(
         sharedData: suite,
         keychain: keychain),
-      clientFactory: MockPiholeClientFactory(),
+      clientFactory: MockDNSClientFactory(),
       versionDetector: versionDetector,
       allowsServerChanges: allowsServerChanges,
       persistentChangeHandler: persistentChangeHandler

@@ -11,7 +11,7 @@ import OSLog
 public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let registry: ServerRegistry
   let connections: any ConnectionStoring
-  let clientFactory: any PiholeClientFactory
+  let clientFactory: any DNSClientFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
   let tempUnblockStore: any TempUnblockStoring
@@ -28,10 +28,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   /// The single drain started by the first `closeAll()`. Overlapping callers await it.
   private var closeAllTask: Task<Void, Never>?
 
-  public init(
+  init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
-    clientFactory: any PiholeClientFactory,
+    clientFactory: any DNSClientFactory,
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
     tempUnblockStore: any TempUnblockStoring,
@@ -51,6 +51,28 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.allowsServerChanges = allowsServerChanges
     self.maxServers = maxServers
     self.persistentChangeHandler = persistentChangeHandler
+  }
+
+  /// Creates a coordinator with the production client factory, transport, and version detector.
+  public convenience init(
+    registry: ServerRegistry,
+    connections: any ConnectionStoring,
+    tempUnblockStore: any TempUnblockStoring,
+    allowsServerChanges: Bool,
+    maxServers: Int = 2,
+    persistentChangeHandler: @escaping () -> Void = {}
+  ) {
+    self.init(
+      registry: registry,
+      connections: connections,
+      clientFactory: ConcreteDNSClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
+      urlSessionFactory: ConcreteURLSessionFactory(),
+      versionDetector: PiholeVersionDetector(),
+      tempUnblockStore: tempUnblockStore,
+      allowsServerChanges: allowsServerChanges,
+      maxServers: maxServers,
+      persistentChangeHandler: persistentChangeHandler
+    )
   }
 
   /// Loads the saved servers and builds one connection and one coordinator per

@@ -3,23 +3,25 @@ import Foundation
 /// One server's live client: leases it per operation, swaps it on edits, and
 /// closes retired clients once their last call ends.
 /// Internal: no public API may return a `ServerConnection` or the client it holds.
-/// `PiholeClientFactory.buildClient` is the stated exception until phase 5.
+/// `DNSClientFactory` builds bare clients, but it is `package`.
+/// No public API returns a client that can write
+/// (see `DNSControlClient`).
 @MainActor
 final class ServerConnection {
-  private var wrapped: any PiholeAPIProviding
+  private var wrapped: any DNSControlClient
 
   /// Calls currently running on a client, keyed by object identity.
   private var inFlightCounts: [ObjectIdentifier: Int] = [:]
   /// Clients replaced while calls were still in flight. Each is closed when
   /// its last call finishes.
-  private var retiringClients: [ObjectIdentifier: any PiholeAPIProviding] = [:]
+  private var retiringClients: [ObjectIdentifier: any DNSControlClient] = [:]
   /// Background closes already started for replaced clients.  `close()` awaits
   /// them so a retired client is fully closed before `close()` returns.
   private var pendingCloses: [UUID: Task<Void, Never>] = [:]
   /// Set by `close()`. Close is final; repeated calls are no-ops.
   private var isClosed = false
 
-  init(client: any PiholeAPIProviding) {
+  init(client: any DNSControlClient) {
     self.wrapped = client
   }
 
@@ -37,7 +39,7 @@ final class ServerConnection {
 
   /// Swaps the client for later calls; in-flight calls finish on the previous one,
   /// which is closed once they finish. Pass a newly built client, never a replaced one.
-  func replaceConnection(with client: any PiholeAPIProviding) {
+  func replaceConnection(with client: any DNSControlClient) {
     let previous = wrapped
     guard ObjectIdentifier(previous) != ObjectIdentifier(client) else { return }
     wrapped = client
@@ -53,7 +55,7 @@ final class ServerConnection {
   /// Leases the current client for one operation. The call finishes on the
   /// client it started with, even if the connection is swapped mid-flight.
   func withClient<T>(
-    _ body: (any PiholeAPIProviding) async throws -> T
+    _ body: (any DNSControlClient) async throws -> T
   ) async rethrows -> T {
     let client = wrapped
     let key = ObjectIdentifier(client)
@@ -74,7 +76,7 @@ final class ServerConnection {
 
   /// Starts a close for a replaced client and keeps the task for `close()`.
   /// The task removes itself when the close finishes.
-  private func startClose(of client: any PiholeAPIProviding) {
+  private func startClose(of client: any DNSControlClient) {
     let id = UUID()
     let task = Task { [weak self] in
       await client.close()

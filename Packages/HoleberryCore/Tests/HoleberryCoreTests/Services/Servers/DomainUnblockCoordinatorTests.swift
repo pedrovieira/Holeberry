@@ -9,7 +9,7 @@ import Testing
 @Suite("DomainUnblockCoordinator")
 struct DomainUnblockCoordinatorTests {
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
@@ -19,7 +19,7 @@ struct DomainUnblockCoordinatorTests {
   /// Like `makeCoordinator`, but every sleep parks until the test cancels it, so
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
@@ -35,7 +35,7 @@ struct DomainUnblockCoordinatorTests {
   /// Builds a coordinator and runs the explicit start step, mirroring the old
   /// decorator init that tests relied on.
   private func makeStartedCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },

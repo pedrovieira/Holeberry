@@ -38,7 +38,7 @@ struct DomainUnblockCoordinatorRevertTests {
   }
 
   private func makeCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
@@ -55,7 +55,7 @@ struct DomainUnblockCoordinatorRevertTests {
   }
 
   private func makeStartedCoordinator(
-    service: any PiholeAPIProviding,
+    service: any DNSControlClient,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
