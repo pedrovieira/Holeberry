@@ -5,6 +5,8 @@ disabled_rules:
   - line_length
   - file_length
   - type_body_length
+  # Test helpers inject several closures (sleep, retrySleep, now); trailing syntax binds the wrong one.
+  - trailing_closure
 
 identifier_name:
   min_length: 2

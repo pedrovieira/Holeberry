@@ -40,11 +40,11 @@ swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
 
 # Relaxed configs: package tests and the Xcode test bundles
 swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
-swiftlint --strict Tests/
+swiftlint --strict Tests/ Packages/HoleberryCore/Tests/
 swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/
 ```
 
-`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/HoleberryCoreTests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
+`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
 
 ## Architecture
 

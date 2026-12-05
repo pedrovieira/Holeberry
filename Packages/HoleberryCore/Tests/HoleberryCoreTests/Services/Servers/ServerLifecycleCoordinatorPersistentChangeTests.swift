@@ -9,7 +9,7 @@ private struct PersistentChangeTestError: Error {}
 
 @Suite("ServerLifecycleCoordinator persistent changes")
 @MainActor
-struct ServerLifecycleCoordinatorPersistentChangeTests {
+struct ServerLifecyclePersistentChangeTests {
   @Test func unreadablePasswordsDoNotBlockCredentialDeletion() throws {
     let suite = TestDefaults.makeSuite()
     let legacy = MockKeychainManager()

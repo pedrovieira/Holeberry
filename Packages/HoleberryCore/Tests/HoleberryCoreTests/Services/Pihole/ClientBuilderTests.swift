@@ -62,6 +62,6 @@ struct ClientBuilderTests {
 
     _ = try? builder.buildClient(using: factory, config: config, credential: "x")
 
-    #expect(urlSessionFactory.lastTrustedHosts == [])
+    #expect(urlSessionFactory.lastTrustedHosts?.isEmpty == true)
   }
 }

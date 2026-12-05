@@ -398,8 +398,13 @@ struct DomainUnblockCoordinatorTests {
     store.saveTemporaryUnblocks(
       [
         TempUnblockRecord(
-          domain: "retrying.com", uuid: "uuid-retry", startDateUTC: Date(), durationSeconds: 0.5,
-          pendingRemoval: true, retryCount: 0)
+          domain: "retrying.com",
+          uuid: "uuid-retry",
+          startDateUTC: Date(),
+          durationSeconds: 0.5,
+          pendingRemoval: true,
+          retryCount: 0
+        )
       ],
       for: mock.id)
     let retryGate = CallGate()
@@ -807,8 +812,12 @@ struct DomainUnblockCoordinatorTests {
 
     let connection = ServerConnection(client: mock)
     let coordinator = DomainUnblockCoordinator(
-      serverID: mock.id, connection: connection, store: store,
-      notificationCenter: center, sleep: { _ in })
+      serverID: mock.id,
+      connection: connection,
+      store: store,
+      notificationCenter: center,
+      sleep: { _ in }
+    )
     coordinator.start()
     await waitUntil { deleteGate.waitingCount == 1 }
 

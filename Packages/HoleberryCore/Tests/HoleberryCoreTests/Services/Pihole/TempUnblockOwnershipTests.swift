@@ -8,7 +8,6 @@ import Testing
 @MainActor
 @Suite("Temporary unblock ownership")
 struct TempUnblockOwnershipTests {
-
   private func makeCoordinator(
     service: any PiholeAPIProviding,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
@@ -304,5 +303,4 @@ struct TempUnblockOwnershipTests {
       "v5 has no ownership marker — the allow entry is deleted as today, but typed")
     withExtendedLifetime(coordinator) {}
   }
-
 }

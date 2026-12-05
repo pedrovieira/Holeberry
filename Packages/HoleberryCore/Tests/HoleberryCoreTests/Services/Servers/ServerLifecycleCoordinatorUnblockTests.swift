@@ -134,6 +134,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     #expect(lookups == ["a.com": 1, "b.com": 1], "each record gets exactly one lookup")
     #expect(deletes == ["a.com": 1, "b.com": 1], "a failed delete must not be retried")
     #expect(tempStore.removeTemporaryUnblocksLastServerID == config.id)
+    // swiftlint:disable:next empty_count
     #expect(posted.count == 0, "a revert on delete must not post domainUnblockExpired")
   }
 
