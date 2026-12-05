@@ -37,9 +37,6 @@ struct ServerCapabilitiesTests {
   func v5UnsupportedErrorMatchesCapabilityReason() async {
     let service = PiholeV5Service(
       id: UUID(),
-      label: "Test v5",
-      url: "http://192.168.1.100",
-      version: .v5,
       baseURL: v5BaseURL,
       session: MockURLSession(),
       apiToken: "test-token"

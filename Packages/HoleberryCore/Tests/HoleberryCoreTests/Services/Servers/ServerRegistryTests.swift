@@ -18,7 +18,10 @@ struct ServerRegistryTests {
     return ServerHandle(
       connection: connection,
       unblocks: DomainUnblockCoordinator(
-        serverID: api.id, connection: connection, store: MockTempUnblockStore())
+        serverID: api.id,
+        connection: connection,
+        store: MockTempUnblockStore(),
+        policy: PiholeDomainUnblockPolicy(version: api.version))
     )
   }
 
@@ -127,7 +130,10 @@ struct ServerRegistryTests {
           handle: ServerHandle(
             connection: firstConnection,
             unblocks: DomainUnblockCoordinator(
-              serverID: config.id, connection: firstConnection, store: MockTempUnblockStore())
+              serverID: config.id,
+              connection: firstConnection,
+              store: MockTempUnblockStore(),
+              policy: PiholeDomainUnblockPolicy(version: firstAPI.version))
           ))
         let secondAPI = MockPiholeAPI(id: config.id)
         let secondConnection = ServerConnection(client: secondAPI)
@@ -135,7 +141,10 @@ struct ServerRegistryTests {
           ServerHandle(
             connection: secondConnection,
             unblocks: DomainUnblockCoordinator(
-              serverID: config.id, connection: secondConnection, store: MockTempUnblockStore())
+              serverID: config.id,
+              connection: secondConnection,
+              store: MockTempUnblockStore(),
+              policy: PiholeDomainUnblockPolicy(version: secondAPI.version))
           ),
           for: config.id
         )

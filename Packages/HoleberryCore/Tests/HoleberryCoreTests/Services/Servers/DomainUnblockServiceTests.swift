@@ -9,9 +9,9 @@ import Testing
 @Suite("DomainUnblockService")
 struct DomainUnblockServiceTests {
   private let mockService1 = MockPiholeAPI(
-    id: UUID(), label: "Server A", url: "http://a.local", version: .v6)
+    id: UUID(), url: "http://a.local", version: .v6)
   private let mockService2 = MockPiholeAPI(
-    id: UUID(), label: "Server B", url: "http://b.local", version: .v6)
+    id: UUID(), url: "http://b.local", version: .v6)
   private let mockClientFactory = MockDNSClientFactory()
   private let storage = MockConnectionStore()
   private let tempStore = MockTempUnblockStore()
@@ -24,11 +24,12 @@ struct DomainUnblockServiceTests {
       tempUnblockStore: tempStore,
       start: false
     )
-    stack.lifecycle.makeUnblockCoordinator = { [tempStore, sleepGate] id, connection in
+    stack.lifecycle.makeUnblockCoordinator = { [tempStore, sleepGate] id, version, connection in
       DomainUnblockCoordinator(
         serverID: id,
         connection: connection,
         store: tempStore,
+        policy: PiholeDomainUnblockPolicy(version: version),
         retrySleep: { _ in },
         sleep: { _ in try await sleepGate.waitCancellable() }
       )
@@ -227,6 +228,7 @@ struct DomainUnblockServiceTests {
           serverID: service.id,
           connection: connection,
           store: store,
+          policy: PiholeDomainUnblockPolicy(version: service.version),
           retrySleep: retrySleep,
           sleep: sleep
         ))
@@ -332,7 +334,10 @@ struct DomainUnblockServiceTests {
     let busyHandle = ServerHandle(
       connection: busyConnection,
       unblocks: DomainUnblockCoordinator(
-        serverID: busy.id, connection: busyConnection, store: store))
+        serverID: busy.id,
+        connection: busyConnection,
+        store: store,
+        policy: PiholeDomainUnblockPolicy(version: busy.version)))
     let configs = [
       ServerConfig(id: busy.id, url: busy.url, version: busy.version),
       ServerConfig(id: available.id, url: available.url, version: available.version)
@@ -353,7 +358,10 @@ struct DomainUnblockServiceTests {
         available.id: ServerHandle(
           connection: availableConnection,
           unblocks: DomainUnblockCoordinator(
-            serverID: available.id, connection: availableConnection, store: store))
+            serverID: available.id,
+            connection: availableConnection,
+            store: store,
+            policy: PiholeDomainUnblockPolicy(version: available.version)))
       ]
     )
     let duplicate = try await scopedService.unblock(domain: "example.com", duration: 60)

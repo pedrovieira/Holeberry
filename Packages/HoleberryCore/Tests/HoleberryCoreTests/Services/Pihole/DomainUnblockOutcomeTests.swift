@@ -10,6 +10,7 @@ import Testing
 struct DomainUnblockOutcomeTests {
   private func makeCoordinator(
     service: any DNSControlClient,
+    version: ServerVersion,
     suite: UserDefaults = TestDefaults.makeSuite(),
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
   ) -> DomainUnblockCoordinator {
@@ -18,6 +19,7 @@ struct DomainUnblockOutcomeTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: PiholeDomainUnblockPolicy(version: version),
       sleep: sleep
     )
     coordinator.start()
@@ -37,6 +39,7 @@ struct DomainUnblockOutcomeTests {
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
       service: service,
+      version: version,
       suite: suite,
       sleep: { _ in
         Issue.record("An existing entry must not start an expiry timer")
@@ -59,6 +62,7 @@ struct DomainUnblockOutcomeTests {
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
       service: service,
+      version: .v6,
       suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
@@ -76,7 +80,7 @@ struct DomainUnblockOutcomeTests {
     service.getDomainStub = .success(
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: "manual", enabled: false)
     )
-    let coordinator = makeCoordinator(service: service)
+    let coordinator = makeCoordinator(service: service, version: .v6)
     #expect(
       try await coordinator.unblockDomain("example.com", duration: nil)
         == .alreadyPresent(enabled: false))
@@ -90,9 +94,6 @@ struct DomainUnblockOutcomeTests {
     if version == .v5 {
       service = PiholeV5Service(
         id: UUID(),
-        label: nil,
-        url: baseURL.absoluteString,
-        version: .v5,
         baseURL: baseURL,
         session: session,
         apiToken: "test-token"
@@ -100,9 +101,6 @@ struct DomainUnblockOutcomeTests {
     } else {
       service = PiholeV6Service(
         id: UUID(),
-        label: nil,
-        url: baseURL.absoluteString,
-        version: .v6,
         baseURL: baseURL,
         urlSession: session,
         authSession: MockAuthSessionProvider()
@@ -128,7 +126,7 @@ struct DomainUnblockOutcomeTests {
         Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
       )
     }
-    let coordinator = makeCoordinator(service: service)
+    let coordinator = makeCoordinator(service: service, version: version)
     #expect(
       try await coordinator.unblockDomain("BÜCHER.de", duration: nil)
         == .alreadyPresent(enabled: false))
@@ -140,9 +138,6 @@ struct DomainUnblockOutcomeTests {
     let session = MockURLSession()
     let service = PiholeV5Service(
       id: UUID(),
-      label: nil,
-      url: "http://test.local",
-      version: .v5,
       baseURL: URL(string: "http://test.local")!,
       session: session,
       apiToken: "test-token"
@@ -157,7 +152,7 @@ struct DomainUnblockOutcomeTests {
       )
     }
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeCoordinator(service: service, suite: suite)
+    let coordinator = makeCoordinator(service: service, version: .v5, suite: suite)
     #expect(
       try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: false))
@@ -170,9 +165,6 @@ struct DomainUnblockOutcomeTests {
     let session = MockURLSession()
     let service = PiholeV5Service(
       id: UUID(),
-      label: nil,
-      url: "http://test.local",
-      version: .v5,
       baseURL: URL(string: "http://test.local")!,
       session: session,
       apiToken: "test-token"
@@ -190,6 +182,7 @@ struct DomainUnblockOutcomeTests {
     let suite = TestDefaults.makeSuite()
     let coordinator = makeCoordinator(
       service: service,
+      version: .v5,
       suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
@@ -209,9 +202,6 @@ struct DomainUnblockOutcomeTests {
     let session = MockURLSession()
     let service = PiholeV6Service(
       id: UUID(),
-      label: nil,
-      url: "http://test.local",
-      version: .v6,
       baseURL: URL(string: "http://test.local")!,
       urlSession: session,
       authSession: MockAuthSessionProvider()
@@ -254,7 +244,7 @@ struct DomainUnblockOutcomeTests {
       }
     ]
     let suite = TestDefaults.makeSuite()
-    let coordinator = makeCoordinator(service: service, suite: suite)
+    let coordinator = makeCoordinator(service: service, version: .v6, suite: suite)
     #expect(
       try await coordinator.unblockDomain("Example.COM", duration: duration)
         == .alreadyPresent(enabled: false))
@@ -270,9 +260,6 @@ struct DomainUnblockOutcomeTests {
     let session = MockURLSession()
     let service = PiholeV6Service(
       id: UUID(),
-      label: nil,
-      url: "http://test.local",
-      version: .v6,
       baseURL: URL(string: "http://test.local")!,
       urlSession: session,
       authSession: MockAuthSessionProvider()
@@ -292,7 +279,7 @@ struct DomainUnblockOutcomeTests {
         )
       }
     ]
-    let coordinator = makeCoordinator(service: service)
+    let coordinator = makeCoordinator(service: service, version: .v6)
     #expect(
       try await coordinator.unblockDomain("Example.COM", duration: nil)
         == .alreadyPresent(enabled: nil))

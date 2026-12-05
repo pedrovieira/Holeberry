@@ -4,8 +4,6 @@ import Foundation
 @MainActor
 public protocol DNSReadClient: AnyObject, Sendable {
   var id: UUID { get }
-  /// Server version; fixed when the client is built.
-  var version: ServerVersion { get }
   var isPasswordless: Bool { get async }
 
   // MARK: - Status & queries

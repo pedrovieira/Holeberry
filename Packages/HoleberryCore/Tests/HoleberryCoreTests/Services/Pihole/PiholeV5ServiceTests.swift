@@ -20,9 +20,6 @@ final class PiholeV5ServiceTests {
   private func makeService() -> PiholeV5Service {
     PiholeV5Service(
       id: UUID(),
-      label: "Test v5",
-      url: "http://192.168.1.100",
-      version: .v5,
       baseURL: v5BaseURL,
       session: mockSession,
       apiToken: "test-token"
@@ -186,9 +183,6 @@ final class PiholeV5ServiceTests {
   func emptyApiTokenRequests() async throws {
     let passwordlessService = PiholeV5Service(
       id: UUID(),
-      label: "Open v5",
-      url: "http://192.168.1.100",
-      version: .v5,
       baseURL: v5BaseURL,
       session: mockSession,
       apiToken: ""
@@ -562,6 +556,7 @@ final class PiholeV5ServiceTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: PiholeDomainUnblockPolicy(version: .v5),
       sleep: { _ in })
     coordinator.start()
 
@@ -596,6 +591,7 @@ final class PiholeV5ServiceTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
+      policy: PiholeDomainUnblockPolicy(version: .v5),
       sleep: { duration in
         if duration < 10 { return }
         await waitUntil { releaseRetry }

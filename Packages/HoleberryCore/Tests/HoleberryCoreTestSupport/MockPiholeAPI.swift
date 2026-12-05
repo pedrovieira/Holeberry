@@ -5,7 +5,6 @@ import HoleberryCore
 @MainActor
 public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
-  public var label: String?
   public var url: String
   public var version: ServerVersion
   /// Simulated password-less state reported to the manager.
@@ -73,12 +72,10 @@ public class MockPiholeAPI: DNSControlClient {
 
   public init(
     id: UUID = UUID(),
-    label: String? = nil,
     url: String = "http://test.local",
     version: ServerVersion = .v6
   ) {
     self.id = id
-    self.label = label
     self.url = url
     self.version = version
   }

@@ -71,9 +71,6 @@ struct PiholeIntegrationTests {
     try await withContext(target) { context in
       let wrongService = PiholeV5Service(
         id: UUID(),
-        label: "wrong token",
-        url: context.config.url,
-        version: .v5,
         baseURL: context.baseURL,
         session: context.session,
         apiToken: "definitely-wrong-token"
@@ -121,9 +118,6 @@ struct PiholeIntegrationTests {
     try await withContext(target) { context in
       let wrongService = PiholeV5Service(
         id: UUID(),
-        label: "wrong token",
-        url: context.config.url,
-        version: .v5,
         baseURL: context.baseURL,
         session: context.session,
         apiToken: "definitely-wrong-token"

@@ -180,7 +180,7 @@ extension ServerLifecycleCoordinator {
       let connection = ServerConnection(client: client)
       return ServerHandle(
         connection: connection,
-        unblocks: makeUnblockCoordinator(id, connection)
+        unblocks: makeUnblockCoordinator(id, config.version, connection)
       )
     } catch {
       logReconnectFailure(id: id, error: error)
