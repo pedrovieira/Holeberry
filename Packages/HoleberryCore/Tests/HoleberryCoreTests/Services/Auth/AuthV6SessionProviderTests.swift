@@ -69,6 +69,19 @@ final class AuthV6SessionProviderTests {
 
   // MARK: - Happy path
 
+  @Test("Login maps a TLS transport failure to tlsUntrusted")
+  func loginTLSUntrusted() async {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+
+    await #expect(throws: ServerError.tlsUntrusted) {
+      _ = try await makeSession().authorizedRequest(Self.alwaysSucceed)
+    }
+  }
+
   @Test("Logs in once and reuses SID")
   func happyPathLogsInOnceAndReusesSid() async throws {
     mockSession.handlers = [

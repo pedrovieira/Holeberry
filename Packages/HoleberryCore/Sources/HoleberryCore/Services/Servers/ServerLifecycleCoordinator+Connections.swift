@@ -228,7 +228,11 @@ extension ServerLifecycleCoordinator {
     guard !isShuttingDown else { return }
     let pin: String?
     do {
-      pin = try await certificatePin(for: probeURL)
+      pin = try await withRetry(.destructive, sleep: retrySleep) {
+        let isShuttingDown = await self.isShuttingDown
+        guard !isShuttingDown else { throw CancellationError() }
+        return try await self.certificateProbe.untrustedCertificateSHA256(for: probeURL)
+      }
     } catch {
       logger.debug("Certificate probe skipped for \(id.uuidString, privacy: .public)")
       return

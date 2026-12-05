@@ -15,6 +15,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
   let certificateProbe: any CertificateProbing
+  let retrySleep: @Sendable (Duration) async throws -> Void
   let tempUnblockStore: any TempUnblockStoring
   /// Test seam: builds a coordinator for a fresh connection. Overwrite it before `start()`.
   var makeUnblockCoordinator: @MainActor (UUID, ServerConnection) -> DomainUnblockCoordinator
@@ -38,6 +39,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
     certificateProbe: any CertificateProbing,
+    retrySleep: @escaping @Sendable (Duration) async throws -> Void = {
+      try await ContinuousClock().sleep(for: $0)
+    },
     tempUnblockStore: any TempUnblockStoring,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
@@ -49,6 +53,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
     self.certificateProbe = certificateProbe
+    self.retrySleep = retrySleep
     self.tempUnblockStore = tempUnblockStore
     self.makeUnblockCoordinator = { serverID, connection in
       DomainUnblockCoordinator(serverID: serverID, connection: connection, store: tempUnblockStore)
@@ -218,7 +223,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     }
 
     saveServers()
-    if urlChanged {
+    // A URL change or a legacy server without a pin both need a probe. An edit
+    // that keeps a pin never probes.
+    if updated.certificateSHA256 == nil, validatedURL.scheme?.lowercased() == "https" {
       schedulePinRefresh(for: id, probeURL: validatedURL, storedURL: resolvedURL)
     }
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")

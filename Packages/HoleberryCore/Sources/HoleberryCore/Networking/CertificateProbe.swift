@@ -35,18 +35,41 @@ public struct ConcreteCertificateProbe: CertificateProbing {
     do {
       _ = try await session.data(for: request)
     } catch {
-      throw ServerError.transport(error)
+      return try CertificateProbeResult.fingerprint(
+        outcome: state.outcome,
+        transportError: error
+      )
     }
-
-    guard let outcome = state.outcome, !outcome.systemTrusted else { return nil }
-    return outcome.leafSHA256
+    return try CertificateProbeResult.fingerprint(
+      outcome: state.outcome,
+      transportError: nil
+    )
   }
 }
 
 /// The values recorded during the probe's TLS challenge.
-private struct CertificateProbeOutcome: Sendable {
+struct CertificateProbeOutcome: Sendable {
   let systemTrusted: Bool
   let leafSHA256: String?
+}
+
+/// Resolves a probe's recorded TLS outcome against its request result.
+enum CertificateProbeResult {
+  /// Returns the pin for a certificate the system rejected. A TLS outcome
+  /// recorded before a transport failure still decides the result, so a proxy
+  /// that resets the HEAD request cannot discard a completed handshake.
+  static func fingerprint(
+    outcome: CertificateProbeOutcome?,
+    transportError: (any Error)?
+  ) throws -> String? {
+    if let outcome {
+      return outcome.systemTrusted ? nil : outcome.leafSHA256
+    }
+    if let transportError {
+      throw ServerError.transport(transportError)
+    }
+    return nil
+  }
 }
 
 /// Lock-protected handoff from the delegate queue to the async caller.

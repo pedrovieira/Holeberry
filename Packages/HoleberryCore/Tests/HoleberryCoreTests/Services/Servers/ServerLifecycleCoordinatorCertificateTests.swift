@@ -104,8 +104,89 @@ struct ServerLifecycleCoordinatorCertificateTests {
     #expect(factory.lastPinnedCertificateSHA256 == "new-pin")
   }
 
+  @Test("updateServer retries a failed probe after a URL change")
+  func updateServerRetriesFailedProbe() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://old.local",
+      version: .v6,
+      certificateSHA256: "old-pin"
+    )
+    storage.servers = [original]
+    let attempts = LockedCounter()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { _ in
+      if attempts.next() == 1 {
+        throw ServerError.network("temporary")
+      }
+      return "new-pin"
+    }
+    let stack = makeStack(certificateProbe: probe)
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "https://new.local",
+      credential: nil
+    )
+
+    #expect(updated)
+    await waitUntil { stack.registry.servers.first?.certificateSHA256 == "new-pin" }
+    #expect(attempts.value == 2, "the transient probe failure is retried")
+    #expect(storage.servers.first?.certificateSHA256 == "new-pin")
+  }
+
+  @Test("updateServer leaves no pin when every probe attempt fails")
+  func updateServerProbeFailureLeavesNoPin() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://old.local",
+      version: .v6,
+      certificateSHA256: "old-pin"
+    )
+    storage.servers = [original]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .failure(ServerError.network("unreachable"))
+    let stack = makeStack(certificateProbe: probe)
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "https://new.local",
+      credential: nil
+    )
+
+    #expect(updated)
+    await settle()
+    #expect(stack.registry.servers.first?.certificateSHA256 == nil)
+    #expect(storage.servers.first?.certificateSHA256 == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 3)
+  }
+
+  @Test("updateServer probes an unpinned HTTPS server when the URL is unchanged")
+  func updateServerProbesUnpinnedHTTPS() async {
+    let original = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [original]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let stack = makeStack(certificateProbe: probe)
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: "Renamed",
+      url: "https://test.local",
+      credential: nil
+    )
+
+    #expect(updated)
+    await waitUntil { stack.registry.servers.first?.certificateSHA256 == "new-pin" }
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+    #expect(probe.untrustedCertificateSHA256LastURL?.host == "test.local")
+    #expect(storage.servers.first?.certificateSHA256 == "new-pin")
+  }
+
   @Test("updateServer keeps the pin and does not probe when the URL is unchanged")
-  func updateServerKeepsPinWhenURLUnchanged() {
+  func updateServerKeepsPinWhenURLUnchanged() async {
     let original = ServerConfig(
       label: "Test",
       url: "https://test.local",
@@ -124,10 +205,80 @@ struct ServerLifecycleCoordinatorCertificateTests {
       credential: nil
     )
 
+    await settle()
     #expect(updated)
     #expect(stack.registry.servers.first?.certificateSHA256 == "old-pin")
     #expect(storage.servers.first?.certificateSHA256 == "old-pin")
     #expect(probe.untrustedCertificateSHA256CallCount == 0)
+  }
+
+  // MARK: - Stale probes
+
+  @Test("a probe for an abandoned URL does not save its pin")
+  func staleURLChangeProbeIsNotSaved() async {
+    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
+    storage.servers = [original]
+    let gate = CallGate()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { url in
+      await gate.wait()
+      return "pin-\(url.host ?? "unknown")"
+    }
+    let stack = makeStack(certificateProbe: probe)
+
+    let first = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "https://b.local",
+      credential: nil
+    )
+    #expect(first)
+    await waitUntil { gate.waitingCount == 1 }
+
+    // Move to a plain-HTTP URL while the probe is pending, so no second probe starts.
+    let second = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "http://c.local",
+      credential: nil
+    )
+    #expect(second)
+    gate.releaseAll()
+    await settle()
+
+    #expect(stack.registry.servers.first?.certificateSHA256 == nil)
+    #expect(storage.servers.first?.certificateSHA256 == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+  }
+
+  @Test("a legacy probe for an abandoned URL does not save its pin")
+  func staleLegacyProbeIsNotSaved() async {
+    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
+    storage.servers = [original]
+    let gate = CallGate()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { url in
+      await gate.wait()
+      return "pin-\(url.host ?? "unknown")"
+    }
+    let stack = makeStack(certificateProbe: probe)
+
+    let pinning = Task { await stack.lifecycle.pinLegacyServers() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "http://c.local",
+      credential: nil
+    )
+    #expect(updated)
+    gate.releaseAll()
+    await pinning.value
+
+    #expect(stack.registry.servers.first?.certificateSHA256 == nil)
+    #expect(storage.servers.first?.certificateSHA256 == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
   }
 
   // MARK: - pinLegacyServers
@@ -183,5 +334,22 @@ struct ServerLifecycleCoordinatorCertificateTests {
 
     #expect(stack.registry.servers.first?.certificateSHA256 == nil)
     #expect(storage.saveServersCallCount == 0)
+  }
+}
+
+/// Thread-safe attempt counter for retry handlers.
+private final class LockedCounter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var count = 0
+
+  func next() -> Int {
+    lock.withLock {
+      count += 1
+      return count
+    }
+  }
+
+  var value: Int {
+    lock.withLock { count }
   }
 }

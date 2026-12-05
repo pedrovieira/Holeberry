@@ -13,4 +13,38 @@ struct CertificateProbeTests {
 
     #expect(fingerprint == nil)
   }
+
+  @Test("A recorded rejected-certificate outcome outranks a later transport failure")
+  func rejectedOutcomeOutranksTransportFailure() throws {
+    let outcome = CertificateProbeOutcome(systemTrusted: false, leafSHA256: "pinned")
+
+    let fingerprint = try CertificateProbeResult.fingerprint(
+      outcome: outcome,
+      transportError: URLError(.cannotParseResponse)
+    )
+
+    #expect(fingerprint == "pinned")
+  }
+
+  @Test("A recorded system-trusted outcome returns nil despite a transport failure")
+  func trustedOutcomeOutranksTransportFailure() throws {
+    let outcome = CertificateProbeOutcome(systemTrusted: true, leafSHA256: "pinned")
+
+    let fingerprint = try CertificateProbeResult.fingerprint(
+      outcome: outcome,
+      transportError: URLError(.timedOut)
+    )
+
+    #expect(fingerprint == nil)
+  }
+
+  @Test("Without a recorded outcome a TLS failure maps to tlsUntrusted")
+  func tlsFailureWithoutOutcomeThrows() {
+    #expect(throws: ServerError.tlsUntrusted) {
+      try CertificateProbeResult.fingerprint(
+        outcome: nil,
+        transportError: URLError(.serverCertificateUntrusted)
+      )
+    }
+  }
 }

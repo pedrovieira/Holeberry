@@ -31,7 +31,7 @@ just integration-up
 # Start one lane only (v5, v5-legacy, v6 or v6-open)
 just integration-up v5
 
-# Run the 31 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
+# Run the 36 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
 just integration-test
 
 # Run only one lane's cases
@@ -49,9 +49,9 @@ gravity from that fixture.
 | --- | --- | --- | --- | --- |
 | `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` | 9 |
 | `v5-legacy` | `pihole-v5-legacy` | `18088` | `sqlite3` + `pihole -g` + `pihole restartdns` | 9 |
-| `v6` | `pihole-v6` | `18086` | `pihole-FTL sqlite3` + `pihole -g` | 7 |
+| `v6` | `pihole-v6` | `18086` (HTTP), `18443` (HTTPS) | `pihole-FTL sqlite3` + `pihole -g` | 12 |
 | `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` | 6 |
-| `all` (default) | all four | all four | each lane's seed | 31 |
+| `all` (default) | all four | all four | each lane's seed | 36 |
 
 `swift test list` shows test functions, not lanes. Use `just --list` and this
 README to discover the lanes.
@@ -77,13 +77,13 @@ is set. An unknown lane value fails the `Integration support` suite with the
 list of valid lanes; it does not crash the runner.
 
 Compose publishes fixed URLs: `http://127.0.0.1:18085` (v5),
-`http://127.0.0.1:18088` (pre-v5.18 v5), `http://127.0.0.1:18086` (v6) and
-`http://127.0.0.1:18087` (password-less v6).
-These ports must be free before running `just integration-up`.
+`http://127.0.0.1:18088` (pre-v5.18 v5), `http://127.0.0.1:18086` (v6),
+`https://127.0.0.1:18443` (v6, self-signed) and `http://127.0.0.1:18087`
+(password-less v6). These ports must be free before running `just integration-up`.
 
-`HOLEBERRY_V5_URL`, `HOLEBERRY_V5_LEGACY_URL`, `HOLEBERRY_V6_URL` and
-`HOLEBERRY_V6_OPEN_URL` override only
-the Swift HTTP endpoints; they do not change Compose's published ports or
+`HOLEBERRY_V5_URL`, `HOLEBERRY_V5_LEGACY_URL`, `HOLEBERRY_V6_URL`,
+`HOLEBERRY_V6_HTTPS_URL` and `HOLEBERRY_V6_OPEN_URL` override only
+the Swift endpoints; they do not change Compose's published ports or
 `just integration-up`'s readiness checks. Use them only with manual forwarding to the same
 Compose containers, because CLI and DNS checks still run inside those containers.
 The v5 token is read from each v5 container's `setupVars.conf`; the v6 password
@@ -97,9 +97,9 @@ a minimal environment can still find it.
 ## What the tests cover
 
 The five shared scenarios run against all four targets. The `close` scenario runs
-against authenticated and password-less v6, session recovery runs against
-authenticated v6, and the four credential scenarios run against both v5 lanes,
-for 31 cases in total.
+against authenticated and password-less v6, session recovery and the TLS
+certificate scenarios run against authenticated v6, and the four credential
+scenarios run against both v5 lanes, for 36 cases in total.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |
@@ -114,6 +114,7 @@ for 31 cases in total.
 | `blocking` | CLI deny entries | DNS oracle: a denied domain resolves to `0.0.0.0` while blocking is enabled, stops doing so while disabled, and does so again after enable and after a 10-second timed disable |
 | `managed unblock` | CLI deny for `unblock.holeberry.test`; Compose maps it to `192.0.2.123` locally | DNS changes from blocked to the exact local IP during a 20-second allowance, then back to blocked after expiry; the ownership comment and local record exist, then disappear with the allowance; a pre-existing allowance keeps its comment |
 | `query and gravity` | Fixture adlist from `just integration-up`; `dig gravity.holeberry.test` | Summary counts, gravity-blocked domain in the query log, v6 matching and excluded client filters, v5 reports `.unsupported`, v6 gravity update restores a removed fixture row and DNS blocking |
+| `v6 HTTPS` (v6 only) | Pi-hole v6's self-signed certificate on `18443` | The probe returns a 64-character lowercase hex fingerprint; a matching pin accepts `/api/info/login`; a wrong or missing pin is rejected; `addServer` stores the probed pin and `verifyCredential` succeeds |
 
 The split is deliberate:
 

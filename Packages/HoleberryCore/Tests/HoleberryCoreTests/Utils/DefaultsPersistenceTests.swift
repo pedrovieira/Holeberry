@@ -86,6 +86,7 @@ struct DefaultsPersistenceTests {
       urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       certificateProbe: MockCertificateProbe(),
+      retrySleep: { _ in },
       tempUnblockStore: MockTempUnblockStore(),
       allowsServerChanges: true
     )
