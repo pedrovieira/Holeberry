@@ -14,6 +14,54 @@ struct CertificateProbeTests {
     #expect(fingerprint == nil)
   }
 
+  @Test("A caller cancellation outranks a recorded rejected-certificate outcome")
+  func callerCancellationOutranksRecordedOutcome() {
+    let outcome = CertificateProbeOutcome(systemTrusted: false, leafSHA256: "pinned")
+
+    #expect(throws: CancellationError.self) {
+      try CertificateProbeResult.fingerprint(
+        callerCancelled: true,
+        outcome: outcome,
+        transportError: nil
+      )
+    }
+  }
+
+  @Test("A caller cancellation outranks a transport failure")
+  func callerCancellationOutranksTransportFailure() {
+    #expect(throws: CancellationError.self) {
+      try CertificateProbeResult.fingerprint(
+        callerCancelled: true,
+        outcome: nil,
+        transportError: URLError(.cancelled)
+      )
+    }
+  }
+
+  @Test("The probe's own cancellation keeps a recorded outcome")
+  func ownCancellationKeepsRecordedOutcome() throws {
+    let outcome = CertificateProbeOutcome(systemTrusted: false, leafSHA256: "pinned")
+
+    let fingerprint = try CertificateProbeResult.fingerprint(
+      callerCancelled: false,
+      outcome: outcome,
+      transportError: URLError(.cancelled)
+    )
+
+    #expect(fingerprint == "pinned")
+  }
+
+  @Test("Without an outcome and without an error the result is nil")
+  func noOutcomeAndNoErrorReturnsNil() throws {
+    let fingerprint = try CertificateProbeResult.fingerprint(
+      callerCancelled: false,
+      outcome: nil,
+      transportError: nil
+    )
+
+    #expect(fingerprint == nil)
+  }
+
   @Test("A recorded rejected-certificate outcome outranks a later transport failure")
   func rejectedOutcomeOutranksTransportFailure() throws {
     let outcome = CertificateProbeOutcome(systemTrusted: false, leafSHA256: "pinned")
@@ -46,6 +94,56 @@ struct CertificateProbeTests {
         transportError: URLError(.serverCertificateUntrusted)
       )
     }
+  }
+
+  @Test("A recorded outcome releases the waiter without a request result")
+  func recordedOutcomeReleasesWaiter() async {
+    let state = CertificateProbeState()
+    let outcome = CertificateProbeOutcome(systemTrusted: false, leafSHA256: "pinned")
+    let waiter = Task { await state.wait() }
+    await Task.yield()
+
+    state.record(outcome)
+    let completion = await waiter.value
+
+    #expect(completion.outcome?.leafSHA256 == "pinned")
+    #expect(completion.transportError == nil)
+    #expect(!completion.callerCancelled)
+  }
+
+  @Test("An outcome recorded before the wait is delivered")
+  func outcomeRecordedBeforeWaitIsDelivered() async {
+    let state = CertificateProbeState()
+    state.record(CertificateProbeOutcome(systemTrusted: true, leafSHA256: "pinned"))
+
+    let completion = await state.wait()
+
+    #expect(completion.outcome?.systemTrusted == true)
+  }
+
+  @Test("A later completion does not replace the recorded outcome")
+  func firstCompletionWins() async {
+    let state = CertificateProbeState()
+    state.record(CertificateProbeOutcome(systemTrusted: false, leafSHA256: "pinned"))
+
+    state.finish(transportError: URLError(.cancelled))
+    let completion = await state.wait()
+
+    #expect(completion.outcome?.leafSHA256 == "pinned")
+    #expect(completion.transportError == nil)
+  }
+
+  @Test("A cancelled caller releases the waiter as cancelled")
+  func callerCancellationReleasesWaiter() async {
+    let state = CertificateProbeState()
+    let waiter = Task { await state.wait() }
+    await Task.yield()
+
+    state.cancel()
+    let completion = await waiter.value
+
+    #expect(completion.callerCancelled)
+    #expect(completion.outcome == nil)
   }
 
   @Test("The delegate responds to the redirect callback")

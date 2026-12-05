@@ -558,13 +558,17 @@ struct PiholeIntegrationTests {
   )
   func v6HTTPSProbe(_ target: IntegrationTarget) async throws {
     let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let clock = ContinuousClock()
+    let started = clock.now
     let fingerprint = try #require(
       try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
     )
+    let elapsed = clock.now - started
 
     #expect(fingerprint.count == 64)
     #expect(fingerprint == fingerprint.lowercased())
     #expect(fingerprint.allSatisfy { $0.isHexDigit })
+    #expect(elapsed < .seconds(2), "probe took \(elapsed); it must finish after the handshake")
   }
 
   @Test(

@@ -63,15 +63,21 @@ struct IntegrationSupportTests {
         == URL(string: "https://localhost:19443"))
   }
 
-  @Test("The v6 HTTPS override rejects malformed URLs")
-  func v6HTTPSRejectsMalformedOverride() {
+  @Test(
+    "The v6 HTTPS override rejects malformed and non-HTTPS URLs",
+    arguments: [
+      "", "http://127.0.0.1:18443", "http://localhost:19443", "http://[", "localhost:19443",
+      "/relative", "file:///tmp/pihole", "http:///api"
+    ]
+  )
+  func v6HTTPSRejectsMalformedOrNonHTTPSOverride(raw: String) {
     #expect(
-      throws: IntegrationEnvironmentError.invalidURLOverride(
+      throws: IntegrationEnvironmentError.invalidHTTPSURLOverride(
         key: "HOLEBERRY_V6_HTTPS_URL",
-        value: "file:///tmp/pihole")
+        value: raw)
     ) {
       try IntegrationEnvironment.v6HTTPSURL(
-        environment: ["HOLEBERRY_V6_HTTPS_URL": "file:///tmp/pihole"])
+        environment: ["HOLEBERRY_V6_HTTPS_URL": raw])
     }
   }
 

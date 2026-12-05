@@ -38,11 +38,14 @@ enum IntegrationTarget: String, CaseIterable, Sendable {
 
 enum IntegrationEnvironmentError: Error, LocalizedError, Equatable {
   case invalidURLOverride(key: String, value: String)
+  case invalidHTTPSURLOverride(key: String, value: String)
 
   var errorDescription: String? {
     switch self {
     case .invalidURLOverride(let key, let value):
       return "\(key) must be an absolute HTTP or HTTPS URL with a host; got '\(value)'."
+    case .invalidHTTPSURLOverride(let key, let value):
+      return "\(key) must be an absolute HTTPS URL with a host; got '\(value)'."
     }
   }
 }
@@ -159,11 +162,10 @@ enum IntegrationEnvironment {
       return v6HTTPSBaseURL
     }
     guard let url = URL(string: raw),
-      let scheme = url.scheme?.lowercased(),
-      ["http", "https"].contains(scheme),
+      url.scheme?.lowercased() == "https",
       let host = url.host, !host.isEmpty
     else {
-      throw IntegrationEnvironmentError.invalidURLOverride(key: v6HTTPSURLKey, value: raw)
+      throw IntegrationEnvironmentError.invalidHTTPSURLOverride(key: v6HTTPSURLKey, value: raw)
     }
     return url
   }
