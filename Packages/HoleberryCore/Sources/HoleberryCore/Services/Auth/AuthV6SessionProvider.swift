@@ -158,8 +158,8 @@ actor AuthV6SessionProvider: AuthSessionProviding {
   /// the task, so it runs exactly once even if every waiter is cancelled.
   private func makeLoginTask() -> Task<AuthResponse, any Error> {
     Task { [host, password, urlSession, logger] in
-      guard await !self.isClosedForLogin() else {
-        await self.loginFailed()
+      guard !self.isClosedForLogin() else {
+        self.loginFailed()
         throw CancellationError()
       }
       do {
@@ -169,14 +169,14 @@ actor AuthV6SessionProvider: AuthSessionProviding {
           urlSession: urlSession,
           logger: logger
         )
-        if let lateSid = await self.publish(response) {
+        if let lateSid = self.publish(response) {
           // Await the late DELETE inside the login task so transport release
           // only happens after the session is revoked.
           await self.revokeSession(lateSid)
         }
         return response
       } catch {
-        await self.loginFailed()
+        self.loginFailed()
         throw error
       }
     }
