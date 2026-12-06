@@ -596,6 +596,39 @@ struct ServerLifecycleCertificateTests {
     #expect(factory.lastPinnedCertificateSHA256 == "new-pin")
   }
 
+  @Test("an admin URL edit that normalizes to the saved URL keeps the pin and generation")
+  func updateServerNormalizedURLKeepsPin() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://pi.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+    let generation = stack.lifecycle.trustGeneration(for: original.id)
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: "Test",
+      url: "https://pi.local/admin",
+      credential: nil,
+      trust: .pinned(sha256: "other")
+    )
+
+    await settle()
+    #expect(updated)
+    #expect(stack.registry.servers.first?.url == "https://pi.local")
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "old-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "old-pin"))
+    #expect(stack.lifecycle.trustGeneration(for: original.id) == generation)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(scheduler.startCount == 0)
+  }
+
   @Test("an unchanged URL keeps its saved trust and ignores a passed decision")
   func updateServerIgnoresTrustWhenURLUnchanged() async {
     let original = ServerConfig(

@@ -140,7 +140,10 @@ struct ConnectionListView: View {
 
   private var certificateAlertTitle: String {
     switch certificateAlert {
-    case .changed:
+    case .changed(_, let old, _):
+      if old == nil {
+        return String(localized: "Trust This Certificate?")
+      }
       return String(localized: "Trust the New Certificate?")
     case .system:
       return String(localized: "Certificate Now Trusted")
@@ -154,6 +157,9 @@ struct ConnectionListView: View {
   private var certificateAlertMessage: String {
     switch certificateAlert {
     case .changed(let server, let old, let new):
+      if old == nil {
+        return ServerTrust.firstTrustPromptMessage(fingerprint: new)
+      }
       let name = server.label ?? server.url
       let oldDisplay = old.map(ServerTrust.formattedFingerprint) ?? String(localized: "none")
       let newDisplay = ServerTrust.formattedFingerprint(new)

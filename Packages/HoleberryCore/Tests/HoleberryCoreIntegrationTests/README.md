@@ -14,10 +14,9 @@ still run without Docker.
 - [just](https://just.systems/), installed with `brew install just`.
 - About 2.5 GB of disk for the pinned Pi-hole images.
 
-The containers are disposable. The v5, v5-legacy, v6, v6 TLS and password-less
-v6 lanes use the public fixture password `holeberry-integration`; the
-password-less lane has no password. Do not reuse their volumes for a real
-Pi-hole.
+The containers are disposable. The v5, v5-legacy, v6 and v6 TLS lanes use the
+public fixture password `holeberry-integration`; the password-less v6 lane has
+no password. Do not reuse their volumes for a real Pi-hole.
 
 ## Commands
 

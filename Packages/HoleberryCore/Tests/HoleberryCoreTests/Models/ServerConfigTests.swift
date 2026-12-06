@@ -192,6 +192,31 @@ struct ServerConfigTests {
     #expect(ServerConfig.validatedURL(ServerConfig.normalizedURL("http://admin")) != nil)
   }
 
+  @Test(
+    "An edit that normalizes to the stored URL keeps it verbatim",
+    arguments: [
+      ("https://pi.local", "https://pi.local"),
+      ("https://pi.local/admin", "https://pi.local"),
+      ("https://pi.local/", "https://pi.local"),
+      ("https://pi.local/admin/?x=1#f", "https://pi.local"),
+      ("https://pi.local:8443/pihole/", "https://pi.local:8443/pihole/"),
+      ("  https://pi.local:8443/pihole/  ", "https://pi.local:8443/pihole/")
+    ]
+  )
+  func editURLNormalizingToCurrentIsUnchanged(input: String, current: String) {
+    #expect(ServerConfig.resolvedEditURL(input, current: current) == current)
+    #expect(!ServerConfig.editChangesURL(input, current: current))
+  }
+
+  @Test func editURLDetectsHostAndSchemeChanges() {
+    let current = "https://pi.local"
+
+    #expect(ServerConfig.resolvedEditURL("https://other.local", current: current) == "https://other.local")
+    #expect(ServerConfig.resolvedEditURL("http://pi.local", current: current) == "http://pi.local")
+    #expect(ServerConfig.editChangesURL("https://other.local", current: current))
+    #expect(ServerConfig.editChangesURL("http://pi.local", current: current))
+  }
+
   @Test func legacyJSONWithoutConnectionRevisionDecodes() throws {
     let id = UUID()
     let json = """

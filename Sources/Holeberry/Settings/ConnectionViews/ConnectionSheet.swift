@@ -105,6 +105,7 @@ struct ConnectionSheet: View {
   /// Whether the server has a stored credential (edit mode).
   private let hasStoredCredential: Bool
   @State private var isCreating = false
+  @State private var submitTask: Task<Void, Never>?
   @State private var createError: String?
   @State private var showingCredentialInfo = false
   @State private var isTotpError = false
@@ -174,7 +175,7 @@ struct ConnectionSheet: View {
             isEnabled: !isCreating
           ) {
             guard canCreate else { return }
-            Task { await submit() }
+            startSubmit()
           }
           .frame(maxWidth: .infinity)
         }
@@ -265,7 +266,7 @@ struct ConnectionSheet: View {
           Button("Cancel", action: handleCancel)
             .font(.system(size: 12))
           Button {
-            Task { await submit() }
+            startSubmit()
           } label: {
             Text(isReauthenticate ? "Re-authenticate" : (isAdd ? "Create" : "Update"))
               .opacity(isCreating ? 0 : 1)
@@ -288,7 +289,7 @@ struct ConnectionSheet: View {
     .modifier(ShakeEffect(animatableData: shakeTrigger))
     .onSubmit {
       guard canCreate else { return }
-      Task { await submit() }
+      startSubmit()
     }
     .onAppear {
       url = mode.prefillURL
@@ -391,7 +392,12 @@ struct ConnectionSheet: View {
     return false
   }
 
+  private func startSubmit() {
+    submitTask = Task { await submit() }
+  }
+
   private func handleCancel() {
+    submitTask?.cancel()
     isCreating = false
     createError = nil
     onCancel()
@@ -456,7 +462,7 @@ struct ConnectionSheet: View {
     }
 
     guard case .edit(let server, _) = mode else { return }
-    if serverURL.trimmingCharacters(in: .whitespacesAndNewlines) != server.url {
+    if ServerConfig.editChangesURL(serverURL, current: server.url) {
       await submitEditWithProbe(server: server, label: trimmedLabel, serverURL: serverURL)
     } else {
       await performEdit(server: server, label: trimmedLabel, url: serverURL, trust: nil)
@@ -466,7 +472,12 @@ struct ConnectionSheet: View {
   // MARK: - Add
 
   private func submitAdd(label: String, serverURL: String) async {
-    switch await probeCertificate(for: serverURL, failurePrefix: "Creation failed") {
+    let result = await probeCertificate(for: serverURL, failurePrefix: "Creation failed")
+    guard !Task.isCancelled else {
+      isCreating = false
+      return
+    }
+    switch result {
     case .failed:
       return
     case .trust(let trust):
@@ -478,6 +489,10 @@ struct ConnectionSheet: View {
   }
 
   private func performAdd(label: String, url: String, trust: ServerTrust?) async {
+    guard !Task.isCancelled else {
+      isCreating = false
+      return
+    }
     do {
       try await withThrowingTimeout(seconds: 10) {
         _ = try await serverLifecycle.addServer(
@@ -514,7 +529,12 @@ struct ConnectionSheet: View {
   // MARK: - Edit
 
   private func submitEditWithProbe(server: ServerConfig, label: String, serverURL: String) async {
-    switch await probeCertificate(for: serverURL, failurePrefix: "Update failed") {
+    let result = await probeCertificate(for: serverURL, failurePrefix: "Update failed")
+    guard !Task.isCancelled else {
+      isCreating = false
+      return
+    }
+    switch result {
     case .failed:
       return
     case .trust(let trust):
@@ -531,6 +551,10 @@ struct ConnectionSheet: View {
   }
 
   private func performEdit(server: ServerConfig, label: String, url: String, trust: ServerTrust?) async {
+    guard !Task.isCancelled else {
+      isCreating = false
+      return
+    }
     let updated = serverLifecycle.updateServer(
       id: server.id,
       label: label,
@@ -587,14 +611,7 @@ struct ConnectionSheet: View {
     case .add(_, _, let sha256), .edit(_, _, _, let sha256):
       fingerprint = sha256
     }
-    return String(
-      localized: """
-        This server uses a self-signed certificate. Check that this SHA-256 fingerprint \
-        matches the certificate on your Pi-hole:
-
-        \(ServerTrust.formattedFingerprint(fingerprint))
-        """
-    )
+    return ServerTrust.firstTrustPromptMessage(fingerprint: fingerprint)
   }
 
   private func finishUpdate(_ succeeded: Bool) {
@@ -605,6 +622,22 @@ struct ConnectionSheet: View {
       triggerShake()
       isCreating = false
     }
+  }
+}
+
+// MARK: - Trust prompt copy
+
+extension ServerTrust {
+  /// The first-trust prompt shared by the connection sheet and the connection list.
+  static func firstTrustPromptMessage(fingerprint: String) -> String {
+    String(
+      localized: """
+        This server uses a self-signed certificate. Check that this SHA-256 fingerprint \
+        matches the certificate on your Pi-hole:
+
+        \(ServerTrust.formattedFingerprint(fingerprint))
+        """
+    )
   }
 }
 

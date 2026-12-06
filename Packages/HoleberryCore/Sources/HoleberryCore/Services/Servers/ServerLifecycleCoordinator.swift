@@ -275,8 +275,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     // Keep an unchanged URL verbatim: a label/icon edit, a re-authentication, or surrounding
     // whitespace must not rewrite a legacy stored URL.
-    let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
-    let resolvedURL = trimmedURL == current.url ? current.url : ServerConfig.normalizedURL(url)
+    let resolvedURL = ServerConfig.resolvedEditURL(url, current: current.url)
     guard let validatedURL = ServerConfig.validatedURL(resolvedURL) else { return false }
     let urlChanged = resolvedURL != current.url
 

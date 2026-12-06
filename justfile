@@ -69,6 +69,13 @@ integration-up lane="all":
     generate_tls_certificate cert-b
     cp "$tls_dir/cert-a.pem" "$tls_dir/tls.pem"
 
+    # A running TLS container keeps the previous PEM in memory. Restart it so a
+    # re-run after the rotation test serves cert-a again; a stopped container
+    # reads tls.pem when its lane starts it below.
+    if [[ -n "$({{ compose }} ps -q --status running pihole-v6-tls)" ]]; then
+      {{ compose }} restart pihole-v6-tls
+    fi
+
     wait_for_http() {
       local base="$1"
       for _ in $(seq 1 180); do
