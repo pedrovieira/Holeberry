@@ -11,7 +11,7 @@ struct ServerLifecycleURLSessionTests {
   private let clientFactory = MockDNSClientFactory()
   private let versionDetector = MockPiholeVersionDetector()
 
-  @Test("loadServers trusts only each server's own host")
+  @Test("loadServers targets only each server's own host")
   func loadServersTrustsOnlyEachServerHost() {
     let first = ServerConfig(label: "A", url: "https://a.local", version: .v6)
     let second = ServerConfig(label: "B", url: "https://b.local", version: .v6)
@@ -26,11 +26,7 @@ struct ServerLifecycleURLSessionTests {
     )
 
     #expect(factory.makeSessionCallCount == 2)
-    #expect(
-      factory.trustedHostsHistory == [
-        ["a.local"],
-        ["b.local"]
-      ])
+    #expect(factory.hostHistory == ["a.local", "b.local"])
   }
 
   @Test("addServer trusts only the new server's host, not the existing one's")
@@ -44,12 +40,12 @@ struct ServerLifecycleURLSessionTests {
       versionDetector: versionDetector,
       urlSessionFactory: factory
     )
-    #expect(factory.trustedHostsHistory == [["a.local"]])
+    #expect(factory.hostHistory == ["a.local"])
 
     try await stack.lifecycle.addServer(label: "B", url: "https://b.local", credential: "secret")
 
     // One detection session and one service session for the new server.
-    #expect(factory.trustedHostsHistory == [["a.local"], ["b.local"], ["b.local"]])
+    #expect(factory.hostHistory == ["a.local", "b.local", "b.local"])
   }
 
   @Test("addServer invalidates the detection session and keeps the service session")
@@ -71,7 +67,7 @@ struct ServerLifecycleURLSessionTests {
     try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
 
     #expect(factory.makeSessionCallCount == 2, "one detection session and one service session")
-    #expect(factory.trustedHostsHistory == [["test.local"], ["test.local"]])
+    #expect(factory.hostHistory == ["test.local", "test.local"])
     // Require the count before indexing, so a missing session reports instead of trapping.
     try #require(sessions.count == 2, "one detection session and one service session")
     #expect(sessions[0].invalidateAndCancelCallCount == 1)

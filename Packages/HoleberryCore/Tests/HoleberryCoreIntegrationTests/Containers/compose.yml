@@ -48,6 +48,8 @@ services:
       FTLCONF_dns_listeningMode: all
     ports:
       - "127.0.0.1:18086:80"
+      # Pi-hole v6 serves a self-signed certificate on 443.
+      - "127.0.0.1:18443:443"
     extra_hosts:
       - "unblock.holeberry.test:192.0.2.123"
     volumes:

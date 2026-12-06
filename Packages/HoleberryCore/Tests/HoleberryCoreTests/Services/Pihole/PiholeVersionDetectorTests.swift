@@ -79,6 +79,18 @@ final class PiholeVersionDetectorTests {
     }
   }
 
+  @Test("Throws tlsUntrusted on a TLS transport failure")
+  func throwsOnTLSTransportFailure() async throws {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+    await #expect(throws: ServerError.tlsUntrusted) {
+      try await detector.detect(baseURL: Self.baseURL, session: mockSession)
+    }
+  }
+
   @Test("Throws on v5 response without version key")
   func throwsOnV5WithoutVersionKey() async throws {
     mockSession.handlers = [

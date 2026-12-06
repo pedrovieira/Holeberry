@@ -65,6 +65,18 @@ final class PiholeV5ServiceTests {
     }
   }
 
+  @Test("checkStatus maps a TLS transport failure to tlsUntrusted")
+  func checkStatusTLSUntrusted() async {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+    await #expect(throws: ServerError.tlsUntrusted) {
+      try await makeService().checkStatus()
+    }
+  }
+
   @Test("checkStatus throws unauthorized when the status key is missing (unauthenticated response)")
   func checkStatusUnauthorizedWhenStatusMissing() async throws {
     // Older v5 builds answer 200 {} when the token is not accepted.

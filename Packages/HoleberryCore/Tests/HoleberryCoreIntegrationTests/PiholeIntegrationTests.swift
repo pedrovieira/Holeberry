@@ -542,6 +542,136 @@ struct PiholeIntegrationTests {
     }
   }
 
+  // MARK: - TLS certificate pinning
+
+  @Test(
+    "v6 HTTPS certificate probe",
+    arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 }
+  )
+  func v6HTTPSProbe(_ target: IntegrationTarget) async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let fingerprint = try #require(
+      try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    )
+
+    #expect(fingerprint.count == 64)
+    #expect(fingerprint == fingerprint.lowercased())
+    #expect(fingerprint.allSatisfy { $0.isHexDigit })
+  }
+
+  @Test(
+    "v6 HTTPS accepts the probed pin",
+    arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 }
+  )
+  func v6HTTPSAcceptsProbedPin(_ target: IntegrationTarget) async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let pin = try #require(
+      try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    )
+    let session = ConcreteURLSessionFactory().makeSession(
+      configuration: .ephemeral,
+      host: baseURL.host,
+      pinnedCertificateSHA256: pin
+    )
+    defer { session.invalidateAndCancel() }
+
+    let (data, response) = try await session.data(
+      for: URLRequest(url: baseURL.appendingPathComponent("/api/info/login"))
+    )
+
+    let httpResponse = try #require(response as? HTTPURLResponse)
+    #expect(httpResponse.statusCode == 200)
+    #expect(!data.isEmpty)
+  }
+
+  @Test(
+    "v6 HTTPS rejects a wrong pin",
+    arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 }
+  )
+  func v6HTTPSRejectsWrongPin(_ target: IntegrationTarget) async throws {
+    try await expectTLSRejection(
+      baseURL: try IntegrationEnvironment.v6HTTPSURL(),
+      pin: String(repeating: "0", count: 64)
+    )
+  }
+
+  @Test(
+    "v6 HTTPS rejects a missing pin",
+    arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 }
+  )
+  func v6HTTPSRejectsMissingPin(_ target: IntegrationTarget) async throws {
+    try await expectTLSRejection(
+      baseURL: try IntegrationEnvironment.v6HTTPSURL(),
+      pin: nil
+    )
+  }
+
+  @Test(
+    "v6 HTTPS addServer stores the probed pin",
+    arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 }
+  )
+  func v6HTTPSAddServerStoresPin(_ target: IntegrationTarget) async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    try await withLifecycle { lifecycle, registry, keychain, defaults in
+      try await lifecycle.addServer(
+        label: "v6 https",
+        url: baseURL.absoluteString,
+        credential: IntegrationEnvironment.v6Password
+      )
+
+      let server = try #require(registry.servers.first)
+      #expect(server.version == .v6)
+      let trust = try #require(server.trust)
+      guard case .pinned(let sha256) = trust else {
+        Issue.record("the self-signed certificate must be pinned")
+        return
+      }
+      #expect(sha256.count == 64)
+      #expect(keychain.storedCount == 1)
+
+      let persisted = ConcreteConnectionStore(
+        serversSuite: defaults,
+        keychain: keychain
+      ).loadServers()
+      #expect(persisted.first?.trust == .pinned(sha256: sha256))
+
+      let isPasswordless = try await lifecycle.verifyCredential(
+        id: server.id,
+        credential: IntegrationEnvironment.v6Password
+      )
+      #expect(isPasswordless == false)
+
+      #expect(lifecycle.deleteServer(id: server.id))
+    }
+  }
+
+  /// Asserts the self-signed certificate is rejected without a matching pin.
+  private func expectTLSRejection(baseURL: URL, pin: String?) async throws {
+    let session = ConcreteURLSessionFactory().makeSession(
+      configuration: .ephemeral,
+      host: baseURL.host,
+      pinnedCertificateSHA256: pin
+    )
+    defer { session.invalidateAndCancel() }
+
+    do {
+      _ = try await session.data(
+        for: URLRequest(url: baseURL.appendingPathComponent("/api/info/login"))
+      )
+      Issue.record("the self-signed certificate must be rejected")
+    } catch let error as URLError {
+      let tlsCodes: [URLError.Code] = [
+        .serverCertificateUntrusted,
+        .serverCertificateHasBadDate,
+        .serverCertificateHasUnknownRoot,
+        .serverCertificateNotYetValid
+      ]
+      #expect(tlsCodes.contains(error.code), "unexpected URLError code: \(error.code)")
+    } catch {
+      Issue.record("expected a URLError, got \(error)")
+    }
+  }
+
   // MARK: - Prerequisites and helpers
 
   /// A no-op API update must fail even when DNS still has a cached blocked answer.
@@ -744,6 +874,8 @@ struct PiholeIntegrationTests {
       ),
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
+      certificateProbe: ConcreteCertificateProbe(),
+      trustScheduler: TaskPollScheduler(),
       tempUnblockStore: ConcreteTempUnblockStore(suite: defaults),
       unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: true

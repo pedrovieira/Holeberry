@@ -99,6 +99,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     NSApp.setActivationPolicy(.accessory)
     serverLifecycle.start()
     domainUnblocks.start()
+    // Legacy servers may lack a certificate decision; the loop must not block launch.
+    serverLifecycle.startTrustBackfill()
 
     if appStorage.activatedNow {
       WidgetCenter.shared.reloadAllTimelines()

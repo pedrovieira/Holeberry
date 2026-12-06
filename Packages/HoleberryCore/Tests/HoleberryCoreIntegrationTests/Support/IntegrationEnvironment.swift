@@ -38,11 +38,14 @@ enum IntegrationTarget: String, CaseIterable, Sendable {
 
 enum IntegrationEnvironmentError: Error, LocalizedError, Equatable {
   case invalidURLOverride(key: String, value: String)
+  case invalidHTTPSURLOverride(key: String, value: String)
 
   var errorDescription: String? {
     switch self {
     case .invalidURLOverride(let key, let value):
       return "\(key) must be an absolute HTTP or HTTPS URL with a host; got '\(value)'."
+    case .invalidHTTPSURLOverride(let key, let value):
+      return "\(key) must be an absolute HTTPS URL with a host; got '\(value)'."
     }
   }
 }
@@ -67,7 +70,9 @@ enum IntegrationEnvironment {
   static let v5BaseURL = URL(string: "http://127.0.0.1:18085")!
   static let v5LegacyBaseURL = URL(string: "http://127.0.0.1:18088")!
   static let v6BaseURL = URL(string: "http://127.0.0.1:18086")!
+  static let v6HTTPSBaseURL = URL(string: "https://127.0.0.1:18443")!
   static let v6OpenBaseURL = URL(string: "http://127.0.0.1:18087")!
+  static let v6HTTPSURLKey = "HOLEBERRY_V6_HTTPS_URL"
   static let v6Password = "holeberry-integration"
 
   static var isEnabled: Bool {
@@ -145,6 +150,22 @@ enum IntegrationEnvironment {
       let host = url.host, !host.isEmpty
     else {
       throw IntegrationEnvironmentError.invalidURLOverride(key: key, value: raw)
+    }
+    return url
+  }
+
+  /// The v6 container's self-signed HTTPS endpoint, with its own override key.
+  static func v6HTTPSURL(
+    environment: [String: String] = ProcessInfo.processInfo.environment
+  ) throws -> URL {
+    guard let raw = environment[v6HTTPSURLKey] else {
+      return v6HTTPSBaseURL
+    }
+    guard let url = URL(string: raw),
+      url.scheme?.lowercased() == "https",
+      let host = url.host, !host.isEmpty
+    else {
+      throw IntegrationEnvironmentError.invalidHTTPSURLOverride(key: v6HTTPSURLKey, value: raw)
     }
     return url
   }

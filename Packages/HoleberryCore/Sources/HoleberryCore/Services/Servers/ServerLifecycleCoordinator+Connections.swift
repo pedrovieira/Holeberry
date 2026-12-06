@@ -40,7 +40,7 @@ extension ServerLifecycleCoordinator {
     credential: String?
   ) -> Bool {
     var updated = config
-    let needsNewClient = updated.url != current.url || credential != nil
+    let needsNewClient = !updated.hasSameConnection(as: current) || credential != nil
     var newClient: (any DNSControlClient)?
     if needsNewClient {
       let newCredential: String
@@ -181,7 +181,10 @@ extension ServerLifecycleCoordinator {
       let connection = ServerConnection(client: client)
       return ServerHandle(
         connection: connection,
-        unblocks: makeUnblockCoordinator(id, config.version, connection)
+        unblocks: makeUnblockCoordinator(
+          serverID: id,
+          version: config.version,
+          connection: connection)
       )
     } catch {
       logReconnectFailure(id: id, error: error)
@@ -194,12 +197,12 @@ extension ServerLifecycleCoordinator {
       "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
   }
 
-  func detectVersion(url urlString: String) async throws -> ServerVersion {
+  func detectVersion(url urlString: String, pin: String?) async throws -> ServerVersion {
     guard let url = ServerConfig.validatedURL(urlString) else {
       throw ServerError.invalidServerURL
     }
 
-    let session = builder.makeDetectionSession(for: urlString)
+    let session = builder.makeDetectionSession(for: urlString, pin: pin)
     defer { session.invalidateAndCancel() }
 
     return try await versionDetector.detect(baseURL: url, session: session)
@@ -207,5 +210,132 @@ extension ServerLifecycleCoordinator {
 
   func saveServers() {
     connections.saveServers(registry.servers)
+  }
+
+  // MARK: - Certificate trust
+
+  /// Starts the certificate-trust backfill unless it is already running.
+  ///
+  /// The loop probes every saved HTTPS server without a trust decision on the
+  /// first tick, then once every `trustProbeInterval` seconds. It stops itself
+  /// once every HTTPS server has a decision. A no-op in recovery mode, during
+  /// shutdown, or when there is nothing to probe.
+  public func startTrustBackfill() {
+    start()
+    guard canRunTrustBackfill, !trustScheduler.isRunning else { return }
+    startTrustScheduler()
+  }
+
+  /// Restarts the backfill so a URL-edited server is probed on the first tick
+  /// instead of waiting out the current interval. Internal because the edit
+  /// path lives in another file.
+  func restartTrustBackfill() {
+    start()
+    guard canRunTrustBackfill else { return }
+    if trustScheduler.isRunning {
+      trustScheduler.stop()
+    }
+    startTrustScheduler()
+  }
+
+  private var canRunTrustBackfill: Bool {
+    !isShuttingDown && allowsServerChanges && hasUndecidedHTTPSServers
+  }
+
+  private func startTrustScheduler() {
+    trustScheduler.start(interval: trustProbeInterval) { [weak self] in
+      await self?.probeUndecidedServers()
+    }
+  }
+
+  /// One backfill pass: probes each undecided HTTPS server in sequence. A
+  /// failed probe is logged and retried on the next tick. The scheduler runs
+  /// the tick to completion before sleeping, so passes never overlap; a
+  /// cancelled pass exits without saving.
+  private func probeUndecidedServers() async {
+    guard !isShuttingDown, allowsServerChanges else { return }
+
+    for config in registry.servers {
+      guard !isShuttingDown, !Task.isCancelled else { return }
+      guard config.trust == nil,
+        let url = ServerConfig.validatedURL(config.url),
+        url.scheme?.lowercased() == "https"
+      else {
+        continue
+      }
+      let generation = trustGeneration(for: config.id)
+      let trust: ServerTrust?
+      do {
+        trust = try await certificateTrust(for: url)
+      } catch {
+        logger.debug("Certificate probe skipped for \(config.id.uuidString, privacy: .public)")
+        guard !Task.isCancelled else { return }
+        continue
+      }
+      guard !Task.isCancelled else { return }
+      guard let trust else { continue }
+      persistTrust(
+        trust,
+        for: config.id,
+        expectedURL: config.url,
+        generation: generation
+      )
+    }
+
+    if !hasUndecidedHTTPSServers {
+      trustScheduler.stop()
+    }
+  }
+
+  /// True while at least one saved HTTPS server still needs a trust decision.
+  private var hasUndecidedHTTPSServers: Bool {
+    registry.servers.contains { config in
+      guard config.trust == nil, let url = ServerConfig.validatedURL(config.url) else {
+        return false
+      }
+      return url.scheme?.lowercased() == "https"
+    }
+  }
+
+  /// Probes only HTTPS servers; plain HTTP has no TLS layer to trust. A nil
+  /// probe result means the system trusts the certificate; a fingerprint means
+  /// the system rejected it and the leaf must be pinned.
+  func certificateTrust(for url: URL) async throws -> ServerTrust? {
+    guard url.scheme?.lowercased() == "https" else { return nil }
+    guard let pin = try await certificateProbe.untrustedCertificateSHA256(for: url) else {
+      return .system
+    }
+    return .pinned(sha256: pin)
+  }
+
+  /// Stores a probed trust decision through the normal write path so the client
+  /// is rebuilt. Only fills an empty decision: a late probe never replaces one
+  /// saved after it started, and a probe superseded by a URL edit never writes.
+  /// Returns false when the server changed, disappeared, or already has a
+  /// decision.
+  @discardableResult
+  func persistTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String, generation: Int) -> Bool {
+    guard !isShuttingDown,
+      let current = registry.servers.first(where: { $0.id == id }),
+      current.url == expectedURL,
+      current.trust == nil,
+      trustGeneration(for: id) == generation
+    else {
+      return false
+    }
+
+    var updated = current
+    updated.trust = trust
+    let saved: Bool
+    if let handle = registry.handle(for: id) {
+      saved = updateExistingHandle(handle, current: current, updated: updated, credential: nil)
+    } else {
+      saved = attachNewHandle(config: updated, credential: nil)
+    }
+    if saved {
+      saveServers()
+      persistentChangeHandler()
+    }
+    return saved
   }
 }

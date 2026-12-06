@@ -43,6 +43,18 @@ final class PiholeV6ServiceTests {
     #expect(mockSession.requests.count == 1)
   }
 
+  @Test("checkStatus maps a TLS transport failure to tlsUntrusted")
+  func checkStatusTLSUntrusted() async {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+    await #expect(throws: ServerError.tlsUntrusted) {
+      try await makeService().checkStatus()
+    }
+  }
+
   @Test("verifyCredential succeeds on a valid status flow")
   func verifyCredentialSucceeds() async throws {
     mockSession.handlers = [

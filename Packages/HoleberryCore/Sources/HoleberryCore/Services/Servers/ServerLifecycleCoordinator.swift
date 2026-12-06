@@ -14,19 +14,34 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let clientFactory: any DNSClientFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
+  let certificateProbe: any CertificateProbing
+  /// Drives certificate-trust backfill while any HTTPS server has no decision.
+  let trustScheduler: any PollScheduler
+  let trustProbeInterval: TimeInterval
   let tempUnblockStore: any TempUnblockStoring
   let unblockPolicyFactory: any DomainUnblockPolicyFactory
-  /// Test seam: builds a coordinator for a fresh connection and picks the
-  /// server's unblock policy from its version. Overwrite it before `start()`.
-  var makeUnblockCoordinator: @MainActor (UUID, ServerVersion, ServerConnection) -> DomainUnblockCoordinator
-  private let allowsServerChanges: Bool
+  /// Timing and notification seams for every unblock coordinator this
+  /// coordinator builds. Production uses the defaults.
+  let unblockNotificationCenter: NotificationCenter
+  let unblockRetrySleep: @Sendable (Duration) async throws -> Void
+  let unblockSleep: (TimeInterval) async throws -> Void
+  let allowsServerChanges: Bool
   private let maxServers: Int
-  private let persistentChangeHandler: () -> Void
+  let persistentChangeHandler: () -> Void
   let logger = Logger(subsystem: Logger.appSubsystem, category: "server-lifecycle")
   private var reservedSlots = 0
+  /// In-memory trust-probe generations, one per server. A URL edit bumps the
+  /// value so a probe started before the edit cannot persist its result.
+  private(set) var trustGenerations: [UUID: Int] = [:]
   private var started = false
   /// Set by `closeAll()`. Shutdown is final: no mutator may attach or build a handle.
   private var isClosing = false
+  /// Read-only view for the connection helpers in the extension.
+  var isShuttingDown: Bool { isClosing }
+  /// The current trust-probe generation for a server; unset servers start at 0.
+  func trustGeneration(for id: UUID) -> Int {
+    trustGenerations[id, default: 0]
+  }
   /// The single drain started by the first `closeAll()`. Overlapping callers await it.
   private var closeAllTask: Task<Void, Never>?
 
@@ -36,8 +51,16 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     clientFactory: any DNSClientFactory,
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
+    certificateProbe: any CertificateProbing,
+    trustScheduler: any PollScheduler,
+    trustProbeInterval: TimeInterval = 30,
     tempUnblockStore: any TempUnblockStoring,
     unblockPolicyFactory: any DomainUnblockPolicyFactory,
+    unblockNotificationCenter: NotificationCenter = .default,
+    unblockRetrySleep: @escaping @Sendable (Duration) async throws -> Void = {
+      try await ContinuousClock().sleep(for: $0)
+    },
+    unblockSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
     allowsServerChanges: Bool,
     maxServers: Int = 2,
     persistentChangeHandler: @escaping () -> Void = {}
@@ -47,15 +70,14 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.clientFactory = clientFactory
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
+    self.certificateProbe = certificateProbe
+    self.trustScheduler = trustScheduler
+    self.trustProbeInterval = trustProbeInterval
     self.tempUnblockStore = tempUnblockStore
     self.unblockPolicyFactory = unblockPolicyFactory
-    self.makeUnblockCoordinator = { serverID, version, connection in
-      DomainUnblockCoordinator(
-        serverID: serverID,
-        connection: connection,
-        store: tempUnblockStore,
-        policy: unblockPolicyFactory.makePolicy(for: version))
-    }
+    self.unblockNotificationCenter = unblockNotificationCenter
+    self.unblockRetrySleep = unblockRetrySleep
+    self.unblockSleep = unblockSleep
     self.allowsServerChanges = allowsServerChanges
     self.maxServers = maxServers
     self.persistentChangeHandler = persistentChangeHandler
@@ -76,11 +98,32 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       clientFactory: ConcreteDNSClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
+      certificateProbe: ConcreteCertificateProbe(),
+      trustScheduler: TaskPollScheduler(),
       tempUnblockStore: tempUnblockStore,
       unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: allowsServerChanges,
       maxServers: maxServers,
       persistentChangeHandler: persistentChangeHandler
+    )
+  }
+
+  /// Builds the unblock coordinator for a fresh connection, picking the
+  /// server's policy from its version. Internal so the connection helpers in
+  /// the extension can call it.
+  func makeUnblockCoordinator(
+    serverID: UUID,
+    version: ServerVersion,
+    connection: ServerConnection
+  ) -> DomainUnblockCoordinator {
+    DomainUnblockCoordinator(
+      serverID: serverID,
+      connection: connection,
+      store: tempUnblockStore,
+      policy: unblockPolicyFactory.makePolicy(for: version),
+      notificationCenter: unblockNotificationCenter,
+      retrySleep: unblockRetrySleep,
+      sleep: unblockSleep
     )
   }
 
@@ -109,7 +152,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         let connection = ServerConnection(client: client)
         handles[config.id] = ServerHandle(
           connection: connection,
-          unblocks: makeUnblockCoordinator(config.id, config.version, connection)
+          unblocks: makeUnblockCoordinator(
+            serverID: config.id,
+            version: config.version,
+            connection: connection)
         )
       }
     }
@@ -136,11 +182,14 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     defer { reservedSlots -= 1 }
 
     let normalizedURL = ServerConfig.normalizedURL(url)
-    guard ServerConfig.validatedURL(normalizedURL) != nil else {
+    guard let validatedURL = ServerConfig.validatedURL(normalizedURL) else {
       throw ServerError.invalidServerURL
     }
 
-    let version = try await detectVersion(url: normalizedURL)
+    // Probe before version detection so a self-signed server can be pinned and
+    // then detected through the same pin.
+    let trust = try await certificateTrust(for: validatedURL)
+    let version = try await detectVersion(url: normalizedURL, pin: trust?.pinnedCertificateSHA256)
 
     guard !isClosing else {
       throw HoleberryError.storageUnavailable
@@ -150,7 +199,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       label: label,
       icon: icon,
       url: normalizedURL,
-      version: version
+      version: version,
+      trust: trust
     )
     let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
@@ -175,7 +225,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let connection = ServerConnection(client: client)
     let handle = ServerHandle(
       connection: connection,
-      unblocks: makeUnblockCoordinator(config.id, config.version, connection)
+      unblocks: makeUnblockCoordinator(
+        serverID: config.id,
+        version: config.version,
+        connection: connection)
     )
     registry.append(config, handle: handle)
     handle.unblocks.start()
@@ -212,7 +265,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     // whitespace must not rewrite a legacy stored URL.
     let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
     let resolvedURL = trimmedURL == current.url ? current.url : ServerConfig.normalizedURL(url)
-    guard ServerConfig.validatedURL(resolvedURL) != nil else { return false }
+    guard let validatedURL = ServerConfig.validatedURL(resolvedURL) else { return false }
+    let urlChanged = resolvedURL != current.url
 
     let existingHandle = registry.handle(for: id)
 
@@ -222,7 +276,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       icon: icon,
       url: resolvedURL,
       version: version ?? current.version,
-      connectionRevision: current.connectionRevision
+      connectionRevision: current.connectionRevision,
+      // A changed URL invalidates the old trust decision; the probe below refreshes it.
+      trust: urlChanged ? nil : current.trust
     )
 
     if let existingHandle {
@@ -235,7 +291,19 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       }
     }
 
+    if urlChanged {
+      trustGenerations[id, default: 0] += 1
+    }
     saveServers()
+    // A URL change restarts the loop so the edited server is probed at once.
+    // An edit that keeps a decision never probes.
+    if updated.trust == nil, validatedURL.scheme?.lowercased() == "https" {
+      if urlChanged {
+        restartTrustBackfill()
+      } else {
+        startTrustBackfill()
+      }
+    }
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true
@@ -251,6 +319,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       logger.error("Server removal failed: \(error.localizedDescription, privacy: .public)")
       return false
     }
+    trustGenerations[id] = nil
     let wasConfigured = registry.servers.contains { $0.id == id }
     if let handle = registry.remove(id: id) {
       Task {
@@ -279,6 +348,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   /// the shared drain.
   public func closeAll() async {
     isClosing = true
+    trustScheduler.stop()
     if closeAllTask == nil {
       closeAllTask = Task { [registry] in
         let handles = registry.removeAllHandles()

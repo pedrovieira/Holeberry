@@ -22,18 +22,10 @@ struct DomainUnblockServiceTests {
       connections: storage,
       clientFactory: mockClientFactory,
       tempUnblockStore: tempStore,
+      unblockRetrySleep: { _ in },
+      unblockSleep: { _ in try await sleepGate.waitCancellable() },
       start: false
     )
-    stack.lifecycle.makeUnblockCoordinator = { [tempStore, sleepGate] id, version, connection in
-      DomainUnblockCoordinator(
-        serverID: id,
-        connection: connection,
-        store: tempStore,
-        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
-        retrySleep: { _ in },
-        sleep: { _ in try await sleepGate.waitCancellable() }
-      )
-    }
     if start {
       stack.lifecycle.start()
     }

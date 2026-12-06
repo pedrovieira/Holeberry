@@ -52,6 +52,35 @@ struct IntegrationSupportTests {
     }
   }
 
+  @Test("The v6 HTTPS endpoint uses its own override")
+  func v6HTTPSOverride() throws {
+    #expect(
+      try IntegrationEnvironment.v6HTTPSURL(environment: [:])
+        == URL(string: "https://127.0.0.1:18443"))
+    #expect(
+      try IntegrationEnvironment.v6HTTPSURL(
+        environment: ["HOLEBERRY_V6_HTTPS_URL": "https://localhost:19443"])
+        == URL(string: "https://localhost:19443"))
+  }
+
+  @Test(
+    "The v6 HTTPS override rejects malformed and non-HTTPS URLs",
+    arguments: [
+      "", "http://127.0.0.1:18443", "http://localhost:19443", "http://[", "localhost:19443",
+      "/relative", "file:///tmp/pihole", "http:///api"
+    ]
+  )
+  func v6HTTPSRejectsMalformedOrNonHTTPSOverride(raw: String) {
+    #expect(
+      throws: IntegrationEnvironmentError.invalidHTTPSURLOverride(
+        key: "HOLEBERRY_V6_HTTPS_URL",
+        value: raw)
+    ) {
+      try IntegrationEnvironment.v6HTTPSURL(
+        environment: ["HOLEBERRY_V6_HTTPS_URL": raw])
+    }
+  }
+
   @Test("Absent, empty and all selections cover every lane", arguments: [nil, "", "   ", "all"])
   func parseSelectionDefaults(raw: String?) throws {
     #expect(try IntegrationEnvironment.parseSelection(raw) == IntegrationTarget.allCases)
