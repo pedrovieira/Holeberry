@@ -1,0 +1,237 @@
+import Foundation
+import Testing
+
+@testable import HoleberryCore
+
+/// Opt-in TLS scenarios against the dedicated `pihole-v6-tls` lane.
+///
+/// Serialized because the rotation scenario replaces the certificate the
+/// container serves, and every scenario reads that shared state.
+@Suite(
+  "TLS certificate pinning",
+  .serialized,
+  .enabled(if: IntegrationEnvironment.isEnabled),
+  .enabled(if: IntegrationEnvironment.isSelected(.v6))
+)
+@MainActor
+struct PiholeTLSTests {
+  @Test("v6 HTTPS certificate probe")
+  func v6HTTPSProbe() async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let fingerprint = try #require(
+      try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    )
+
+    #expect(fingerprint.count == 64)
+    #expect(fingerprint == fingerprint.lowercased())
+    #expect(fingerprint.allSatisfy { $0.isHexDigit })
+  }
+
+  @Test("v6 HTTPS accepts the probed pin")
+  func v6HTTPSAcceptsProbedPin() async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let pin = try #require(
+      try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    )
+    let session = ConcreteURLSessionFactory().makeSession(
+      configuration: .ephemeral,
+      host: baseURL.host,
+      pinnedCertificateSHA256: pin
+    )
+    defer { session.invalidateAndCancel() }
+
+    let (data, response) = try await session.data(
+      for: URLRequest(url: baseURL.appendingPathComponent("/api/info/login"))
+    )
+
+    let httpResponse = try #require(response as? HTTPURLResponse)
+    #expect(httpResponse.statusCode == 200)
+    #expect(!data.isEmpty)
+  }
+
+  @Test("v6 HTTPS rejects a wrong pin")
+  func v6HTTPSRejectsWrongPin() async throws {
+    try await expectTLSRejection(
+      baseURL: try IntegrationEnvironment.v6HTTPSURL(),
+      pin: String(repeating: "0", count: 64)
+    )
+  }
+
+  @Test("v6 HTTPS rejects a missing pin")
+  func v6HTTPSRejectsMissingPin() async throws {
+    try await expectTLSRejection(
+      baseURL: try IntegrationEnvironment.v6HTTPSURL(),
+      pin: nil
+    )
+  }
+
+  @Test("v6 HTTPS addServer stores the confirmed pin")
+  func v6HTTPSAddServerStoresPin() async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    try await withIntegrationLifecycle { lifecycle, registry, keychain, defaults in
+      // The UI probes first, asks the user, then passes the confirmed decision.
+      let confirmedTrust = try await lifecycle.checkCertificate(url: baseURL.absoluteString)
+      try await lifecycle.addServer(
+        label: "v6 https",
+        url: baseURL.absoluteString,
+        credential: IntegrationEnvironment.v6Password,
+        trust: confirmedTrust
+      )
+
+      let server = try #require(registry.servers.first)
+      #expect(server.version == .v6)
+      let trust = try #require(server.trust)
+      guard case .pinned(let sha256) = trust else {
+        Issue.record("the self-signed certificate must be pinned")
+        return
+      }
+      #expect(sha256.count == 64)
+      #expect(keychain.storedCount == 1)
+
+      let persisted = ConcreteConnectionStore(
+        serversSuite: defaults,
+        keychain: keychain
+      ).loadServers()
+      #expect(persisted.first?.trust == .pinned(sha256: sha256))
+
+      let isPasswordless = try await lifecycle.verifyCredential(
+        id: server.id,
+        credential: IntegrationEnvironment.v6Password
+      )
+      #expect(isPasswordless == false)
+
+      #expect(lifecycle.deleteServer(id: server.id))
+    }
+  }
+
+  /// The generated `cert-a.pem` is the exact certificate the lane serves.
+  /// Skipped when the URL override points at some other endpoint.
+  @Test(
+    "v6 HTTPS serves the generated cert-a",
+    .enabled(if: IntegrationEnvironment.usesGeneratedCertificates)
+  )
+  func v6HTTPSMatchesGeneratedCertA() async throws {
+    let expected = try IntegrationEnvironment.certificateFingerprint(named: "cert-a.pem")
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+
+    try await withIntegrationLifecycle { lifecycle, _, _, _ in
+      let trust = try await lifecycle.checkCertificate(url: baseURL.absoluteString)
+      #expect(trust == .pinned(sha256: expected))
+    }
+  }
+
+  /// Replacing the served certificate must reject the old pin, probe the new
+  /// fingerprint, and accept it only after `replaceTrust` stores it.
+  @Test(
+    "v6 HTTPS certificate rotation requires a new pin",
+    .enabled(if: IntegrationEnvironment.usesGeneratedCertificates)
+  )
+  func v6HTTPSCertificateRotation() async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let fingerprintA = try IntegrationEnvironment.certificateFingerprint(named: "cert-a.pem")
+    let fingerprintB = try IntegrationEnvironment.certificateFingerprint(named: "cert-b.pem")
+    #expect(fingerprintA != fingerprintB, "the two generated certificates must differ")
+
+    do {
+      try await withIntegrationLifecycle { lifecycle, registry, _, _ in
+        try await lifecycle.addServer(
+          label: "v6 https rotation",
+          url: baseURL.absoluteString,
+          credential: IntegrationEnvironment.v6Password,
+          trust: .pinned(sha256: fingerprintA)
+        )
+        let server = try #require(registry.servers.first)
+        #expect(server.trust == .pinned(sha256: fingerprintA))
+
+        // A read through the saved pin succeeds while cert-a is served.
+        let beforeRotation = try await lifecycle.verifyCredential(
+          id: server.id,
+          credential: IntegrationEnvironment.v6Password
+        )
+        #expect(beforeRotation == false)
+
+        try await IntegrationEnvironment.activateTLSCertificate(
+          named: "cert-b.pem",
+          expectedFingerprint: fingerprintB
+        )
+
+        // The saved pin still describes cert-a, so the next read is rejected.
+        var rejection: ServerError?
+        do {
+          _ = try await lifecycle.verifyCredential(
+            id: server.id,
+            credential: IntegrationEnvironment.v6Password
+          )
+          Issue.record("a rotated certificate must fail a read pinned to the old one")
+        } catch {
+          rejection = error as? ServerError
+        }
+        #expect(rejection == .tlsUntrusted)
+        if let rejection {
+          #expect(ServerCheckFailure.classify(rejection) == .certificateRejected)
+        }
+
+        let probed = try await lifecycle.checkCertificate(url: baseURL.absoluteString)
+        #expect(probed == .pinned(sha256: fingerprintB))
+
+        #expect(
+          lifecycle.replaceTrust(
+            .pinned(sha256: fingerprintB),
+            for: server.id,
+            expectedURL: server.url
+          )
+        )
+
+        let afterRepin = try await lifecycle.verifyCredential(
+          id: server.id,
+          credential: IntegrationEnvironment.v6Password
+        )
+        #expect(afterRepin == false)
+      }
+    } catch {
+      let operationError = error
+      do {
+        try await IntegrationEnvironment.activateTLSCertificate(
+          named: "cert-a.pem",
+          expectedFingerprint: fingerprintA
+        )
+      } catch {
+        throw IntegrationOperationFailure(operation: operationError, cleanup: error)
+      }
+      throw operationError
+    }
+
+    // Leave the shared lane on cert-a for the other scenarios and later runs.
+    try await IntegrationEnvironment.activateTLSCertificate(
+      named: "cert-a.pem",
+      expectedFingerprint: fingerprintA
+    )
+  }
+
+  /// Asserts the self-signed certificate is rejected without a matching pin.
+  private func expectTLSRejection(baseURL: URL, pin: String?) async throws {
+    let session = ConcreteURLSessionFactory().makeSession(
+      configuration: .ephemeral,
+      host: baseURL.host,
+      pinnedCertificateSHA256: pin
+    )
+    defer { session.invalidateAndCancel() }
+
+    do {
+      _ = try await session.data(
+        for: URLRequest(url: baseURL.appendingPathComponent("/api/info/login"))
+      )
+      Issue.record("the self-signed certificate must be rejected")
+    } catch let error as URLError {
+      let tlsCodes: [URLError.Code] = [
+        .serverCertificateUntrusted,
+        .serverCertificateHasBadDate,
+        .serverCertificateHasUnknownRoot,
+        .serverCertificateNotYetValid
+      ]
+      #expect(tlsCodes.contains(error.code), "unexpected URLError code: \(error.code)")
+    } catch {
+      Issue.record("expected a URLError, got \(error)")
+    }
+  }
+}

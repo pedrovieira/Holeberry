@@ -30,22 +30,41 @@ struct ServerLifecycleCertificateTests {
 
   // MARK: - addServer
 
-  @Test("addServer pins an HTTPS server from the probe")
-  func addServerPinsHTTPS() async throws {
+  @Test("addServer stores a confirmed pin without probing")
+  func addServerStoresConfirmedPin() async throws {
     let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Stub = .success("abc123")
+    probe.untrustedCertificateSHA256Stub = .success("probe-pin")
     let factory = MockURLSessionFactory()
     let stack = makeStack(urlSessionFactory: factory, certificateProbe: probe)
 
-    try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
+    try await stack.lifecycle.addServer(
+      label: "Test",
+      url: "https://test.local",
+      credential: "secret",
+      trust: .pinned(sha256: "abc123")
+    )
 
     let config = try #require(stack.registry.servers.first)
     #expect(config.trust == .pinned(sha256: "abc123"))
     #expect(storage.servers.first?.trust == .pinned(sha256: "abc123"))
-    #expect(probe.untrustedCertificateSHA256CallCount == 1)
-    #expect(probe.untrustedCertificateSHA256LastURL?.host == "test.local")
-    // The detection session and the client session both carry the probed pin.
+    #expect(probe.untrustedCertificateSHA256CallCount == 0, "a confirmed decision needs no probe")
+    // The detection session and the client session both carry the confirmed pin.
     #expect(factory.pinnedCertificateSHA256History == ["abc123", "abc123"])
+  }
+
+  @Test("addServer rejects an unconfirmed self-signed certificate")
+  func addServerRejectsUnconfirmedPin() async {
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("abc123")
+    let stack = makeStack(certificateProbe: probe)
+
+    await #expect(throws: ServerError.tlsUntrusted) {
+      try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
+    }
+
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+    #expect(storage.saveServersCallCount == 0)
   }
 
   @Test("addServer stores system trust when the system trusts the certificate")
@@ -70,6 +89,80 @@ struct ServerLifecycleCertificateTests {
     try await stack.lifecycle.addServer(label: "Test", url: "http://test.local", credential: "secret")
 
     #expect(stack.registry.servers.first?.trust == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+  }
+
+  @Test("addServer ignores a supplied trust for an HTTP server")
+  func addServerIgnoresTrustForHTTP() async throws {
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("abc123")
+    let stack = makeStack(certificateProbe: probe)
+
+    try await stack.lifecycle.addServer(
+      label: "Test",
+      url: "http://test.local",
+      credential: "secret",
+      trust: .pinned(sha256: "ignored")
+    )
+
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+  }
+
+  // MARK: - checkCertificate
+
+  @Test("checkCertificate skips plain HTTP")
+  func checkCertificateSkipsHTTP() async throws {
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("abc123")
+    let stack = makeStack(certificateProbe: probe)
+
+    let trust = try await stack.lifecycle.checkCertificate(url: "http://test.local")
+
+    #expect(trust == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+  }
+
+  @Test("checkCertificate reports system trust without saving")
+  func checkCertificateReportsSystemTrust() async throws {
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success(nil)
+    let stack = makeStack(certificateProbe: probe)
+
+    let trust = try await stack.lifecycle.checkCertificate(url: "https://test.local")
+
+    #expect(trust == .system)
+    #expect(probe.untrustedCertificateSHA256LastURL?.host == "test.local")
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+  }
+
+  @Test("checkCertificate reports the rejected fingerprint without saving")
+  func checkCertificateReportsFingerprint() async throws {
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("abc123")
+    let stack = makeStack(certificateProbe: probe)
+
+    let trust = try await stack.lifecycle.checkCertificate(url: "https://test.local:8443/admin")
+
+    #expect(trust == .pinned(sha256: "abc123"))
+    #expect(probe.untrustedCertificateSHA256LastURL?.absoluteString == "https://test.local:8443")
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+  }
+
+  @Test("checkCertificate rejects an invalid URL")
+  func checkCertificateRejectsInvalidURL() async {
+    let probe = MockCertificateProbe()
+    let stack = makeStack(certificateProbe: probe)
+
+    await #expect(throws: ServerError.invalidServerURL) {
+      try await stack.lifecycle.checkCertificate(url: "ftp://host")
+    }
+
     #expect(probe.untrustedCertificateSHA256CallCount == 0)
   }
 
@@ -464,6 +557,105 @@ struct ServerLifecycleCertificateTests {
     #expect(!scheduler.isRunning)
   }
 
+  @Test("a URL change to HTTPS stores the confirmed trust without probing")
+  func updateServerStoresConfirmedTrustOnURLChange() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://old.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("probe-pin")
+    let factory = MockURLSessionFactory()
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(
+      urlSessionFactory: factory,
+      certificateProbe: probe,
+      trustScheduler: scheduler
+    )
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "https://new.local",
+      credential: nil,
+      trust: .pinned(sha256: "new-pin")
+    )
+
+    await settle()
+    #expect(updated)
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
+    #expect(stack.lifecycle.trustGeneration(for: original.id) == 1)
+    #expect(factory.lastHost == "new.local")
+    #expect(factory.lastPinnedCertificateSHA256 == "new-pin")
+  }
+
+  @Test("an unchanged URL keeps its saved trust and ignores a passed decision")
+  func updateServerIgnoresTrustWhenURLUnchanged() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://test.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let probe = MockCertificateProbe()
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: "Renamed",
+      url: "https://test.local",
+      credential: nil,
+      trust: .pinned(sha256: "ignored")
+    )
+
+    await settle()
+    #expect(updated)
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "old-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "old-pin"))
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
+  }
+
+  @Test("a URL change to HTTP ignores a passed trust")
+  func updateServerIgnoresTrustForHTTP() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://old.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let probe = MockCertificateProbe()
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    let updated = stack.lifecycle.updateServer(
+      id: original.id,
+      label: nil,
+      url: "http://plain.local",
+      credential: nil,
+      trust: .pinned(sha256: "ignored")
+    )
+
+    await settle()
+    #expect(updated)
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
+  }
+
   // MARK: - Stale ticks
 
   @Test("a tick for an abandoned URL does not save its trust decision")
@@ -739,6 +931,166 @@ struct ServerLifecycleCertificateTests {
     #expect(!saved)
     #expect(stack.registry.servers.first?.trust == .system)
     #expect(storage.servers.first?.trust == .system)
+    #expect(storage.saveServersCallCount == 0)
+  }
+
+  // MARK: - replaceTrust
+
+  @Test("replaceTrust saves the confirmed decision and rebuilds the client")
+  func replaceTrustSavesConfirmedDecision() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://test.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let factory = MockURLSessionFactory()
+    let stack = makeStack(urlSessionFactory: factory, certificateProbe: MockCertificateProbe())
+    let oldGeneration = stack.lifecycle.trustGeneration(for: original.id)
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "new-pin"),
+      for: original.id,
+      expectedURL: original.url
+    )
+
+    await settle()
+    #expect(replaced)
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(stack.lifecycle.trustGeneration(for: original.id) == oldGeneration + 1)
+    #expect(factory.lastPinnedCertificateSHA256 == "new-pin")
+    #expect(factory.makeSessionCallCount == 2, "the load session plus the rebuilt client session")
+
+    // A probe started before the replacement can no longer write.
+    let lateProbeSaved = stack.lifecycle.persistTrust(
+      .system,
+      for: original.id,
+      expectedURL: original.url,
+      generation: oldGeneration
+    )
+    #expect(!lateProbeSaved)
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "new-pin"))
+  }
+
+  @Test("replaceTrust accepts an equal decision without rebuilding")
+  func replaceTrustEqualDecisionIsNoOp() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://test.local",
+      version: .v6,
+      trust: .pinned(sha256: "same-pin")
+    )
+    storage.servers = [original]
+    let factory = MockURLSessionFactory()
+    let stack = makeStack(urlSessionFactory: factory, certificateProbe: MockCertificateProbe())
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "same-pin"),
+      for: original.id,
+      expectedURL: original.url
+    )
+
+    #expect(replaced)
+    #expect(storage.saveServersCallCount == 0)
+    #expect(factory.makeSessionCallCount == 1, "only the load session")
+  }
+
+  @Test("replaceTrust refuses a URL mismatch")
+  func replaceTrustRefusesURLMismatch() {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://test.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let stack = makeStack(certificateProbe: MockCertificateProbe())
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "new-pin"),
+      for: original.id,
+      expectedURL: "https://other.local"
+    )
+
+    #expect(!replaced)
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "old-pin"))
+    #expect(storage.saveServersCallCount == 0)
+  }
+
+  @Test("replaceTrust refuses an unknown server")
+  func replaceTrustRefusesUnknownServer() {
+    let stack = makeStack(certificateProbe: MockCertificateProbe())
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "new-pin"),
+      for: UUID(),
+      expectedURL: "https://test.local"
+    )
+
+    #expect(!replaced)
+    #expect(storage.saveServersCallCount == 0)
+  }
+
+  @Test("replaceTrust refuses a plain-HTTP server")
+  func replaceTrustRefusesHTTPServer() {
+    let original = ServerConfig(label: "Test", url: "http://test.local", version: .v6)
+    storage.servers = [original]
+    let stack = makeStack(certificateProbe: MockCertificateProbe())
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "new-pin"),
+      for: original.id,
+      expectedURL: original.url
+    )
+
+    #expect(!replaced)
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.saveServersCallCount == 0)
+  }
+
+  @Test("replaceTrust refuses changes in recovery mode")
+  func replaceTrustRefusesWhenChangesDisabled() {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://test.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let stack = makeStack(certificateProbe: MockCertificateProbe(), allowsServerChanges: false)
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "new-pin"),
+      for: original.id,
+      expectedURL: original.url
+    )
+
+    #expect(!replaced)
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "old-pin"))
+    #expect(storage.saveServersCallCount == 0)
+  }
+
+  @Test("replaceTrust refuses changes after shutdown")
+  func replaceTrustRefusesAfterClose() async {
+    let original = ServerConfig(
+      label: "Test",
+      url: "https://test.local",
+      version: .v6,
+      trust: .pinned(sha256: "old-pin")
+    )
+    storage.servers = [original]
+    let stack = makeStack(certificateProbe: MockCertificateProbe())
+    await stack.lifecycle.closeAll()
+
+    let replaced = stack.lifecycle.replaceTrust(
+      .pinned(sha256: "new-pin"),
+      for: original.id,
+      expectedURL: original.url
+    )
+
+    #expect(!replaced)
     #expect(storage.saveServersCallCount == 0)
   }
 }

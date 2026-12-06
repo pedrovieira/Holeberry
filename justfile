@@ -42,6 +42,33 @@ integration-up lane="all":
       exit 1
     fi
 
+    # The TLS lane reads one active PEM from a host directory. Generate the
+    # replaceable certificates once (never committed) and always start from
+    # cert-a, because the rotation test may leave cert-b active after a crash.
+    tls_dir="$PWD/{{ integration }}/Containers/tls"
+    mkdir -p "$tls_dir"
+
+    generate_tls_certificate() {
+      local name="$1"
+      local pem="$tls_dir/$name.pem"
+      if [[ -f "$pem" ]]; then
+        return 0
+      fi
+      local key="$tls_dir/$name.key"
+      local certificate="$tls_dir/$name.crt"
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+        -keyout "$key" -out "$certificate" \
+        -days 3650 -nodes -subj "/CN=pi.hole" \
+        -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
+      # Pi-hole v6 expects the certificate and its private key in one PEM file.
+      cat "$certificate" "$key" >"$pem"
+      rm -f "$certificate" "$key"
+    }
+
+    generate_tls_certificate cert-a
+    generate_tls_certificate cert-b
+    cp "$tls_dir/cert-a.pem" "$tls_dir/tls.pem"
+
     wait_for_http() {
       local base="$1"
       for _ in $(seq 1 180); do
@@ -78,11 +105,22 @@ integration-up lane="all":
       {{ compose }} exec -T "$service" pihole -g || return 1
     }
 
+    lane_services() {
+      case "$1" in
+        v5) echo pihole-v5 ;;
+        v5-legacy) echo pihole-v5-legacy ;;
+        # The v6 scenarios include the TLS certificate tests, so this lane
+        # starts the dedicated certificate container as well.
+        v6) echo "pihole-v6 pihole-v6-tls" ;;
+        v6-open) echo pihole-v6-open ;;
+      esac
+    }
+
     lane_port() {
       case "$1" in
         v5) echo 18085 ;;
         v5-legacy) echo 18088 ;;
-        v6) echo 18086 ;;
+        v6) echo "18086 18089" ;;
         v6-open) echo 18087 ;;
       esac
     }
@@ -90,7 +128,11 @@ integration-up lane="all":
     seed_lane() {
       case "$1" in
         v5|v5-legacy) seed_v5_gravity "pihole-$1" ;;
-        v6|v6-open) seed_v6_gravity "pihole-$1" ;;
+        v6)
+          seed_v6_gravity pihole-v6 || return 1
+          seed_v6_gravity pihole-v6-tls
+          ;;
+        v6-open) seed_v6_gravity pihole-v6-open ;;
       esac
     }
 
@@ -104,7 +146,7 @@ integration-up lane="all":
     started=()
     ready=()
     for current_lane in "${lanes[@]}"; do
-      if ! {{ compose }} up -d "pihole-$current_lane"; then
+      if ! {{ compose }} up -d $(lane_services "$current_lane"); then
         echo "Lane $current_lane failed at start" >&2
         failed+=("$current_lane")
         continue
@@ -113,7 +155,14 @@ integration-up lane="all":
     done
 
     for current_lane in ${started[@]+"${started[@]}"}; do
-      if ! wait_for_http "http://127.0.0.1:$(lane_port "$current_lane")"; then
+      lane_started=true
+      for port in $(lane_port "$current_lane"); do
+        if ! wait_for_http "http://127.0.0.1:$port"; then
+          lane_started=false
+          break
+        fi
+      done
+      if [[ "$lane_started" != true ]]; then
         echo "Lane $current_lane failed at wait" >&2
         failed+=("$current_lane")
         continue
@@ -142,7 +191,7 @@ integration-up lane="all":
     Pi-hole integration containers are ready.
       v5:        http://127.0.0.1:18085
       v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)
-      v6:        http://127.0.0.1:18086 (password: holeberry-integration)
+      v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration)
       v6-open:   http://127.0.0.1:18087 (password: none)
     Run the suite:
       just integration-test
@@ -154,7 +203,7 @@ integration-up lane="all":
       case "$lane" in
         v5) echo "  v5:        http://127.0.0.1:18085" ;;
         v5-legacy) echo "  v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)" ;;
-        v6) echo "  v6:        http://127.0.0.1:18086 (password: holeberry-integration)" ;;
+        v6) echo "  v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration)" ;;
         v6-open) echo "  v6-open:   http://127.0.0.1:18087 (password: none)" ;;
       esac
       echo "Run the suite:"
@@ -163,7 +212,7 @@ integration-up lane="all":
       echo "  just integration-down"
     fi
 
-# Run the 31 opt-in cases against the running containers.
+# Run the 38 opt-in cases against the running containers.
 integration-test lane="all":
     TZ=UTC HOLEBERRY_INTEGRATION=1 HOLEBERRY_INTEGRATION_TARGETS='{{ lane }}' swift test --package-path Packages/HoleberryCore --filter HoleberryCoreIntegrationTests
 

@@ -10,12 +10,14 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     public let icon: String?
     public let url: String
     public let credential: String
+    public let trust: ServerTrust?
 
-    public init(label: String?, icon: String?, url: String, credential: String) {
+    public init(label: String?, icon: String?, url: String, credential: String, trust: ServerTrust?) {
       self.label = label
       self.icon = icon
       self.url = url
       self.credential = credential
+      self.trust = trust
     }
   }
 
@@ -26,6 +28,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     public let url: String
     public let credential: String?
     public let version: ServerVersion?
+    public let trust: ServerTrust?
 
     public init(
       id: UUID,
@@ -33,7 +36,8 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
       icon: String?,
       url: String,
       credential: String?,
-      version: ServerVersion?
+      version: ServerVersion?,
+      trust: ServerTrust?
     ) {
       self.id = id
       self.label = label
@@ -41,18 +45,30 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
       self.url = url
       self.credential = credential
       self.version = version
+      self.trust = trust
     }
   }
 
   public var addServerStub: Result<Void, any Error> = .success(())
-  public var addServerHandler: ((String?, String?, String, String) async throws -> Void)?
+  public var addServerHandler: ((String?, String?, String, String, ServerTrust?) async throws -> Void)?
   public private(set) var addServerCallCount = 0
   public private(set) var addServerLastArgs: AddServerArgs?
 
+  public var checkCertificateStub: Result<ServerTrust?, any Error> = .success(nil)
+  public var checkCertificateHandler: ((String) async throws -> ServerTrust?)?
+  public private(set) var checkCertificateCallCount = 0
+  public private(set) var checkCertificateLastURL: String?
+
   public var updateServerStub = true
-  public var updateServerHandler: ((UUID, String?, String?, String, String?, ServerVersion?) -> Bool)?
+  public var updateServerHandler: ((UUID, String?, String?, String, String?, ServerVersion?, ServerTrust?) -> Bool)?
   public private(set) var updateServerCallCount = 0
   public private(set) var updateServerLastArgs: UpdateServerArgs?
+
+  public var replaceTrustStub = true
+  public var replaceTrustHandler: ((ServerTrust, UUID, String) -> Bool)?
+  public private(set) var replaceTrustCallCount = 0
+  // swiftlint:disable:next large_tuple
+  public private(set) var replaceTrustLastArgs: (trust: ServerTrust, id: UUID, expectedURL: String)?
 
   public var deleteServerStub = true
   public var deleteServerHandler: ((UUID) -> Bool)?
@@ -74,11 +90,24 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
 
   public init() {}
 
-  public func addServer(label: String?, icon: String?, url: String, credential: String) async throws {
+  public func addServer(
+    label: String?,
+    icon: String?,
+    url: String,
+    credential: String,
+    trust: ServerTrust?
+  ) async throws {
     addServerCallCount += 1
-    addServerLastArgs = AddServerArgs(label: label, icon: icon, url: url, credential: credential)
-    if let addServerHandler { return try await addServerHandler(label, icon, url, credential) }
+    addServerLastArgs = AddServerArgs(label: label, icon: icon, url: url, credential: credential, trust: trust)
+    if let addServerHandler { return try await addServerHandler(label, icon, url, credential, trust) }
     try addServerStub.get()
+  }
+
+  public func checkCertificate(url: String) async throws -> ServerTrust? {
+    checkCertificateCallCount += 1
+    checkCertificateLastURL = url
+    if let checkCertificateHandler { return try await checkCertificateHandler(url) }
+    return try checkCertificateStub.get()
   }
 
   @discardableResult
@@ -89,15 +118,24 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     icon: String?,
     url: String,
     credential: String?,
-    version: ServerVersion?
+    version: ServerVersion?,
+    trust: ServerTrust?
   ) -> Bool {
     updateServerCallCount += 1
     updateServerLastArgs = UpdateServerArgs(
-      id: id, label: label, icon: icon, url: url, credential: credential, version: version)
+      id: id, label: label, icon: icon, url: url, credential: credential, version: version, trust: trust)
     if let updateServerHandler {
-      return updateServerHandler(id, label, icon, url, credential, version)
+      return updateServerHandler(id, label, icon, url, credential, version, trust)
     }
     return updateServerStub
+  }
+
+  @discardableResult
+  public func replaceTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool {
+    replaceTrustCallCount += 1
+    replaceTrustLastArgs = (trust, id, expectedURL)
+    if let replaceTrustHandler { return replaceTrustHandler(trust, id, expectedURL) }
+    return replaceTrustStub
   }
 
   @discardableResult

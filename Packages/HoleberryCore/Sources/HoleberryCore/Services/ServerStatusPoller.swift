@@ -212,6 +212,13 @@ public final class ServerStatusPoller: ObservableObject {
         connectionStatuses[id] = .disconnected
         blockingStatuses.removeValue(forKey: id)
         return state
+      case .certificateRejected:
+        // TLS failed before authentication, so this replaces an authError.
+        let state = ServerConnectionState.certificateRejected(lastSeen: lastSuccessfulCheck[id])
+        connectionStates[id] = state
+        connectionStatuses[id] = .disconnected
+        blockingStatuses.removeValue(forKey: id)
+        return state
       case .unsupported:
         // The server responded, it just can't do the requested operation —
         // not an auth or connectivity failure, so leave the row as-is.
@@ -328,6 +335,8 @@ public final class ServerStatusPoller: ObservableObject {
           connectionStates[id] = .authError(reason: reason)
         case .unreachable:
           connectionStates[id] = .unreachable(lastSeen: lastSuccessfulCheck[id])
+        case .certificateRejected:
+          connectionStates[id] = .certificateRejected(lastSeen: lastSuccessfulCheck[id])
         case .unsupported:
           // Server responded but can't do the operation — not a connectivity
           // or auth failure, so leave the row as-is.
@@ -348,7 +357,7 @@ public final class ServerStatusPoller: ObservableObject {
       switch state {
       case .healthy:
         connectionStatuses[id] = .connected
-      case .authError, .unreachable:
+      case .authError, .unreachable, .certificateRejected:
         connectionStatuses[id] = .disconnected
       }
     }

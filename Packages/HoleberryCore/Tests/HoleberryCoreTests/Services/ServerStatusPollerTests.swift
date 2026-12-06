@@ -98,6 +98,49 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[id] == nil)
   }
 
+  @Test("a rejected certificate flips the row to certificateRejected")
+  func certificateRejectionFlipsRow() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    await scheduler.fireTick()
+
+    guard case .certificateRejected(let lastSeen)? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected after a TLS failure")
+      return
+    }
+    #expect(lastSeen != nil)
+    #expect(poller.connectionStatuses[id] == .disconnected)
+    #expect(poller.blockingStatuses[id] == nil)
+  }
+
+  @Test("a certificate rejection replaces an authError")
+  func certificateRejectionReplacesAuthError() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+
+    // TLS fails before authentication, so the rejection is the stronger signal.
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected to replace the authError")
+      return
+    }
+  }
+
   @Test("unreachable classification carries lastSeen; instant recovery on success")
   func unreachableCarriesLastSeenAndRecoversInstantly() async {
     let id = UUID()
@@ -283,6 +326,28 @@ struct ServerStatusPollerTests {
     let result = await poller.refreshServer(id: id)
     #expect(result == .authError(reason: .passwordMayHaveChanged))
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+    #expect(poller.connectionStatuses[id] == .disconnected)
+    #expect(poller.blockingStatuses[id] == nil)
+  }
+
+  @Test("refreshServer reports a rejected certificate")
+  func refreshServerReportsCertificateRejection() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted)]
+    let result = await poller.refreshServer(id: id)
+
+    guard case .certificateRejected(let lastSeen) = result else {
+      Issue.record("expected certificateRejected, got \(result)")
+      return
+    }
+    #expect(lastSeen != nil)
+    #expect(poller.connectionStates[id] == result)
     #expect(poller.connectionStatuses[id] == .disconnected)
     #expect(poller.blockingStatuses[id] == nil)
   }

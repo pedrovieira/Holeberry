@@ -56,7 +56,7 @@ struct IntegrationSupportTests {
   func v6HTTPSOverride() throws {
     #expect(
       try IntegrationEnvironment.v6HTTPSURL(environment: [:])
-        == URL(string: "https://127.0.0.1:18443"))
+        == URL(string: "https://127.0.0.1:18444"))
     #expect(
       try IntegrationEnvironment.v6HTTPSURL(
         environment: ["HOLEBERRY_V6_HTTPS_URL": "https://localhost:19443"])
@@ -66,7 +66,7 @@ struct IntegrationSupportTests {
   @Test(
     "The v6 HTTPS override rejects malformed and non-HTTPS URLs",
     arguments: [
-      "", "http://127.0.0.1:18443", "http://localhost:19443", "http://[", "localhost:19443",
+      "", "http://127.0.0.1:18444", "http://localhost:19443", "http://[", "localhost:19443",
       "/relative", "file:///tmp/pihole", "http:///api"
     ]
   )
@@ -78,6 +78,26 @@ struct IntegrationSupportTests {
     ) {
       try IntegrationEnvironment.v6HTTPSURL(
         environment: ["HOLEBERRY_V6_HTTPS_URL": raw])
+    }
+  }
+
+  @Test("A missing certificate fixture reports its path")
+  func missingCertificateFixtureFails() {
+    let url = IntegrationEnvironment.tlsDirectory.appendingPathComponent("does-not-exist.pem")
+    #expect(throws: IntegrationEnvironmentError.certificateFileUnavailable(path: url.path)) {
+      try IntegrationEnvironment.certificateFingerprint(at: url)
+    }
+  }
+
+  @Test("A PEM without a certificate block is rejected")
+  func malformedCertificateFixtureFails() throws {
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent("\(UUID().uuidString).pem")
+    try "not a certificate".write(to: url, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: url) }
+
+    #expect(throws: IntegrationEnvironmentError.certificateFileMalformed(path: url.path)) {
+      try IntegrationEnvironment.certificateFingerprint(at: url)
     }
   }
 

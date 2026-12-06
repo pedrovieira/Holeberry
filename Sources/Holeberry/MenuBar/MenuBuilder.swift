@@ -24,6 +24,7 @@ struct MenuBuilder {
     durations: [UnblockDurationEntry],
     isConnected: Bool,
     connectionStatuses: [UUID: ConnectionStatus],
+    connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
     gravityState: GravityMenuState,
     querySummaries: [UUID: QuerySummary],
@@ -49,10 +50,12 @@ struct MenuBuilder {
     addInstancesSection(
       to: menu,
       connectionStatuses: connectionStatuses,
+      connectionStates: connectionStates,
       blockingStatuses: blockingStatuses,
       querySummaries: querySummaries,
       servers: servers,
-      showPerInstanceStats: showPerInstanceStats
+      showPerInstanceStats: showPerInstanceStats,
+      target: target
     )
     menu.addItem(.separator())
 
@@ -196,10 +199,12 @@ struct MenuBuilder {
   private func addInstancesSection(
     to menu: NSMenu,
     connectionStatuses: [UUID: ConnectionStatus],
+    connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
     querySummaries: [UUID: QuerySummary],
     servers: [ServerConfig],
-    showPerInstanceStats: Bool
+    showPerInstanceStats: Bool,
+    target: MenuActionTarget
   ) {
     guard !servers.isEmpty else { return }
 
@@ -241,6 +246,20 @@ struct MenuBuilder {
       }
       item.isEnabled = false
       menu.addItem(item)
+
+      if let issue = CertificateIssue(config: config, state: connectionStates[config.id]) {
+        let issueItem = NSMenuItem(
+          title: issue.menuBarActionTitle,
+          action: #selector(MenuActionTarget.openAppSettings),
+          keyEquivalent: ""
+        )
+        issueItem.target = target
+        issueItem.visibleImage = NSImage(
+          systemSymbolName: "lock.trianglebadge.exclamationmark",
+          accessibilityDescription: issue.cardSubtitle
+        )
+        menu.addItem(issueItem)
+      }
     }
   }
 

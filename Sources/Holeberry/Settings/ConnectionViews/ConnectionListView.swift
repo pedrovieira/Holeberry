@@ -9,6 +9,15 @@ struct ConnectionListView: View {
   @State private var showDeleteConfirmation = false
   @State private var showDeleteError = false
   @State private var serverToDelete: ServerConfig?
+  @State private var checkingCertificateIDs: Set<UUID> = []
+  @State private var certificateAlert: CertificateAlert?
+
+  /// The certificate prompt or error awaiting an alert response.
+  private enum CertificateAlert {
+    case changed(server: ServerConfig, old: String?, new: String)
+    case system(server: ServerConfig)
+    case error(String)
+  }
 
   private var filteredInstances: [PiholeDiscoveryService.DiscoveredInstance] {
     discoveryService.discoveredInstances.filter { instance in
@@ -28,29 +37,141 @@ struct ConnectionListView: View {
     ConnectionCardView(
       config: server,
       state: statusPoller.connectionStates[server.id],
-      isChecking: statusPoller.checkingServerIDs.contains(server.id),
+      isChecking: statusPoller.checkingServerIDs.contains(server.id)
+        || checkingCertificateIDs.contains(server.id),
       onEdit: { sheetMode = .edit(server) },
       onDelete: {
         serverToDelete = server
         showDeleteConfirmation = true
       },
       onReauthenticate: { sheetMode = .reauthenticate(server) },
+      onCertificateAction: { handleCertificateAction(for: server) },
       onRetry: { await statusPoller.refreshServer(id: server.id) }
     )
     .overlay(
       RedContextMenu(
+        config: server,
         editAction: { sheetMode = .edit(server) },
         deleteAction: {
           serverToDelete = server
           showDeleteConfirmation = true
         },
         reauthenticateAction: { sheetMode = .reauthenticate(server) },
+        certificateAction: { handleCertificateAction(for: server) },
         retryAction: {
           Task { _ = await statusPoller.refreshServer(id: server.id) }
         },
         state: statusPoller.connectionStates[server.id]
       )
     )
+  }
+
+  private func handleCertificateAction(for server: ServerConfig) {
+    switch CertificateIssue(config: server, state: statusPoller.connectionStates[server.id]) {
+    case .insecureRedirect:
+      if let httpsURL = ServerConfig.httpsURL(for: server.url) {
+        sheetMode = .edit(server, prefillURL: httpsURL)
+      } else {
+        sheetMode = .edit(server)
+      }
+    case .certificateChanged, .certificateUntrusted:
+      probeCertificateAndPrompt(for: server)
+    case nil:
+      break
+    }
+  }
+
+  /// Probes with the UI's own budget, then asks before overwriting the saved
+  /// decision. The probe itself saves nothing.
+  private func probeCertificateAndPrompt(for server: ServerConfig) {
+    guard !checkingCertificateIDs.contains(server.id) else { return }
+    checkingCertificateIDs.insert(server.id)
+    Task {
+      defer { checkingCertificateIDs.remove(server.id) }
+      do {
+        let trust = try await withThrowingTimeout(seconds: 8) {
+          try await serverLifecycle.checkCertificate(url: server.url)
+        }
+        switch trust {
+        case .pinned(let sha256):
+          if case .pinned(let saved) = server.trust, saved == sha256 {
+            await statusPoller.refreshServer(id: server.id)
+          } else {
+            certificateAlert = .changed(
+              server: server,
+              old: server.trust?.pinnedCertificateSHA256,
+              new: sha256
+            )
+          }
+        case .system:
+          certificateAlert = .system(server: server)
+        case nil:
+          await statusPoller.refreshServer(id: server.id)
+        }
+      } catch is CancellationError {
+        // The view went away; nothing to report.
+      } catch _ as TimeoutError {
+        certificateAlert = .error(
+          String(localized: "Timed out checking the server certificate (8s).")
+        )
+      } catch {
+        certificateAlert = .error(
+          String(localized: "Could not check the certificate: \(error.localizedDescription)")
+        )
+      }
+    }
+  }
+
+  private func applyCertificateTrust(_ trust: ServerTrust, for server: ServerConfig) async {
+    certificateAlert = nil
+    guard serverLifecycle.replaceTrust(trust, for: server.id, expectedURL: server.url) else {
+      certificateAlert = .error(String(localized: "Could not save the certificate. Try again."))
+      return
+    }
+    await statusPoller.refreshServer(id: server.id)
+  }
+
+  private var certificateAlertPresented: Binding<Bool> {
+    Binding(
+      get: { certificateAlert != nil },
+      set: { if !$0 { certificateAlert = nil } }
+    )
+  }
+
+  private var certificateAlertTitle: String {
+    switch certificateAlert {
+    case .changed:
+      return String(localized: "Trust the New Certificate?")
+    case .system:
+      return String(localized: "Certificate Now Trusted")
+    case .error:
+      return String(localized: "Certificate Check Failed")
+    case nil:
+      return ""
+    }
+  }
+
+  private var certificateAlertMessage: String {
+    switch certificateAlert {
+    case .changed(let server, let old, let new):
+      let name = server.label ?? server.url
+      let oldDisplay = old.map(ServerTrust.formattedFingerprint) ?? String(localized: "none")
+      let newDisplay = ServerTrust.formattedFingerprint(new)
+      return String(
+        localized: """
+          The certificate of \(name) changed. Only trust it if you replaced the certificate on your Pi-hole.
+
+          Old: \(oldDisplay)
+          New: \(newDisplay)
+          """
+      )
+    case .system(let server):
+      return String(localized: "macOS now trusts the certificate of \(server.label ?? server.url).")
+    case .error(let message):
+      return message
+    case nil:
+      return ""
+    }
   }
 
   var body: some View {
@@ -163,6 +284,26 @@ struct ConnectionListView: View {
       Button("OK", role: .cancel) {}
     } message: {
       Text("The connection or its saved password could not be removed. The connection is still listed.")
+    }
+    .alert(certificateAlertTitle, isPresented: certificateAlertPresented) {
+      switch certificateAlert {
+      case .changed(let server, _, let new):
+        Button("Trust") {
+          Task { await applyCertificateTrust(.pinned(sha256: new), for: server) }
+        }
+        Button("Cancel", role: .cancel) {}
+      case .system(let server):
+        Button("Use System Trust") {
+          Task { await applyCertificateTrust(.system, for: server) }
+        }
+        Button("Cancel", role: .cancel) {}
+      case .error:
+        Button("OK", role: .cancel) {}
+      case nil:
+        EmptyView()
+      }
+    } message: {
+      Text(certificateAlertMessage)
     }
 
     // --- Lifecycle ---

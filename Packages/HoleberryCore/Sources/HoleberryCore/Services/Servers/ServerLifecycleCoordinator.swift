@@ -42,6 +42,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   func trustGeneration(for id: UUID) -> Int {
     trustGenerations[id, default: 0]
   }
+  /// Invalidates every trust probe already in flight for a server.
+  func bumpTrustGeneration(for id: UUID) {
+    trustGenerations[id, default: 0] += 1
+  }
   /// The single drain started by the first `closeAll()`. Overlapping callers await it.
   private var closeAllTask: Task<Void, Never>?
 
@@ -165,7 +169,13 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
   // MARK: - Server CRUD
 
-  public func addServer(label: String?, icon: String? = nil, url: String, credential: String) async throws {
+  public func addServer(
+    label: String?,
+    icon: String? = nil,
+    url: String,
+    credential: String,
+    trust: ServerTrust? = nil
+  ) async throws {
     start()
     guard !isClosing else {
       throw HoleberryError.storageUnavailable
@@ -186,10 +196,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       throw ServerError.invalidServerURL
     }
 
-    // Probe before version detection so a self-signed server can be pinned and
-    // then detected through the same pin.
-    let trust = try await certificateTrust(for: validatedURL)
-    let version = try await detectVersion(url: normalizedURL, pin: trust?.pinnedCertificateSHA256)
+    // A plain-HTTP server has no TLS layer, so any supplied trust is ignored.
+    // An HTTPS server pins only a decision the user confirmed; an unconfirmed
+    // self-signed certificate is rejected instead of being pinned silently.
+    let resolvedTrust = try await resolveAddTrust(for: validatedURL, confirmed: trust)
+    let version = try await detectVersion(url: normalizedURL, pin: resolvedTrust?.pinnedCertificateSHA256)
 
     guard !isClosing else {
       throw HoleberryError.storageUnavailable
@@ -200,7 +211,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       icon: icon,
       url: normalizedURL,
       version: version,
-      trust: trust
+      trust: resolvedTrust
     )
     let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
 
@@ -247,7 +258,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     icon: String? = nil,
     url: String,
     credential: String?,
-    version: ServerVersion? = nil
+    version: ServerVersion? = nil,
+    trust: ServerTrust? = nil
   ) -> Bool {
     start()
     guard !isClosing else { return false }
@@ -270,6 +282,15 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     let existingHandle = registry.handle(for: id)
 
+    // `trust` is the user-confirmed decision for a changed URL only. An
+    // unchanged URL keeps its saved decision; a plain-HTTP URL has none.
+    let resolvedTrust = resolveUpdateTrust(
+      current: current,
+      urlChanged: urlChanged,
+      isHTTPS: validatedURL.scheme?.lowercased() == "https",
+      confirmed: trust
+    )
+
     let updated = ServerConfig(
       id: current.id,
       label: label ?? current.label,
@@ -277,8 +298,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       url: resolvedURL,
       version: version ?? current.version,
       connectionRevision: current.connectionRevision,
-      // A changed URL invalidates the old trust decision; the probe below refreshes it.
-      trust: urlChanged ? nil : current.trust
+      trust: resolvedTrust
     )
 
     if let existingHandle {
@@ -292,18 +312,18 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     }
 
     if urlChanged {
-      trustGenerations[id, default: 0] += 1
+      bumpTrustGeneration(for: id)
     }
     saveServers()
-    // A URL change restarts the loop so the edited server is probed at once.
+    // A URL change without a confirmed decision restarts the loop so the
+    // edited server is probed at once. A confirmed decision needs no probe;
+    // the normal start logic still covers any other undecided HTTPS server.
     // An edit that keeps a decision never probes.
-    if updated.trust == nil, validatedURL.scheme?.lowercased() == "https" {
-      if urlChanged {
-        restartTrustBackfill()
-      } else {
-        startTrustBackfill()
-      }
-    }
+    updateTrustBackfill(
+      urlChanged: urlChanged,
+      isHTTPS: validatedURL.scheme?.lowercased() == "https",
+      decided: updated.trust != nil
+    )
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true

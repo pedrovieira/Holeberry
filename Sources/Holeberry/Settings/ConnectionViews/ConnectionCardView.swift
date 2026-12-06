@@ -8,6 +8,7 @@ struct ConnectionCardView: View {
   let onEdit: () -> Void
   let onDelete: () -> Void
   let onReauthenticate: () -> Void
+  let onCertificateAction: () -> Void
   let onRetry: () async -> ServerConnectionState
 
   @State private var manualRetryFailed = false
@@ -20,10 +21,14 @@ struct ConnectionCardView: View {
     config.capabilities.kindLabel
   }
 
+  private var certificateIssue: CertificateIssue? {
+    CertificateIssue(config: config, state: state)
+  }
+
   private var dotColor: Color {
     switch state {
     case .healthy: return ServerStatusColor.healthy.color
-    case .authError: return ServerStatusColor.offline.color
+    case .authError, .certificateRejected: return ServerStatusColor.offline.color
     case .unreachable, nil: return ServerStatusColor.inactive.color
     }
   }
@@ -31,6 +36,7 @@ struct ConnectionCardView: View {
   private var isErrorState: Bool {
     if case .authError = state { return true }
     if case .unreachable = state { return true }
+    if case .certificateRejected = state { return true }
     return false
   }
 
@@ -70,9 +76,11 @@ struct ConnectionCardView: View {
         }
 
         RedMenuButton(
+          config: config,
           editAction: onEdit,
           deleteAction: onDelete,
           reauthenticateAction: onReauthenticate,
+          certificateAction: onCertificateAction,
           retryAction: { Task { _ = await onRetry() } },
           state: state
         )
@@ -97,7 +105,9 @@ struct ConnectionCardView: View {
   /// The action behind the fix button — shared by the button and the
   /// combined accessibility element.
   private func performFixAction() {
-    if case .unreachable = state, manualRetryFailed {
+    if case .certificateRejected = state {
+      onCertificateAction()
+    } else if case .unreachable = state, manualRetryFailed {
       onEdit()
     } else if case .unreachable = state {
       Task {
@@ -120,6 +130,17 @@ struct ConnectionCardView: View {
           .font(.system(size: 13))
           .foregroundColor(.red.opacity(0.85))
         Text(reason.subtitleText)
+          .font(.system(size: 12))
+          .foregroundColor(.red.opacity(0.85))
+          .lineLimit(2)
+          .offset(y: 1)
+      }
+    case .certificateRejected:
+      HStack(spacing: 4) {
+        Image(systemName: "lock.trianglebadge.exclamationmark")
+          .font(.system(size: 13))
+          .foregroundColor(.red.opacity(0.85))
+        Text(certificateIssue?.cardSubtitle ?? String(localized: "Certificate not trusted"))
           .font(.system(size: 12))
           .foregroundColor(.red.opacity(0.85))
           .lineLimit(2)
@@ -158,7 +179,10 @@ struct ConnectionCardView: View {
   private var fixButton: some View {
     let title: String
     let action: () -> Void
-    if case .unreachable = state, manualRetryFailed {
+    if case .certificateRejected = state {
+      title = certificateIssue?.cardActionTitle ?? String(localized: "Fix")
+      action = onCertificateAction
+    } else if case .unreachable = state, manualRetryFailed {
       title = String(localized: "Fix")
       action = onEdit
     } else if case .unreachable = state {
@@ -203,6 +227,10 @@ struct ConnectionCardView: View {
     switch state {
     case .authError(let reason):
       return "\(name), \(reason.subtitleText), button: Re-authenticate"
+    case .certificateRejected:
+      let subtitle = certificateIssue?.cardSubtitle ?? String(localized: "Certificate not trusted")
+      let action = certificateIssue?.cardActionTitle ?? String(localized: "Fix")
+      return "\(name), \(subtitle), button: \(action)"
     case .unreachable:
       return "\(name), unreachable, button: \(manualRetryFailed ? "Edit connection" : "Retry")"
     case .healthy, nil:
@@ -212,6 +240,46 @@ struct ConnectionCardView: View {
 
   private func accessibilityFixButtonLabel(title: String) -> String {
     "\(title) \(config.label ?? hostname)"
+  }
+}
+
+// MARK: - Certificate issue copy
+
+extension CertificateIssue {
+  /// The Settings row subtitle.
+  var cardSubtitle: String {
+    switch self {
+    case .certificateChanged:
+      return String(localized: "Certificate changed")
+    case .certificateUntrusted:
+      return String(localized: "Certificate not trusted")
+    case .insecureRedirect:
+      return String(localized: "Redirects to HTTPS with an untrusted certificate")
+    }
+  }
+
+  /// The Settings row's fix button.
+  var cardActionTitle: String {
+    switch self {
+    case .certificateChanged:
+      return String(localized: "Trust New Certificate…")
+    case .certificateUntrusted:
+      return String(localized: "Trust Certificate…")
+    case .insecureRedirect:
+      return String(localized: "Use HTTPS…")
+    }
+  }
+
+  /// The menu bar recovery item; it only opens Settings.
+  var menuBarActionTitle: String {
+    switch self {
+    case .certificateChanged:
+      return String(localized: "Certificate Changed — Open Settings…")
+    case .certificateUntrusted:
+      return String(localized: "Certificate Not Trusted — Open Settings…")
+    case .insecureRedirect:
+      return String(localized: "Use HTTPS — Open Settings…")
+    }
   }
 }
 

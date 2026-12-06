@@ -2,13 +2,13 @@ import HoleberryCore
 import SwiftUI
 import SymbolPicker
 
-// swiftlint:disable file_length
+// swiftlint:disable file_length type_body_length
 
 // MARK: - Sheet Mode
 
 enum SheetMode: Identifiable, Equatable {
   case add(prefillURL: String? = nil)
-  case edit(ServerConfig)
+  case edit(ServerConfig, prefillURL: String? = nil)
   case reauthenticate(ServerConfig)
 
   var id: String {
@@ -22,21 +22,28 @@ enum SheetMode: Identifiable, Equatable {
   var prefillURL: String {
     switch self {
     case .add(let prefill): return prefill ?? ""
-    case .edit(let config): return config.url
+    case .edit(let config, let prefill): return prefill ?? config.url
     case .reauthenticate(let config): return config.url
     }
   }
 
+  /// The server being edited, whose stored URL decides whether a save is a
+  /// URL change.
+  var editingServer: ServerConfig? {
+    if case .edit(let config, _) = self { return config }
+    return nil
+  }
+
   var existingLabel: String? {
     switch self {
-    case .edit(let config): return config.label
+    case .edit(let config, _): return config.label
     case .reauthenticate(let config): return config.label
     case .add: return nil
     }
   }
 
   var existingIcon: String? {
-    if case .edit(let config) = self { return config.icon }
+    if case .edit(let config, _) = self { return config.icon }
     return nil
   }
 }
@@ -83,7 +90,7 @@ struct ConnectionSheet: View {
     self.serverLifecycle = serverLifecycle
     _label = State(initialValue: mode.existingLabel ?? "")
     _iconName = State(initialValue: mode.existingIcon ?? "")
-    if case .edit(let config) = mode {
+    if case .edit(let config, _) = mode {
       // No stored credential = password-less.
       hasStoredCredential = serverLifecycle.hasStoredCredential(id: config.id)
     } else {
@@ -104,7 +111,21 @@ struct ConnectionSheet: View {
   @State private var shakeTrigger: CGFloat = 0
   @State private var iconName: String = ""
   @State private var showingIconPicker = false
+  @State private var pendingConfirmation: PendingConfirmation?
+  @State private var isShowingTrustPrompt = false
   @FocusState private var credentialFocused: Bool
+
+  /// The operation waiting for the user to confirm a self-signed fingerprint.
+  private enum PendingConfirmation {
+    case add(label: String, url: String, fingerprint: String)
+    case edit(server: ServerConfig, label: String, url: String, fingerprint: String)
+  }
+
+  private enum CertificateProbeResult {
+    case trust(ServerTrust?)
+    case pinned(String)
+    case failed
+  }
 
   /// Hard cap for the instance label; enforced live by `LimitedTextField` and
   /// defensively at save time.
@@ -128,7 +149,8 @@ struct ConnectionSheet: View {
     // Edit mode: require some change.
     let labelChanged = label != (mode.existingLabel ?? "")
     let iconChanged = iconName != (mode.existingIcon ?? "")
-    let urlChanged = url.trimmingCharacters(in: .whitespaces) != mode.prefillURL
+    let savedURL = mode.editingServer?.url ?? mode.prefillURL
+    let urlChanged = url.trimmingCharacters(in: .whitespacesAndNewlines) != savedURL
     return baseValid && (labelChanged || iconChanged || urlChanged || !credential.isEmpty)
   }
 
@@ -275,6 +297,21 @@ struct ConnectionSheet: View {
         credentialFocused = true
       }
     }
+    .alert(
+      "Trust This Certificate?",
+      isPresented: $isShowingTrustPrompt,
+      presenting: pendingConfirmation
+    ) { pending in
+      Button("Trust") {
+        Task { await confirm(pending) }
+      }
+      Button("Cancel", role: .cancel) {
+        pendingConfirmation = nil
+        isCreating = false
+      }
+    } message: { pending in
+      Text(trustPromptMessage(for: pending))
+    }
   }
 
   private var iconCircleView: some View {
@@ -414,44 +451,150 @@ struct ConnectionSheet: View {
     }
 
     if isAdd {
-      do {
-        try await withThrowingTimeout(seconds: 10) {
-          _ = try await serverLifecycle.addServer(
-            label: trimmedLabel,
-            icon: iconName.isEmpty ? nil : iconName,
-            url: serverURL,
-            credential: credential
-          )
-        }
-        onDismiss()
-      } catch is CancellationError {
-        isCreating = false
-      } catch _ as TimeoutError {
-        createError = "Creation failed. Timed out (10s)"
-        triggerShake()
-        isCreating = false
-      } catch ServerError.totpRequired {
-        createError = "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
-        isTotpError = true
-        triggerShake()
-        isCreating = false
-      } catch {
-        createError = "Creation failed: \(error.localizedDescription)"
-        triggerShake()
-        isCreating = false
-      }
-    } else {
-      guard case .edit(let server) = mode else { return }
-      let updated = serverLifecycle.updateServer(
-        id: server.id,
-        label: trimmedLabel,
-        icon: iconName.isEmpty ? nil : iconName,
-        url: serverURL,
-        // nil = keep stored credential; a typed value replaces it.
-        credential: credential.isEmpty ? nil : credential
-      )
-      finishUpdate(updated)
+      await submitAdd(label: trimmedLabel, serverURL: serverURL)
+      return
     }
+
+    guard case .edit(let server, _) = mode else { return }
+    if serverURL.trimmingCharacters(in: .whitespacesAndNewlines) != server.url {
+      await submitEditWithProbe(server: server, label: trimmedLabel, serverURL: serverURL)
+    } else {
+      await performEdit(server: server, label: trimmedLabel, url: serverURL, trust: nil)
+    }
+  }
+
+  // MARK: - Add
+
+  private func submitAdd(label: String, serverURL: String) async {
+    switch await probeCertificate(for: serverURL, failurePrefix: "Creation failed") {
+    case .failed:
+      return
+    case .trust(let trust):
+      await performAdd(label: label, url: serverURL, trust: trust)
+    case .pinned(let sha256):
+      pendingConfirmation = .add(label: label, url: serverURL, fingerprint: sha256)
+      isShowingTrustPrompt = true
+    }
+  }
+
+  private func performAdd(label: String, url: String, trust: ServerTrust?) async {
+    do {
+      try await withThrowingTimeout(seconds: 10) {
+        _ = try await serverLifecycle.addServer(
+          label: label,
+          icon: iconName.isEmpty ? nil : iconName,
+          url: url,
+          credential: credential,
+          trust: trust
+        )
+      }
+      onDismiss()
+    } catch is CancellationError {
+      isCreating = false
+    } catch _ as TimeoutError {
+      createError = "Creation failed. Timed out (10s)"
+      triggerShake()
+      isCreating = false
+    } catch ServerError.tlsUntrusted {
+      createError = "The server certificate changed while adding. Try again."
+      triggerShake()
+      isCreating = false
+    } catch ServerError.totpRequired {
+      createError = "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
+      isTotpError = true
+      triggerShake()
+      isCreating = false
+    } catch {
+      createError = "Creation failed: \(error.localizedDescription)"
+      triggerShake()
+      isCreating = false
+    }
+  }
+
+  // MARK: - Edit
+
+  private func submitEditWithProbe(server: ServerConfig, label: String, serverURL: String) async {
+    switch await probeCertificate(for: serverURL, failurePrefix: "Update failed") {
+    case .failed:
+      return
+    case .trust(let trust):
+      await performEdit(server: server, label: label, url: serverURL, trust: trust)
+    case .pinned(let sha256):
+      pendingConfirmation = .edit(
+        server: server,
+        label: label,
+        url: serverURL,
+        fingerprint: sha256
+      )
+      isShowingTrustPrompt = true
+    }
+  }
+
+  private func performEdit(server: ServerConfig, label: String, url: String, trust: ServerTrust?) async {
+    let updated = serverLifecycle.updateServer(
+      id: server.id,
+      label: label,
+      icon: iconName.isEmpty ? nil : iconName,
+      url: url,
+      // nil = keep stored credential; a typed value replaces it.
+      credential: credential.isEmpty ? nil : credential,
+      version: nil,
+      trust: trust
+    )
+    finishUpdate(updated)
+  }
+
+  // MARK: - Certificate confirmation
+
+  private func probeCertificate(for url: String, failurePrefix: String) async -> CertificateProbeResult {
+    do {
+      let trust = try await withThrowingTimeout(seconds: 8) {
+        try await serverLifecycle.checkCertificate(url: url)
+      }
+      if case .pinned(let sha256) = trust {
+        return .pinned(sha256)
+      }
+      return .trust(trust)
+    } catch is CancellationError {
+      isCreating = false
+      return .failed
+    } catch _ as TimeoutError {
+      createError = "Timed out checking the server certificate (8s)."
+      triggerShake()
+      isCreating = false
+      return .failed
+    } catch {
+      createError = "\(failurePrefix): \(error.localizedDescription)"
+      triggerShake()
+      isCreating = false
+      return .failed
+    }
+  }
+
+  private func confirm(_ pending: PendingConfirmation) async {
+    pendingConfirmation = nil
+    switch pending {
+    case .add(let label, let url, let fingerprint):
+      await performAdd(label: label, url: url, trust: .pinned(sha256: fingerprint))
+    case .edit(let server, let label, let url, let fingerprint):
+      await performEdit(server: server, label: label, url: url, trust: .pinned(sha256: fingerprint))
+    }
+  }
+
+  private func trustPromptMessage(for pending: PendingConfirmation) -> String {
+    let fingerprint: String
+    switch pending {
+    case .add(_, _, let sha256), .edit(_, _, _, let sha256):
+      fingerprint = sha256
+    }
+    return String(
+      localized: """
+        This server uses a self-signed certificate. Check that this SHA-256 fingerprint \
+        matches the certificate on your Pi-hole:
+
+        \(ServerTrust.formattedFingerprint(fingerprint))
+        """
+    )
   }
 
   private func finishUpdate(_ succeeded: Bool) {

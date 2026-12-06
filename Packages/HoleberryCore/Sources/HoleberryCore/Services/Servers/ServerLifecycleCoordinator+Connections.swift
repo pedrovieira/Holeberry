@@ -338,4 +338,44 @@ extension ServerLifecycleCoordinator {
     }
     return saved
   }
+
+  /// Overwrites the saved TLS trust decision for a server.
+  ///
+  /// This is the only API that replaces an existing decision; callers must have
+  /// the user's confirmation for `trust`. Returns false without changing
+  /// anything when the server changed, disappeared, is not HTTPS, or edits are
+  /// unavailable.
+  @discardableResult
+  public func replaceTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool {
+    start()
+    guard !isShuttingDown,
+      allowsServerChanges,
+      let current = registry.servers.first(where: { $0.id == id }),
+      current.url == expectedURL,
+      let url = ServerConfig.validatedURL(current.url),
+      url.scheme?.lowercased() == "https"
+    else {
+      return false
+    }
+
+    if trust == current.trust {
+      return true
+    }
+
+    // Bump first so a backfill probe already in flight cannot write after this.
+    bumpTrustGeneration(for: id)
+    var updated = current
+    updated.trust = trust
+    let saved: Bool
+    if let handle = registry.handle(for: id) {
+      saved = updateExistingHandle(handle, current: current, updated: updated, credential: nil)
+    } else {
+      saved = attachNewHandle(config: updated, credential: nil)
+    }
+    if saved {
+      saveServers()
+      persistentChangeHandler()
+    }
+    return saved
+  }
 }

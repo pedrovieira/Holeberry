@@ -5,6 +5,9 @@ public enum ServerConnectionState: Equatable, Sendable {
   case healthy
   case authError(reason: AuthFailureReason)
   case unreachable(lastSeen: Date?)
+  /// The server's TLS certificate failed validation or no longer matches the
+  /// saved pin. Reaching the server needs a new trust decision.
+  case certificateRejected(lastSeen: Date?)
 }
 
 /// Why authentication failed. An enum — not copy — so labels stay localizable.

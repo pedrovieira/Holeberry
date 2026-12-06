@@ -30,10 +30,14 @@ struct ServerCheckFailureTests {
     #expect(ServerCheckFailure.classify(.network("timeout")) == .unreachable)
     #expect(ServerCheckFailure.classify(.server(500, "boom")) == .unreachable)
     #expect(ServerCheckFailure.classify(.server(404, "nope")) == .unreachable)
-    #expect(ServerCheckFailure.classify(.tlsUntrusted) == .unreachable)
     #expect(ServerCheckFailure.classify(.decoding("garbage")) == .unreachable)
     #expect(ServerCheckFailure.classify(.unknown("weird")) == .unreachable)
     #expect(ServerCheckFailure.classify(.invalidDomain("evil.com/x")) == .unreachable)
+  }
+
+  @Test("a rejected certificate is its own classification")
+  func certificateRejectedIsDistinct() {
+    #expect(ServerCheckFailure.classify(.tlsUntrusted) == .certificateRejected)
   }
 
   @Test("unsupported is its own classification, not unreachable")
@@ -51,5 +55,11 @@ struct ServerConnectionStateTests {
   func unreachableCarriesLastSeen() {
     let date = Date(timeIntervalSince1970: 1_000)
     #expect(ServerConnectionState.unreachable(lastSeen: date) == .unreachable(lastSeen: date))
+  }
+
+  @Test("certificateRejected carries lastSeen")
+  func certificateRejectedCarriesLastSeen() {
+    let date = Date(timeIntervalSince1970: 1_000)
+    #expect(ServerConnectionState.certificateRejected(lastSeen: date) == .certificateRejected(lastSeen: date))
   }
 }

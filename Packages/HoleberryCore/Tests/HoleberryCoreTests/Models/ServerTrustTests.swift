@@ -30,4 +30,19 @@ struct ServerTrustTests {
     #expect(ServerTrust.system.pinnedCertificateSHA256 == nil)
     #expect(ServerTrust.pinned(sha256: "abc123").pinnedCertificateSHA256 == "abc123")
   }
+
+  @Test("formattedFingerprint uppercases colon-separated byte pairs")
+  func formattedFingerprintPairs() {
+    #expect(ServerTrust.formattedFingerprint("ab12cd") == "AB:12:CD")
+  }
+
+  @Test("formattedFingerprint keeps an odd trailing character")
+  func formattedFingerprintOddLength() {
+    #expect(ServerTrust.formattedFingerprint("ab12c") == "AB:12:C")
+  }
+
+  @Test("formattedFingerprint returns an empty string for empty input")
+  func formattedFingerprintEmpty() {
+    #expect(ServerTrust.formattedFingerprint("").isEmpty)
+  }
 }
