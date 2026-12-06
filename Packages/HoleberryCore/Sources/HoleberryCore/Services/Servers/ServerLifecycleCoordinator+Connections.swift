@@ -181,7 +181,10 @@ extension ServerLifecycleCoordinator {
       let connection = ServerConnection(client: client)
       return ServerHandle(
         connection: connection,
-        unblocks: makeUnblockCoordinator(id, config.version, connection)
+        unblocks: makeUnblockCoordinator(
+          serverID: id,
+          version: config.version,
+          connection: connection)
       )
     } catch {
       logReconnectFailure(id: id, error: error)
@@ -211,6 +214,89 @@ extension ServerLifecycleCoordinator {
 
   // MARK: - Certificate trust
 
+  /// Starts the certificate-trust backfill unless it is already running.
+  ///
+  /// The loop probes every saved HTTPS server without a trust decision on the
+  /// first tick, then once every `trustProbeInterval` seconds. It stops itself
+  /// once every HTTPS server has a decision. A no-op in recovery mode, during
+  /// shutdown, or when there is nothing to probe.
+  public func startTrustBackfill() {
+    start()
+    guard canRunTrustBackfill, !trustScheduler.isRunning else { return }
+    startTrustScheduler()
+  }
+
+  /// Restarts the backfill so a URL-edited server is probed on the first tick
+  /// instead of waiting out the current interval. Internal because the edit
+  /// path lives in another file.
+  func restartTrustBackfill() {
+    start()
+    guard canRunTrustBackfill else { return }
+    if trustScheduler.isRunning {
+      trustScheduler.stop()
+    }
+    startTrustScheduler()
+  }
+
+  private var canRunTrustBackfill: Bool {
+    !isShuttingDown && allowsServerChanges && hasUndecidedHTTPSServers
+  }
+
+  private func startTrustScheduler() {
+    trustScheduler.start(interval: trustProbeInterval) { [weak self] in
+      await self?.probeUndecidedServers()
+    }
+  }
+
+  /// One backfill pass: probes each undecided HTTPS server in sequence. A
+  /// failed probe is logged and retried on the next tick. The scheduler runs
+  /// the tick to completion before sleeping, so passes never overlap; a
+  /// cancelled pass exits without saving.
+  private func probeUndecidedServers() async {
+    guard !isShuttingDown, allowsServerChanges else { return }
+
+    for config in registry.servers {
+      guard !isShuttingDown, !Task.isCancelled else { return }
+      guard config.trust == nil,
+        let url = ServerConfig.validatedURL(config.url),
+        url.scheme?.lowercased() == "https"
+      else {
+        continue
+      }
+      let generation = trustGeneration(for: config.id)
+      let trust: ServerTrust?
+      do {
+        trust = try await certificateTrust(for: url)
+      } catch {
+        logger.debug("Certificate probe skipped for \(config.id.uuidString, privacy: .public)")
+        guard !Task.isCancelled else { return }
+        continue
+      }
+      guard !Task.isCancelled else { return }
+      guard let trust else { continue }
+      persistTrust(
+        trust,
+        for: config.id,
+        expectedURL: config.url,
+        generation: generation
+      )
+    }
+
+    if !hasUndecidedHTTPSServers {
+      trustScheduler.stop()
+    }
+  }
+
+  /// True while at least one saved HTTPS server still needs a trust decision.
+  private var hasUndecidedHTTPSServers: Bool {
+    registry.servers.contains { config in
+      guard config.trust == nil, let url = ServerConfig.validatedURL(config.url) else {
+        return false
+      }
+      return url.scheme?.lowercased() == "https"
+    }
+  }
+
   /// Probes only HTTPS servers; plain HTTP has no TLS layer to trust. A nil
   /// probe result means the system trusts the certificate; a fingerprint means
   /// the system rejected it and the leaf must be pinned.
@@ -220,32 +306,6 @@ extension ServerLifecycleCoordinator {
       return .system
     }
     return .pinned(sha256: pin)
-  }
-
-  /// A URL edit returns before the network probe finishes, so the trust
-  /// decision cannot block the synchronous update path. The old decision is
-  /// already cleared.
-  func schedulePinRefresh(for id: UUID, probeURL: URL, storedURL: String, generation: Int) {
-    Task { [weak self] in
-      await self?.refreshPin(for: id, probeURL: probeURL, storedURL: storedURL, generation: generation)
-    }
-  }
-
-  private func refreshPin(for id: UUID, probeURL: URL, storedURL: String, generation: Int) async {
-    guard !isShuttingDown else { return }
-    let trust: ServerTrust?
-    do {
-      trust = try await withRetry(.destructive, sleep: retrySleep) {
-        let isShuttingDown = await self.isShuttingDown
-        guard !isShuttingDown else { throw CancellationError() }
-        return try await self.certificateTrust(for: probeURL)
-      }
-    } catch {
-      logger.debug("Certificate probe skipped for \(id.uuidString, privacy: .public)")
-      return
-    }
-    guard let trust else { return }
-    persistTrust(trust, for: id, expectedURL: storedURL, generation: generation)
   }
 
   /// Stores a probed trust decision through the normal write path so the client

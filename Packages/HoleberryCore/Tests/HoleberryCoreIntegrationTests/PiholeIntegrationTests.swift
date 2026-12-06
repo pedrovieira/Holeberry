@@ -875,6 +875,7 @@ struct PiholeIntegrationTests {
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       certificateProbe: ConcreteCertificateProbe(),
+      trustScheduler: TaskPollScheduler(),
       tempUnblockStore: ConcreteTempUnblockStore(suite: defaults),
       unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: true

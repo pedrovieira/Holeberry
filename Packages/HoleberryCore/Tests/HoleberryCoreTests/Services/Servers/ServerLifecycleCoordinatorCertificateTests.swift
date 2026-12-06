@@ -13,14 +13,18 @@ struct ServerLifecycleCertificateTests {
 
   private func makeStack(
     urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
-    certificateProbe: any CertificateProbing
+    certificateProbe: any CertificateProbing,
+    allowsServerChanges: Bool = true,
+    trustScheduler: MockPollScheduler = MockPollScheduler()
   ) -> ServerStack {
     makeServerStack(
       connections: storage,
       clientFactory: clientFactory,
       versionDetector: versionDetector,
       urlSessionFactory: urlSessionFactory,
-      certificateProbe: certificateProbe
+      certificateProbe: certificateProbe,
+      trustScheduler: trustScheduler,
+      allowsServerChanges: allowsServerChanges
     )
   }
 
@@ -69,10 +73,205 @@ struct ServerLifecycleCertificateTests {
     #expect(probe.untrustedCertificateSHA256CallCount == 0)
   }
 
+  // MARK: - startTrustBackfill
+
+  @Test("start() makes no certificate probe")
+  func startMakesNoProbe() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    await settle()
+
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(!scheduler.isRunning)
+    #expect(stack.registry.servers.first?.trust == nil)
+  }
+
+  @Test("startTrustBackfill starts the loop and the first tick probes")
+  func startTrustBackfillProbesOnFirstTick() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    stack.lifecycle.startTrustBackfill()
+
+    #expect(scheduler.startCount == 1, "starting again must not stack a second loop")
+    #expect(scheduler.lastInterval == 30)
+    #expect(scheduler.isRunning)
+
+    await scheduler.fireTick()
+
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+    #expect(probe.untrustedCertificateSHA256LastURL?.host == "test.local")
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(!scheduler.isRunning, "the loop stops once every HTTPS server is decided")
+  }
+
+  @Test("the backfill probes only undecided HTTPS servers and stops")
+  func backfillFillsOnlyUnprobedHTTPS() async {
+    let unprobed = ServerConfig(label: "Unprobed", url: "https://unprobed.local", version: .v6)
+    let plainHTTP = ServerConfig(label: "Plain", url: "http://plain.local", version: .v6)
+    let systemTrusted = ServerConfig(
+      label: "System",
+      url: "https://system.local",
+      version: .v6,
+      trust: .system
+    )
+    let pinned = ServerConfig(
+      label: "Pinned",
+      url: "https://pinned.local",
+      version: .v6,
+      trust: .pinned(sha256: "keep-me")
+    )
+    storage.servers = [unprobed, plainHTTP, systemTrusted, pinned]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    #expect(scheduler.isRunning)
+    await scheduler.fireTick()
+
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+    #expect(probe.untrustedCertificateSHA256LastURL?.host == "unprobed.local")
+    #expect(stack.registry.servers.first { $0.id == unprobed.id }?.trust == .pinned(sha256: "new-pin"))
+    #expect(stack.registry.servers.first { $0.id == plainHTTP.id }?.trust == nil)
+    #expect(stack.registry.servers.first { $0.id == systemTrusted.id }?.trust == .system)
+    #expect(stack.registry.servers.first { $0.id == pinned.id }?.trust == .pinned(sha256: "keep-me"))
+    #expect(storage.servers.first { $0.id == unprobed.id }?.trust == .pinned(sha256: "new-pin"))
+    #expect(!scheduler.isRunning)
+
+    // Once every server has a decision, a stray tick probes nothing.
+    await scheduler.fireTick()
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+  }
+
+  @Test("the backfill stores system trust for a system-trusted certificate")
+  func backfillStoresSystemTrust() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success(nil)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    await scheduler.fireTick()
+
+    #expect(stack.registry.servers.first?.trust == .system)
+    #expect(storage.servers.first?.trust == .system)
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+    #expect(!scheduler.isRunning)
+  }
+
+  @Test("a failed tick leaves trust unset and the next tick retries")
+  func backfillRetriesFailedProbe() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let attempts = LockedCounter()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { _ in
+      if attempts.next() == 1 {
+        throw ServerError.network("offline")
+      }
+      return "new-pin"
+    }
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    await scheduler.fireTick()
+
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+    #expect(storage.saveServersCallCount == 0)
+    #expect(scheduler.isRunning, "a failed probe leaves work for the next tick")
+
+    await scheduler.fireTick()
+
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(attempts.value == 2)
+    #expect(!scheduler.isRunning)
+  }
+
+  @Test("a cancelled tick saves nothing")
+  func cancelledTickSavesNothing() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let gate = CallGate()
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Handler = { _ in
+      await gate.wait()
+      try Task.checkCancellation()
+      return "new-pin"
+    }
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    let tick = Task { await scheduler.fireTick() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    tick.cancel()
+    gate.releaseAll()
+    await tick.value
+
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+    #expect(scheduler.isRunning, "a cancelled pass leaves the loop for a later tick")
+  }
+
+  @Test("startTrustBackfill does not start when every HTTPS server is decided")
+  func startSkipsWhenAllDecided() async {
+    storage.servers = [
+      ServerConfig(label: "System", url: "https://system.local", version: .v6, trust: .system),
+      ServerConfig(label: "Pinned", url: "https://pinned.local", version: .v6, trust: .pinned(sha256: "keep-me")),
+      ServerConfig(label: "Plain", url: "http://plain.local", version: .v6)
+    ]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+  }
+
+  @Test("startTrustBackfill does not start when server changes are disabled")
+  func startSkipsWhenChangesDisabled() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, allowsServerChanges: false, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(stack.registry.servers.first?.trust == nil)
+  }
+
   // MARK: - updateServer
 
-  @Test("updateServer clears the old trust and re-probes when the URL changes")
-  func updateServerRepinsOnURLChange() async throws {
+  @Test("a URL edit starts the loop and the next tick pins the new HTTPS URL")
+  func updateServerRepinsOnURLChange() async {
     let original = ServerConfig(
       label: "Test",
       url: "https://old.local",
@@ -83,7 +282,12 @@ struct ServerLifecycleCertificateTests {
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Stub = .success("new-pin")
     let factory = MockURLSessionFactory()
-    let stack = makeStack(urlSessionFactory: factory, certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(
+      urlSessionFactory: factory,
+      certificateProbe: probe,
+      trustScheduler: scheduler
+    )
 
     let updated = stack.lifecycle.updateServer(
       id: original.id,
@@ -94,82 +298,93 @@ struct ServerLifecycleCertificateTests {
 
     #expect(updated)
     #expect(stack.registry.servers.first?.trust == nil, "the old trust is cleared synchronously")
+    #expect(scheduler.isRunning)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0, "the edit returns before the network probe")
+    #expect(scheduler.startCount == 1)
+    #expect(scheduler.stopCount == 0)
 
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "new-pin") }
+    await scheduler.fireTick()
 
     #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
     #expect(probe.untrustedCertificateSHA256CallCount == 1)
     #expect(probe.untrustedCertificateSHA256LastURL?.host == "new.local")
     #expect(factory.lastHost == "new.local")
     #expect(factory.lastPinnedCertificateSHA256 == "new-pin")
+    #expect(!scheduler.isRunning)
   }
 
-  @Test("updateServer retries a failed probe after a URL change")
-  func updateServerRetriesFailedProbe() async {
-    let original = ServerConfig(
-      label: "Test",
-      url: "https://old.local",
+  @Test("a URL edit restarts a running loop and the first tick probes the edited server")
+  func updateServerRestartsRunningBackfill() async {
+    let pending = ServerConfig(label: "A", url: "https://a.local", version: .v6)
+    let edited = ServerConfig(
+      label: "B",
+      url: "https://old-b.local",
       version: .v6,
       trust: .pinned(sha256: "old-pin")
     )
-    storage.servers = [original]
-    let attempts = LockedCounter()
+    storage.servers = [pending, edited]
     let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Handler = { _ in
-      if attempts.next() == 1 {
-        throw ServerError.network("temporary")
-      }
-      return "new-pin"
-    }
-    let stack = makeStack(certificateProbe: probe)
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    #expect(scheduler.isRunning)
+    #expect(scheduler.startCount == 1)
+    #expect(scheduler.stopCount == 0)
 
     let updated = stack.lifecycle.updateServer(
-      id: original.id,
+      id: edited.id,
       label: nil,
-      url: "https://new.local",
+      url: "https://new-b.local",
       credential: nil
     )
 
     #expect(updated)
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "new-pin") }
-    #expect(attempts.value == 2, "the transient probe failure is retried")
-    #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
+    #expect(scheduler.stopCount == 1, "the running loop is stopped before it restarts")
+    #expect(scheduler.startCount == 2)
+    #expect(scheduler.isRunning)
+
+    await scheduler.fireTick()
+
+    #expect(stack.registry.servers.first { $0.id == pending.id }?.trust == .pinned(sha256: "new-pin"))
+    #expect(stack.registry.servers.first { $0.id == edited.id }?.trust == .pinned(sha256: "new-pin"))
+    #expect(probe.untrustedCertificateSHA256CallCount == 2)
+    #expect(probe.untrustedCertificateSHA256LastURL?.host == "new-b.local")
+    #expect(!scheduler.isRunning)
   }
 
-  @Test("updateServer leaves no trust when every probe attempt fails")
-  func updateServerProbeFailureLeavesNoTrust() async {
-    let original = ServerConfig(
-      label: "Test",
-      url: "https://old.local",
-      version: .v6,
-      trust: .pinned(sha256: "old-pin")
-    )
-    storage.servers = [original]
-    let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Stub = .failure(ServerError.network("unreachable"))
-    let stack = makeStack(certificateProbe: probe)
+  @Test("a metadata-only edit does not restart a running loop")
+  func metadataOnlyEditDoesNotRestartBackfill() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: MockCertificateProbe(), trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    #expect(scheduler.isRunning)
 
     let updated = stack.lifecycle.updateServer(
-      id: original.id,
-      label: nil,
-      url: "https://new.local",
+      id: config.id,
+      label: "Renamed",
+      url: "https://test.local",
       credential: nil
     )
 
     #expect(updated)
-    await settle()
-    #expect(stack.registry.servers.first?.trust == nil)
-    #expect(storage.servers.first?.trust == nil)
-    #expect(probe.untrustedCertificateSHA256CallCount == 3)
+    #expect(scheduler.startCount == 1)
+    #expect(scheduler.stopCount == 0)
+    #expect(scheduler.isRunning)
   }
 
-  @Test("updateServer probes an unprobed HTTPS server when the URL is unchanged")
+  @Test("updateServer starts the backfill for an unprobed HTTPS server with an unchanged URL")
   func updateServerProbesUnprobedHTTPS() async {
     let original = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
     storage.servers = [original]
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Stub = .success("new-pin")
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
     let updated = stack.lifecycle.updateServer(
       id: original.id,
@@ -179,13 +394,17 @@ struct ServerLifecycleCertificateTests {
     )
 
     #expect(updated)
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "new-pin") }
+    #expect(scheduler.isRunning)
+
+    await scheduler.fireTick()
+
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "new-pin"))
     #expect(probe.untrustedCertificateSHA256CallCount == 1)
     #expect(probe.untrustedCertificateSHA256LastURL?.host == "test.local")
     #expect(storage.servers.first?.trust == .pinned(sha256: "new-pin"))
   }
 
-  @Test("updateServer keeps a pinned trust and does not probe when the URL is unchanged")
+  @Test("updateServer keeps a pinned trust and does not start the loop when the URL is unchanged")
   func updateServerKeepsPinnedTrustWhenURLUnchanged() async {
     let original = ServerConfig(
       label: "Test",
@@ -196,7 +415,8 @@ struct ServerLifecycleCertificateTests {
     storage.servers = [original]
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Stub = .success("new-pin")
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
     let updated = stack.lifecycle.updateServer(
       id: original.id,
@@ -210,9 +430,11 @@ struct ServerLifecycleCertificateTests {
     #expect(stack.registry.servers.first?.trust == .pinned(sha256: "old-pin"))
     #expect(storage.servers.first?.trust == .pinned(sha256: "old-pin"))
     #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
   }
 
-  @Test("updateServer keeps system trust and does not probe on a metadata edit")
+  @Test("updateServer keeps system trust and does not start the loop on a metadata edit")
   func updateServerKeepsSystemTrustOnMetadataEdit() async {
     let original = ServerConfig(
       label: "Test",
@@ -223,7 +445,8 @@ struct ServerLifecycleCertificateTests {
     storage.servers = [original]
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Stub = .success("new-pin")
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
     let updated = stack.lifecycle.updateServer(
       id: original.id,
@@ -237,12 +460,14 @@ struct ServerLifecycleCertificateTests {
     #expect(stack.registry.servers.first?.trust == .system)
     #expect(storage.servers.first?.trust == .system)
     #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
   }
 
-  // MARK: - Stale probes
+  // MARK: - Stale ticks
 
-  @Test("a probe for an abandoned URL does not save its trust decision")
-  func staleURLChangeProbeIsNotSaved() async {
+  @Test("a tick for an abandoned URL does not save its trust decision")
+  func tickForAbandonedURLIsNotSaved() async {
     let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
     storage.servers = [original]
     let gate = CallGate()
@@ -251,48 +476,14 @@ struct ServerLifecycleCertificateTests {
       await gate.wait()
       return "pin-\(url.host ?? "unknown")"
     }
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
-    let first = stack.lifecycle.updateServer(
-      id: original.id,
-      label: nil,
-      url: "https://b.local",
-      credential: nil
-    )
-    #expect(first)
+    stack.lifecycle.startTrustBackfill()
+    let tick = Task { await scheduler.fireTick() }
     await waitUntil { gate.waitingCount == 1 }
 
-    // Move to a plain-HTTP URL while the probe is pending, so no second probe starts.
-    let second = stack.lifecycle.updateServer(
-      id: original.id,
-      label: nil,
-      url: "http://c.local",
-      credential: nil
-    )
-    #expect(second)
-    gate.releaseAll()
-    await settle()
-
-    #expect(stack.registry.servers.first?.trust == nil)
-    #expect(storage.servers.first?.trust == nil)
-    #expect(probe.untrustedCertificateSHA256CallCount == 1)
-  }
-
-  @Test("a legacy probe for an abandoned URL does not save its trust decision")
-  func staleLegacyProbeIsNotSaved() async {
-    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
-    storage.servers = [original]
-    let gate = CallGate()
-    let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Handler = { url in
-      await gate.wait()
-      return "pin-\(url.host ?? "unknown")"
-    }
-    let stack = makeStack(certificateProbe: probe)
-
-    let pinning = Task { await stack.lifecycle.pinLegacyServers() }
-    await waitUntil { gate.waitingCount == 1 }
-
+    // Move to a plain-HTTP URL while the tick is pending, so no further probe starts.
     let updated = stack.lifecycle.updateServer(
       id: original.id,
       label: nil,
@@ -301,89 +492,98 @@ struct ServerLifecycleCertificateTests {
     )
     #expect(updated)
     gate.releaseAll()
-    await pinning.value
+    await tick.value
 
     #expect(stack.registry.servers.first?.trust == nil)
     #expect(storage.servers.first?.trust == nil)
     #expect(probe.untrustedCertificateSHA256CallCount == 1)
+    #expect(!scheduler.isRunning, "no undecided HTTPS server remains")
   }
 
-  @Test("an older probe cannot replace trust saved later for the same URL")
-  func staleSameURLProbeDoesNotReplaceNewerTrust() async {
-    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
+  @Test("an older tick cannot fill trust when the URL returns to its value")
+  func olderTickIsNotSavedWhenURLReturnsToSameValue() async {
+    let original = ServerConfig(label: "Test", url: "https://b.local", version: .v6)
     storage.servers = [original]
-    let firstProbeGate = CallGate()
-    let secondProbeGate = CallGate()
+    let olderGate = CallGate()
+    let newerGate = CallGate()
     let aProbeCount = LockedCounter()
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Handler = { url in
       guard url.host == "a.local" else { return "b-pin" }
       if aProbeCount.next() == 1 {
-        await firstProbeGate.wait()
+        await olderGate.wait()
         return "x-pin"
       }
-      await secondProbeGate.wait()
+      await newerGate.wait()
       return "y-pin"
     }
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
-    // Probe A and hold it, then edit A → B → A. The B probe returns at once,
-    // but its URL no longer matches when it tries to persist.
+    // B → A starts the loop; the first tick probes A and holds.
     #expect(
       stack.lifecycle.updateServer(
         id: original.id,
-        label: "First",
+        label: nil,
         url: "https://a.local",
         credential: nil
       ))
-    await waitUntil { firstProbeGate.waitingCount == 1 }
+    let olderTick = Task { await scheduler.fireTick() }
+    await waitUntil { olderGate.waitingCount == 1 }
 
+    // A → B → A bumps the generation twice; a second tick probes A again.
     #expect(
       stack.lifecycle.updateServer(
         id: original.id,
-        label: "Second",
+        label: nil,
         url: "https://b.local",
         credential: nil
       ))
     #expect(
       stack.lifecycle.updateServer(
         id: original.id,
-        label: "Third",
+        label: nil,
         url: "https://a.local",
         credential: nil
       ))
-    await waitUntil { secondProbeGate.waitingCount == 1 }
+    let newerTick = Task { await scheduler.fireTick() }
+    await waitUntil { newerGate.waitingCount == 1 }
 
-    secondProbeGate.releaseAll()
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "y-pin") }
+    // The older tick finishes first, but its generation is stale.
+    olderGate.releaseAll()
+    await olderTick.value
 
-    firstProbeGate.releaseAll()
-    await settle()
+    #expect(stack.registry.servers.first?.trust == nil)
+    #expect(storage.servers.first?.trust == nil)
+
+    // The newest tick still fills the decision.
+    newerGate.releaseAll()
+    await newerTick.value
 
     #expect(stack.registry.servers.first?.trust == .pinned(sha256: "y-pin"))
     #expect(storage.servers.first?.trust == .pinned(sha256: "y-pin"))
   }
 
-  @Test("an older probe cannot fill trust when the URL returns to its value")
-  func supersededProbeIsNotSavedWhenURLReturnsToSameValue() async {
+  @Test("an older tick cannot replace trust saved by a newer tick")
+  func olderTickCannotReplaceNewerTrust() async {
     let original = ServerConfig(label: "Test", url: "https://b.local", version: .v6)
     storage.servers = [original]
-    let firstProbeGate = CallGate()
-    let newestProbeGate = CallGate()
+    let olderGate = CallGate()
+    let newerGate = CallGate()
     let aProbeCount = LockedCounter()
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Handler = { url in
       guard url.host == "a.local" else { return "b-pin" }
       if aProbeCount.next() == 1 {
-        await firstProbeGate.wait()
+        await olderGate.wait()
         return "x-pin"
       }
-      await newestProbeGate.wait()
+      await newerGate.wait()
       return "y-pin"
     }
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
-    // Start probe P1 for A from a URL edit B → A, and hold it.
     #expect(
       stack.lifecycle.updateServer(
         id: original.id,
@@ -391,9 +591,9 @@ struct ServerLifecycleCertificateTests {
         url: "https://a.local",
         credential: nil
       ))
-    await waitUntil { firstProbeGate.waitingCount == 1 }
+    let olderTick = Task { await scheduler.fireTick() }
+    await waitUntil { olderGate.waitingCount == 1 }
 
-    // Edit A → B → A while P1 is in flight: P2 (B) and P3 (A) start.
     #expect(
       stack.lifecycle.updateServer(
         id: original.id,
@@ -408,118 +608,70 @@ struct ServerLifecycleCertificateTests {
         url: "https://a.local",
         credential: nil
       ))
-    await waitUntil { newestProbeGate.waitingCount == 1 }
+    let newerTick = Task { await scheduler.fireTick() }
+    await waitUntil { newerGate.waitingCount == 1 }
 
-    // P1 finishes first: its URL matches again, but its generation is stale.
-    firstProbeGate.releaseAll()
-    await settle()
+    // The newer tick saves first; the older one must not replace it.
+    newerGate.releaseAll()
+    await newerTick.value
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "y-pin"))
 
-    #expect(stack.registry.servers.first?.trust == nil)
-    #expect(storage.servers.first?.trust == nil)
+    olderGate.releaseAll()
+    await olderTick.value
 
-    // The newest probe for A still fills the decision.
-    newestProbeGate.releaseAll()
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "y-pin") }
+    #expect(stack.registry.servers.first?.trust == .pinned(sha256: "y-pin"))
     #expect(storage.servers.first?.trust == .pinned(sha256: "y-pin"))
   }
 
-  @Test("an older legacy probe cannot fill trust when the URL returns to its value")
-  func supersededLegacyProbeIsNotSavedWhenURLReturnsToSameValue() async {
-    let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
-    storage.servers = [original]
-    let launchProbeGate = CallGate()
-    let editProbeGate = CallGate()
-    let aProbeCount = LockedCounter()
-    let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Handler = { url in
-      guard url.host == "a.local" else { return "b-pin" }
-      if aProbeCount.next() == 1 {
-        await launchProbeGate.wait()
-        return "x-pin"
-      }
-      await editProbeGate.wait()
-      return "y-pin"
-    }
-    let stack = makeStack(certificateProbe: probe)
-
-    // The launch probe starts first and is held.
-    let pinning = Task { await stack.lifecycle.pinLegacyServers() }
-    await waitUntil { launchProbeGate.waitingCount == 1 }
-
-    // Edit A → B → A while the launch probe is in flight.
-    #expect(
-      stack.lifecycle.updateServer(
-        id: original.id,
-        label: nil,
-        url: "https://b.local",
-        credential: nil
-      ))
-    #expect(
-      stack.lifecycle.updateServer(
-        id: original.id,
-        label: nil,
-        url: "https://a.local",
-        credential: nil
-      ))
-    await waitUntil { editProbeGate.waitingCount == 1 }
-
-    // The launch probe finishes first, but its generation is stale.
-    launchProbeGate.releaseAll()
-    await pinning.value
-
-    #expect(stack.registry.servers.first?.trust == nil)
-    #expect(storage.servers.first?.trust == nil)
-
-    // The edit's probe still fills the decision.
-    editProbeGate.releaseAll()
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "y-pin") }
-    #expect(storage.servers.first?.trust == .pinned(sha256: "y-pin"))
-  }
-
-  @Test("a metadata-only edit keeps the probe generation")
+  @Test("a metadata-only edit keeps an in-flight tick's generation")
   func metadataOnlyEditDoesNotInvalidateProbe() async {
     let original = ServerConfig(label: "Test", url: "https://a.local", version: .v6)
     storage.servers = [original]
-    let firstProbeGate = CallGate()
-    let secondProbeGate = CallGate()
-    let aProbeCount = LockedCounter()
+    let gate = CallGate()
     let probe = MockCertificateProbe()
     probe.untrustedCertificateSHA256Handler = { _ in
-      if aProbeCount.next() == 1 {
-        await firstProbeGate.wait()
-        return "x-pin"
-      }
-      await secondProbeGate.wait()
-      return "y-pin"
+      await gate.wait()
+      return "x-pin"
     }
-    let stack = makeStack(certificateProbe: probe)
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: probe, trustScheduler: scheduler)
 
+    stack.lifecycle.startTrustBackfill()
+    let tick = Task { await scheduler.fireTick() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    // A metadata edit keeps the URL, so the in-flight tick stays valid.
     #expect(
       stack.lifecycle.updateServer(
         id: original.id,
-        label: "First",
+        label: "Renamed",
         url: "https://a.local",
         credential: nil
       ))
-    await waitUntil { firstProbeGate.waitingCount == 1 }
 
-    // A metadata edit keeps the URL, so the in-flight probe stays valid.
-    #expect(
-      stack.lifecycle.updateServer(
-        id: original.id,
-        label: "Second",
-        url: "https://a.local",
-        credential: nil
-      ))
-    await waitUntil { secondProbeGate.waitingCount == 1 }
+    gate.releaseAll()
+    await tick.value
 
-    firstProbeGate.releaseAll()
-    await waitUntil { stack.registry.servers.first?.trust == .pinned(sha256: "x-pin") }
-    #expect(storage.servers.first?.trust == .pinned(sha256: "x-pin"))
-
-    secondProbeGate.releaseAll()
-    await settle()
     #expect(stack.registry.servers.first?.trust == .pinned(sha256: "x-pin"))
+    #expect(storage.servers.first?.trust == .pinned(sha256: "x-pin"))
+  }
+
+  // MARK: - closeAll
+
+  @Test("closeAll stops the backfill loop")
+  func closeAllStopsBackfill() async {
+    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
+    storage.servers = [config]
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(certificateProbe: MockCertificateProbe(), trustScheduler: scheduler)
+
+    stack.lifecycle.startTrustBackfill()
+    #expect(scheduler.isRunning)
+
+    await stack.lifecycle.closeAll()
+
+    #expect(!scheduler.isRunning)
+    #expect(scheduler.stopCount >= 1)
   }
 
   // MARK: - persistTrust
@@ -589,73 +741,9 @@ struct ServerLifecycleCertificateTests {
     #expect(storage.servers.first?.trust == .system)
     #expect(storage.saveServersCallCount == 0)
   }
-
-  // MARK: - pinLegacyServers
-
-  @Test("pinLegacyServers fills only unprobed HTTPS servers")
-  func pinLegacyFillsOnlyUnprobedHTTPS() async {
-    let unprobed = ServerConfig(label: "Unprobed", url: "https://unprobed.local", version: .v6)
-    let plainHTTP = ServerConfig(label: "Plain", url: "http://plain.local", version: .v6)
-    let systemTrusted = ServerConfig(
-      label: "System",
-      url: "https://system.local",
-      version: .v6,
-      trust: .system
-    )
-    let pinned = ServerConfig(
-      label: "Pinned",
-      url: "https://pinned.local",
-      version: .v6,
-      trust: .pinned(sha256: "keep-me")
-    )
-    storage.servers = [unprobed, plainHTTP, systemTrusted, pinned]
-    let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Stub = .success("new-pin")
-    let stack = makeStack(certificateProbe: probe)
-
-    await stack.lifecycle.pinLegacyServers()
-
-    #expect(probe.untrustedCertificateSHA256CallCount == 1)
-    #expect(probe.untrustedCertificateSHA256LastURL?.host == "unprobed.local")
-    #expect(stack.registry.servers.first { $0.id == unprobed.id }?.trust == .pinned(sha256: "new-pin"))
-    #expect(stack.registry.servers.first { $0.id == plainHTTP.id }?.trust == nil)
-    #expect(stack.registry.servers.first { $0.id == systemTrusted.id }?.trust == .system)
-    #expect(stack.registry.servers.first { $0.id == pinned.id }?.trust == .pinned(sha256: "keep-me"))
-    #expect(storage.servers.first { $0.id == unprobed.id }?.trust == .pinned(sha256: "new-pin"))
-  }
-
-  @Test("pinLegacyServers stores system trust for a system-trusted certificate")
-  func pinLegacyStoresSystemTrust() async {
-    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
-    storage.servers = [config]
-    let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Stub = .success(nil)
-    let stack = makeStack(certificateProbe: probe)
-
-    await stack.lifecycle.pinLegacyServers()
-
-    #expect(stack.registry.servers.first?.trust == .system)
-    #expect(storage.servers.first?.trust == .system)
-    #expect(probe.untrustedCertificateSHA256CallCount == 1)
-  }
-
-  @Test("pinLegacyServers skips an unreachable server")
-  func pinLegacySkipsProbeFailure() async {
-    let config = ServerConfig(label: "Test", url: "https://test.local", version: .v6)
-    storage.servers = [config]
-    let probe = MockCertificateProbe()
-    probe.untrustedCertificateSHA256Stub = .failure(ServerError.network("unreachable"))
-    let stack = makeStack(certificateProbe: probe)
-
-    await stack.lifecycle.pinLegacyServers()
-
-    #expect(stack.registry.servers.first?.trust == nil)
-    #expect(storage.servers.first?.trust == nil)
-    #expect(storage.saveServersCallCount == 0)
-  }
 }
 
-/// Thread-safe attempt counter for retry handlers.
+/// Thread-safe attempt counter for probe handlers.
 private final class LockedCounter: @unchecked Sendable {
   private let lock = NSLock()
   private var count = 0

@@ -12,6 +12,7 @@ struct ServerStack {
   let operations: ServerOperator
   let unblocks: DomainUnblockService
   let tempUnblocks: any TempUnblockStoring
+  let trustScheduler: MockPollScheduler
 }
 
 /// Builds a registry and a lifecycle over the supplied dependencies, optionally
@@ -23,9 +24,14 @@ func makeServerStack(
   versionDetector: any PiholeVersionDetecting = MockPiholeVersionDetector(),
   urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
   certificateProbe: any CertificateProbing = MockCertificateProbe(),
-  retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
+  trustScheduler: MockPollScheduler = MockPollScheduler(),
   tempUnblockStore: any TempUnblockStoring = MockTempUnblockStore(),
   unblockPolicyFactory: any DomainUnblockPolicyFactory = ConcreteDomainUnblockPolicyFactory(),
+  unblockNotificationCenter: NotificationCenter = .default,
+  unblockRetrySleep: @escaping @Sendable (Duration) async throws -> Void = {
+    try await ContinuousClock().sleep(for: $0)
+  },
+  unblockSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
   allowsServerChanges: Bool = true,
   persistentChangeHandler: @escaping () -> Void = {},
   start: Bool = true
@@ -38,9 +44,12 @@ func makeServerStack(
     urlSessionFactory: urlSessionFactory,
     versionDetector: versionDetector,
     certificateProbe: certificateProbe,
-    retrySleep: retrySleep,
+    trustScheduler: trustScheduler,
     tempUnblockStore: tempUnblockStore,
     unblockPolicyFactory: unblockPolicyFactory,
+    unblockNotificationCenter: unblockNotificationCenter,
+    unblockRetrySleep: unblockRetrySleep,
+    unblockSleep: unblockSleep,
     allowsServerChanges: allowsServerChanges,
     persistentChangeHandler: persistentChangeHandler
   )
@@ -52,6 +61,7 @@ func makeServerStack(
     lifecycle: lifecycle,
     operations: ServerOperator(registry: registry, connections: connections),
     unblocks: DomainUnblockService(registry: registry),
-    tempUnblocks: tempUnblockStore
+    tempUnblocks: tempUnblockStore,
+    trustScheduler: trustScheduler
   )
 }

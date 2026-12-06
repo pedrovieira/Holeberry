@@ -15,13 +15,17 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
   let certificateProbe: any CertificateProbing
-  let retrySleep: @Sendable (Duration) async throws -> Void
+  /// Drives certificate-trust backfill while any HTTPS server has no decision.
+  let trustScheduler: any PollScheduler
+  let trustProbeInterval: TimeInterval
   let tempUnblockStore: any TempUnblockStoring
   let unblockPolicyFactory: any DomainUnblockPolicyFactory
-  /// Test seam: builds a coordinator for a fresh connection and picks the
-  /// server's unblock policy from its version. Overwrite it before `start()`.
-  var makeUnblockCoordinator: @MainActor (UUID, ServerVersion, ServerConnection) -> DomainUnblockCoordinator
-  private let allowsServerChanges: Bool
+  /// Timing and notification seams for every unblock coordinator this
+  /// coordinator builds. Production uses the defaults.
+  let unblockNotificationCenter: NotificationCenter
+  let unblockRetrySleep: @Sendable (Duration) async throws -> Void
+  let unblockSleep: (TimeInterval) async throws -> Void
+  let allowsServerChanges: Bool
   private let maxServers: Int
   let persistentChangeHandler: () -> Void
   let logger = Logger(subsystem: Logger.appSubsystem, category: "server-lifecycle")
@@ -48,11 +52,15 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
     certificateProbe: any CertificateProbing,
-    retrySleep: @escaping @Sendable (Duration) async throws -> Void = {
-      try await ContinuousClock().sleep(for: $0)
-    },
+    trustScheduler: any PollScheduler,
+    trustProbeInterval: TimeInterval = 30,
     tempUnblockStore: any TempUnblockStoring,
     unblockPolicyFactory: any DomainUnblockPolicyFactory,
+    unblockNotificationCenter: NotificationCenter = .default,
+    unblockRetrySleep: @escaping @Sendable (Duration) async throws -> Void = {
+      try await ContinuousClock().sleep(for: $0)
+    },
+    unblockSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
     allowsServerChanges: Bool,
     maxServers: Int = 2,
     persistentChangeHandler: @escaping () -> Void = {}
@@ -63,16 +71,13 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
     self.certificateProbe = certificateProbe
-    self.retrySleep = retrySleep
+    self.trustScheduler = trustScheduler
+    self.trustProbeInterval = trustProbeInterval
     self.tempUnblockStore = tempUnblockStore
     self.unblockPolicyFactory = unblockPolicyFactory
-    self.makeUnblockCoordinator = { serverID, version, connection in
-      DomainUnblockCoordinator(
-        serverID: serverID,
-        connection: connection,
-        store: tempUnblockStore,
-        policy: unblockPolicyFactory.makePolicy(for: version))
-    }
+    self.unblockNotificationCenter = unblockNotificationCenter
+    self.unblockRetrySleep = unblockRetrySleep
+    self.unblockSleep = unblockSleep
     self.allowsServerChanges = allowsServerChanges
     self.maxServers = maxServers
     self.persistentChangeHandler = persistentChangeHandler
@@ -94,11 +99,31 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
       certificateProbe: ConcreteCertificateProbe(),
+      trustScheduler: TaskPollScheduler(),
       tempUnblockStore: tempUnblockStore,
       unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: allowsServerChanges,
       maxServers: maxServers,
       persistentChangeHandler: persistentChangeHandler
+    )
+  }
+
+  /// Builds the unblock coordinator for a fresh connection, picking the
+  /// server's policy from its version. Internal so the connection helpers in
+  /// the extension can call it.
+  func makeUnblockCoordinator(
+    serverID: UUID,
+    version: ServerVersion,
+    connection: ServerConnection
+  ) -> DomainUnblockCoordinator {
+    DomainUnblockCoordinator(
+      serverID: serverID,
+      connection: connection,
+      store: tempUnblockStore,
+      policy: unblockPolicyFactory.makePolicy(for: version),
+      notificationCenter: unblockNotificationCenter,
+      retrySleep: unblockRetrySleep,
+      sleep: unblockSleep
     )
   }
 
@@ -127,7 +152,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
         let connection = ServerConnection(client: client)
         handles[config.id] = ServerHandle(
           connection: connection,
-          unblocks: makeUnblockCoordinator(config.id, config.version, connection)
+          unblocks: makeUnblockCoordinator(
+            serverID: config.id,
+            version: config.version,
+            connection: connection)
         )
       }
     }
@@ -197,7 +225,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let connection = ServerConnection(client: client)
     let handle = ServerHandle(
       connection: connection,
-      unblocks: makeUnblockCoordinator(config.id, config.version, connection)
+      unblocks: makeUnblockCoordinator(
+        serverID: config.id,
+        version: config.version,
+        connection: connection)
     )
     registry.append(config, handle: handle)
     handle.unblocks.start()
@@ -264,55 +295,18 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       trustGenerations[id, default: 0] += 1
     }
     saveServers()
-    // A URL change or a legacy server without a trust decision both need a
-    // probe. An edit that keeps a decision never probes.
+    // A URL change restarts the loop so the edited server is probed at once.
+    // An edit that keeps a decision never probes.
     if updated.trust == nil, validatedURL.scheme?.lowercased() == "https" {
-      schedulePinRefresh(
-        for: id,
-        probeURL: validatedURL,
-        storedURL: resolvedURL,
-        generation: trustGeneration(for: id)
-      )
+      if urlChanged {
+        restartTrustBackfill()
+      } else {
+        startTrustBackfill()
+      }
     }
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")
     persistentChangeHandler()
     return true
-  }
-
-  /// Probes every saved HTTPS server that has no trust decision yet.
-  ///
-  /// The result is persisted through the normal write path, which swaps the
-  /// server's client so the decision takes effect. Unreachable servers are
-  /// skipped and retried on the next launch.
-  public func pinLegacyServers() async {
-    start()
-    guard !isClosing else { return }
-
-    for config in registry.servers {
-      guard !isClosing else { return }
-      guard config.trust == nil,
-        let url = ServerConfig.validatedURL(config.url),
-        url.scheme?.lowercased() == "https"
-      else {
-        continue
-      }
-
-      let generation = trustGeneration(for: config.id)
-      let trust: ServerTrust?
-      do {
-        trust = try await certificateTrust(for: url)
-      } catch {
-        logger.debug("Certificate probe skipped for \(config.id.uuidString, privacy: .public)")
-        continue
-      }
-      guard let trust else { continue }
-      persistTrust(
-        trust,
-        for: config.id,
-        expectedURL: config.url,
-        generation: generation
-      )
-    }
   }
 
   @discardableResult
@@ -354,6 +348,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   /// the shared drain.
   public func closeAll() async {
     isClosing = true
+    trustScheduler.stop()
     if closeAllTask == nil {
       closeAllTask = Task { [registry] in
         let handles = registry.removeAllHandles()

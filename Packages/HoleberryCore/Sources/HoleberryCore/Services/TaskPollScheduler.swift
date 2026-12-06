@@ -1,10 +1,11 @@
 import Foundation
 
-/// Abstraction over the periodic trigger that drives `ServerStatusPoller` polls.
+/// Abstraction over a periodic trigger for main-actor work such as status
+/// polls and certificate-trust backfill.
 ///
-/// The poller owns *what* to do on each tick (`onTick`); the scheduler owns *when*
-/// ticks happen. Production uses `TaskPollScheduler`; tests inject a mock that fires
-/// ticks manually, so polling behavior is testable without real time passing.
+/// The owner provides *what* to do on each tick (`onTick`); the scheduler owns
+/// *when* ticks happen. Production uses `TaskPollScheduler`; tests inject a mock
+/// that fires ticks manually, so behavior is testable without real time passing.
 @MainActor
 public protocol PollScheduler: AnyObject {
   /// Whether a loop is currently running (started via `start(interval:onTick:)`

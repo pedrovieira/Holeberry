@@ -116,21 +116,12 @@ private final class LifecycleTimerSwapFixture {
       connections: storage,
       clientFactory: factory,
       tempUnblockStore: tempStore,
+      unblockNotificationCenter: notificationCenter,
+      unblockRetrySleep: { _ in await retryGate.wait() },
+      unblockSleep: { _ in await expiryGate.wait() },
       start: false
     )
     self.stack = stack
-    stack.lifecycle.makeUnblockCoordinator =
-      { [tempStore, notificationCenter, expiryGate, retryGate] id, version, connection in
-        DomainUnblockCoordinator(
-          serverID: id,
-          connection: connection,
-          store: tempStore,
-          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
-          notificationCenter: notificationCenter,
-          retrySleep: { _ in await retryGate.wait() },
-          sleep: { _ in await expiryGate.wait() }
-        )
-      }
     stack.lifecycle.start()
     stack.unblocks.start()
   }

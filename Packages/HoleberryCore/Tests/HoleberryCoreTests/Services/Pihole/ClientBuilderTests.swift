@@ -91,6 +91,7 @@ struct ClientBuilderTests {
 
     _ = try? builder.buildClient(using: factory, config: config, credential: "x")
 
+    #expect(urlSessionFactory.makeSessionCallCount == 1)
     #expect(urlSessionFactory.lastHost == nil)
   }
 }

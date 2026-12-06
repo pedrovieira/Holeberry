@@ -26,25 +26,15 @@ struct ServerLifecycleCoordinatorUnblockTests {
   }
 
   private func makeStack(start: Bool = false) -> ServerStack {
-    let stack = makeServerStack(
+    makeServerStack(
       connections: storage,
       clientFactory: clientFactory,
       tempUnblockStore: tempStore,
+      unblockNotificationCenter: notificationCenter,
+      unblockRetrySleep: { _ in await retryGate.wait() },
+      unblockSleep: { _ in await sleepGate.wait() },
       start: start
     )
-    stack.lifecycle.makeUnblockCoordinator =
-      { [tempStore, notificationCenter, sleepGate, retryGate] id, version, connection in
-        DomainUnblockCoordinator(
-          serverID: id,
-          connection: connection,
-          store: tempStore,
-          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
-          notificationCenter: notificationCenter,
-          retrySleep: { _ in await retryGate.wait() },
-          sleep: { _ in await sleepGate.wait() }
-        )
-      }
-    return stack
   }
 
   private func record(_ domain: String, uuid: String) -> TempUnblockRecord {
