@@ -28,6 +28,7 @@ enum ContainerService: String, Sendable {
   case v5 = "pihole-v5"
   case v5Legacy = "pihole-v5-legacy"
   case v6 = "pihole-v6"
+  case v6TLS = "pihole-v6-tls"
   case v6Open = "pihole-v6-open"
 }
 

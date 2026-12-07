@@ -49,6 +49,57 @@ struct PiholeTLSTests {
     #expect(!data.isEmpty)
   }
 
+  @Test("v6 HTTPS probe sends no HTTP request")
+  func v6HTTPSProbeSendsNoHTTPRequest() async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let pin = try #require(
+      try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    )
+    let session = ConcreteURLSessionFactory().makeSession(
+      configuration: .ephemeral,
+      host: baseURL.host,
+      pinnedCertificateSHA256: pin
+    )
+    defer { session.invalidateAndCancel() }
+
+    // Positive control: a real API request must add an `ACCESS:` line. If this
+    // times out, the webserver log or `debug.api` setup is wrong, not the probe.
+    let before = try await accessLineCount()
+    _ = try await session.data(
+      for: URLRequest(url: baseURL.appendingPathComponent("/api/info/login"))
+    )
+    try await pollUntil(
+      timeout: .seconds(10),
+      description: "an API request logs an ACCESS: line; the webserver log or debug.api is wrong, not the probe"
+    ) {
+      try await accessLineCount() > before
+    }
+
+    // The probe stops at the handshake, so it adds no line after the control.
+    let baseline = try await accessLineCount()
+    let fingerprint = try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    #expect(fingerprint != nil)
+
+    try await Task.sleep(for: .seconds(2))
+
+    #expect(try await accessLineCount() == baseline)
+  }
+
+  @Test("v6 HTTPS probe records the fingerprint on every call")
+  func v6HTTPSProbeRecordsFingerprintOnEveryCall() async throws {
+    let baseURL = try IntegrationEnvironment.v6HTTPSURL()
+    let first = try #require(
+      try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+    )
+
+    for _ in 1..<20 {
+      let fingerprint = try #require(
+        try await ConcreteCertificateProbe().untrustedCertificateSHA256(for: baseURL)
+      )
+      #expect(fingerprint == first)
+    }
+  }
+
   @Test("v6 HTTPS rejects a wrong pin")
   func v6HTTPSRejectsWrongPin() async throws {
     try await expectTLSRejection(
@@ -233,5 +284,16 @@ struct PiholeTLSTests {
     } catch {
       Issue.record("expected a URLError, got \(error)")
     }
+  }
+
+  /// Counts the TLS lane's per-request `ACCESS:` lines (`FTLCONF_debug_api`).
+  private func accessLineCount() async throws -> Int {
+    let output = try await ContainerCLI().run(
+      .v6TLS,
+      "sh",
+      "-c",
+      "grep -c 'ACCESS:' /var/log/pihole/webserver.log || true"
+    )
+    return try #require(Int(output.trimmingCharacters(in: .whitespacesAndNewlines)))
   }
 }
