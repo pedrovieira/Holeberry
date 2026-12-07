@@ -69,7 +69,7 @@ struct ConnectionListView: View {
   private func handleCertificateAction(for server: ServerConfig) {
     switch CertificateIssue(config: server, state: statusPoller.connectionStates[server.id]) {
     case .insecureRedirect:
-      if let httpsURL = ServerConfig.httpsURL(for: server.url) {
+      if let httpsURL = ServerURLUtils.httpsURL(for: server.url) {
         sheetMode = .edit(server, prefillURL: httpsURL)
       } else {
         sheetMode = .edit(server)

@@ -201,30 +201,27 @@ public final class ServerStatusPoller: ObservableObject {
     case .failure(let error):
       switch ServerCheckFailure.classify(error) {
       case .auth(let reason):
-        let state = ServerConnectionState.authError(reason: reason)
-        connectionStates[id] = state
-        connectionStatuses[id] = .disconnected
-        blockingStatuses.removeValue(forKey: id)
-        return state
+        return recordFailedCheck(.authError(reason: reason), for: id)
       case .unreachable:
-        let state = ServerConnectionState.unreachable(lastSeen: lastSuccessfulCheck[id])
-        connectionStates[id] = state
-        connectionStatuses[id] = .disconnected
-        blockingStatuses.removeValue(forKey: id)
-        return state
+        return recordFailedCheck(.unreachable(lastSeen: lastSuccessfulCheck[id]), for: id)
       case .certificateRejected:
         // TLS failed before authentication, so this replaces an authError.
-        let state = ServerConnectionState.certificateRejected(lastSeen: lastSuccessfulCheck[id])
-        connectionStates[id] = state
-        connectionStatuses[id] = .disconnected
-        blockingStatuses.removeValue(forKey: id)
-        return state
+        return recordFailedCheck(.certificateRejected(lastSeen: lastSuccessfulCheck[id]), for: id)
       case .unsupported:
         // The server responded, it just can't do the requested operation —
         // not an auth or connectivity failure, so leave the row as-is.
         return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
       }
     }
+  }
+
+  /// Applies a failed check to the menu state: flips the row state, marks the
+  /// connection disconnected, and drops the blocking status. Returns `state`.
+  private func recordFailedCheck(_ state: ServerConnectionState, for id: UUID) -> ServerConnectionState {
+    connectionStates[id] = state
+    connectionStatuses[id] = .disconnected
+    blockingStatuses.removeValue(forKey: id)
+    return state
   }
 
   // MARK: - Polling Implementation

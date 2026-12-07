@@ -462,7 +462,7 @@ struct ConnectionSheet: View {
     }
 
     guard case .edit(let server, _) = mode else { return }
-    if ServerConfig.editChangesURL(serverURL, current: server.url) {
+    if ServerURLUtils.editChangesURL(serverURL, current: server.url) {
       await submitEditWithProbe(server: server, label: trimmedLabel, serverURL: serverURL)
     } else {
       await performEdit(server: server, label: trimmedLabel, url: serverURL, trust: nil)
@@ -622,22 +622,6 @@ struct ConnectionSheet: View {
       triggerShake()
       isCreating = false
     }
-  }
-}
-
-// MARK: - Trust prompt copy
-
-extension ServerTrust {
-  /// The first-trust prompt shared by the connection sheet and the connection list.
-  static func firstTrustPromptMessage(fingerprint: String) -> String {
-    String(
-      localized: """
-        This server uses a self-signed certificate. Check that this SHA-256 fingerprint \
-        matches the certificate on your Pi-hole:
-
-        \(ServerTrust.formattedFingerprint(fingerprint))
-        """
-    )
   }
 }
 

@@ -125,37 +125,25 @@ struct ConnectionCardView: View {
   private var subtitleView: some View {
     switch state {
     case .authError(let reason):
-      HStack(spacing: 4) {
-        Image(systemName: "lock.fill")
-          .font(.system(size: 13))
-          .foregroundColor(.red.opacity(0.85))
-        Text(reason.subtitleText)
-          .font(.system(size: 12))
-          .foregroundColor(.red.opacity(0.85))
-          .lineLimit(2)
-          .offset(y: 1)
-      }
+      subtitleRow(
+        systemImage: "lock.fill",
+        text: reason.subtitleText,
+        color: .red.opacity(0.85),
+        textOffset: 1
+      )
     case .certificateRejected:
-      HStack(spacing: 4) {
-        Image(systemName: "lock.trianglebadge.exclamationmark")
-          .font(.system(size: 13))
-          .foregroundColor(.red.opacity(0.85))
-        Text(certificateIssue?.cardSubtitle ?? String(localized: "Certificate not trusted"))
-          .font(.system(size: 12))
-          .foregroundColor(.red.opacity(0.85))
-          .lineLimit(2)
-          .offset(y: 1)
-      }
+      subtitleRow(
+        systemImage: "lock.trianglebadge.exclamationmark",
+        text: certificateIssue?.cardSubtitle ?? String(localized: "Certificate not trusted"),
+        color: .red.opacity(0.85),
+        textOffset: 1
+      )
     case .unreachable(let lastSeen):
-      HStack(spacing: 4) {
-        Image(systemName: "wifi.slash")
-          .font(.system(size: 13))
-          .foregroundColor(.secondary)
-        Text(unreachableSubtitle(lastSeen: lastSeen))
-          .font(.system(size: 12))
-          .foregroundColor(.secondary)
-          .lineLimit(2)
-      }
+      subtitleRow(
+        systemImage: "wifi.slash",
+        text: unreachableSubtitle(lastSeen: lastSeen),
+        color: .secondary
+      )
     default:
       Button {
         if let url = URL(string: config.url + "/admin") {
@@ -173,6 +161,25 @@ struct ConnectionCardView: View {
       }
       .buttonStyle(PlainButtonStyle())
       .help("Open in browser")
+    }
+  }
+
+  /// One subtitle row: status icon plus issue text, sharing the error styling.
+  private func subtitleRow(
+    systemImage: String,
+    text: String,
+    color: Color,
+    textOffset: CGFloat = 0
+  ) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: systemImage)
+        .font(.system(size: 13))
+        .foregroundColor(color)
+      Text(text)
+        .font(.system(size: 12))
+        .foregroundColor(color)
+        .lineLimit(2)
+        .offset(y: textOffset)
     }
   }
 
@@ -240,46 +247,6 @@ struct ConnectionCardView: View {
 
   private func accessibilityFixButtonLabel(title: String) -> String {
     "\(title) \(config.label ?? hostname)"
-  }
-}
-
-// MARK: - Certificate issue copy
-
-extension CertificateIssue {
-  /// The Settings row subtitle.
-  var cardSubtitle: String {
-    switch self {
-    case .certificateChanged:
-      return String(localized: "Certificate changed")
-    case .certificateUntrusted:
-      return String(localized: "Certificate not trusted")
-    case .insecureRedirect:
-      return String(localized: "Redirects to HTTPS with an untrusted certificate")
-    }
-  }
-
-  /// The Settings row's fix button.
-  var cardActionTitle: String {
-    switch self {
-    case .certificateChanged:
-      return String(localized: "Trust New Certificate…")
-    case .certificateUntrusted:
-      return String(localized: "Trust Certificate…")
-    case .insecureRedirect:
-      return String(localized: "Use HTTPS…")
-    }
-  }
-
-  /// The menu bar recovery item; it only opens Settings.
-  var menuBarActionTitle: String {
-    switch self {
-    case .certificateChanged:
-      return String(localized: "Certificate Changed — Open Settings…")
-    case .certificateUntrusted:
-      return String(localized: "Certificate Not Trusted — Open Settings…")
-    case .insecureRedirect:
-      return String(localized: "Use HTTPS — Open Settings…")
-    }
   }
 }
 
