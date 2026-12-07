@@ -56,10 +56,4 @@ struct ServerConnectionStateTests {
     let date = Date(timeIntervalSince1970: 1_000)
     #expect(ServerConnectionState.unreachable(lastSeen: date) == .unreachable(lastSeen: date))
   }
-
-  @Test("certificateRejected carries lastSeen")
-  func certificateRejectedCarriesLastSeen() {
-    let date = Date(timeIntervalSince1970: 1_000)
-    #expect(ServerConnectionState.certificateRejected(lastSeen: date) == .certificateRejected(lastSeen: date))
-  }
 }

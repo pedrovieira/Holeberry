@@ -319,12 +319,12 @@ public final class ServerStatusPoller: ObservableObject {
         blockingStatuses[id] = status
       case .failure(let error):
         // First failure flips the row immediately with its classification.
-        // Keep the stronger signal: never downgrade a confirmed authError to
-        // unreachable over transient network failures — the re-auth affordance
-        // must not silently disappear. A success resets the row.
-        if case .authError = connectionStates[id],
-          ServerCheckFailure.classify(error) == .unreachable
-        {
+        // Keep the stronger signal: never downgrade a confirmed authError or
+        // certificateRejected row to unreachable over transient network
+        // failures — the re-auth or trust affordance must not silently
+        // disappear. A success resets the row.
+        let keepsStrongerSignal = connectionStates[id]?.isActionable == true
+        if keepsStrongerSignal, ServerCheckFailure.classify(error) == .unreachable {
           continue
         }
         switch ServerCheckFailure.classify(error) {

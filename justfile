@@ -42,11 +42,9 @@ integration-up lane="all":
       exit 1
     fi
 
-    # The TLS lane reads one active PEM from a host directory. Generate the
-    # replaceable certificates once (never committed) and always start from
-    # cert-a, because the rotation test may leave cert-b active after a crash.
+    # The TLS lane reads one active PEM from a host directory. The
+    # certificates are generated when the v6 lane starts.
     tls_dir="$PWD/{{ integration }}/Containers/tls"
-    mkdir -p "$tls_dir"
 
     generate_tls_certificate() {
       local name="$1"
@@ -59,14 +57,11 @@ integration-up lane="all":
       openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
         -keyout "$key" -out "$certificate" \
         -days 3650 -nodes -subj "/CN=pi.hole" \
-        -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
+        -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" || return 1
       # Pi-hole v6 expects the certificate and its private key in one PEM file.
-      cat "$certificate" "$key" >"$pem"
+      cat "$certificate" "$key" >"$pem" || return 1
       rm -f "$certificate" "$key"
     }
-
-    generate_tls_certificate cert-a
-    generate_tls_certificate cert-b
 
     wait_for_http() {
       local base="$1"
@@ -121,6 +116,9 @@ integration-up lane="all":
           # FTL reads tls.pem only at startup. Always start from cert-a and
           # restart the TLS container, because a crashed rotation test can
           # leave cert-b loaded in a running container.
+          mkdir -p "$tls_dir" || return 1
+          generate_tls_certificate cert-a || return 1
+          generate_tls_certificate cert-b || return 1
           cp "$tls_dir/cert-a.pem" "$tls_dir/tls.pem" || return 1
           {{ compose }} up -d $(lane_services v6) || return 1
           {{ compose }} restart pihole-v6-tls || return 1

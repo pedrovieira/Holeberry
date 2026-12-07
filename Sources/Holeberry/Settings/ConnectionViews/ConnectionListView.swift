@@ -124,7 +124,14 @@ struct ConnectionListView: View {
 
   private func applyCertificateTrust(_ trust: ServerTrust, for server: ServerConfig) async {
     certificateAlert = nil
-    guard serverLifecycle.replaceTrust(trust, for: server.id, expectedURL: server.url) else {
+    guard
+      serverLifecycle.replaceTrust(
+        trust,
+        for: server.id,
+        expectedURL: server.url,
+        expectedTrust: server.trust
+      )
+    else {
       certificateAlert = .error(String(localized: "Could not save the certificate. Try again."))
       return
     }

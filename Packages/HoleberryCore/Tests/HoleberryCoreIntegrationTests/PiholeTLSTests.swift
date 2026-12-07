@@ -133,7 +133,7 @@ struct PiholeTLSTests {
     #expect(fingerprintA != fingerprintB, "the two generated certificates must differ")
 
     do {
-      try await withIntegrationLifecycle { lifecycle, registry, _, _ in
+      try await withIntegrationLifecycle { lifecycle, registry, keychain, defaults in
         try await lifecycle.addServer(
           label: "v6 https rotation",
           url: baseURL.absoluteString,
@@ -143,33 +143,34 @@ struct PiholeTLSTests {
         let server = try #require(registry.servers.first)
         #expect(server.trust == .pinned(sha256: fingerprintA))
 
-        // A read through the saved pin succeeds while cert-a is served.
-        let beforeRotation = try await lifecycle.verifyCredential(
-          id: server.id,
-          credential: IntegrationEnvironment.v6Password
+        // Reads go through the installed handle, so a stale client (old pin)
+        // fails here even when the saved configuration looks right.
+        let serverOperator = ServerOperator(
+          registry: registry,
+          connections: ConcreteConnectionStore(serversSuite: defaults, keychain: keychain)
         )
-        #expect(beforeRotation == false)
+
+        // A read through the installed connection succeeds while cert-a is served.
+        let beforeRotation = try #require(await serverOperator.checkServer(id: server.id))
+        guard case .success(let status) = beforeRotation else {
+          Issue.record("expected a successful read before rotation, got \(beforeRotation)")
+          return
+        }
+        #expect(status == .enabled)
 
         try await IntegrationEnvironment.activateTLSCertificate(
           named: "cert-b.pem",
           expectedFingerprint: fingerprintB
         )
 
-        // The saved pin still describes cert-a, so the next read is rejected.
-        var rejection: ServerError?
-        do {
-          _ = try await lifecycle.verifyCredential(
-            id: server.id,
-            credential: IntegrationEnvironment.v6Password
-          )
+        // The installed client is still pinned to cert-a, so the next read is rejected.
+        let rotated = try #require(await serverOperator.checkServer(id: server.id))
+        guard case .failure(let rejection) = rotated else {
           Issue.record("a rotated certificate must fail a read pinned to the old one")
-        } catch {
-          rejection = error as? ServerError
+          return
         }
         #expect(rejection == .tlsUntrusted)
-        if let rejection {
-          #expect(ServerCheckFailure.classify(rejection) == .certificateRejected)
-        }
+        #expect(ServerCheckFailure.classify(rejection) == .certificateRejected)
 
         let probed = try await lifecycle.checkCertificate(url: baseURL.absoluteString)
         #expect(probed == .pinned(sha256: fingerprintB))
@@ -178,15 +179,18 @@ struct PiholeTLSTests {
           lifecycle.replaceTrust(
             .pinned(sha256: fingerprintB),
             for: server.id,
-            expectedURL: server.url
+            expectedURL: server.url,
+            expectedTrust: .pinned(sha256: fingerprintA)
           )
         )
 
-        let afterRepin = try await lifecycle.verifyCredential(
-          id: server.id,
-          credential: IntegrationEnvironment.v6Password
-        )
-        #expect(afterRepin == false)
+        // replaceTrust must swap the installed client, not only the saved config.
+        let afterRepin = try #require(await serverOperator.checkServer(id: server.id))
+        guard case .success(let rePinnedStatus) = afterRepin else {
+          Issue.record("expected a successful read after replaceTrust, got \(afterRepin)")
+          return
+        }
+        #expect(rePinnedStatus == .enabled)
       }
     } catch {
       let operationError = error

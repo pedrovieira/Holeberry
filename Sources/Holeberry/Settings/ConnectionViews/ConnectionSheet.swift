@@ -304,7 +304,7 @@ struct ConnectionSheet: View {
       presenting: pendingConfirmation
     ) { pending in
       Button("Trust") {
-        Task { await confirm(pending) }
+        submitTask = Task { await confirm(pending) }
       }
       Button("Cancel", role: .cancel) {
         pendingConfirmation = nil
@@ -511,7 +511,13 @@ struct ConnectionSheet: View {
       triggerShake()
       isCreating = false
     } catch ServerError.tlsUntrusted {
-      createError = "The server certificate changed while adding. Try again."
+      if ServerConfig.validatedURL(url)?.scheme?.lowercased() == "http" {
+        createError =
+          "This server redirects to HTTPS, and macOS does not trust its certificate. "
+          + "Use the server's https:// address instead."
+      } else {
+        createError = "The server certificate changed while adding. Try again."
+      }
       triggerShake()
       isCreating = false
     } catch ServerError.totpRequired {

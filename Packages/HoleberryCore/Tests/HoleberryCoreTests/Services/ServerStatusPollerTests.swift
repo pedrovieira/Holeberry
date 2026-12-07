@@ -99,13 +99,15 @@ struct ServerStatusPollerTests {
   }
 
   @Test("a rejected certificate flips the row to certificateRejected")
-  func certificateRejectionFlipsRow() async {
+  func certificateRejectionFlipsRow() async throws {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
     serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     let poller = makePoller()
     poller.startPolling()
+    let beforeSuccess = Date()
     await scheduler.fireTick()
+    let afterSuccess = Date()
 
     serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
     await scheduler.fireTick()
@@ -114,7 +116,8 @@ struct ServerStatusPollerTests {
       Issue.record("expected certificateRejected after a TLS failure")
       return
     }
-    #expect(lastSeen != nil)
+    let seen = try #require(lastSeen)
+    #expect(seen >= beforeSuccess && seen <= afterSuccess, "lastSeen is the last successful check time")
     #expect(poller.connectionStatuses[id] == .disconnected)
     #expect(poller.blockingStatuses[id] == nil)
   }
@@ -257,6 +260,38 @@ struct ServerStatusPollerTests {
     await scheduler.fireTick()
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
     #expect(poller.connectionStatuses[id] == .disconnected)
+  }
+
+  @Test("certificateRejected is not downgraded by later unreachable failures")
+  func certificateRejectionNotDowngradedByUnreachable() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected first")
+      return
+    }
+
+    // A plain network failure must NOT flip the row; the trust affordance stays.
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    await scheduler.fireTick()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("a network blip must not downgrade certificateRejected")
+      return
+    }
+    #expect(poller.connectionStatuses[id] == .disconnected)
+
+    // A success is authoritative and resets the row.
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .healthy)
   }
 
   @Test("unreachable upgrades to authError once authentication fails")

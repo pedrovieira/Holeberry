@@ -11,6 +11,8 @@ public protocol ServerLifecycleManaging {
   /// certificate, and `.pinned(sha256:)` when the system rejected it.
   func checkCertificate(url: String) async throws -> ServerTrust?
 
+  /// Applies an edit. A changed HTTPS URL needs a confirmed `trust` (from
+  /// `checkCertificate`) or the update returns false and changes nothing.
   @discardableResult
   // swiftlint:disable:next function_parameter_count
   func updateServer(
@@ -25,7 +27,16 @@ public protocol ServerLifecycleManaging {
 
   @discardableResult func deleteServer(id: UUID) -> Bool
   /// Overwrites a saved trust decision; callers must have the user's confirmation.
-  @discardableResult func replaceTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool
+  ///
+  /// `expectedURL` and `expectedTrust` are the values the user saw when they
+  /// confirmed; a mismatch fails without saving.
+  @discardableResult
+  func replaceTrust(
+    _ trust: ServerTrust,
+    for id: UUID,
+    expectedURL: String,
+    expectedTrust: ServerTrust?
+  ) -> Bool
   func verifyCredential(id: UUID, credential: String) async throws -> Bool
   func hasStoredCredential(id: UUID) -> Bool
   func closeAll() async
@@ -38,6 +49,9 @@ extension ServerLifecycleManaging {
   }
 
   /// Updates a server without changing its detected version or trust decision.
+  ///
+  /// A changed HTTPS URL needs a confirmed `trust` (from `checkCertificate`);
+  /// without one the update returns false and changes nothing.
   @discardableResult
   public func updateServer(
     id: UUID,
