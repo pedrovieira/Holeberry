@@ -387,6 +387,45 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[id] == nil)
   }
 
+  @Test("refreshServer keeps a stronger diagnosis on a network failure")
+  func refreshServerKeepsStrongerDiagnosisOnNetworkFailure() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected before the refresh")
+      return
+    }
+
+    serverOperator.checkServerStub = [id: .failure(.network("blip"))]
+    var result = await poller.refreshServer(id: id)
+    guard case .certificateRejected = result else {
+      Issue.record("a network failure must not downgrade certificateRejected, got \(result)")
+      return
+    }
+    #expect(poller.connectionStates[id] == result)
+    #expect(poller.connectionStatuses[id] == .disconnected)
+
+    // An authError is equally stronger than a plain connectivity failure.
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+
+    result = await poller.refreshServer(id: id)
+    #expect(result == .authError(reason: .passwordMayHaveChanged))
+    #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+
+    // A success stays authoritative and resets the row.
+    serverOperator.checkServerStub = [id: .success(.enabled)]
+    result = await poller.refreshServer(id: id)
+    #expect(result == .healthy)
+    #expect(poller.connectionStates[id] == .healthy)
+    #expect(poller.connectionStatuses[id] == .connected)
+  }
+
   @Test("refreshServer is visible in checkingServerIDs while in flight")
   func refreshServerShowsInCheckingServerIDs() async {
     let id = UUID()
@@ -846,6 +885,68 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[idB] == nil)
     #expect(poller.querySummaries[idB] == nil)
     #expect(poller.servers.count == 1)
+  }
+
+  @Test("a connection change clears the previous diagnosis")
+  func connectionChangeClearsPreviousDiagnosis() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected before the connection change")
+      return
+    }
+
+    // Hold the sink-triggered poll so the cleared state is observable.
+    var release: CheckedContinuation<Void, Never>?
+    serverOperator.getBlockingStatusGate = {
+      #expect(poller.connectionStates[id] == nil, "publishing the new connection clears its diagnosis")
+      await withCheckedContinuation { release = $0 }
+    }
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "https://b.local", version: .v6)]
+
+    await waitUntil { serverOperator.getBlockingStatusCallCount >= 2 }
+    #expect(poller.connectionStates[id] == nil)
+    #expect(poller.connectionStatuses[id] == nil)
+    #expect(poller.blockingStatuses[id] == nil)
+    #expect(poller.servers.first?.url == "https://b.local")
+
+    release?.resume()
+    await waitUntil { poller.connectionStates[id] != nil }
+    guard case .unreachable? = poller.connectionStates[id] else {
+      Issue.record("the new connection must start from the network failure, not the old diagnosis")
+      return
+    }
+  }
+
+  @Test("a label-only change keeps the diagnosis")
+  func labelOnlyChangeKeepsDiagnosis() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected before the label change")
+      return
+    }
+
+    serverOperator.servers = [
+      ServerConfig(id: id, label: "Renamed", url: "https://a.local", version: .v6)
+    ]
+    await settle()
+
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("a label-only change must keep the diagnosis")
+      return
+    }
+    #expect(poller.connectionStatuses[id] == .disconnected)
+    #expect(poller.servers.first?.label == "Renamed")
   }
 
   // MARK: - Recent Blocked Refresh

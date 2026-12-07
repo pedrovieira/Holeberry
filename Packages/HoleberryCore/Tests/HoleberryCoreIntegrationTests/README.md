@@ -26,7 +26,7 @@ no password. Do not reuse their volumes for a real Pi-hole.
 just
 
 # Start all five Pi-hole containers, generate the TLS certificates, wait for
-# HTTP, and build gravity from the local fixture
+# HTTP (and HTTPS on the v6 lane), and build gravity from the local fixture
 just integration-up
 
 # Start one lane only (v5, v5-legacy, v6 or v6-open); v6 also starts pihole-v6-tls

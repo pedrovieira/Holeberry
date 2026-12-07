@@ -511,7 +511,7 @@ struct ConnectionSheet: View {
       triggerShake()
       isCreating = false
     } catch ServerError.tlsUntrusted {
-      if ServerConfig.validatedURL(url)?.scheme?.lowercased() == "http" {
+      if ServerConfig.validatedURL(ServerConfig.normalizedURL(url))?.scheme?.lowercased() == "http" {
         createError =
           "This server redirects to HTTPS, and macOS does not trust its certificate. "
           + "Use the server's https:// address instead."

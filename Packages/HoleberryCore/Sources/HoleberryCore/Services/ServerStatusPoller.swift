@@ -98,13 +98,13 @@ public final class ServerStatusPoller: ObservableObject {
         let structuralChange =
           !newServers.elementsEqual(self.servers) { $0.hasSameConnection(as: $1) }
 
-        let newIDs = Set(newServers.map(\.id))
-        self.connectionStatuses = self.connectionStatuses.filter { newIDs.contains($0.key) }
-        self.blockingStatuses = self.blockingStatuses.filter { newIDs.contains($0.key) }
-        self.querySummaries = self.querySummaries.filter { newIDs.contains($0.key) }
-        self.connectionStates = self.connectionStates.filter { newIDs.contains($0.key) }
-        self.lastSuccessfulCheck = self.lastSuccessfulCheck.filter { newIDs.contains($0.key) }
-        self.gravityUpdater.prune(keeping: newIDs)
+        let keptIDs = Self.retainedIDs(of: newServers, replacing: self.servers)
+        self.connectionStatuses = self.connectionStatuses.filter { keptIDs.contains($0.key) }
+        self.blockingStatuses = self.blockingStatuses.filter { keptIDs.contains($0.key) }
+        self.querySummaries = self.querySummaries.filter { keptIDs.contains($0.key) }
+        self.connectionStates = self.connectionStates.filter { keptIDs.contains($0.key) }
+        self.lastSuccessfulCheck = self.lastSuccessfulCheck.filter { keptIDs.contains($0.key) }
+        self.gravityUpdater.prune(keeping: keptIDs)
         self.servers = newServers
         guard structuralChange, !self.isPolling else { return }
         Task { await self.performPoll() }
@@ -203,6 +203,8 @@ public final class ServerStatusPoller: ObservableObject {
       case .auth(let reason):
         return recordFailedCheck(.authError(reason: reason), for: id)
       case .unreachable:
+        // A network blip must not erase a stronger, actionable diagnosis.
+        if let current = connectionStates[id], current.isActionable { return current }
         return recordFailedCheck(.unreachable(lastSeen: lastSuccessfulCheck[id]), for: id)
       case .certificateRejected:
         // TLS failed before authentication, so this replaces an authError.

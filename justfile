@@ -75,6 +75,19 @@ integration-up lane="all":
       return 1
     }
 
+    wait_for_https() {
+      local base="$1"
+      for _ in $(seq 1 180); do
+        # The generated certificate is self-signed; -k skips verification.
+        if curl -sk --connect-timeout 2 --max-time 5 -o /dev/null "$base/api/info/login"; then
+          return 0
+        fi
+        sleep 1
+      done
+      echo "Pi-hole did not answer over HTTPS at $base" >&2
+      return 1
+    }
+
     seed_v5_gravity() {
       local service="$1"
       # Replace the default blocklists with the local fixture.
@@ -175,6 +188,11 @@ integration-up lane="all":
           break
         fi
       done
+      # The v6 lane's TLS container must also answer before the TLS tests run.
+      if [[ "$lane_started" == true && "$current_lane" == "v6" ]] \
+        && ! wait_for_https "https://127.0.0.1:18444"; then
+        lane_started=false
+      fi
       if [[ "$lane_started" != true ]]; then
         echo "Lane $current_lane failed at wait" >&2
         failed+=("$current_lane")
