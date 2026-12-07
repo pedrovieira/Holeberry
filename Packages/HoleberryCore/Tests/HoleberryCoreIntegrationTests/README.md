@@ -143,10 +143,11 @@ containers; no DNS port is published.
 `pihole-v6-tls` is the only lane that serves a certificate the tests can replace.
 `just integration-up` generates `Containers/tls/cert-a.pem` and `cert-b.pem` when
 they are missing, each an EC P-256 self-signed certificate plus its private key,
-valid for 10 years, with CN `pi.hole` and SAN `IP:127.0.0.1,DNS:localhost`. It
-always copies `cert-a.pem` to the active `tls.pem`. FTL reads that file through
-`FTLCONF_webserver_tls_cert=/etc/pihole-tls/tls.pem`. The directory is
-git-ignored, so no private key is committed.
+valid for 10 years, with CN `pi.hole` and SAN `IP:127.0.0.1,DNS:localhost`. When
+the `v6` lane starts, it copies `cert-a.pem` to the active `tls.pem` and restarts
+`pihole-v6-tls`, so another lane never touches that container. FTL reads that
+file through `FTLCONF_webserver_tls_cert=/etc/pihole-tls/tls.pem`. The directory
+is git-ignored, so no private key is committed.
 
 The rotation scenario copies `cert-b.pem` over `tls.pem`, restarts
 `pihole-v6-tls` through Docker Compose, and polls the certificate probe for up to
