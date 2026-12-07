@@ -40,7 +40,7 @@ public final class ServerStatusPoller: ObservableObject {
   /// Owns the countdown pill (start/cancel on blocking changes) so every
   /// caller — menu actions and shortcuts — behaves identically. The status
   /// fetch also re-syncs it from the server's remaining time when idle.
-  private let timerManager: TimerManager
+  let timerManager: TimerManager
   private let scheduler: any PollScheduler
   private let pollingInterval: TimeInterval
   private let sleep: (TimeInterval) async throws -> Void
@@ -54,6 +54,9 @@ public final class ServerStatusPoller: ObservableObject {
   private var blockingChangeGeneration = 0
   private var cancellables = Set<AnyCancellable>()
   private var isPolling = false
+  /// Set when a structural server change arrives mid-poll; consumed by one
+  /// extra poll so the new connection is described promptly.
+  private var pendingRepoll = false
 
   /// How long the timer-end re-check keeps polling after the countdown ends
   /// before falling back to the scheduled poll cadence.
@@ -106,8 +109,12 @@ public final class ServerStatusPoller: ObservableObject {
         self.lastSuccessfulCheck = self.lastSuccessfulCheck.filter { keptIDs.contains($0.key) }
         self.gravityUpdater.prune(keeping: keptIDs)
         self.servers = newServers
-        guard structuralChange, !self.isPolling else { return }
-        Task { await self.performPoll() }
+        guard structuralChange else { return }
+        if self.isPolling {
+          self.pendingRepoll = true
+        } else {
+          Task { await self.performPoll() }
+        }
       }
       .store(in: &cancellables)
   }
@@ -187,7 +194,13 @@ public final class ServerStatusPoller: ObservableObject {
     checkingServerIDs.insert(id)
     defer { checkingServerIDs.remove(id) }
 
+    let connectionSnapshot = servers
     guard let result = await serverOperator.checkServer(id: id) else {
+      return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
+    }
+    // The connection changed while the check was in flight. The sink already
+    // cleared this id's state, so the old result must not be written back.
+    guard Self.unchangedIDs(from: connectionSnapshot, current: servers).contains(id) else {
       return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
     }
 
@@ -231,7 +244,14 @@ public final class ServerStatusPoller: ObservableObject {
   private func performPoll() async {
     guard !isPolling else { return }
     isPolling = true
-    defer { isPolling = false }
+    await pollOnce()
+    isPolling = false
+    guard pendingRepoll else { return }
+    pendingRepoll = false
+    await performPoll()
+  }
+
+  private func pollOnce() async {
     guard !servers.isEmpty else {
       connectionStatuses = [:]
       blockingStatuses = [:]
@@ -246,9 +266,12 @@ public final class ServerStatusPoller: ObservableObject {
     logger.debug("Polling all servers...")
     await fetchBlockingStatuses()
 
-    // Get query summaries from all servers in parallel
+    // Get query summaries from all servers in parallel. Same staleness rule as
+    // the blocking fetch: a changed connection's old summary must not reappear.
+    let summarySnapshot = servers
     let summaryResults = await serverOperator.getQuerySummary(scope: .all)
-    for (id, result) in summaryResults {
+    let unchangedSummaryIDs = Self.unchangedIDs(from: summarySnapshot, current: servers)
+    for (id, result) in summaryResults where unchangedSummaryIDs.contains(id) {
       if case .success(let summary) = result {
         querySummaries[id] = summary
       } else {
@@ -291,17 +314,13 @@ public final class ServerStatusPoller: ObservableObject {
     }
   }
 
-  private func hasDisabledServers() -> Bool {
-    blockingStatuses.values.contains { status in
-      if case .disabled = status { return true }
-      return false
-    }
-  }
-
   /// Fetches blocking status for all servers, firing `onBlockingRestoredAutomatically`
   /// on a poll-observed disabled→enabled transition.
   private func fetchBlockingStatuses() async {
     let generation = blockingChangeGeneration
+    // Results for a server whose connection changes mid-fetch describe the old
+    // connection; the sink already cleared that id's state.
+    let connectionSnapshot = servers
     // Snapshot pre-poll state to detect servers that re-enabled on their own.
     let previouslyDisabledIDs = Set(
       blockingStatuses.compactMap { id, status in
@@ -313,7 +332,8 @@ public final class ServerStatusPoller: ObservableObject {
     // and applying the stale results could misreport a manual re-enable as an
     // automatic one.
     guard generation == blockingChangeGeneration else { return }
-    for (id, result) in blockingResults {
+    let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: servers)
+    for (id, result) in blockingResults where unchangedIDs.contains(id) {
       switch result {
       case .success(let status):
         lastSuccessfulCheck[id] = Date()
@@ -359,40 +379,6 @@ public final class ServerStatusPoller: ObservableObject {
       case .authError, .unreachable, .certificateRejected:
         connectionStatuses[id] = .disconnected
       }
-    }
-  }
-
-  /// Keeps the countdown pill and the timer-end re-check tracking the server's
-  /// actual timer: when no local countdown is running but a server reports a
-  /// time-boxed disable, run the countdown from its remaining time. Covers
-  /// disables initiated outside the app, relaunches mid-unblock, and server
-  /// timer resets.
-  private func syncCountdownWithServerRemaining() {
-    guard !timerManager.isRunning else { return }
-    var remaining: TimeInterval = 0
-    for status in blockingStatuses.values {
-      if case .disabled(let seconds) = status, let seconds {
-        remaining = max(remaining, seconds)
-      }
-    }
-    guard remaining > 5 else { return }
-    timerManager.start(duration: remaining)
-  }
-
-  /// Fires `onBlockingRestoredAutomatically` once the last disabled server re-enables
-  /// via poll. Manual re-enables never reach this path.
-  private func notifyIfAutoReenabled(previousDisabledIDs: Set<UUID>) {
-    guard !previousDisabledIDs.isEmpty else { return }
-    let autoReenabled = previousDisabledIDs.filter { blockingStatuses[$0] == .enabled }
-    let anyStillDisabled = blockingStatuses.values.contains { status in
-      if case .disabled = status { return true }
-      return false
-    }
-    if !autoReenabled.isEmpty, !anyStillDisabled {
-      onBlockingRestoredAutomatically?(autoReenabled)
-      // The unblock has ended — drop any re-armed countdown so the pill
-      // doesn't outlive the transition.
-      timerManager.cancel()
     }
   }
 }
