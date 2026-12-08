@@ -36,21 +36,3 @@ final class FakeBrowserUnblockNotifier: BrowserUnblockNotifying {
     log.append("notification:\(description)")
   }
 }
-
-@MainActor
-final class FakeAllowedSiteAlert: AllowedSiteAlertPresenting {
-  let log: FakeEventLog
-  var answer: Bool
-  private(set) var requestedDomains: [[String]] = []
-
-  init(log: FakeEventLog, answer: Bool = false) {
-    self.log = log
-    self.answer = answer
-  }
-
-  func confirmUnblockAnyway(domains: [String]) -> Bool {
-    requestedDomains.append(domains)
-    log.append("alert")
-    return answer
-  }
-}

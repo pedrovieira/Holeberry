@@ -232,6 +232,53 @@ struct PiholeV6DomainQueryHistoryTests {
     }
   }
 
+  @Test func laterDomainFailureKeepsEarlierDomainEvidence() async throws {
+    let session = MockURLSession()
+    try addPage(session, rows: [row()])
+    session.handlers.append { request in
+      (Data("failed".utf8), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+    }
+
+    let histories = try await service(session).getDomainQueryHistory(
+      domains: ["example.com", "www.example.com"], forClientIP: "192.168.1.50", interval: interval)
+
+    #expect(histories["example.com"]?.entries.map(\.domain) == ["example.com"])
+    #expect(histories["example.com"]?.isComplete == true)
+    #expect(histories["www.example.com"] == DomainQueryHistory(entries: [], isComplete: false))
+  }
+
+  @Test func everyDomainFailureRethrowsFirstError() async {
+    let session = MockURLSession()
+    session.handlers = [
+      { request in
+        (
+          Data("first".utf8),
+          HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+        )
+      },
+      { request in
+        (
+          Data("second".utf8),
+          HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+        )
+      }
+    ]
+    await #expect(throws: ServerError.server(503, "first")) {
+      try await service(session).getDomainQueryHistory(
+        domains: ["example.com", "www.example.com"], forClientIP: "192.168.1.50", interval: interval)
+    }
+  }
+
+  @Test func cancellationOnLaterDomainPropagates() async throws {
+    let session = MockURLSession()
+    try addPage(session, rows: [row()])
+    session.handlers.append { _ in throw URLError(.cancelled) }
+    await #expect(throws: CancellationError.self) {
+      try await service(session).getDomainQueryHistory(
+        domains: ["example.com", "www.example.com"], forClientIP: "192.168.1.50", interval: interval)
+    }
+  }
+
   @Test func authenticationFailurePreserved() async {
     let auth = MockAuthSessionProvider()
     auth.authorizedRequestStub = { _ in throw ServerError.unauthorized }

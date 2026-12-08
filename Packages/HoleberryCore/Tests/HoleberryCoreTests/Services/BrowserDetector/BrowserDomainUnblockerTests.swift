@@ -139,26 +139,120 @@ struct BrowserDomainUnblockerTests {
 
   @Test func existingSiblingCannotHideAllowedDiagnostic() async {
     let fixture = makeWorkflow()
-    for domain in ["example.com", "www.example.com"] {
-      for id in fixture.servers.servers.map(\.id) {
-        fixture.history.getDomainQueryHistoryStub[domain]?[id] = .success(history(.permitted, domain: domain))
-      }
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+        DomainQueryHistory(entries: [], isComplete: false))
+      fixture.unblocks.unblockHostnameStub[id] = .success(.alreadyPresent(enabled: true))
     }
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
     #expect(result.outcome == .notBlocked)
-    #expect(result.allowedDomains == ["example.com", "www.example.com"])
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(result.allowedDomains == ["example.com"])
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+    #expect(result.mutations["www.example.com"] != nil)
   }
 
   @Test func busySiblingCannotHideAllowedDiagnostic() async {
     let fixture = makeWorkflow()
     for id in fixture.servers.servers.map(\.id) {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+        DomainQueryHistory(entries: [], isComplete: false))
       fixture.unblocks.unblockHostnameStub[id] = .success(.inProgress)
     }
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+  }
+
+  @Test func quietPartnerOfAllowedHostnameIsSkipped() async {
+    let fixture = makeWorkflow()
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .notBlocked)
+    #expect(result.allowedDomains == ["example.com"])
+    #expect(result.quietSkippedDomains == ["www.example.com"])
+    #expect(result.mutations.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+  }
+
+  enum UnclearPartner: CaseIterable {
+    case inconclusive, failed
+  }
+
+  @Test(arguments: UnclearPartner.allCases)
+  func unclearPartnerOfAllowedHostnameIsWritten(partner: UnclearPartner) async {
+    let fixture = makeWorkflow()
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+      switch partner {
+      case .inconclusive:
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+          DomainQueryHistory(entries: [], isComplete: false))
+      case .failed:
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .failure(.network("offline"))
+      }
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains == ["example.com"])
+    #expect(result.quietSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+  }
+
+  @Test func ownedQuietPartnerIsWritten() async {
+    let fixture = makeWorkflow()
+    fixture.unblocks.ownedHostnames = ["www.example.com"]
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains == ["example.com"])
+    #expect(result.quietSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+  }
+
+  @Test func deniedHostnameOnAnotherServerPreventsPartnerSkip() async throws {
+    let fixture = makeWorkflow()
+    let first = try #require(fixture.servers.servers.first?.id)
+    let second = try #require(fixture.servers.servers.last?.id)
+    fixture.history.getDomainQueryHistoryStub["example.com"]?[first] = .success(history(.permitted))
+    fixture.history.getDomainQueryHistoryStub["example.com"]?[second] = .success(history(.ruleBlocked))
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains.isEmpty)
+    #expect(result.quietSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+  }
+
+  @Test(arguments: [DomainQueryHandling.ruleBlocked, .upstreamBlocked])
+  func allowAndDenyForOneHostnameIsWritten(denial: DomainQueryHandling) async throws {
+    let fixture = makeWorkflow()
+    let first = try #require(fixture.servers.servers.first?.id)
+    let second = try #require(fixture.servers.servers.last?.id)
+    fixture.history.getDomainQueryHistoryStub["192.168.1.1"]?[first] = .success(
+      history(.permitted, domain: "192.168.1.1"))
+    fixture.history.getDomainQueryHistoryStub["192.168.1.1"]?[second] = .success(
+      history(denial, domain: "192.168.1.1"))
+
+    let result = await fixture.workflow.unblock(domain: "192.168.1.1", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["192.168.1.1"])
+    #expect(result.mutations["192.168.1.1"] != nil)
   }
 
   enum OtherServerEvidence: CaseIterable {
@@ -225,6 +319,10 @@ struct BrowserDomainUnblockerTests {
     let first = try #require(fixture.servers.servers.first?.id)
     let second = try #require(fixture.servers.servers.last?.id)
     fixture.history.getDomainQueryHistoryStub["example.com"]?[first] = .success(history(.permitted))
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+        DomainQueryHistory(entries: [], isComplete: false))
+    }
     switch otherEvidence {
     case .noHistory:
       break

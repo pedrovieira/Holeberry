@@ -92,7 +92,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       addMissingLabels(to: &request)
       mutations[hostname] = await unblocks.unblockHostname(hostname, duration: duration)
     }
-    return request.result(outcome(allowedDomains: [], mutations: mutations), mutations: mutations)
+    return request.result(outcome(skippedDomains: [], mutations: mutations), mutations: mutations)
   }
 
   private func perform(_ initialRequest: Request) async -> BrowserDomainUnblockResult {
@@ -108,31 +108,59 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     }
     // Evidence from a server removed or repointed during the read cannot justify a skip.
     let currentServerURLs = Dictionary(uniqueKeysWithValues: servers.servers.map { ($0.id, $0.url) })
-    var mutations: Mutations = [:]
-    var allowedDomains: [String] = []
+    var allowedHosts: Set<String> = []
+    var deniedHosts: Set<String> = []
+    var quietHosts: Set<String> = []
     for domain in request.candidates {
-      guard !Task.isCancelled else { break }
       let handling = (checks[domain] ?? [:]).compactMap { id, result -> DomainQueryHandling? in
         guard currentServerURLs[id] == request.serverURLs[id] else { return nil }
         return try? result.get()
       }
       let allowed = handling.contains(.permitted)
       let denied = handling.contains(.ruleBlocked) || handling.contains(.upstreamBlocked)
-      // An owned record must be renewed or promoted even when ALLOW comes from that same entry.
-      let owned = ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
-      if allowed && !denied && !owned {
+      if allowed { allowedHosts.insert(domain) }
+      if denied { deniedHosts.insert(domain) }
+      // A silent hostname is only skipped when its partner is allowed; failures stay unclear.
+      if !allowed && !denied && handling.contains(.noHistory) { quietHosts.insert(domain) }
+    }
+    // An owned record must be renewed or promoted even when ALLOW comes from that same entry.
+    func owned(_ domain: String) -> Bool {
+      ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
+    }
+    func allowsSkip(_ domain: String) -> Bool {
+      allowedHosts.contains(domain) && !deniedHosts.contains(domain) && !owned(domain)
+    }
+
+    var mutations: Mutations = [:]
+    var allowedDomains: [String] = []
+    var quietSkippedDomains: [String] = []
+    for domain in request.candidates {
+      guard !Task.isCancelled else { break }
+      if allowsSkip(domain) {
         allowedDomains.append(domain)
+        continue
+      }
+      // Pi-hole logs exact names: a silent www partner of an allowed site is not blocked.
+      if quietHosts.contains(domain), !owned(domain),
+        let partner = request.candidates.first(where: { $0 != domain }),
+        allowsSkip(partner)
+      {
+        quietSkippedDomains.append(domain)
         continue
       }
       // Each write targets the current servers. Keep labels for any that joined since the read.
       addMissingLabels(to: &request)
       mutations[domain] = await unblocks.unblockHostname(domain, duration: request.duration)
     }
+    let skippedDomains = request.candidates.filter {
+      allowedDomains.contains($0) || quietSkippedDomains.contains($0)
+    }
     return request.result(
-      outcome(allowedDomains: allowedDomains, mutations: mutations),
+      outcome(skippedDomains: skippedDomains, mutations: mutations),
       checks: checks,
       mutations: mutations,
-      allowedDomains: allowedDomains)
+      allowedDomains: allowedDomains,
+      quietSkippedDomains: quietSkippedDomains)
   }
 
   private func evaluate(
@@ -157,7 +185,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     return checks
   }
 
-  private func outcome(allowedDomains: [String], mutations: Mutations) -> BrowserDomainUnblockOutcome {
+  private func outcome(skippedDomains: [String], mutations: Mutations) -> BrowserDomainUnblockOutcome {
     let writes = mutations.values.flatMap(\.values)
     let outcomes = writes.compactMap { try? $0.get() }
     if outcomes.contains(where: { [.added, .renewed, .promoted].contains($0) }) {
@@ -172,7 +200,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       return .unavailable
     }
     // Existing or busy sibling entries must not hide the ALLOW diagnostic.
-    if !allowedDomains.isEmpty { return .notBlocked }
+    if !skippedDomains.isEmpty { return .notBlocked }
     if outcomes.contains(.inProgress) {
       return .inProgress
     }
@@ -217,7 +245,8 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       _ outcome: BrowserDomainUnblockOutcome,
       checks: Checks = [:],
       mutations: Mutations = [:],
-      allowedDomains: [String] = []
+      allowedDomains: [String] = [],
+      quietSkippedDomains: [String] = []
     ) -> BrowserDomainUnblockResult {
       BrowserDomainUnblockResult(
         outcome: outcome,
@@ -228,6 +257,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
         checks: checks,
         mutations: mutations,
         allowedDomains: allowedDomains,
+        quietSkippedDomains: quietSkippedDomains,
         duration: duration)
     }
   }

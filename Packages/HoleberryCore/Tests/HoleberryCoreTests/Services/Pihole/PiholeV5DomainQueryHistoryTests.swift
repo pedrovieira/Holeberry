@@ -96,6 +96,22 @@ struct PiholeV5DomainQueryHistoryTests {
     #expect(history.entries.first?.status == String(status))
   }
 
+  @Test(arguments: [2, 3])
+  func permittedStatusWithoutReplyIsInconclusive(_ status: Int) async throws {
+    let history = try await readHistory(
+      service(session("{\"data\":[[1100,\"A\",\"example.com\",\"192.168.1.50\",\"\(status)\",\"0\"]]}")))
+    #expect(history.entries.first?.handling == .inconclusive)
+    #expect(history.entries.first?.reply == nil)
+  }
+
+  @Test(arguments: [2, 3])
+  func permittedStatusWithUnrecognizedReplyIsInconclusive(_ status: Int) async throws {
+    let history = try await readHistory(
+      service(session("{\"data\":[[1100,\"A\",\"example.com\",\"192.168.1.50\",\"\(status)\",\"0\",\"99\"]]}")))
+    #expect(history.entries.first?.handling == .inconclusive)
+    #expect(history.entries.first?.reply == "99")
+  }
+
   @Test(arguments: [
     "{}", "{\"FTLnotrunning\":true}", "{\"data\":[[\"bad date\",\"A\",\"example.com\",\"192.168.1.50\",1]]}",
     "{\"data\":[[1100,\"A\"]]}", "{\"data\":[[true,\"A\",\"example.com\",\"192.168.1.50\",1]]}"

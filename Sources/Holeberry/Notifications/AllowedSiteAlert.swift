@@ -2,14 +2,10 @@ import AppKit
 
 /// Asks whether to write an allowlist entry when Pi-hole recently allowed the site.
 @MainActor
-protocol AllowedSiteAlertPresenting {
-  func confirmUnblockAnyway(domains: [String]) -> Bool
-}
-
-struct NSAllowedSiteAlert: AllowedSiteAlertPresenting {
-  func confirmUnblockAnyway(domains: [String]) -> Bool {
+enum AllowedSiteAlert {
+  static func confirmUnblockAnyway(domains: [String]) -> Bool {
     let alert = NSAlert()
-    alert.messageText = Self.title(for: domains)
+    alert.messageText = title(for: domains)
     alert.informativeText =
       "Pi-hole allowed recent queries from this Mac. Check your browser settings or ad blocker. "
       + "Other page resources may still be blocked; check Recently Blocked."

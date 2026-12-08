@@ -7,22 +7,30 @@ public struct BrowserDomainUnblockFeedback: Equatable, Sendable {
   public let writtenOutcomes: [String: [UUID: DomainUnblockOutcome]]
   /// Body for one `unblockFailed` notification, or nil.
   public let failureMessage: String?
-  /// Hostnames for the alert, in result order.
+  /// Hostnames with at least one failed write, in candidate order.
+  public let failedDomains: [String]
+  /// Hostnames for the "isn't blocked" alert title: confirmed ALLOW only, in result order.
+  public let alertDomains: [String]
+  /// Hostnames "Unblock Anyway" writes: ALLOW-skipped and quiet-skipped, in candidate order.
   public let skippedDomains: [String]
 
   public init(result: BrowserDomainUnblockResult) {
+    failedDomains = Self.failedDomains(result)
     switch result.outcome {
     case .noServers, .inProgress:
       writtenOutcomes = [:]
       failureMessage = nil
+      alertDomains = []
       skippedDomains = []
     case .failed(let error):
       writtenOutcomes = [:]
       failureMessage = error.localizedDescription
+      alertDomains = []
       skippedDomains = []
     case .cancelled:
       writtenOutcomes = Self.successes(result.mutations)
       failureMessage = nil
+      alertDomains = []
       skippedDomains = []
     default:
       writtenOutcomes = Self.successes(result.mutations)
@@ -35,7 +43,19 @@ public struct BrowserDomainUnblockFeedback: Equatable, Sendable {
         }
       }
       failureMessage = messages.isEmpty ? nil : messages.sorted().joined(separator: "; ")
-      skippedDomains = result.allowedDomains
+      alertDomains = result.allowedDomains
+      let skipped = result.allowedDomains + result.quietSkippedDomains
+      let ordered = result.candidateDomains.filter { skipped.contains($0) }
+      skippedDomains = ordered + skipped.filter { !ordered.contains($0) }
+    }
+  }
+
+  private static func failedDomains(_ result: BrowserDomainUnblockResult) -> [String] {
+    result.candidateDomains.filter { domain in
+      result.mutations[domain]?.values.contains { write in
+        if case .failure = write { return true }
+        return false
+      } == true
     }
   }
 

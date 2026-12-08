@@ -281,26 +281,36 @@ final class MenuBarController: NSObject {
 
   // MARK: - Temp Unblock
 
-  private func unblockDomain(domain: String, duration: TimeInterval?, source: DomainActionSource) {
+  /// Routing seam for per-domain menu actions: browser-tab actions consult
+  /// history first; Recently Blocked actions write directly.
+  static func route(
+    source: DomainActionSource,
+    browserUnblock: (@escaping @MainActor () async -> Void) async -> Void,
+    directUnblock: @escaping @MainActor () -> Void
+  ) async {
     switch source {
     case .recentlyBlocked:
-      if let duration {
-        performTempUnblock(domain: domain, duration: duration)
-      } else {
-        addToAllowlist(domain: domain)
-      }
+      directUnblock()
     case .browserTab:
-      Task { [weak self] in
-        guard let self else { return }
-        await browserUnblockPresenter.run(domain: domain, duration: duration) { [weak self] in
-          guard let self else { return }
+      await browserUnblock { directUnblock() }
+    }
+  }
+
+  private func unblockDomain(domain: String, duration: TimeInterval?, source: DomainActionSource) {
+    Task { [weak self] in
+      guard let self else { return }
+      await Self.route(
+        source: source,
+        browserUnblock: { [browserUnblockPresenter] direct in
+          await browserUnblockPresenter.run(domain: domain, duration: duration, direct: direct)
+        },
+        directUnblock: {
           if let duration {
-            performTempUnblock(domain: domain, duration: duration)
+            self.performTempUnblock(domain: domain, duration: duration)
           } else {
-            addToAllowlist(domain: domain)
+            self.addToAllowlist(domain: domain)
           }
-        }
-      }
+        })
     }
   }
 

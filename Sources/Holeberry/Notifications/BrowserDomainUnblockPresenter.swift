@@ -23,20 +23,21 @@ final class BrowserDomainUnblockPresenter {
   private let unblocker: any BrowserDomainUnblocking
   private let notifier: any BrowserUnblockNotifying
   private let serverCatalog: any ServerCatalog
-  private let alert: any AllowedSiteAlertPresenting
+  /// Swappable for testing; defaults to the real alert at the composition root.
+  private let confirmUnblockAnyway: @MainActor ([String]) -> Bool
   private let isHistoryCheckEnabled: () -> Bool
 
   init(
     unblocker: any BrowserDomainUnblocking,
     notifier: any BrowserUnblockNotifying,
     serverCatalog: any ServerCatalog,
-    alert: any AllowedSiteAlertPresenting,
+    confirmUnblockAnyway: @escaping @MainActor ([String]) -> Bool,
     isHistoryCheckEnabled: @escaping () -> Bool
   ) {
     self.unblocker = unblocker
     self.notifier = notifier
     self.serverCatalog = serverCatalog
-    self.alert = alert
+    self.confirmUnblockAnyway = confirmUnblockAnyway
     self.isHistoryCheckEnabled = isHistoryCheckEnabled
   }
 
@@ -59,11 +60,15 @@ final class BrowserDomainUnblockPresenter {
         outcomes, domain: hostname, labelFor: serverCatalog.displayLabel(for:))
     }
     if let failureMessage = feedback.failureMessage {
-      notifier.schedule(.unblockFailed(domain: result.requestedDomain, error: failureMessage))
+      let failedDomain =
+        feedback.failedDomains.isEmpty
+        ? result.requestedDomain
+        : feedback.failedDomains.joined(separator: " and ")
+      notifier.schedule(.unblockFailed(domain: failedDomain, error: failureMessage))
     }
 
-    guard !feedback.skippedDomains.isEmpty else { return }
-    guard alert.confirmUnblockAnyway(domains: feedback.skippedDomains) else { return }
+    guard !feedback.alertDomains.isEmpty else { return }
+    guard confirmUnblockAnyway(feedback.alertDomains) else { return }
 
     let second = await unblocker.unblockAnyway(
       hostnames: feedback.skippedDomains,

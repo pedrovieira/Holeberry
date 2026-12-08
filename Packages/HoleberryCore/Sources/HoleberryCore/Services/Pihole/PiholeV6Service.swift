@@ -109,10 +109,24 @@ final class PiholeV6Service: DNSControlClient {
     domains: [String], forClientIP: String, interval: DateInterval
   ) async throws -> [String: DomainQueryHistory] {
     var histories: [String: DomainQueryHistory] = [:]
+    var firstError: (any Error)?
+    var failures = 0
     for domain in domains {
-      histories[domain] = try await domainQueryHistory(
-        domain: domain, forClientIP: forClientIP, interval: interval)
+      do {
+        histories[domain] = try await domainQueryHistory(
+          domain: domain, forClientIP: forClientIP, interval: interval)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        failures += 1
+        if firstError == nil { firstError = error }
+        // One hostname's failure must not discard another hostname's evidence.
+        histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
+      }
     }
+    // A server-wide failure (auth, network) still surfaces instead of looking like no history.
+    if failures == domains.count, let firstError { throw firstError }
     return histories
   }
 

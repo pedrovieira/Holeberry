@@ -105,4 +105,35 @@ struct BrowserDomainUnblockFeedbackTests {
     #expect(feedback.failureMessage == nil)
     #expect(feedback.skippedDomains.isEmpty)
   }
+
+  @Test func failedDomainsNameEveryFailedHostnameInCandidateOrder() {
+    let result = BrowserDomainUnblockResult(
+      outcome: .unavailable,
+      requestedDomain: "example.com",
+      candidateDomains: ["example.com", "www.example.com"],
+      serverLabels: [first: "Server A", second: "Server B"],
+      mutations: [
+        "www.example.com": [first: .failure(.unauthorized)],
+        "example.com": [first: .success(.added), second: .failure(.network("offline"))]
+      ])
+
+    let feedback = BrowserDomainUnblockFeedback(result: result)
+
+    #expect(feedback.failedDomains == ["example.com", "www.example.com"])
+  }
+
+  @Test func skippedDomainsCombineAllowedAndQuietInCandidateOrder() {
+    let result = BrowserDomainUnblockResult(
+      outcome: .notBlocked,
+      requestedDomain: "example.com",
+      candidateDomains: ["example.com", "www.example.com"],
+      serverLabels: [first: "Server A"],
+      allowedDomains: ["www.example.com"],
+      quietSkippedDomains: ["example.com"])
+
+    let feedback = BrowserDomainUnblockFeedback(result: result)
+
+    #expect(feedback.skippedDomains == ["example.com", "www.example.com"])
+    #expect(feedback.alertDomains == ["www.example.com"])
+  }
 }
