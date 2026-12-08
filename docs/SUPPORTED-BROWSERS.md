@@ -15,7 +15,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 
 | Browser | Bundle ID |
 | --- | --- |
-| Chromium / Ungoogled Chromium | `org.chromium.Chromium` |
+| Chromium / Ungoogled Chromium[^1] | `org.chromium.Chromium` |
 | Google Chrome | `com.google.Chrome` |
 | Google Chrome Beta | `com.google.Chrome.beta` |
 | Google Chrome Dev | `com.google.Chrome.dev` |
@@ -30,8 +30,8 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Arc | `company.thebrowser.Browser` |
 | Dia | `company.thebrowser.dia` |
 | Ardia | `com.ardia.browser` |
-| Yab (regular tabs only) | `dev.serafim.fast` |
-| Yab Dev (regular tabs only) | `dev.serafim.fast.dev` |
+| Yab (regular tabs only)[^2] | `dev.serafim.fast` |
+| Yab Dev (regular tabs only)[^2] | `dev.serafim.fast.dev` |
 | Opera | `com.operasoftware.Opera` |
 | Opera Next | `com.operasoftware.OperaNext` |
 | Opera Developer | `com.operasoftware.OperaDeveloper` |
@@ -44,11 +44,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Vivaldi | `com.vivaldi.Vivaldi` |
 | Vivaldi Snapshot | `com.vivaldi.Vivaldi.snapshot` |
 | Helium | `net.imput.helium` |
-| Dew | `com.dewbrowser.macos` |
-
-Chromium and Ungoogled Chromium both use the application name `Chromium` and the same bundle ID. Holeberry detects both through one browser entry and uses the same AppleScript strategy.
-
-Yab and Yab Dev hide private tabs from AppleScript, so Holeberry cannot read their URLs. Use a regular window for browser-tab unblocking.
+| Dew[^3] | `com.dewbrowser.macos` |
 
 ## Gecko (Firefox family)
 
@@ -76,3 +72,9 @@ Yab and Yab Dev hide private tabs from AppleScript, so Holeberry cannot read the
 ## Missing a browser?
 
 Holeberry is an independent, open-source project. If your browser is not listed, open an issue on GitHub — new browsers are easy to add.
+
+[^1]: Chromium and Ungoogled Chromium both use the application name `Chromium` and the same bundle ID. Holeberry detects both through one browser entry and uses the same AppleScript strategy.
+
+[^2]: Yab and Yab Dev hide private tabs from AppleScript, so Holeberry cannot read their URLs. Use a regular window for browser-tab unblocking.
+
+[^3]: In Dew split view, Holeberry reads only the main page, not the side page. Use "Unblock Current Tab" only when the page you want is the main page.
