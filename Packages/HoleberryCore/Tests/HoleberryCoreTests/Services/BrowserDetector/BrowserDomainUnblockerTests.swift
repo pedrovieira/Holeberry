@@ -117,7 +117,55 @@ struct BrowserDomainUnblockerTests {
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 1800)
 
     #expect(result.allowedDomains.isEmpty)
-    #expect(result.partnerSkippedDomains == ["www.example.com"])
+    #expect(result.partnerSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+  }
+
+  enum OwnedPartnerEvidence: CaseIterable {
+    case incomplete, failed, noHistory
+  }
+
+  @Test(arguments: OwnedPartnerEvidence.allCases)
+  func ownedAllowDoesNotSkipPartner(partner: OwnedPartnerEvidence) async {
+    let fixture = makeWorkflow()
+    fixture.unblocks.ownedHostnames = ["example.com"]
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+      switch partner {
+      case .incomplete:
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+          DomainQueryHistory(entries: [], isComplete: false))
+      case .failed:
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .failure(.network("offline"))
+      case .noHistory:
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+          DomainQueryHistory(entries: [], isComplete: true))
+      }
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+  }
+
+  @Test func ownedApexWithPartnerAllowSkipsPartner() async {
+    let fixture = makeWorkflow()
+    fixture.unblocks.ownedHostnames = ["example.com"]
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+        history(.permitted, domain: "www.example.com"))
+      fixture.unblocks.unblockHostnameStub[id] = .success(.renewed)
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains == ["www.example.com"])
+    #expect(result.partnerSkippedDomains.isEmpty)
     #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com"])
   }
 

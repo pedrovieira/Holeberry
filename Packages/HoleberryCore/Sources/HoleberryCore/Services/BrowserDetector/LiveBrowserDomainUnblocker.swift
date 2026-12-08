@@ -121,13 +121,16 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
         deniedHosts.insert(domain)
       }
     }
-    // A confirmed block on either spelling makes the site blocked, even when the other spelling
-    // was allowed: Pi-hole logs exact names, so every candidate must be written.
-    let siteAllowed = !allowedHosts.isEmpty && deniedHosts.isEmpty
     // An owned record must be renewed or promoted even when ALLOW comes from that same entry.
     func owned(_ domain: String) -> Bool {
       ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
     }
+    // ALLOW for a hostname Holeberry owns may come from its own allowlist entry, so only an
+    // unowned ALLOW can justify skipping the site's other spelling. A block always forces writes.
+    let unownedAllowed = request.candidates.contains { domain in
+      allowedHosts.contains(domain) && !owned(domain)
+    }
+    let siteAllowed = unownedAllowed && deniedHosts.isEmpty
 
     var mutations: Mutations = [:]
     var allowedDomains: [String] = []

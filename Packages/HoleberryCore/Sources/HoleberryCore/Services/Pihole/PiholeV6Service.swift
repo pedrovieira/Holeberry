@@ -138,8 +138,18 @@ final class PiholeV6Service: DNSControlClient {
     var cursor: Int?
     for page in 0..<3 {
       try Task.checkCancellation()
-      let response = try await queryHistoryPage(
-        domain: identity, clientIP: forClientIP, interval: interval, start: page * 50, cursor: cursor)
+      let response: V6DomainQueryHistoryResponse
+      do {
+        response = try await queryHistoryPage(
+          domain: identity, clientIP: forClientIP, interval: interval, start: page * 50, cursor: cursor)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        // A first-page failure still fails the hostname; a later page keeps the rows read so far.
+        guard page > 0 else { throw error }
+        return DomainQueryHistory(entries: entries, isComplete: false)
+      }
       try Task.checkCancellation()
       entries += response.queries.compactMap { row in
         guard row.domain == identity, row.client.ip == forClientIP,

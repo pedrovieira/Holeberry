@@ -221,13 +221,60 @@ struct PiholeV6DomainQueryHistoryTests {
     } catch ServerError.decoding {} catch { Issue.record("Unexpected error: \(error)") }
   }
 
-  @Test func laterPageFailureThrows() async throws {
+  @Test func laterPageFailureKeepsRowsAlreadyRead() async throws {
     let session = MockURLSession()
     try addPage(session, rows: Array(repeating: row(), count: 50))
     session.handlers.append { request in
       (Data("failed".utf8), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
     }
+
+    let history = try await readHistory(service(session))
+
+    #expect(history.entries.count == 50)
+    #expect(!history.isComplete)
+  }
+
+  @Test func laterPageFailureKeepsBlockEvidence() async throws {
+    let session = MockURLSession()
+    var block = row(status: "GRAVITY")
+    block["time"] = 1200.0
+    var rows = (0..<49).map { _ -> [String: Any] in
+      var permitted = row(status: "FORWARDED")
+      permitted["time"] = 1100.5
+      return permitted
+    }
+    rows.insert(block, at: 0)
+    try addPage(session, rows: rows)
+    session.handlers.append { request in
+      (Data("failed".utf8), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+    }
+
+    let history = try await readHistory(service(session))
+
+    #expect(history.entries.count == 50)
+    #expect(!history.isComplete)
+    let handling = BrowserDomainUnblockPolicy.evaluate(
+      history, domain: "example.com", clientIP: "192.168.1.50", interval: interval)
+    #expect(handling == .ruleBlocked)
+  }
+
+  @Test func firstPageFailureStillThrows() async {
+    let session = MockURLSession()
+    session.handlers = [
+      { request in
+        (Data("failed".utf8), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+      }
+    ]
     await #expect(throws: ServerError.server(503, "failed")) {
+      try await readHistory(service(session))
+    }
+  }
+
+  @Test func cancellationOnLaterPagePropagates() async throws {
+    let session = MockURLSession()
+    try addPage(session, rows: Array(repeating: row(), count: 50))
+    session.handlers.append { _ in throw URLError(.cancelled) }
+    await #expect(throws: CancellationError.self) {
       try await readHistory(service(session))
     }
   }
