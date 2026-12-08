@@ -44,6 +44,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Vivaldi | `com.vivaldi.Vivaldi` |
 | Vivaldi Snapshot | `com.vivaldi.Vivaldi.snapshot` |
 | Helium | `net.imput.helium` |
+| Dew | `com.dewbrowser.macos` |
 
 Chromium and Ungoogled Chromium both use the application name `Chromium` and the same bundle ID. Holeberry detects both through one browser entry and uses the same AppleScript strategy.
 
