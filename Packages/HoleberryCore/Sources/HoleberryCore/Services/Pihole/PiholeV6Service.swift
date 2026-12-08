@@ -145,7 +145,7 @@ final class PiholeV6Service: DNSControlClient {
       } catch is CancellationError {
         throw CancellationError()
       } catch {
-        if Task.isCancelled { throw CancellationError() }
+        if Self.isCancellation(error) { throw CancellationError() }
         // A first-page failure still fails the hostname; a later page keeps the rows read so far.
         guard page > 0 else { throw error }
         return DomainQueryHistory(entries: entries, isComplete: false)
@@ -167,6 +167,11 @@ final class PiholeV6Service: DNSControlClient {
       if cursor == nil { break }
     }
     return DomainQueryHistory(entries: entries, isComplete: false)
+  }
+
+  /// A cancelled task's read is cancellation, not missing evidence.
+  private static func isCancellation(_ error: any Error) -> Bool {
+    error is CancellationError || Task.isCancelled
   }
 
   private func queryHistoryPage(
@@ -379,9 +384,6 @@ final class PiholeV6Service: DNSControlClient {
       do {
         (data, response) = try await urlSession.data(for: request)
       } catch {
-        if error is CancellationError || (error as? URLError)?.code == .cancelled {
-          throw CancellationError()
-        }
         throw ServerError.transport(error)
       }
 

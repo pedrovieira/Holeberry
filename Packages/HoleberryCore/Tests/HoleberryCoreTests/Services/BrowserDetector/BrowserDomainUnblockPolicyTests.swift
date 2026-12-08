@@ -135,7 +135,7 @@ struct BrowserDomainUnblockPolicyTests {
   @Test func partialHistoryCannotProveNegative() {
     #expect(decision([], complete: false) == .inconclusive)
     #expect(decision([entry(.permitted)], complete: false) == .inconclusive)
-    #expect(decision([entry(.upstreamBlocked)], complete: false) == .inconclusive)
+    #expect(decision([entry(.upstreamBlocked, type: "AAAA")], complete: false) == .upstreamBlocked)
     #expect(decision([entry(.ruleBlocked)], complete: false) == .ruleBlocked)
   }
 
@@ -147,11 +147,11 @@ struct BrowserDomainUnblockPolicyTests {
     #expect(decision([]) == .noHistory)
   }
 
-  @Test("Upstream blocks take precedence over permitted results but not incomplete evidence")
+  @Test("Upstream blocks take precedence over permitted and inconclusive results")
   func upstreamPrecedence() {
     #expect(decision([entry(.upstreamBlocked)]) == .upstreamBlocked)
     #expect(decision([entry(.upstreamBlocked), entry(.permitted, type: "AAAA")]) == .upstreamBlocked)
-    #expect(decision([entry(.upstreamBlocked), entry(.inconclusive, type: "AAAA")]) == .inconclusive)
+    #expect(decision([entry(.upstreamBlocked), entry(.inconclusive, type: "AAAA")]) == .upstreamBlocked)
     #expect(decision([entry(.upstreamBlocked), entry(.ruleBlocked, type: "AAAA")]) == .ruleBlocked)
   }
 

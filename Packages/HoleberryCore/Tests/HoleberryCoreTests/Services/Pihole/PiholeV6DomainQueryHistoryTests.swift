@@ -273,10 +273,18 @@ struct PiholeV6DomainQueryHistoryTests {
   @Test func cancellationOnLaterPagePropagates() async throws {
     let session = MockURLSession()
     try addPage(session, rows: Array(repeating: row(), count: 50))
-    session.handlers.append { _ in throw URLError(.cancelled) }
-    await #expect(throws: CancellationError.self) {
-      try await readHistory(service(session))
+    // URLSession reports .cancelled because the calling task was cancelled.
+    session.handlers.append { _ in
+      withUnsafeCurrentTask { $0?.cancel() }
+      throw URLError(.cancelled)
     }
+    let service = service(session)
+    let interval = interval
+    let task = Task {
+      try await service.getDomainQueryHistory(
+        domains: ["example.com"], forClientIP: "192.168.1.50", interval: interval)
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
   }
 
   @Test func laterDomainFailureKeepsEarlierDomainEvidence() async throws {
@@ -319,11 +327,17 @@ struct PiholeV6DomainQueryHistoryTests {
   @Test func cancellationOnLaterDomainPropagates() async throws {
     let session = MockURLSession()
     try addPage(session, rows: [row()])
-    session.handlers.append { _ in throw URLError(.cancelled) }
-    await #expect(throws: CancellationError.self) {
-      try await service(session).getDomainQueryHistory(
+    session.handlers.append { _ in
+      withUnsafeCurrentTask { $0?.cancel() }
+      throw URLError(.cancelled)
+    }
+    let service = service(session)
+    let interval = interval
+    let task = Task {
+      try await service.getDomainQueryHistory(
         domains: ["example.com", "www.example.com"], forClientIP: "192.168.1.50", interval: interval)
     }
+    await #expect(throws: CancellationError.self) { try await task.value }
   }
 
   @Test func authenticationFailurePreserved() async {
@@ -336,8 +350,27 @@ struct PiholeV6DomainQueryHistoryTests {
 
   @Test func cancellationPreserved() async {
     let session = MockURLSession()
+    session.handlers = [
+      { _ in
+        withUnsafeCurrentTask { $0?.cancel() }
+        throw URLError(.cancelled)
+      }
+    ]
+    let service = service(session)
+    let interval = interval
+    let task = Task {
+      try await service.getDomainQueryHistory(
+        domains: ["example.com"], forClientIP: "192.168.1.50", interval: interval)
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+  }
+
+  @Test func uncancelledTransportCancellationFailsTheRead() async {
+    let session = MockURLSession()
+    // A session invalidated by close() reports .cancelled without task cancellation;
+    // a single hostname read must surface that as a normal failure.
     session.handlers = [{ _ in throw URLError(.cancelled) }]
-    await #expect(throws: CancellationError.self) {
+    await #expect(throws: ServerError.self) {
       try await readHistory(service(session))
     }
   }

@@ -195,10 +195,9 @@ final class PiholeV5Service: DNSControlClient {
     else {
       throw ServerError.unknown("Invalid domain query history interval")
     }
-    let response: V5DomainQueryHistoryResponse = try await send(
+    let response: V5DomainQueryHistoryResponse = try await historyRequest(
       params: ["getAllQueries": nil, "from": String(from), "until": String(until)],
-      context: "Domain query history",
-      decodingErrorPrefix: "Domain query history")
+      context: "Domain query history")
     try Task.checkCancellation()
 
     var rowsByDomain: [String: [V5DomainQueryRow]] = [:]
@@ -215,16 +214,19 @@ final class PiholeV5Service: DNSControlClient {
     // One client-name lookup serves every domain that matched only by client name.
     let fallbackRows = needsNameLookup.flatMap { rowsByDomain[$0] ?? [] }
     let fallbackNames = Self.clientNames(in: fallbackRows)
-    let clients: [V5ClientName]
-    if fallbackNames.isEmpty {
-      clients = []
-    } else {
-      let namesResponse: V5ClientNamesResponse = try await send(
-        params: ["getClientNames": nil],
-        context: "Client names",
-        decodingErrorPrefix: "Domain query history")
-      try Task.checkCancellation()
-      clients = namesResponse.clients
+    var clients: [V5ClientName] = []
+    if !fallbackNames.isEmpty {
+      do {
+        let namesResponse: V5ClientNamesResponse = try await historyRequest(
+          params: ["getClientNames": nil],
+          context: "Client names")
+        try Task.checkCancellation()
+        clients = namesResponse.clients
+      } catch {
+        if Self.isCancellation(error) { throw CancellationError() }
+        // The lookup only resolves name-only rows; direct IP evidence still stands.
+        clients = []
+      }
     }
 
     var histories: [String: DomainQueryHistory] = [:]
@@ -488,9 +490,6 @@ final class PiholeV5Service: DNSControlClient {
     do {
       (data, response) = try await session.data(for: request)
     } catch {
-      if error is CancellationError || (error as? URLError)?.code == .cancelled {
-        throw CancellationError()
-      }
       throw ServerError.transport(error)
     }
 
@@ -498,5 +497,25 @@ final class PiholeV5Service: DNSControlClient {
       throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
+  }
+}
+
+extension PiholeV5Service {
+  /// A cancelled task's read is cancellation, not missing evidence: history reads map it back
+  /// so a cancelled read is never mistaken for an empty query log.
+  func historyRequest<Response: Decodable>(
+    params: [String: String?], context: String
+  ) async throws -> Response {
+    do {
+      return try await send(
+        params: params, context: context, decodingErrorPrefix: "Domain query history")
+    } catch {
+      if Self.isCancellation(error) { throw CancellationError() }
+      throw error
+    }
+  }
+
+  static func isCancellation(_ error: any Error) -> Bool {
+    error is CancellationError || Task.isCancelled
   }
 }

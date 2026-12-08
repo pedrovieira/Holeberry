@@ -30,8 +30,8 @@ enum BrowserDomainUnblockPolicy {
 
     // A confirmed latest block is enough, even when another type remains unknown.
     if latest.contains(.ruleBlocked) { return .ruleBlocked }
-    if !history.isComplete || latest.contains(.inconclusive) { return .inconclusive }
     if latest.contains(.upstreamBlocked) { return .upstreamBlocked }
+    if !history.isComplete || latest.contains(.inconclusive) { return .inconclusive }
     if latest.contains(.permitted) { return .permitted }
     return .noHistory
   }

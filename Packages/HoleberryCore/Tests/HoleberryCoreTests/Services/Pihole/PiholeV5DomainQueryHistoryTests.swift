@@ -171,13 +171,47 @@ struct PiholeV5DomainQueryHistoryTests {
     #expect(history.entries.first?.handling == .ruleBlocked)
   }
 
-  @Test func failedClientNameLookupThrows() async {
+  @Test func failedClientNameLookupLeavesNameOnlyHistoryIncomplete() async throws {
     let session = session(#"{"data":[[1100,"A","example.com","macbook.lan","1","0","4"]]}"#)
     session.handlers.append { _ in throw URLError(.notConnectedToInternet) }
-    do {
-      _ = try await readHistory(service(session))
-      Issue.record("Client-name lookup failure must throw")
-    } catch ServerError.network {} catch { Issue.record("Unexpected error: \(error)") }
+    let history = try await readHistory(service(session))
+    #expect(history.entries.isEmpty)
+    #expect(!history.isComplete)
+    #expect(session.requests.count == 2)
+  }
+
+  @Test func clientNameLookupFailureKeepsDirectIPEvidence() async throws {
+    let session = session(
+      #"{"data":[[1100,"A","example.com","192.168.1.50","1","0","4"],[1200,"A","www.example.com","macbook.lan","3","0","4"]]}"#
+    )
+    session.handlers.append { request in
+      (Data("failed".utf8), HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!)
+    }
+
+    let histories = try await service(session).getDomainQueryHistory(
+      domains: ["example.com", "www.example.com"], forClientIP: "192.168.1.50", interval: interval)
+
+    #expect(histories["example.com"]?.entries.map(\.handling) == [.ruleBlocked])
+    #expect(histories["example.com"]?.isComplete == true)
+    #expect(histories["www.example.com"]?.entries.isEmpty == true)
+    #expect(histories["www.example.com"]?.isComplete == false)
+    #expect(session.requests.count == 2)
+  }
+
+  @Test func cancellationDuringClientNameLookupPropagates() async {
+    let session = session(#"{"data":[[1100,"A","example.com","macbook.lan","1","0","4"]]}"#)
+    // URLSession reports .cancelled because the calling task was cancelled.
+    session.handlers.append { _ in
+      withUnsafeCurrentTask { $0?.cancel() }
+      throw URLError(.cancelled)
+    }
+    let service = service(session)
+    let interval = interval
+    let task = Task {
+      try await service.getDomainQueryHistory(
+        domains: ["example.com"], forClientIP: "192.168.1.50", interval: interval)
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
   }
 
   @Test(arguments: [
@@ -201,15 +235,14 @@ struct PiholeV5DomainQueryHistoryTests {
   }
 
   @Test(arguments: [#"{"clients":[{"name":"macbook.lan"}]}"#, "{}"])
-  func malformedClientNameResponseThrows(_ mapping: String) async {
+  func malformedClientNameResponseLeavesNameOnlyHistoryIncomplete(_ mapping: String) async throws {
     let session = session(#"{"data":[[1100,"A","example.com","macbook.lan","1","0","4"]]}"#)
     session.handlers.append { request in
       (Data(mapping.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
-    do {
-      _ = try await readHistory(service(session))
-      Issue.record("A malformed client-name response must throw")
-    } catch ServerError.decoding {} catch { Issue.record("Unexpected error: \(error)") }
+    let history = try await readHistory(service(session))
+    #expect(history.entries.isEmpty)
+    #expect(!history.isComplete)
     #expect(session.requests.count == 2)
   }
 
@@ -288,8 +321,27 @@ struct PiholeV5DomainQueryHistoryTests {
 
   @Test func cancellationPreserved() async {
     let session = MockURLSession()
+    session.handlers = [
+      { _ in
+        withUnsafeCurrentTask { $0?.cancel() }
+        throw URLError(.cancelled)
+      }
+    ]
+    let service = service(session)
+    let interval = interval
+    let task = Task {
+      try await service.getDomainQueryHistory(
+        domains: ["example.com"], forClientIP: "192.168.1.50", interval: interval)
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
+  }
+
+  @Test func uncancelledTransportCancellationIsAnOrdinaryFailure() async {
+    let session = MockURLSession()
+    // A session invalidated by close() reports .cancelled without task cancellation;
+    // that is a read failure, not missing evidence.
     session.handlers = [{ _ in throw URLError(.cancelled) }]
-    await #expect(throws: CancellationError.self) {
+    await #expect(throws: ServerError.self) {
       try await readHistory(service(session))
     }
   }

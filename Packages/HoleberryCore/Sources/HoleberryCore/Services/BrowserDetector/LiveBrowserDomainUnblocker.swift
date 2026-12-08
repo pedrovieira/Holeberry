@@ -44,18 +44,17 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     defer { inFlightCandidates.remove(key) }
 
     let end = now()
+    let interval = DateInterval(start: end.addingTimeInterval(-900), end: end)
     let request = Request(
       domain: domain,
       candidates: candidates,
       clientIP: networkInterface.localIPAddress(),
       serverLabels: serverLabels(),
-      serverURLs: serverURLs(),
-      interval: DateInterval(start: end.addingTimeInterval(-900), end: end),
       duration: duration)
     guard !request.serverIDs.isEmpty else { return request.result(.noServers) }
     guard !Task.isCancelled else { return request.result(.cancelled) }
 
-    return await perform(request)
+    return await perform(request, interval: interval, serverURLs: serverURLs())
   }
 
   public func unblockAnyway(
@@ -75,14 +74,11 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     }
     defer { inFlightCandidates.remove(key) }
 
-    let end = now()
     var request = Request(
       domain: requestedDomain,
       candidates: candidates,
       clientIP: nil,
       serverLabels: serverLabels(),
-      serverURLs: serverURLs(),
-      interval: DateInterval(start: end.addingTimeInterval(-900), end: end),
       duration: duration)
     guard !request.serverIDs.isEmpty else { return request.result(.noServers) }
     guard !Task.isCancelled else { return request.result(.cancelled) }
@@ -96,7 +92,9 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     return request.result(outcome(skippedDomains: [], mutations: mutations), mutations: mutations)
   }
 
-  private func perform(_ initialRequest: Request) async -> BrowserDomainUnblockResult {
+  private func perform(
+    _ initialRequest: Request, interval: DateInterval, serverURLs: [UUID: String]
+  ) async -> BrowserDomainUnblockResult {
     var request = initialRequest
     // A record that expires during the read must still renew or promote the hostname.
     let ownedBeforeRead = Set(
@@ -104,8 +102,8 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     var checks: Checks = [:]
     if let clientIP = request.clientIP {
       let histories = await history.getDomainQueryHistory(
-        domains: request.candidates, forClientIP: clientIP, interval: request.interval)
-      checks = evaluate(histories, request: request, clientIP: clientIP)
+        domains: request.candidates, forClientIP: clientIP, interval: interval)
+      checks = evaluate(histories, request: request, clientIP: clientIP, interval: interval)
     }
     // Evidence from a server removed or repointed during the read cannot justify a skip.
     let currentServerURLs = Dictionary(uniqueKeysWithValues: servers.servers.map { ($0.id, $0.url) })
@@ -113,7 +111,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     var deniedHosts: Set<String> = []
     for domain in request.candidates {
       let currentResults = (checks[domain] ?? [:]).filter { id, _ in
-        currentServerURLs[id] == request.serverURLs[id]
+        currentServerURLs[id] == serverURLs[id]
       }
       let handling = currentResults.values.compactMap { try? $0.get() }
       if handling.contains(.permitted) { allowedHosts.insert(domain) }
@@ -163,7 +161,8 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
   private func evaluate(
     _ histories: [String: [UUID: Result<DomainQueryHistory, ServerError>]],
     request: Request,
-    clientIP: String
+    clientIP: String,
+    interval: DateInterval
   ) -> Checks {
     var checks: Checks = [:]
     for domain in request.candidates {
@@ -174,7 +173,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
           continue
         }
         results[id] = history.map {
-          BrowserDomainUnblockPolicy.evaluate($0, domain: domain, clientIP: clientIP, interval: request.interval)
+          BrowserDomainUnblockPolicy.evaluate($0, domain: domain, clientIP: clientIP, interval: interval)
         }
       }
       checks[domain] = results
@@ -232,8 +231,6 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     let candidates: [String]
     let clientIP: String?
     var serverLabels: [UUID: String]
-    let serverURLs: [UUID: String]
-    let interval: DateInterval
     let duration: TimeInterval?
 
     var serverIDs: Set<UUID> { Set(serverLabels.keys) }
