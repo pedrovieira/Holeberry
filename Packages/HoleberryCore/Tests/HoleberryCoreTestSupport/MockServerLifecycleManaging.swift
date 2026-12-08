@@ -65,10 +65,11 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
   public private(set) var updateServerLastArgs: UpdateServerArgs?
 
   public var replaceTrustStub = true
-  public var replaceTrustHandler: ((ServerTrust, UUID, String) -> Bool)?
+  public var replaceTrustHandler: ((ServerTrust, UUID, String, ServerTrust?) -> Bool)?
   public private(set) var replaceTrustCallCount = 0
-  // swiftlint:disable:next large_tuple
-  public private(set) var replaceTrustLastArgs: (trust: ServerTrust, id: UUID, expectedURL: String)?
+  public private(set) var replaceTrustLastArgs:
+    // swiftlint:disable:next large_tuple
+    (trust: ServerTrust, id: UUID, expectedURL: String, expectedTrust: ServerTrust?)?
 
   public var deleteServerStub = true
   public var deleteServerHandler: ((UUID) -> Bool)?
@@ -131,10 +132,12 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
   }
 
   @discardableResult
-  public func replaceTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool {
+  public func replaceTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String, expectedTrust: ServerTrust?)
+    -> Bool
+  {
     replaceTrustCallCount += 1
-    replaceTrustLastArgs = (trust, id, expectedURL)
-    if let replaceTrustHandler { return replaceTrustHandler(trust, id, expectedURL) }
+    replaceTrustLastArgs = (trust, id, expectedURL, expectedTrust)
+    if let replaceTrustHandler { return replaceTrustHandler(trust, id, expectedURL, expectedTrust) }
     return replaceTrustStub
   }
 

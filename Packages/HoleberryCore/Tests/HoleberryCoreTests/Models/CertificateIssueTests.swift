@@ -45,17 +45,4 @@ struct CertificateIssueTests {
     let issue = CertificateIssue(config: config, state: .certificateRejected(lastSeen: nil))
     #expect(issue == .certificateUntrusted)
   }
-
-  @Test("httpsURL upgrades only a valid HTTP URL and keeps host, port, and path")
-  func httpsURLUpgradesHTTP() {
-    #expect(ServerConfig.httpsURL(for: "http://test.local") == "https://test.local")
-    #expect(ServerConfig.httpsURL(for: "http://test.local:8080/admin") == "https://test.local:8080/admin")
-  }
-
-  @Test("httpsURL rejects HTTPS and invalid URLs")
-  func httpsURLRejectsOtherInputs() {
-    #expect(ServerConfig.httpsURL(for: "https://test.local") == nil)
-    #expect(ServerConfig.httpsURL(for: "ftp://test.local") == nil)
-    #expect(ServerConfig.httpsURL(for: "not a url") == nil)
-  }
 }

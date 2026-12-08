@@ -217,6 +217,9 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     do {
       let isPasswordless = try await client.verifyCredential()
+      // A cancelled add (the sheet closed while the credential probe was in
+      // flight) must not save a credential or append the server.
+      try Task.checkCancellation()
       guard !isClosing else {
         throw HoleberryError.storageUnavailable
       }
@@ -250,7 +253,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   }
 
   /// Returns false without changing anything if the URL is invalid, the version changes,
-  /// a replacement build fails, credential persistence fails, or edits are unavailable.
+  /// a changed HTTPS URL has no confirmed `trust`, a replacement build fails,
+  /// credential persistence fails, or edits are unavailable.
   @discardableResult
   public func updateServer(
     id: UUID,
@@ -275,10 +279,15 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     // Keep an unchanged URL verbatim: a label/icon edit, a re-authentication, or surrounding
     // whitespace must not rewrite a legacy stored URL.
-    let resolvedURL = ServerConfig.resolvedEditURL(url, current: current.url)
+    let resolvedURL = ServerURLUtils.resolvedEditURL(url, current: current.url)
     guard let validatedURL = ServerConfig.validatedURL(resolvedURL) else { return false }
     let urlChanged = resolvedURL != current.url
+    let isHTTPS = validatedURL.scheme?.lowercased() == "https"
 
+    guard !refusesUpdateTrust(urlChanged: urlChanged, isHTTPS: isHTTPS, confirmed: trust) else {
+      logger.error("Server update refused: changed HTTPS URL without a confirmed trust decision")
+      return false
+    }
     let existingHandle = registry.handle(for: id)
 
     // `trust` is the user-confirmed decision for a changed URL only. An
@@ -286,7 +295,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let resolvedTrust = resolveUpdateTrust(
       current: current,
       urlChanged: urlChanged,
-      isHTTPS: validatedURL.scheme?.lowercased() == "https",
+      isHTTPS: isHTTPS,
       confirmed: trust
     )
 
@@ -314,13 +323,11 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       bumpTrustGeneration(for: id)
     }
     saveServers()
-    // A URL change without a confirmed decision restarts the loop so the
-    // edited server is probed at once. A confirmed decision needs no probe;
-    // the normal start logic still covers any other undecided HTTPS server.
-    // An edit that keeps a decision never probes.
+    // A changed HTTPS URL always carries a confirmed decision. Only an
+    // unchanged, still-undecided HTTPS server joins the backfill loop.
     updateTrustBackfill(
       urlChanged: urlChanged,
-      isHTTPS: validatedURL.scheme?.lowercased() == "https",
+      isHTTPS: isHTTPS,
       decided: updated.trust != nil
     )
     logger.info("Updated server: \(label ?? resolvedURL, privacy: .public)")

@@ -70,21 +70,6 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     PiholeURLNormalizer.normalizedURL(string)
   }
 
-  /// Resolves the URL an edit saves: an input that matches the stored URL after
-  /// trimming surrounding whitespace keeps the stored URL verbatim; anything
-  /// else is normalized. The edit sheet and the lifecycle coordinator share
-  /// this rule.
-  public static func resolvedEditURL(_ input: String, current: String) -> String {
-    let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed == current ? current : normalizedURL(input)
-  }
-
-  /// Whether an edit would store a different URL. The edit sheet probes only
-  /// when this returns true.
-  public static func editChangesURL(_ input: String, current: String) -> Bool {
-    resolvedEditURL(input, current: current) != current
-  }
-
   /// Compares connection settings, credential revision, and TLS trust state,
   /// ignoring display metadata.
   public func hasSameConnection(as other: ServerConfig) -> Bool {

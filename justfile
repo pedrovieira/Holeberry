@@ -42,11 +42,9 @@ integration-up lane="all":
       exit 1
     fi
 
-    # The TLS lane reads one active PEM from a host directory. Generate the
-    # replaceable certificates once (never committed) and always start from
-    # cert-a, because the rotation test may leave cert-b active after a crash.
+    # The TLS lane reads one active PEM from a host directory. The
+    # certificates are generated when the v6 lane starts.
     tls_dir="$PWD/{{ integration }}/Containers/tls"
-    mkdir -p "$tls_dir"
 
     generate_tls_certificate() {
       local name="$1"
@@ -59,22 +57,11 @@ integration-up lane="all":
       openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
         -keyout "$key" -out "$certificate" \
         -days 3650 -nodes -subj "/CN=pi.hole" \
-        -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
+        -addext "subjectAltName=IP:127.0.0.1,DNS:localhost" || return 1
       # Pi-hole v6 expects the certificate and its private key in one PEM file.
-      cat "$certificate" "$key" >"$pem"
+      cat "$certificate" "$key" >"$pem" || return 1
       rm -f "$certificate" "$key"
     }
-
-    generate_tls_certificate cert-a
-    generate_tls_certificate cert-b
-    cp "$tls_dir/cert-a.pem" "$tls_dir/tls.pem"
-
-    # A running TLS container keeps the previous PEM in memory. Restart it so a
-    # re-run after the rotation test serves cert-a again; a stopped container
-    # reads tls.pem when its lane starts it below.
-    if [[ -n "$({{ compose }} ps -q --status running pihole-v6-tls)" ]]; then
-      {{ compose }} restart pihole-v6-tls
-    fi
 
     wait_for_http() {
       local base="$1"
@@ -85,6 +72,19 @@ integration-up lane="all":
         sleep 1
       done
       echo "Pi-hole did not answer at $base" >&2
+      return 1
+    }
+
+    wait_for_https() {
+      local base="$1"
+      for _ in $(seq 1 180); do
+        # The generated certificate is self-signed; -k skips verification.
+        if curl -sk --connect-timeout 2 --max-time 5 -o /dev/null "$base/api/info/login"; then
+          return 0
+        fi
+        sleep 1
+      done
+      echo "Pi-hole did not answer over HTTPS at $base" >&2
       return 1
     }
 
@@ -123,6 +123,25 @@ integration-up lane="all":
       esac
     }
 
+    start_lane() {
+      case "$1" in
+        v6)
+          # FTL reads tls.pem only at startup. Always start from cert-a and
+          # restart the TLS container, because a crashed rotation test can
+          # leave cert-b loaded in a running container.
+          mkdir -p "$tls_dir" || return 1
+          generate_tls_certificate cert-a || return 1
+          generate_tls_certificate cert-b || return 1
+          cp "$tls_dir/cert-a.pem" "$tls_dir/tls.pem" || return 1
+          {{ compose }} up -d $(lane_services v6) || return 1
+          {{ compose }} restart pihole-v6-tls || return 1
+          ;;
+        *)
+          {{ compose }} up -d $(lane_services "$1")
+          ;;
+      esac
+    }
+
     lane_port() {
       case "$1" in
         v5) echo 18085 ;;
@@ -153,7 +172,7 @@ integration-up lane="all":
     started=()
     ready=()
     for current_lane in "${lanes[@]}"; do
-      if ! {{ compose }} up -d $(lane_services "$current_lane"); then
+      if ! start_lane "$current_lane"; then
         echo "Lane $current_lane failed at start" >&2
         failed+=("$current_lane")
         continue
@@ -169,6 +188,11 @@ integration-up lane="all":
           break
         fi
       done
+      # The v6 lane's TLS container must also answer before the TLS tests run.
+      if [[ "$lane_started" == true && "$current_lane" == "v6" ]] \
+        && ! wait_for_https "https://127.0.0.1:18444"; then
+        lane_started=false
+      fi
       if [[ "$lane_started" != true ]]; then
         echo "Lane $current_lane failed at wait" >&2
         failed+=("$current_lane")

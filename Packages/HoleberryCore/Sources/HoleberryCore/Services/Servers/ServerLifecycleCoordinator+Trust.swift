@@ -45,15 +45,18 @@ extension ServerLifecycleCoordinator {
     return urlChanged ? confirmed : current.trust
   }
 
-  /// Starts or restarts the backfill after an edit. A changed URL with no
-  /// decision is probed at once; an undecided unchanged URL joins the loop
-  /// normally. A confirmed decision needs no probe.
+  /// A changed HTTPS URL needs the user's confirmed decision. Clearing the pin
+  /// and waiting for a silent backfill probe would save a decision the user
+  /// never made.
+  func refusesUpdateTrust(urlChanged: Bool, isHTTPS: Bool, confirmed: ServerTrust?) -> Bool {
+    urlChanged && isHTTPS && confirmed == nil
+  }
+
+  /// Starts the backfill after an edit. A changed HTTPS URL always carries a
+  /// confirmed decision, so only an unchanged, undecided HTTPS server joins
+  /// the loop.
   func updateTrustBackfill(urlChanged: Bool, isHTTPS: Bool, decided: Bool) {
-    guard !decided, isHTTPS else { return }
-    if urlChanged {
-      restartTrustBackfill()
-    } else {
-      startTrustBackfill()
-    }
+    guard !urlChanged, !decided, isHTTPS else { return }
+    startTrustBackfill()
   }
 }

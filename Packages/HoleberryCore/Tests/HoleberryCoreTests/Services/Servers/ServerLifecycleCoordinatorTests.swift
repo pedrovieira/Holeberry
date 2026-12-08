@@ -387,6 +387,33 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.credentials[stack.registry.servers[0].id] == "pw")
   }
 
+  @Test("a cancelled add saves nothing after the credential check")
+  func cancelledAddSavesNothing() async {
+    let stack = makeStack()
+    let gate = CallGate()
+    let service = MockPiholeAPI(url: "http://test.com", version: .v6)
+    // The probe ignores cancellation, so only the coordinator's own check can
+    // stop a cancelled add from persisting.
+    service.verifyCredentialHandler = { await gate.wait() }
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
+
+    let addTask = Task {
+      try await stack.lifecycle.addServer(label: "Home", url: "http://test.com", credential: "pw")
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    addTask.cancel()
+    gate.releaseAll()
+
+    await #expect(throws: CancellationError.self) {
+      try await addTask.value
+    }
+    #expect(stack.registry.servers.isEmpty)
+    #expect(storage.servers.isEmpty)
+    #expect(storage.credentials.isEmpty)
+    #expect(service.closeCallCount == 1)
+  }
+
   @Test("addServer saves nothing when the credential check fails")
   func addServerCredentialFailureSavesNothing() async {
     let stack = makeStack()

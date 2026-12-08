@@ -226,18 +226,6 @@ extension ServerLifecycleCoordinator {
     startTrustScheduler()
   }
 
-  /// Restarts the backfill so a URL-edited server is probed on the first tick
-  /// instead of waiting out the current interval. Internal because the edit
-  /// path lives in another file.
-  func restartTrustBackfill() {
-    start()
-    guard canRunTrustBackfill else { return }
-    if trustScheduler.isRunning {
-      trustScheduler.stop()
-    }
-    startTrustScheduler()
-  }
-
   private var canRunTrustBackfill: Bool {
     !isShuttingDown && allowsServerChanges && hasUndecidedHTTPSServers
   }
@@ -342,16 +330,23 @@ extension ServerLifecycleCoordinator {
   /// Overwrites the saved TLS trust decision for a server.
   ///
   /// This is the only API that replaces an existing decision; callers must have
-  /// the user's confirmation for `trust`. Returns false without changing
-  /// anything when the server changed, disappeared, is not HTTPS, or edits are
-  /// unavailable.
+  /// the user's confirmation for `trust`. `expectedURL` and `expectedTrust` are
+  /// the values the user saw when they confirmed. Returns false without
+  /// changing anything when the server changed, disappeared, is not HTTPS, or
+  /// edits are unavailable.
   @discardableResult
-  public func replaceTrust(_ trust: ServerTrust, for id: UUID, expectedURL: String) -> Bool {
+  public func replaceTrust(
+    _ trust: ServerTrust,
+    for id: UUID,
+    expectedURL: String,
+    expectedTrust: ServerTrust?
+  ) -> Bool {
     start()
     guard !isShuttingDown,
       allowsServerChanges,
       let current = registry.servers.first(where: { $0.id == id }),
       current.url == expectedURL,
+      current.trust == expectedTrust,
       let url = ServerConfig.validatedURL(current.url),
       url.scheme?.lowercased() == "https"
     else {

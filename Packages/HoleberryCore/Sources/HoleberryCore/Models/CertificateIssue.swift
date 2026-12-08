@@ -27,18 +27,3 @@ public enum CertificateIssue: Equatable, Sendable {
     }
   }
 }
-
-extension ServerConfig {
-  /// Returns `url` with its scheme changed from http to https, keeping host,
-  /// port, and path. Nil when `url` is not a valid http URL.
-  public static func httpsURL(for url: String) -> String? {
-    guard let validURL = validatedURL(url),
-      validURL.scheme?.lowercased() == "http",
-      var components = URLComponents(url: validURL, resolvingAgainstBaseURL: false)
-    else {
-      return nil
-    }
-    components.scheme = "https"
-    return components.string
-  }
-}

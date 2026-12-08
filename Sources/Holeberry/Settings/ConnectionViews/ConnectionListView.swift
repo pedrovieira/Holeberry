@@ -69,7 +69,7 @@ struct ConnectionListView: View {
   private func handleCertificateAction(for server: ServerConfig) {
     switch CertificateIssue(config: server, state: statusPoller.connectionStates[server.id]) {
     case .insecureRedirect:
-      if let httpsURL = ServerConfig.httpsURL(for: server.url) {
+      if let httpsURL = ServerURLUtils.httpsURL(for: server.url) {
         sheetMode = .edit(server, prefillURL: httpsURL)
       } else {
         sheetMode = .edit(server)
@@ -124,7 +124,14 @@ struct ConnectionListView: View {
 
   private func applyCertificateTrust(_ trust: ServerTrust, for server: ServerConfig) async {
     certificateAlert = nil
-    guard serverLifecycle.replaceTrust(trust, for: server.id, expectedURL: server.url) else {
+    guard
+      serverLifecycle.replaceTrust(
+        trust,
+        for: server.id,
+        expectedURL: server.url,
+        expectedTrust: server.trust
+      )
+    else {
       certificateAlert = .error(String(localized: "Could not save the certificate. Try again."))
       return
     }
