@@ -73,6 +73,13 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     #expect(strategy is ChromiumUrlFetchingStrategy)
   }
 
+  @Test("Dew uses ChromiumUrlFetchingStrategy")
+  func dewStrategy() {
+    let strategy = factory.strategy(for: .dew)
+    #expect(strategy is ChromiumUrlFetchingStrategy)
+    #expect(strategy.browser == .dew)
+  }
+
   @Test("Arc uses ChromiumUrlFetchingStrategy")
   func arcStrategy() {
     let strategy = factory.strategy(for: .arc)
