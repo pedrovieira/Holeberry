@@ -45,6 +45,7 @@
 		33B8E2A4506E2533450F3E0D /* PermissionSettingsPane+SystemSettingsURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47828B67486390E088F4DC1E /* PermissionSettingsPane+SystemSettingsURL.swift */; };
 		363085BD8D8291A6E0F8204F /* ServerStatisticsGlanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40115D5D9DB4D8E0F67E5E1 /* ServerStatisticsGlanceWidget.swift */; };
 		3954D278E114FB875FCEBE6C /* MainStatusBarMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AEB1E24FAB6994146131D4F /* MainStatusBarMenu.swift */; };
+		3B5743B7D2ACDD5A0BD90EBD /* CertificateIssue+Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95DF5AAFE2D6657270568080 /* CertificateIssue+Copy.swift */; };
 		3B59ED77EF25EDDF32F2A44E /* GentleUpdateReminderDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51528F0D3861D4111197D767 /* GentleUpdateReminderDelegate.swift */; };
 		3C9DE94430A08033693AA2D6 /* LimitedTextField.swift in Sources */ = {isa = PBXBuildFile; fileRef = 708D635B240324C5A79BA870 /* LimitedTextField.swift */; };
 		3D22FC91C51493D533E6885B /* SmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A035C9E9812925A79EDF4479 /* SmokeTests.swift */; };
@@ -78,6 +79,8 @@
 		7D72E17F1CDA0D7D53674167 /* WidgetBrandColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87A8620B511064905E980A54 /* WidgetBrandColor.swift */; };
 		7DA5900D82219DF58FEA6D1E /* HoleberryApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A87D2A6D35D41214BA09A19 /* HoleberryApp.swift */; };
 		7F12FC905AD5FCCD6243D25C /* HoleberryWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F31A919694E8DA217421B5B5 /* HoleberryWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		8176BA3FCB52A781F0AAC9F9 /* MenuBuilderCertificateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7853EF04DE5F5E4F17265C74 /* MenuBuilderCertificateTests.swift */; };
+		82B1EEB3380A65382AB48B33 /* CertificateIssue+Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95DF5AAFE2D6657270568080 /* CertificateIssue+Copy.swift */; };
 		84581368F9163C95350265FF /* ServerStatisticsGlanceWidgetPreviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC18068C46411DF6DB1B2B4B /* ServerStatisticsGlanceWidgetPreviews.swift */; };
 		84CAACC4668F003C9EB97FE3 /* RecentlyBlockedMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47724023151A6137788C0D4E /* RecentlyBlockedMenu.swift */; };
 		851E5D73DF1852350F6AD0BD /* QueryStatisticsEntryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8DF63F43C028D15940AA85 /* QueryStatisticsEntryTests.swift */; };
@@ -115,10 +118,12 @@
 		C95BD61F686EF252A9FCE528 /* WidgetBrandColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87A8620B511064905E980A54 /* WidgetBrandColor.swift */; };
 		CA74C3C6D05D886060A72B67 /* PermissionSettingsPane+SystemSettingsURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47828B67486390E088F4DC1E /* PermissionSettingsPane+SystemSettingsURL.swift */; };
 		CABB8EFDEDBEEE947F960F23 /* ConnectionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC4DC950A8CF67B445DB8EEF /* ConnectionListView.swift */; };
+		CBE0E2868E3071732DE11D05 /* ServerTrust+Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DF068AC3ED66D3662765D0 /* ServerTrust+Copy.swift */; };
 		CD040B18D5CF4518731EC852 /* UnblockCurrentTabDurationPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 551FABC4599F4CB44319D9FD /* UnblockCurrentTabDurationPicker.swift */; };
 		CFBA3ECEB76CDFBDDD56561D /* NSRunningApplication+Icon.swift in Sources */ = {isa = PBXBuildFile; fileRef = B70BAA1B61CD90763F03B992 /* NSRunningApplication+Icon.swift */; };
 		D22AC444A945FD6F3B5CE14E /* ConnectionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC4DC950A8CF67B445DB8EEF /* ConnectionListView.swift */; };
 		D5BF11C3C50FEC230EDC02FB /* BrowserTabSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 273AFF6EDCDF91E06737FA6F /* BrowserTabSettingsView.swift */; };
+		D817C5DE396285678236AA75 /* ServerTrust+Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DF068AC3ED66D3662765D0 /* ServerTrust+Copy.swift */; };
 		D8E3C678109A99C500F416AE /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = F937B463F6A990098878357C /* KeyboardShortcuts */; };
 		D95248B0CA506BBCA6AF342E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0C039DDD8F05E05A8D434F71 /* Assets.xcassets */; };
 		E05F29F8A6F6D8E299B8BB53 /* RedMenuButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAC70B91F4037F2332EA013 /* RedMenuButton.swift */; };
@@ -191,6 +196,7 @@
 		731882DC24F3FE840F460CDD /* HoleberryWidgetsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HoleberryWidgetsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		73C1DD2D5D51C6C26651DC46 /* QueryStatisticsEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QueryStatisticsEntry.swift; sourceTree = "<group>"; };
 		740E0351B8319723BD1DD852 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		7853EF04DE5F5E4F17265C74 /* MenuBuilderCertificateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBuilderCertificateTests.swift; sourceTree = "<group>"; };
 		7AEB1E24FAB6994146131D4F /* MainStatusBarMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainStatusBarMenu.swift; sourceTree = "<group>"; };
 		87A8620B511064905E980A54 /* WidgetBrandColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBrandColor.swift; sourceTree = "<group>"; };
 		8A5D9D07B8EC02852147638F /* Holeberry.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Holeberry.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -199,6 +205,7 @@
 		8F0BD1910C21E7C1A0AAE6EB /* SoftwareUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftwareUpdater.swift; sourceTree = "<group>"; };
 		90575EF61BAE2C9987472387 /* AboutAppIconTile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutAppIconTile.swift; sourceTree = "<group>"; };
 		93ACB69A774CC5CB1E5035F5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		95DF5AAFE2D6657270568080 /* CertificateIssue+Copy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CertificateIssue+Copy.swift"; sourceTree = "<group>"; };
 		A035C9E9812925A79EDF4479 /* SmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmokeTests.swift; sourceTree = "<group>"; };
 		A448330B12ABCB4F06CFCB5C /* HoleberryCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HoleberryCore; path = Packages/HoleberryCore; sourceTree = SOURCE_ROOT; };
 		A95D78A3AB479976D7E8CF46 /* DurationField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DurationField.swift; sourceTree = "<group>"; };
@@ -222,6 +229,7 @@
 		DD1E78AE878782CEF84BCDDC /* NSMenuItem+ImageVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSMenuItem+ImageVisibility.swift"; sourceTree = "<group>"; };
 		DEB0932AC37D03E558E68FC8 /* GravityOutcomeNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GravityOutcomeNotifier.swift; sourceTree = "<group>"; };
 		E02F9A5864E11136906AE2FF /* ShortcutController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutController.swift; sourceTree = "<group>"; };
+		E6DF068AC3ED66D3662765D0 /* ServerTrust+Copy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ServerTrust+Copy.swift"; sourceTree = "<group>"; };
 		F090E5C51EA3578AF3CA6A93 /* NotificationCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCoordinator.swift; sourceTree = "<group>"; };
 		F31A919694E8DA217421B5B5 /* HoleberryWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HoleberryWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC4DC950A8CF67B445DB8EEF /* ConnectionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionListView.swift; sourceTree = "<group>"; };
@@ -275,11 +283,13 @@
 			isa = PBXGroup;
 			children = (
 				137F6E8460925E2F5D571724 /* AuthFailureReason+Copy.swift */,
+				95DF5AAFE2D6657270568080 /* CertificateIssue+Copy.swift */,
 				6B7EE8CF46DEF43ED07E2388 /* ConnectionCardView.swift */,
 				FC4DC950A8CF67B445DB8EEF /* ConnectionListView.swift */,
 				3E20B1A3D74D8CDCFC890687 /* ConnectionSheet.swift */,
 				C151C0B11314A1587D7CF5F2 /* ConnectionStatus+Colors.swift */,
 				BAAC70B91F4037F2332EA013 /* RedMenuButton.swift */,
+				E6DF068AC3ED66D3662765D0 /* ServerTrust+Copy.swift */,
 			);
 			path = ConnectionViews;
 			sourceTree = "<group>";
@@ -412,6 +422,7 @@
 		7FD51181E0CA7247E197C755 /* HoleberryAppTests */ = {
 			isa = PBXGroup;
 			children = (
+				7853EF04DE5F5E4F17265C74 /* MenuBuilderCertificateTests.swift */,
 				A035C9E9812925A79EDF4479 /* SmokeTests.swift */,
 				F5180A951767C6FAC9592EA8 /* TestSupport */,
 			);
@@ -737,6 +748,7 @@
 				58FB67ADD81EED114FFA75A3 /* AboutAppIconTile.swift in Sources */,
 				32B3DB91B041007E362C5BF1 /* AuthFailureReason+Copy.swift in Sources */,
 				2B420EDB060EE00CDC7FD152 /* BrowserTabSettingsView.swift in Sources */,
+				3B5743B7D2ACDD5A0BD90EBD /* CertificateIssue+Copy.swift in Sources */,
 				9993477808C3E22DA3DE016A /* ConnectionCardView.swift in Sources */,
 				CABB8EFDEDBEEE947F960F23 /* ConnectionListView.swift in Sources */,
 				626A1EFF1783B93A63EFF079 /* ConnectionSheet.swift in Sources */,
@@ -768,6 +780,7 @@
 				4BD8A9C46A99DBF6875E0B71 /* RedMenuButton.swift in Sources */,
 				7C6421C3B5701B89BF25A698 /* ServerStatisticsGlanceWidget.swift in Sources */,
 				84581368F9163C95350265FF /* ServerStatisticsGlanceWidgetPreviews.swift in Sources */,
+				CBE0E2868E3071732DE11D05 /* ServerTrust+Copy.swift in Sources */,
 				BE5F58DFA3CCF2FCB181CF91 /* SettingsView.swift in Sources */,
 				EE740A057FF86AEE57DE71D3 /* SettingsWindowController.swift in Sources */,
 				2D274003B08DCE0B66A48C96 /* ShortcutController.swift in Sources */,
@@ -791,6 +804,7 @@
 				B6B817245E83B1A5B43423EE /* AboutAppIconTile.swift in Sources */,
 				65C030120D7F3A1908D4B163 /* AuthFailureReason+Copy.swift in Sources */,
 				D5BF11C3C50FEC230EDC02FB /* BrowserTabSettingsView.swift in Sources */,
+				82B1EEB3380A65382AB48B33 /* CertificateIssue+Copy.swift in Sources */,
 				2DF73A8E0294F4AC8A9AD5E5 /* ConnectionCardView.swift in Sources */,
 				D22AC444A945FD6F3B5CE14E /* ConnectionListView.swift in Sources */,
 				09FE1CB8087BA4B2FE0969D2 /* ConnectionSheet.swift in Sources */,
@@ -809,6 +823,7 @@
 				219F41B8FC2FFDC0C650672C /* MenuActions.swift in Sources */,
 				008B278720EA384E52A5DF8F /* MenuBarController.swift in Sources */,
 				C7350C1BBC8B8456D4511167 /* MenuBuilder.swift in Sources */,
+				8176BA3FCB52A781F0AAC9F9 /* MenuBuilderCertificateTests.swift in Sources */,
 				852644A1299F8AA87F3671D8 /* MenuItemFactory.swift in Sources */,
 				055E4021AFBD05784D936303 /* NSMenuItem+ImageVisibility.swift in Sources */,
 				CFBA3ECEB76CDFBDDD56561D /* NSRunningApplication+Icon.swift in Sources */,
@@ -821,6 +836,7 @@
 				E05F29F8A6F6D8E299B8BB53 /* RedMenuButton.swift in Sources */,
 				363085BD8D8291A6E0F8204F /* ServerStatisticsGlanceWidget.swift in Sources */,
 				BEF86AB80F86851435AE99D6 /* ServerStatisticsGlanceWidgetPreviews.swift in Sources */,
+				D817C5DE396285678236AA75 /* ServerTrust+Copy.swift in Sources */,
 				156BA3553033E8BB5D994D2D /* SettingsView.swift in Sources */,
 				EA50A064B10116A0A7FE7405 /* SettingsWindowController.swift in Sources */,
 				127CE24717F815015EF09E43 /* ShortcutController.swift in Sources */,

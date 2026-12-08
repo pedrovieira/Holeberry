@@ -1,7 +1,7 @@
 # Pi-hole integration tests
 
 End-to-end tests for the production service layer against disposable Pi-hole v5,
-pre-v5.18 v5, v6 and password-less v6 containers. The container suite runs only when
+pre-v5.18 v5, v6, a dedicated v6 TLS lane and password-less v6 containers. The container suite runs only when
 `HOLEBERRY_INTEGRATION=1` is set, regardless of Docker availability. A plain
 `swift test` compiles it and skips the container scenarios; support-helper tests
 still run without Docker.
@@ -14,9 +14,9 @@ still run without Docker.
 - [just](https://just.systems/), installed with `brew install just`.
 - About 2.5 GB of disk for the pinned Pi-hole images.
 
-The containers are disposable. The v5, v5-legacy and v6 lanes use the public fixture
-password `holeberry-integration`; the third v6 lane has no password. Do not
-reuse their volumes for a real Pi-hole.
+The containers are disposable. The v5, v5-legacy, v6 and v6 TLS lanes use the
+public fixture password `holeberry-integration`; the password-less v6 lane has
+no password. Do not reuse their volumes for a real Pi-hole.
 
 ## Commands
 
@@ -25,13 +25,14 @@ reuse their volumes for a real Pi-hole.
 # List the available commands
 just
 
-# Start all four Pi-holes, wait for HTTP, build gravity from the local fixture
+# Start all five Pi-hole containers, generate the TLS certificates, wait for
+# HTTP (and HTTPS on the v6 lane), and build gravity from the local fixture
 just integration-up
 
-# Start one lane only (v5, v5-legacy, v6 or v6-open)
+# Start one lane only (v5, v5-legacy, v6 or v6-open); v6 also starts pihole-v6-tls
 just integration-up v5
 
-# Run the 36 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
+# Run the 38 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
 just integration-test
 
 # Run only one lane's cases
@@ -41,17 +42,18 @@ just integration-test v5
 just integration-down
 ```
 
-`lane` defaults to `all`. Each lane starts only its own container; Compose also
-starts the fixture adlist server through `depends_on`. The seed step rebuilds
-gravity from that fixture.
+`lane` defaults to `all`. Each lane starts only its own containers; the `v6`
+lane also starts `pihole-v6-tls` because its certificate scenarios need the
+replaceable certificate. Compose also starts the fixture adlist server through
+`depends_on`. The seed step rebuilds gravity from that fixture on every lane.
 
 | Lane | Service | Port | Seed | Cases |
 | --- | --- | --- | --- | --- |
 | `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` | 9 |
 | `v5-legacy` | `pihole-v5-legacy` | `18088` | `sqlite3` + `pihole -g` + `pihole restartdns` | 9 |
-| `v6` | `pihole-v6` | `18086` (HTTP), `18443` (HTTPS) | `pihole-FTL sqlite3` + `pihole -g` | 12 |
+| `v6` | `pihole-v6`, `pihole-v6-tls` | `18086`, `18089` (HTTP), `18444` (HTTPS) | `pihole-FTL sqlite3` + `pihole -g` on both | 14 |
 | `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` | 6 |
-| `all` (default) | all four | all four | each lane's seed | 36 |
+| `all` (default) | all five | all five | each lane's seed | 38 |
 
 `swift test list` shows test functions, not lanes. Use `just --list` and this
 README to discover the lanes.
@@ -78,8 +80,9 @@ list of valid lanes; it does not crash the runner.
 
 Compose publishes fixed URLs: `http://127.0.0.1:18085` (v5),
 `http://127.0.0.1:18088` (pre-v5.18 v5), `http://127.0.0.1:18086` (v6),
-`https://127.0.0.1:18443` (v6, self-signed) and `http://127.0.0.1:18087`
-(password-less v6). These ports must be free before running `just integration-up`.
+`http://127.0.0.1:18089` (TLS lane readiness), `https://127.0.0.1:18444` (v6,
+self-signed generated certificate) and `http://127.0.0.1:18087` (password-less
+v6). These ports must be free before running `just integration-up`.
 
 `HOLEBERRY_V5_URL`, `HOLEBERRY_V5_LEGACY_URL`, `HOLEBERRY_V6_URL`,
 `HOLEBERRY_V6_HTTPS_URL` and `HOLEBERRY_V6_OPEN_URL` override only
@@ -97,9 +100,10 @@ a minimal environment can still find it.
 ## What the tests cover
 
 The five shared scenarios run against all four targets. The `close` scenario runs
-against authenticated and password-less v6, session recovery and the TLS
-certificate scenarios run against authenticated v6, and the four credential
-scenarios run against both v5 lanes, for 36 cases in total.
+against authenticated and password-less v6, session recovery runs against
+authenticated v6, the seven TLS certificate scenarios run against the dedicated
+TLS lane, and the four credential scenarios run against both v5 lanes, for 38
+cases in total.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |
@@ -114,7 +118,7 @@ scenarios run against both v5 lanes, for 36 cases in total.
 | `blocking` | CLI deny entries | DNS oracle: a denied domain resolves to `0.0.0.0` while blocking is enabled, stops doing so while disabled, and does so again after enable and after a 10-second timed disable |
 | `managed unblock` | CLI deny for `unblock.holeberry.test`; Compose maps it to `192.0.2.123` locally | DNS changes from blocked to the exact local IP during a 20-second allowance, then back to blocked after expiry; the ownership comment and local record exist, then disappear with the allowance; a pre-existing allowance keeps its comment |
 | `query and gravity` | Fixture adlist from `just integration-up`; `dig gravity.holeberry.test` | Summary counts, gravity-blocked domain in the query log, v6 matching and excluded client filters, v5 reports `.unsupported`, v6 gravity update restores a removed fixture row and DNS blocking |
-| `v6 HTTPS` (v6 only) | Pi-hole v6's self-signed certificate on `18443` | The probe returns a 64-character lowercase hex fingerprint; a matching pin accepts `/api/info/login`; a wrong or missing pin is rejected; `addServer` stores the probed pin and `verifyCredential` succeeds |
+| `v6 HTTPS` (v6 only) | Generated `cert-a.pem` served by `pihole-v6-tls` on `18444` | The probe returns a 64-character lowercase hex fingerprint that matches `cert-a.pem`; a matching pin accepts `/api/info/login`; a wrong or missing pin is rejected; `addServer` stores the confirmed pin and `verifyCredential` succeeds; rotating to `cert-b.pem` rejects the old pin, probes the new fingerprint, and succeeds after `replaceTrust` |
 
 The split is deliberate:
 
@@ -127,11 +131,31 @@ The split is deliberate:
 
 ## How the fixtures work
 
-`Containers/compose.yml` runs four Pi-holes plus a `python:3.13-alpine` server that serves
-`Containers/fixtures/hosts`, which contains `0.0.0.0 gravity.holeberry.test`. `just integration-up`
-registers that URL as the only enabled adlist and rebuilds gravity on every
-lane, so the gravity test does not depend on public blocklists. DNS queries are
-generated inside the containers; no DNS port is published.
+`Containers/compose.yml` runs five Pi-hole containers plus a `python:3.13-alpine`
+server that serves `Containers/fixtures/hosts`, which contains
+`0.0.0.0 gravity.holeberry.test`. `just integration-up` registers that URL as the
+only enabled adlist and rebuilds gravity on every lane, so the gravity test does
+not depend on public blocklists. DNS queries are generated inside the
+containers; no DNS port is published.
+
+### TLS lane
+
+`pihole-v6-tls` is the only lane that serves a certificate the tests can replace.
+`just integration-up` generates `Containers/tls/cert-a.pem` and `cert-b.pem` when
+they are missing, each an EC P-256 self-signed certificate plus its private key,
+valid for 10 years, with CN `pi.hole` and SAN `IP:127.0.0.1,DNS:localhost`. When
+the `v6` lane starts, it copies `cert-a.pem` to the active `tls.pem` and restarts
+`pihole-v6-tls`, so another lane never touches that container. FTL reads that
+file through `FTLCONF_webserver_tls_cert=/etc/pihole-tls/tls.pem`. The directory
+is git-ignored, so no private key is committed.
+
+The rotation scenario copies `cert-b.pem` over `tls.pem`, restarts
+`pihole-v6-tls` through Docker Compose, and polls the certificate probe for up to
+90 seconds until it reports the new fingerprint. The test restores `cert-a.pem`
+and restarts again at the end, including when an assertion fails. The exact
+fingerprint and rotation scenarios skip, rather than fail, when
+`HOLEBERRY_V6_HTTPS_URL` overrides the endpoint, because the generated files
+describe the local lane only.
 
 Compose also adds `unblock.holeberry.test` to each container's `/etc/hosts` with
 the fixed answer `192.0.2.123`. The managed-unblock test denies that domain, then
@@ -158,7 +182,7 @@ The password-less lane uses `FTLCONF_webserver_api_password: ""`; an empty
 string is a real empty password, while omitting the key means unset. Its
 `/api/auth` response reports `"message":"no password set"`.
 
-All containers, the network and the four volumes use the fixed Compose project
+All containers, the network and the five volumes use the fixed Compose project
 `holeberry-integration`. `just integration-down` removes only that project.
 
 ## Limitations

@@ -98,6 +98,52 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[id] == nil)
   }
 
+  @Test("a rejected certificate flips the row to certificateRejected")
+  func certificateRejectionFlipsRow() async throws {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    let beforeSuccess = Date()
+    await scheduler.fireTick()
+    let afterSuccess = Date()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    await scheduler.fireTick()
+
+    guard case .certificateRejected(let lastSeen)? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected after a TLS failure")
+      return
+    }
+    let seen = try #require(lastSeen)
+    #expect(seen >= beforeSuccess && seen <= afterSuccess, "lastSeen is the last successful check time")
+    #expect(poller.connectionStatuses[id] == .disconnected)
+    #expect(poller.blockingStatuses[id] == nil)
+  }
+
+  @Test("a certificate rejection replaces an authError")
+  func certificateRejectionReplacesAuthError() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+
+    // TLS fails before authentication, so the rejection is the stronger signal.
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected to replace the authError")
+      return
+    }
+  }
+
   @Test("unreachable classification carries lastSeen; instant recovery on success")
   func unreachableCarriesLastSeenAndRecoversInstantly() async {
     let id = UUID()
@@ -216,6 +262,38 @@ struct ServerStatusPollerTests {
     #expect(poller.connectionStatuses[id] == .disconnected)
   }
 
+  @Test("certificateRejected is not downgraded by later unreachable failures")
+  func certificateRejectionNotDowngradedByUnreachable() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected first")
+      return
+    }
+
+    // A plain network failure must NOT flip the row; the trust affordance stays.
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    await scheduler.fireTick()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("a network blip must not downgrade certificateRejected")
+      return
+    }
+    #expect(poller.connectionStatuses[id] == .disconnected)
+
+    // A success is authoritative and resets the row.
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .healthy)
+  }
+
   @Test("unreachable upgrades to authError once authentication fails")
   func unreachableUpgradesToAuthError() async {
     let id = UUID()
@@ -287,6 +365,67 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[id] == nil)
   }
 
+  @Test("refreshServer reports a rejected certificate")
+  func refreshServerReportsCertificateRejection() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted)]
+    let result = await poller.refreshServer(id: id)
+
+    guard case .certificateRejected(let lastSeen) = result else {
+      Issue.record("expected certificateRejected, got \(result)")
+      return
+    }
+    #expect(lastSeen != nil)
+    #expect(poller.connectionStates[id] == result)
+    #expect(poller.connectionStatuses[id] == .disconnected)
+    #expect(poller.blockingStatuses[id] == nil)
+  }
+
+  @Test("refreshServer keeps a stronger diagnosis on a network failure")
+  func refreshServerKeepsStrongerDiagnosisOnNetworkFailure() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected before the refresh")
+      return
+    }
+
+    serverOperator.checkServerStub = [id: .failure(.network("blip"))]
+    var result = await poller.refreshServer(id: id)
+    guard case .certificateRejected = result else {
+      Issue.record("a network failure must not downgrade certificateRejected, got \(result)")
+      return
+    }
+    #expect(poller.connectionStates[id] == result)
+    #expect(poller.connectionStatuses[id] == .disconnected)
+
+    // An authError is equally stronger than a plain connectivity failure.
+    serverOperator.getBlockingStatusStub = [id: .failure(.invalidCredentials)]
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+
+    result = await poller.refreshServer(id: id)
+    #expect(result == .authError(reason: .passwordMayHaveChanged))
+    #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
+
+    // A success stays authoritative and resets the row.
+    serverOperator.checkServerStub = [id: .success(.enabled)]
+    result = await poller.refreshServer(id: id)
+    #expect(result == .healthy)
+    #expect(poller.connectionStates[id] == .healthy)
+    #expect(poller.connectionStatuses[id] == .connected)
+  }
+
   @Test("refreshServer is visible in checkingServerIDs while in flight")
   func refreshServerShowsInCheckingServerIDs() async {
     let id = UUID()
@@ -322,6 +461,54 @@ struct ServerStatusPollerTests {
     release?.resume()
     let firstResult = await first
     #expect(firstResult == .healthy)
+  }
+
+  @Test("refreshServer discards a result for a connection that changed in flight")
+  func refreshServerDiscardsResultAfterConnectionChange() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    let poller = makePoller()
+
+    var resumeCheck: (() -> Void)?
+    serverOperator.checkServerGate = {
+      await withCheckedContinuation { continuation in
+        resumeCheck = { continuation.resume() }
+      }
+    }
+    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted)]
+    let refreshTask = Task { await poller.refreshServer(id: id) }
+    await waitUntil { serverOperator.checkServerCallCount == 1 }
+
+    // Hold the sink-triggered poll so only the manual check's result can land.
+    var resumePoll: (() -> Void)?
+    serverOperator.getBlockingStatusGate = {
+      await withCheckedContinuation { continuation in
+        resumePoll = { continuation.resume() }
+      }
+    }
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "https://b.local", version: .v6)]
+    await waitUntil {
+      poller.servers.first?.url == "https://b.local" && serverOperator.getBlockingStatusCallCount == 1
+    }
+    resumeCheck?()
+
+    let result = await refreshTask.value
+    guard case .unreachable = result else {
+      Issue.record("a stale TLS failure must not describe the new connection, got \(result)")
+      return
+    }
+    #expect(poller.connectionStates[id] == nil)
+    #expect(poller.connectionStatuses[id] == nil)
+    #expect(poller.blockingStatuses[id] == nil)
+
+    // The new connection's own check is applied normally.
+    resumePoll?()
+    await waitUntil { poller.connectionStates[id] != nil }
+    guard case .unreachable? = poller.connectionStates[id] else {
+      Issue.record("the follow-up poll must describe the new connection")
+      return
+    }
   }
 
   @Test("startPolling while running is a no-op; stopPolling allows restart")
@@ -746,6 +933,209 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[idB] == nil)
     #expect(poller.querySummaries[idB] == nil)
     #expect(poller.servers.count == 1)
+  }
+
+  @Test("a connection change clears the previous diagnosis")
+  func connectionChangeClearsPreviousDiagnosis() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected before the connection change")
+      return
+    }
+
+    // Hold the sink-triggered poll so the cleared state is observable.
+    var release: CheckedContinuation<Void, Never>?
+    serverOperator.getBlockingStatusGate = {
+      #expect(poller.connectionStates[id] == nil, "publishing the new connection clears its diagnosis")
+      await withCheckedContinuation { release = $0 }
+    }
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "https://b.local", version: .v6)]
+
+    await waitUntil { serverOperator.getBlockingStatusCallCount >= 2 }
+    #expect(poller.connectionStates[id] == nil)
+    #expect(poller.connectionStatuses[id] == nil)
+    #expect(poller.blockingStatuses[id] == nil)
+    #expect(poller.servers.first?.url == "https://b.local")
+
+    release?.resume()
+    await waitUntil { poller.connectionStates[id] != nil }
+    guard case .unreachable? = poller.connectionStates[id] else {
+      Issue.record("the new connection must start from the network failure, not the old diagnosis")
+      return
+    }
+  }
+
+  @Test("a label-only change keeps the diagnosis")
+  func labelOnlyChangeKeepsDiagnosis() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected before the label change")
+      return
+    }
+
+    serverOperator.servers = [
+      ServerConfig(id: id, label: "Renamed", url: "https://a.local", version: .v6)
+    ]
+    await settle()
+
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("a label-only change must keep the diagnosis")
+      return
+    }
+    #expect(poller.connectionStatuses[id] == .disconnected)
+    #expect(poller.servers.first?.label == "Renamed")
+  }
+
+  @Test("a poll in flight across a connection change discards its old diagnosis")
+  func inFlightPollDiscardsOldDiagnosis() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+
+    var resumeFirst: (() -> Void)?
+    serverOperator.getBlockingStatusGate = {
+      await withCheckedContinuation { continuation in
+        resumeFirst = { continuation.resume() }
+      }
+    }
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 1 }
+
+    // The old connection's check now fails with a TLS rejection while the
+    // user repoints the server; the sink clears the old diagnosis.
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    var resumeSecond: (() -> Void)?
+    serverOperator.getBlockingStatusGate = {
+      await withCheckedContinuation { continuation in
+        resumeSecond = { continuation.resume() }
+      }
+    }
+    serverOperator.servers = [ServerConfig(id: id, url: "https://b.local", version: .v6)]
+    await waitUntil { poller.servers.first?.url == "https://b.local" }
+    resumeFirst?()
+
+    // The re-poll is held open, so the stale TLS failure would be observable
+    // here if the poller wrote it back.
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 2 }
+    #expect(poller.connectionStates[id] == nil)
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    resumeSecond?()
+    await tickTask.value
+    guard case .unreachable? = poller.connectionStates[id] else {
+      Issue.record("the new connection must start from its own network failure")
+      return
+    }
+  }
+
+  @Test("a query summary from a connection that changed in flight is discarded")
+  func inFlightQuerySummaryDiscardedAfterConnectionChange() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getQuerySummaryResponses = [
+      [id: .success(QuerySummary(totalQueries: 100, totalBlocked: 5))]
+    ]
+    serverOperator.getQuerySummaryStub = [:]
+    let poller = makePoller()
+    poller.startPolling()
+
+    var resumeSummary: (() -> Void)?
+    serverOperator.getQuerySummaryGate = {
+      await withCheckedContinuation { continuation in
+        resumeSummary = { continuation.resume() }
+      }
+    }
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { serverOperator.getQuerySummaryCallCount == 1 }
+
+    // Hold the re-poll's blocking fetch so the old summary's fate is observable
+    // before the new connection's summary is fetched.
+    var resumeRepoll: (() -> Void)?
+    serverOperator.getBlockingStatusGate = {
+      await withCheckedContinuation { continuation in
+        resumeRepoll = { continuation.resume() }
+      }
+    }
+    serverOperator.servers = [ServerConfig(id: id, url: "http://b.local", version: .v6)]
+    await waitUntil { poller.servers.first?.url == "http://b.local" }
+    resumeSummary?()
+
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 2 }
+    #expect(poller.querySummaries[id] == nil, "the cleared old summary must not reappear")
+
+    resumeRepoll?()
+    await tickTask.value
+  }
+
+  @Test("an in-flight poll records its result for an unchanged connection")
+  func inFlightPollRecordsUnchangedConnectionResult() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    let poller = makePoller()
+    poller.startPolling()
+
+    var resumeGate: (() -> Void)?
+    serverOperator.getBlockingStatusGate = {
+      await withCheckedContinuation { continuation in
+        resumeGate = { continuation.resume() }
+      }
+    }
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 1 }
+
+    // A label-only change keeps the connection identity.
+    serverOperator.servers = [ServerConfig(id: id, label: "Renamed", url: "https://a.local", version: .v6)]
+    await waitUntil { poller.servers.first?.label == "Renamed" }
+    resumeGate?()
+    await tickTask.value
+
+    guard case .certificateRejected? = poller.connectionStates[id] else {
+      Issue.record("an unchanged connection must still record its result")
+      return
+    }
+    #expect(serverOperator.getBlockingStatusCallCount == 1, "no spurious re-poll")
+  }
+
+  @Test("a structural change skipped mid-poll triggers exactly one follow-up poll")
+  func structuralChangeDuringPollTriggersOneRepoll() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+
+    var resumeGate: (() -> Void)?
+    serverOperator.getBlockingStatusGate = {
+      await withCheckedContinuation { continuation in
+        resumeGate = { continuation.resume() }
+      }
+    }
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 1 }
+
+    serverOperator.servers = [ServerConfig(id: id, url: "http://b.local", version: .v6)]
+    await waitUntil { poller.servers.first?.url == "http://b.local" }
+    resumeGate?()
+    await tickTask.value
+    await settle()
+
+    #expect(serverOperator.getBlockingStatusCallCount == 2, "one extra poll, no loop")
+    #expect(poller.blockingStatuses[id] == .enabled, "the new connection is described")
   }
 
   // MARK: - Recent Blocked Refresh

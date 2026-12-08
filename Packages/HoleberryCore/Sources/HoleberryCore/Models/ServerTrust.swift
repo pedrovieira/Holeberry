@@ -11,9 +11,23 @@ public enum ServerTrust: Codable, Equatable, Sendable {
   case pinned(sha256: String)
 
   /// The pin a URL session must enforce, if any.
-  var pinnedCertificateSHA256: String? {
+  public var pinnedCertificateSHA256: String? {
     guard case .pinned(let sha256) = self else { return nil }
     return sha256
+  }
+
+  /// The fingerprint as uppercase colon-separated byte pairs for display.
+  ///
+  /// "ab12cd" becomes "AB:12:CD"; an odd trailing character is kept as-is.
+  public static func formattedFingerprint(_ sha256: String) -> String {
+    var pairs: [String] = []
+    var index = sha256.startIndex
+    while index < sha256.endIndex {
+      let end = sha256.index(index, offsetBy: 2, limitedBy: sha256.endIndex) ?? sha256.endIndex
+      pairs.append(String(sha256[index..<end]).uppercased())
+      index = end
+    }
+    return pairs.joined(separator: ":")
   }
 
   private enum CodingKeys: String, CodingKey {

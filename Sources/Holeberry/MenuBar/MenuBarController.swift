@@ -156,6 +156,7 @@ final class MenuBarController: NSObject {
       durations: Defaults[.unblockDurations(suite: defaultsSuite)],
       isConnected: reachability.isConnected,
       connectionStatuses: statusMonitor.connectionStatuses,
+      connectionStates: statusMonitor.connectionStates,
       blockingStatuses: statusMonitor.blockingStatuses,
       gravityState: gravityState,
       querySummaries: statusMonitor.querySummaries,

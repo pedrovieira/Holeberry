@@ -103,8 +103,10 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return "credential"
     case .server(let code, _):
       return "server-\(code)"
-    case .network, .tlsUntrusted:
+    case .network:
       return "network"
+    case .tlsUntrusted:
+      return "tls"
     case .decoding, .unexpectedResponse:
       return "decoding"
     case .totpRequired:
