@@ -101,6 +101,24 @@ struct BrowserDomainUnblockerTests {
     #expect(Set(result.mutations.keys) == ["example.com", "www.example.com"])
   }
 
+  @Test func ownershipExpiringDuringHistoryReadStillWrites() async {
+    let fixture = makeWorkflow()
+    fixture.unblocks.ownedHostnames = ["example.com"]
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+    }
+    fixture.history.getDomainQueryHistoryHandler = { _, _, _ in
+      // The temporary unblock expires while the history read is in flight.
+      fixture.unblocks.ownedHostnames = []
+      return fixture.history.getDomainQueryHistoryStub
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 1800)
+
+    #expect(result.allowedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+  }
+
   @Test func ownedSiblingOnlyIsWritten() async {
     let fixture = makeWorkflow()
     fixture.unblocks.ownedHostnames = ["www.example.com"]
@@ -161,6 +179,44 @@ struct BrowserDomainUnblockerTests {
     #expect(result.allowedDomains == ["example.com", "www.example.com"])
     #expect(result.mutations.isEmpty)
     #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+  }
+
+  @Test func removedServerEvidenceCannotSkipWrite() async {
+    let fixture = makeWorkflow()
+    fixture.servers.servers.removeLast()
+    let id = fixture.servers.servers[0].id
+    for domain in ["example.com", "www.example.com"] {
+      fixture.history.getDomainQueryHistoryStub[domain]?[id] = .success(history(.permitted, domain: domain))
+    }
+    fixture.history.getDomainQueryHistoryHandler = { _, _, _ in
+      // The only server with ALLOW evidence is deleted during the read.
+      fixture.servers.servers.removeAll { $0.id == id }
+      return fixture.history.getDomainQueryHistoryStub
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.allowedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+  }
+
+  @Test func changedServerURLCannotSkipWrite() async {
+    let fixture = makeWorkflow()
+    fixture.servers.servers.removeLast()
+    let id = fixture.servers.servers[0].id
+    for domain in ["example.com", "www.example.com"] {
+      fixture.history.getDomainQueryHistoryStub[domain]?[id] = .success(history(.permitted, domain: domain))
+    }
+    fixture.history.getDomainQueryHistoryHandler = { _, _, _ in
+      // The server that produced ALLOW now points at a different instance.
+      fixture.servers.servers[0].url = "http://moved.local"
+      return fixture.history.getDomainQueryHistoryStub
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.allowedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
   }
 
   @Test("One server's ALLOW for this client is sufficient", arguments: OtherServerEvidence.allCases)

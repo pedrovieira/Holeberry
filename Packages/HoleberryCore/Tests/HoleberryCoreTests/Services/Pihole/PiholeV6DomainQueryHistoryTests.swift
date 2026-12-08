@@ -11,9 +11,10 @@ struct PiholeV6DomainQueryHistoryTests {
 
   private func service(
     _ session: MockURLSession,
+    baseURL: String = "http://pihole",
     auth: MockAuthSessionProvider = MockAuthSessionProvider()
   ) -> PiholeV6Service {
-    PiholeV6Service(baseURL: URL(string: "http://pihole")!, urlSession: session, authSession: auth)
+    PiholeV6Service(baseURL: URL(string: baseURL)!, urlSession: session, authSession: auth)
   }
 
   private func readHistory(
@@ -69,6 +70,17 @@ struct PiholeV6DomainQueryHistoryTests {
     #expect(!items.contains { ["status", "upstream"].contains($0.name) })
     #expect(request.value(forHTTPHeaderField: "X-FTL-SID") == "mock-sid")
     #expect(request.timeoutInterval == 15)
+  }
+
+  @Test func queryHistoryKeepsBaseSubPath() async throws {
+    let session = MockURLSession()
+    try addPage(session, rows: [])
+    let service = service(session, baseURL: "http://192.168.1.100/pihole")
+    let histories = try await service.getDomainQueryHistory(
+      domains: ["example.com"], forClientIP: "192.168.1.50", interval: interval)
+    #expect(histories["example.com"] == DomainQueryHistory(entries: [], isComplete: true))
+    let request = try #require(session.requests.first)
+    #expect(request.url?.path == "/pihole/api/queries")
   }
 
   @Test(arguments: [

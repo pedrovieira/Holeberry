@@ -19,9 +19,8 @@ extension PiholeIntegrationTests {
       _ = try await context.dig(domain)
       _ = try await context.dig(sibling)
 
-      let interval = historyInterval()
       // One call for both spellings: v5 serves them from a single getAllQueries request.
-      let histories = try await readHistory(context, domains: [domain, sibling], interval: interval) {
+      let histories = try await readHistory(context, domains: [domain, sibling]) {
         $0.values.allSatisfy { history in
           history.entries.contains { $0.handling == .permitted }
         }
@@ -41,21 +40,25 @@ extension PiholeIntegrationTests {
   func blockedHistoryIsReadBack(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let domain = "gravity.holeberry.test"
-      let interval = historyInterval()
 
       // Re-dig on each poll: a concurrent blocking scenario may briefly disable
       // blocking, and the next query after it re-enables must show BLOCK.
       // A just-written query can also race FTL, so a transient read error is
       // retried inside the poll instead of failing the scenario.
       var lastError: (any Error)?
+      var successfulInterval: DateInterval?
       do {
         try await pollUntil(timeout: .seconds(60), description: "BLOCK history for \(domain)") {
           do {
             _ = try await context.dig(domain)
+            // A fresh window per dig keeps every retried query inside its interval.
+            let interval = historyInterval()
             let histories = try await context.service.getDomainQueryHistory(
               domains: [domain], forClientIP: browserClientIP, interval: interval)
             lastError = nil
-            return histories[domain]?.entries.contains { $0.handling == .ruleBlocked } == true
+            let found = histories[domain]?.entries.contains { $0.handling == .ruleBlocked } == true
+            if found { successfulInterval = interval }
+            return found
           } catch {
             lastError = error
             return false
@@ -67,7 +70,7 @@ extension PiholeIntegrationTests {
       }
 
       let histories = try await context.service.getDomainQueryHistory(
-        domains: [domain], forClientIP: browserClientIP, interval: interval)
+        domains: [domain], forClientIP: browserClientIP, interval: successfulInterval ?? historyInterval())
       let history = try #require(histories[domain])
       #expect(history.entries.contains { $0.handling == .ruleBlocked })
       #expect(history.entries.allSatisfy { $0.clientIP == browserClientIP })
@@ -85,8 +88,7 @@ extension PiholeIntegrationTests {
       _ = try await context.dig(domain)
       _ = try await context.dig(sibling)
 
-      let interval = historyInterval()
-      _ = try await readHistory(context, domains: [domain, sibling], interval: interval) {
+      _ = try await readHistory(context, domains: [domain, sibling]) {
         $0.values.allSatisfy { history in
           history.entries.contains { $0.handling == .permitted }
         }
@@ -125,7 +127,6 @@ private func historyInterval() -> DateInterval {
 private func readHistory(
   _ context: IntegrationContext,
   domains: [String],
-  interval: DateInterval,
   until condition: ([String: DomainQueryHistory]) -> Bool
 ) async throws -> [String: DomainQueryHistory] {
   var latest: [String: DomainQueryHistory] = [:]
@@ -133,8 +134,9 @@ private func readHistory(
   do {
     try await pollUntil(description: "query history for \(domains.joined(separator: ", "))") {
       do {
+        // A fresh window per attempt keeps a long poll inside the interval.
         latest = try await context.service.getDomainQueryHistory(
-          domains: domains, forClientIP: browserClientIP, interval: interval)
+          domains: domains, forClientIP: browserClientIP, interval: historyInterval())
         lastError = nil
         return condition(latest)
       } catch {

@@ -148,10 +148,10 @@ final class PiholeV6Service: DNSControlClient {
   private func queryHistoryPage(
     domain: String, clientIP: String, interval: DateInterval, start: Int, cursor: Int?
   ) async throws -> V6DomainQueryHistoryResponse {
-    guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+    let queriesURL = baseURL.appendingPathComponent("/api/queries")
+    guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
       throw ServerError.unknown("Invalid base URL")
     }
-    components.path = "/api/queries"
     components.queryItems = [
       URLQueryItem(name: "domain", value: domain),
       URLQueryItem(name: "client_ip", value: clientIP),

@@ -3,7 +3,6 @@ import Testing
 
 @testable import HoleberryCore
 
-@MainActor
 @Suite("Browser domain unblock policy")
 struct BrowserDomainUnblockPolicyTests {
   private let end = Date(timeIntervalSince1970: 1_700_000_000)

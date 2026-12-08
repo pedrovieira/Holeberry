@@ -3,7 +3,6 @@ import Testing
 
 @testable import HoleberryCore
 
-@MainActor
 @Suite("Browser domain unblock feedback")
 struct BrowserDomainUnblockFeedbackTests {
   private let first = UUID()

@@ -48,6 +48,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       candidates: candidates,
       clientIP: networkInterface.localIPAddress(),
       serverLabels: serverLabels(),
+      serverURLs: serverURLs(),
       interval: DateInterval(start: end.addingTimeInterval(-900), end: end),
       duration: duration)
     guard !request.serverIDs.isEmpty else { return request.result(.noServers) }
@@ -79,6 +80,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       candidates: candidates,
       clientIP: nil,
       serverLabels: serverLabels(),
+      serverURLs: serverURLs(),
       interval: DateInterval(start: end.addingTimeInterval(-900), end: end),
       duration: duration)
     guard !request.serverIDs.isEmpty else { return request.result(.noServers) }
@@ -95,21 +97,30 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
 
   private func perform(_ initialRequest: Request) async -> BrowserDomainUnblockResult {
     var request = initialRequest
+    // A record that expires during the read must still renew or promote the hostname.
+    let ownedBeforeRead = Set(
+      request.candidates.filter { unblocks.ownsTemporaryUnblock(hostname: $0) })
     var checks: Checks = [:]
     if let clientIP = request.clientIP {
       let histories = await history.getDomainQueryHistory(
         domains: request.candidates, forClientIP: clientIP, interval: request.interval)
       checks = evaluate(histories, request: request, clientIP: clientIP)
     }
+    // Evidence from a server removed or repointed during the read cannot justify a skip.
+    let currentServerURLs = Dictionary(uniqueKeysWithValues: servers.servers.map { ($0.id, $0.url) })
     var mutations: Mutations = [:]
     var allowedDomains: [String] = []
     for domain in request.candidates {
       guard !Task.isCancelled else { break }
-      let handling = (checks[domain] ?? [:]).values.compactMap { try? $0.get() }
+      let handling = (checks[domain] ?? [:]).compactMap { id, result -> DomainQueryHandling? in
+        guard currentServerURLs[id] == request.serverURLs[id] else { return nil }
+        return try? result.get()
+      }
       let allowed = handling.contains(.permitted)
       let denied = handling.contains(.ruleBlocked) || handling.contains(.upstreamBlocked)
       // An owned record must be renewed or promoted even when ALLOW comes from that same entry.
-      if allowed && !denied && !unblocks.ownsTemporaryUnblock(hostname: domain) {
+      let owned = ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
+      if allowed && !denied && !owned {
         allowedDomains.append(domain)
         continue
       }
@@ -181,6 +192,10 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       })
   }
 
+  private func serverURLs() -> [UUID: String] {
+    Dictionary(uniqueKeysWithValues: servers.servers.map { ($0.id, $0.url) })
+  }
+
   private func addMissingLabels(to request: inout Request) {
     for server in servers.servers where request.serverLabels[server.id] == nil {
       request.serverLabels[server.id] = servers.displayLabel(for: server.id) ?? server.label ?? server.url
@@ -192,6 +207,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     let candidates: [String]
     let clientIP: String?
     var serverLabels: [UUID: String]
+    let serverURLs: [UUID: String]
     let interval: DateInterval
     let duration: TimeInterval?
 
