@@ -84,8 +84,9 @@ enum CertificateProbeResult {
   }
 }
 
-/// Records the system-trust result and leaf fingerprint for every server-trust
-/// challenge, then cancels the challenge, so the probe sends no HTTP request.
+/// Records the system-trust result and leaf fingerprint for the probed host's
+/// server-trust challenge. Every challenge is cancelled, including ones this
+/// delegate does not record, so the probe sends no HTTP request on any path.
 final class CertificateProbeDelegate: NSObject, URLSessionTaskDelegate, Sendable {
   private let host: String?
   private let outcome: OSAllocatedUnfairLock<CertificateProbeOutcome?>
@@ -106,7 +107,7 @@ final class CertificateProbeDelegate: NSObject, URLSessionTaskDelegate, Sendable
       protectionSpace.host.caseInsensitiveCompare(host) == .orderedSame,
       let serverTrust = protectionSpace.serverTrust
     else {
-      completionHandler(.performDefaultHandling, nil)
+      completionHandler(.cancelAuthenticationChallenge, nil)
       return
     }
 
