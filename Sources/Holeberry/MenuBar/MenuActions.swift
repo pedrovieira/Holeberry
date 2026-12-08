@@ -1,6 +1,13 @@
 import Foundation
 import HoleberryCore
 
+/// One per-domain menu choice: the domain and the chosen duration (nil =
+/// permanent allowlist entry or custom duration).
+struct DomainMenuAction {
+  let domain: String
+  let duration: TimeInterval?
+}
+
 /// Pure-data contract between `MenuBarController` and `MenuBuilder`:
 /// every action the app menu can trigger, expressed as closures.
 struct MenuActions {
