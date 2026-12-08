@@ -26,11 +26,10 @@ public struct BrowserDomainUnblockResult: Sendable {
   public let outcome: BrowserDomainUnblockOutcome
   public let requestedDomain: String
   public let candidateDomains: [String]
-  /// Hostnames with confirmed ALLOW and no confirmed DENY; all mutations, including timer changes, were skipped.
+  /// Hostnames with confirmed ALLOW of their own that were skipped because the site is allowed.
   public let allowedDomains: [String]
-  /// Hostnames with no queries on a current server and no ALLOW or DENY evidence,
-  /// skipped because their partner was allowed.
-  public let quietSkippedDomains: [String]
+  /// Skipped hostnames without ALLOW evidence of their own; a sibling candidate was allowed.
+  public let partnerSkippedDomains: [String]
   public let clientIP: String?
   public let serverLabels: [UUID: String]
   public let checks: [String: [UUID: Result<DomainQueryHandling, ServerError>]]
@@ -47,11 +46,11 @@ public struct BrowserDomainUnblockResult: Sendable {
     checks: [String: [UUID: Result<DomainQueryHandling, ServerError>]] = [:],
     mutations: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]] = [:],
     allowedDomains: [String] = [],
-    quietSkippedDomains: [String] = [],
+    partnerSkippedDomains: [String] = [],
     duration: TimeInterval? = nil
   ) {
     self.allowedDomains = allowedDomains
-    self.quietSkippedDomains = quietSkippedDomains
+    self.partnerSkippedDomains = partnerSkippedDomains
     self.outcome = outcome
     self.requestedDomain = requestedDomain
     self.candidateDomains = candidateDomains

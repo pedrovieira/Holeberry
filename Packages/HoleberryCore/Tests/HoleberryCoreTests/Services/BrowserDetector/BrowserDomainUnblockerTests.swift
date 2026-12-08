@@ -10,7 +10,7 @@ struct BrowserDomainUnblockerTests {
   private let now = Date(timeIntervalSince1970: 1_700_000_000)
   private let clientIP = "192.168.1.50"
 
-  @Test func capturesScopeAndSkipsOnlyAllowedHostname() async throws {
+  @Test func capturesScopeAndWritesBothWhenApexIsBlocked() async throws {
     let fixture = makeWorkflow()
     let ids = Set(fixture.servers.servers.map(\.id))
     let first = try #require(fixture.servers.servers.first?.id)
@@ -29,7 +29,8 @@ struct BrowserDomainUnblockerTests {
     #expect(result.outcome == .processed)
     #expect(result.requestedDomain == "www.example.com")
     #expect(result.candidateDomains == ["example.com", "www.example.com"])
-    #expect(result.allowedDomains == ["www.example.com"])
+    #expect(result.allowedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
     #expect(result.clientIP == clientIP)
     #expect(result.serverLabels[first] == "Kitchen")
     #expect(Set(result.serverLabels.keys) == ids)
@@ -38,8 +39,8 @@ struct BrowserDomainUnblockerTests {
     #expect(
       fixture.history.getDomainQueryHistoryLastArgs?.interval
         == DateInterval(start: now.addingTimeInterval(-900), end: now))
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com"])
-    #expect(result.mutations["www.example.com"] == nil)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(result.mutations["www.example.com"] != nil)
     #expect(fixture.unblocks.unblockHostnameCalls.allSatisfy { $0.duration == 300 })
     #expect(try result.checks["example.com"]?[first]?.get() == .ruleBlocked)
     #expect(try result.checks["www.example.com"]?[first]?.get() == .permitted)
@@ -116,7 +117,8 @@ struct BrowserDomainUnblockerTests {
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 1800)
 
     #expect(result.allowedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(result.partnerSkippedDomains == ["www.example.com"])
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com"])
   }
 
   @Test func ownedSiblingOnlyIsWritten() async {
@@ -148,8 +150,9 @@ struct BrowserDomainUnblockerTests {
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
-    #expect(result.mutations["www.example.com"] != nil)
+    #expect(result.partnerSkippedDomains == ["www.example.com"])
+    #expect(result.mutations.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
   }
 
   @Test func busySiblingCannotHideAllowedDiagnostic() async {
@@ -163,51 +166,89 @@ struct BrowserDomainUnblockerTests {
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+    #expect(result.partnerSkippedDomains == ["www.example.com"])
+    #expect(result.mutations.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
   }
 
-  @Test func quietPartnerOfAllowedHostnameIsSkipped() async {
+  enum PartnerEvidence: CaseIterable {
+    case noHistory, inconclusive, failed, missing, mixedAcrossServers
+  }
+
+  @Test(arguments: PartnerEvidence.allCases)
+  func allowedSiteSkipsPartnerRegardlessOfPartnerEvidence(partner: PartnerEvidence) async throws {
     let fixture = makeWorkflow()
-    for id in fixture.servers.servers.map(\.id) {
+    let first = try #require(fixture.servers.servers.first?.id)
+    let second = try #require(fixture.servers.servers.last?.id)
+    for id in [first, second] {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+    }
+    switch partner {
+    case .noHistory:
+      for id in [first, second] {
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+          DomainQueryHistory(entries: [], isComplete: true))
+      }
+    case .inconclusive:
+      for id in [first, second] {
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+          DomainQueryHistory(entries: [], isComplete: false))
+      }
+    case .failed:
+      for id in [first, second] {
+        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .failure(.network("offline"))
+      }
+    case .missing:
+      fixture.history.getDomainQueryHistoryStub["www.example.com"] = nil
+    case .mixedAcrossServers:
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[first] = .success(
+        DomainQueryHistory(entries: [], isComplete: false))
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[second] = .failure(.network("offline"))
     }
 
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
 
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
-    #expect(result.quietSkippedDomains == ["www.example.com"])
+    #expect(result.partnerSkippedDomains == ["www.example.com"])
     #expect(result.mutations.isEmpty)
     #expect(fixture.unblocks.unblockHostnameCallCount == 0)
   }
 
-  enum UnclearPartner: CaseIterable {
-    case inconclusive, failed
-  }
-
-  @Test(arguments: UnclearPartner.allCases)
-  func unclearPartnerOfAllowedHostnameIsWritten(partner: UnclearPartner) async {
+  @Test(arguments: [DomainQueryHandling.ruleBlocked, .upstreamBlocked])
+  func blockedPartnerForcesBothHostnamesToBeWritten(denial: DomainQueryHandling) async {
     let fixture = makeWorkflow()
     for id in fixture.servers.servers.map(\.id) {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
-      switch partner {
-      case .inconclusive:
-        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
-          DomainQueryHistory(entries: [], isComplete: false))
-      case .failed:
-        fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .failure(.network("offline"))
-      }
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+        history(denial, domain: "www.example.com"))
     }
 
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
 
     #expect(result.outcome == .processed)
-    #expect(result.allowedDomains == ["example.com"])
-    #expect(result.quietSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+    #expect(result.allowedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
   }
 
-  @Test func ownedQuietPartnerIsWritten() async {
+  @Test func blockedApexForcesAllowedPartnerToBeWritten() async {
+    let fixture = makeWorkflow()
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.ruleBlocked))
+      fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
+        history(.permitted, domain: "www.example.com"))
+    }
+
+    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+  }
+
+  @Test func ownedPartnerOfAllowedHostnameIsWritten() async {
     let fixture = makeWorkflow()
     fixture.unblocks.ownedHostnames = ["www.example.com"]
     for id in fixture.servers.servers.map(\.id) {
@@ -218,7 +259,7 @@ struct BrowserDomainUnblockerTests {
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains == ["example.com"])
-    #expect(result.quietSkippedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
     #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
   }
 
@@ -233,7 +274,7 @@ struct BrowserDomainUnblockerTests {
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
-    #expect(result.quietSkippedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
     #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
   }
 
@@ -337,10 +378,11 @@ struct BrowserDomainUnblockerTests {
 
     let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
 
+    #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
-    #expect(result.mutations["example.com"] == nil)
-    #expect(try result.mutations["www.example.com"]?[first]?.get() == .added)
+    #expect(result.partnerSkippedDomains == ["www.example.com"])
+    #expect(result.mutations.isEmpty)
+    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
   }
 
   @Test func anotherClientsAllowDoesNotSkipUnblocking() async throws {

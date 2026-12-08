@@ -11,7 +11,7 @@ struct BrowserDomainUnblockPresenterTests {
     requestedDomain: String = "example.com",
     candidateDomains: [String] = [],
     allowedDomains: [String] = [],
-    quietSkippedDomains: [String] = [],
+    partnerSkippedDomains: [String] = [],
     mutations: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]] = [:],
     serverLabels: [UUID: String] = [:],
     duration: TimeInterval? = nil
@@ -23,7 +23,7 @@ struct BrowserDomainUnblockPresenterTests {
       serverLabels: serverLabels,
       mutations: mutations,
       allowedDomains: allowedDomains,
-      quietSkippedDomains: quietSkippedDomains,
+      partnerSkippedDomains: partnerSkippedDomains,
       duration: duration
     )
   }
@@ -146,7 +146,7 @@ struct BrowserDomainUnblockPresenterTests {
     unblocker.unblockStub = makeResult(
       candidateDomains: ["example.com", "www.example.com"],
       allowedDomains: ["example.com"],
-      quietSkippedDomains: ["www.example.com"],
+      partnerSkippedDomains: ["www.example.com"],
       duration: 900)
     let log = FakeEventLog()
     let harness = makePresenter(
@@ -165,12 +165,12 @@ struct BrowserDomainUnblockPresenterTests {
         ))
   }
 
-  @Test("A quiet-only skip does not show the alert")
-  func quietOnlySkipDoesNotShowAlert() async {
+  @Test("A partner-only skip does not show the alert")
+  func partnerOnlySkipDoesNotShowAlert() async {
     let unblocker = MockBrowserDomainUnblocking()
     unblocker.unblockStub = makeResult(
       candidateDomains: ["example.com", "www.example.com"],
-      quietSkippedDomains: ["www.example.com"],
+      partnerSkippedDomains: ["www.example.com"],
       duration: 900)
     let log = FakeEventLog()
     let harness = makePresenter(
@@ -249,7 +249,7 @@ struct BrowserDomainUnblockPresenterTests {
     unblocker.unblockStub = makeResult(
       candidateDomains: ["example.com", "www.example.com"],
       allowedDomains: ["example.com"],
-      quietSkippedDomains: ["www.example.com"],
+      partnerSkippedDomains: ["www.example.com"],
       duration: 600)
     unblocker.unblockAnywayStub = makeResult(
       outcome: .unavailable,

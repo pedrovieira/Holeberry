@@ -1,6 +1,7 @@
 import Foundation
 
-/// Skips browser unblocks when recent client-scoped evidence confirms ALLOW without a conflicting DENY.
+/// Skips browser unblocks when recent client-scoped evidence confirms ALLOW for the site
+/// without a conflicting DENY on either spelling.
 @MainActor
 public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
   private typealias Checks = [String: [UUID: Result<DomainQueryHandling, ServerError>]]
@@ -110,42 +111,35 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     let currentServerURLs = Dictionary(uniqueKeysWithValues: servers.servers.map { ($0.id, $0.url) })
     var allowedHosts: Set<String> = []
     var deniedHosts: Set<String> = []
-    var quietHosts: Set<String> = []
     for domain in request.candidates {
-      let handling = (checks[domain] ?? [:]).compactMap { id, result -> DomainQueryHandling? in
-        guard currentServerURLs[id] == request.serverURLs[id] else { return nil }
-        return try? result.get()
+      let currentResults = (checks[domain] ?? [:]).filter { id, _ in
+        currentServerURLs[id] == request.serverURLs[id]
       }
-      let allowed = handling.contains(.permitted)
-      let denied = handling.contains(.ruleBlocked) || handling.contains(.upstreamBlocked)
-      if allowed { allowedHosts.insert(domain) }
-      if denied { deniedHosts.insert(domain) }
-      // A silent hostname is only skipped when its partner is allowed; failures stay unclear.
-      if !allowed && !denied && handling.contains(.noHistory) { quietHosts.insert(domain) }
+      let handling = currentResults.values.compactMap { try? $0.get() }
+      if handling.contains(.permitted) { allowedHosts.insert(domain) }
+      if handling.contains(.ruleBlocked) || handling.contains(.upstreamBlocked) {
+        deniedHosts.insert(domain)
+      }
     }
+    // A confirmed block on either spelling makes the site blocked, even when the other spelling
+    // was allowed: Pi-hole logs exact names, so every candidate must be written.
+    let siteAllowed = !allowedHosts.isEmpty && deniedHosts.isEmpty
     // An owned record must be renewed or promoted even when ALLOW comes from that same entry.
     func owned(_ domain: String) -> Bool {
       ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
     }
-    func allowsSkip(_ domain: String) -> Bool {
-      allowedHosts.contains(domain) && !deniedHosts.contains(domain) && !owned(domain)
-    }
 
     var mutations: Mutations = [:]
     var allowedDomains: [String] = []
-    var quietSkippedDomains: [String] = []
+    var partnerSkippedDomains: [String] = []
     for domain in request.candidates {
       guard !Task.isCancelled else { break }
-      if allowsSkip(domain) {
-        allowedDomains.append(domain)
-        continue
-      }
-      // Pi-hole logs exact names: a silent www partner of an allowed site is not blocked.
-      if quietHosts.contains(domain), !owned(domain),
-        let partner = request.candidates.first(where: { $0 != domain }),
-        allowsSkip(partner)
-      {
-        quietSkippedDomains.append(domain)
+      if siteAllowed, !owned(domain) {
+        if allowedHosts.contains(domain) {
+          allowedDomains.append(domain)
+        } else {
+          partnerSkippedDomains.append(domain)
+        }
         continue
       }
       // Each write targets the current servers. Keep labels for any that joined since the read.
@@ -153,14 +147,14 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       mutations[domain] = await unblocks.unblockHostname(domain, duration: request.duration)
     }
     let skippedDomains = request.candidates.filter {
-      allowedDomains.contains($0) || quietSkippedDomains.contains($0)
+      allowedDomains.contains($0) || partnerSkippedDomains.contains($0)
     }
     return request.result(
       outcome(skippedDomains: skippedDomains, mutations: mutations),
       checks: checks,
       mutations: mutations,
       allowedDomains: allowedDomains,
-      quietSkippedDomains: quietSkippedDomains)
+      partnerSkippedDomains: partnerSkippedDomains)
   }
 
   private func evaluate(
@@ -246,7 +240,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       checks: Checks = [:],
       mutations: Mutations = [:],
       allowedDomains: [String] = [],
-      quietSkippedDomains: [String] = []
+      partnerSkippedDomains: [String] = []
     ) -> BrowserDomainUnblockResult {
       BrowserDomainUnblockResult(
         outcome: outcome,
@@ -257,7 +251,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
         checks: checks,
         mutations: mutations,
         allowedDomains: allowedDomains,
-        quietSkippedDomains: quietSkippedDomains,
+        partnerSkippedDomains: partnerSkippedDomains,
         duration: duration)
     }
   }

@@ -122,14 +122,14 @@ struct BrowserDomainUnblockFeedbackTests {
     #expect(feedback.failedDomains == ["example.com", "www.example.com"])
   }
 
-  @Test func skippedDomainsCombineAllowedAndQuietInCandidateOrder() {
+  @Test func skippedDomainsCombineAllowedAndPartnerSkippedInCandidateOrder() {
     let result = BrowserDomainUnblockResult(
       outcome: .notBlocked,
       requestedDomain: "example.com",
       candidateDomains: ["example.com", "www.example.com"],
       serverLabels: [first: "Server A"],
       allowedDomains: ["www.example.com"],
-      quietSkippedDomains: ["example.com"])
+      partnerSkippedDomains: ["example.com"])
 
     let feedback = BrowserDomainUnblockFeedback(result: result)
 

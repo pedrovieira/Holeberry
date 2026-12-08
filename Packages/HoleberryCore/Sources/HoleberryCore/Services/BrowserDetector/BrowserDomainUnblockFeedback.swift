@@ -11,7 +11,7 @@ public struct BrowserDomainUnblockFeedback: Equatable, Sendable {
   public let failedDomains: [String]
   /// Hostnames for the "isn't blocked" alert title: confirmed ALLOW only, in result order.
   public let alertDomains: [String]
-  /// Hostnames "Unblock Anyway" writes: ALLOW-skipped and quiet-skipped, in candidate order.
+  /// Hostnames "Unblock Anyway" writes: ALLOW-skipped and partner-skipped, in candidate order.
   public let skippedDomains: [String]
 
   public init(result: BrowserDomainUnblockResult) {
@@ -44,7 +44,7 @@ public struct BrowserDomainUnblockFeedback: Equatable, Sendable {
       }
       failureMessage = messages.isEmpty ? nil : messages.sorted().joined(separator: "; ")
       alertDomains = result.allowedDomains
-      let skipped = result.allowedDomains + result.quietSkippedDomains
+      let skipped = result.allowedDomains + result.partnerSkippedDomains
       let ordered = result.candidateDomains.filter { skipped.contains($0) }
       skippedDomains = ordered + skipped.filter { !ordered.contains($0) }
     }
