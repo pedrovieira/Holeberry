@@ -60,6 +60,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }()
   private lazy var serverOperator = ServerOperator(registry: serverRegistry, connections: connectionStore)
   private lazy var domainUnblocks = DomainUnblockService(registry: serverRegistry)
+  private lazy var browserDomainUnblocker = LiveBrowserDomainUnblocker(
+    servers: serverOperator,
+    history: serverOperator,
+    unblocks: domainUnblocks,
+    networkInterface: localIPResolver
+  )
   private lazy var localIPResolver = LocalIPAddressResolver()
   private lazy var dnsServerResolver = EffectiveDNSServerResolver()
   private lazy var pollScheduler = TaskPollScheduler()
@@ -112,6 +118,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       openUpdateAlert: { [weak self] in self?.updaterController?.checkForUpdates(nil) }
     )
     self.notificationCoordinator = notificationCoordinator
+    let browserUnblockPresenter = BrowserDomainUnblockPresenter(
+      unblocker: browserDomainUnblocker,
+      notifier: notificationCoordinator,
+      serverCatalog: serverOperator,
+      alert: NSAllowedSiteAlert()
+    ) {
+      Defaults[.checkQueryHistoryBeforeUnblock(suite: .standard)]
+    }
     let gravityOutcomeNotifier = GravityOutcomeNotifier(
       notificationCoordinator: notificationCoordinator,
       serverCatalog: serverRegistry
@@ -190,6 +204,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       timerManager: timerManager,
       serverOperator: serverOperator,
       domainUnblocker: domainUnblocks,
+      browserUnblockPresenter: browserUnblockPresenter,
       reachability: reachability,
       statusMonitor: statusPoller,
       browserTabCoordinator: browserTabCoordinator,
@@ -202,6 +217,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     shortcutController = ShortcutController(
       serverCatalog: serverRegistry,
       domainUnblocker: domainUnblocks,
+      browserUnblockPresenter: browserUnblockPresenter,
       browserTabCoordinator: browserTabCoordinator,
       statusMonitor: statusPoller,
       notificationCoordinator: notificationCoordinator

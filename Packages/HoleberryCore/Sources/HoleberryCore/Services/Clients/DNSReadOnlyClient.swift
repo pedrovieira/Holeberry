@@ -28,6 +28,12 @@ final class DNSReadOnlyClient: DNSReadClient {
     try await client.getRecentBlocked(forClientIp: forClientIp, interval: interval)
   }
 
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    try await client.getDomainQueryHistory(domains: domains, forClientIP: forClientIP, interval: interval)
+  }
+
   func close() async {
     await client.close()
   }

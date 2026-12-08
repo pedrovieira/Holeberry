@@ -29,6 +29,12 @@ extension Defaults.Keys {
     Defaults.Key<Bool>("browserTabUnblockEnabled", default: false, suite: suite)
   }
 
+  /// Whether a browser tab unblock first checks recent Pi-hole queries from this Mac
+  /// and warns when the site is not blocked (on by default).
+  public static func checkQueryHistoryBeforeUnblock(suite: UserDefaults = .standard) -> Defaults.Key<Bool> {
+    Defaults.Key<Bool>("checkQueryHistoryBeforeUnblock", default: true, suite: suite)
+  }
+
   /// Whether to show recently blocked domains for all network clients (off by default).
   public static func showAllClientsRecentBlocked(suite: UserDefaults = .standard) -> Defaults.Key<Bool> {
     Defaults.Key<Bool>("showAllClientsRecentBlocked", default: false, suite: suite)

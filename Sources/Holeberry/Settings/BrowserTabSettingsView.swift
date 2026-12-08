@@ -4,6 +4,7 @@ import SwiftUI
 /// toggle, its info popover, and the explanatory sublabel.
 struct BrowserTabSettingsView: View {
   @Binding var isEnabled: Bool
+  @Binding var checkQueryHistoryBeforeUnblock: Bool
 
   @State private var showingBrowserInfo = false
 
@@ -53,6 +54,26 @@ struct BrowserTabSettingsView: View {
           .font(.callout)
           .foregroundColor(.secondary)
           .fixedSize(horizontal: false, vertical: true)
+      }
+
+      VStack(alignment: .leading) {
+        HStack(spacing: 6) {
+          Text("Warn when Pi-hole isn't blocking the site")
+
+          Spacer()
+
+          Toggle("", isOn: $checkQueryHistoryBeforeUnblock)
+            .labelsHidden()
+            .accessibilityLabel("Warn when Pi-hole isn't blocking the site")
+        }
+
+        Text(
+          "Before unblocking a browser tab, Holeberry checks the last 15 minutes of Pi-hole queries "
+            + "from this Mac. If Pi-hole allowed the site, you'll see a warning instead of a new allowlist entry."
+        )
+        .font(.callout)
+        .foregroundColor(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
       }
     }
   }

@@ -12,8 +12,8 @@ struct MenuBuilderCertificateTests {
       disableBlocking: { _ in },
       reEnableBlocking: {},
       triggerGravityUpdate: {},
-      disableURL: { _, _ in },
-      addToAllowlist: { _ in },
+      disableURL: { _, _, _ in },
+      addToAllowlist: { _, _ in },
       enableBrowserPermission: {},
       openBrowserPermissionSettings: { _ in }
     )

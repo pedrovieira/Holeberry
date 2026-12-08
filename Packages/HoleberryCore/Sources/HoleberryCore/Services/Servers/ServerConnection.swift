@@ -102,6 +102,14 @@ final class ServerConnection {
     try await withClient { try await $0.getRecentBlocked(forClientIp: forClientIp, interval: interval) }
   }
 
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    try await withClient {
+      try await $0.getDomainQueryHistory(domains: domains, forClientIP: forClientIP, interval: interval)
+    }
+  }
+
   /// Ends every session, including clients replaced while calls were still in
   /// flight, and waits for closes already started for replaced clients.  An
   /// in-flight call on a retired client may fail after this.

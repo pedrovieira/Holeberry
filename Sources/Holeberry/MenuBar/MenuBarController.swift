@@ -11,6 +11,7 @@ final class MenuBarController: NSObject {
   private let timerManager: TimerManager
   private let serverOperator: any ServerOperating
   private let domainUnblocker: any DomainUnblocking
+  private let browserUnblockPresenter: BrowserDomainUnblockPresenter
   private let reachability: ReachabilityMonitor
   private let statusMonitor: ServerStatusPoller
   private let browserTabCoordinator: BrowserTabCoordinator
@@ -45,6 +46,7 @@ final class MenuBarController: NSObject {
     timerManager: TimerManager,
     serverOperator: any ServerOperating,
     domainUnblocker: any DomainUnblocking,
+    browserUnblockPresenter: BrowserDomainUnblockPresenter,
     reachability: ReachabilityMonitor,
     statusMonitor: ServerStatusPoller,
     browserTabCoordinator: BrowserTabCoordinator,
@@ -58,6 +60,7 @@ final class MenuBarController: NSObject {
     self.timerManager = timerManager
     self.serverOperator = serverOperator
     self.domainUnblocker = domainUnblocker
+    self.browserUnblockPresenter = browserUnblockPresenter
     self.reachability = reachability
     self.statusMonitor = statusMonitor
     self.browserTabCoordinator = browserTabCoordinator
@@ -135,11 +138,11 @@ final class MenuBarController: NSObject {
             self?.handleGravityOutcomes(outcomes)
           }
         },
-        disableURL: { [weak self] domain, duration in
-          self?.performTempUnblock(domain: domain, duration: duration)
+        disableURL: { [weak self] domain, duration, source in
+          self?.unblockDomain(domain: domain, duration: duration, source: source)
         },
-        addToAllowlist: { [weak self] domain in
-          self?.addToAllowlist(domain: domain)
+        addToAllowlist: { [weak self] domain, source in
+          self?.unblockDomain(domain: domain, duration: nil, source: source)
         },
         enableBrowserPermission: { [weak self] in
           self?.handleEnableBrowserPermission()
@@ -277,6 +280,29 @@ final class MenuBarController: NSObject {
   }
 
   // MARK: - Temp Unblock
+
+  private func unblockDomain(domain: String, duration: TimeInterval?, source: DomainActionSource) {
+    switch source {
+    case .recentlyBlocked:
+      if let duration {
+        performTempUnblock(domain: domain, duration: duration)
+      } else {
+        addToAllowlist(domain: domain)
+      }
+    case .browserTab:
+      Task { [weak self] in
+        guard let self else { return }
+        await browserUnblockPresenter.run(domain: domain, duration: duration) { [weak self] in
+          guard let self else { return }
+          if let duration {
+            performTempUnblock(domain: domain, duration: duration)
+          } else {
+            addToAllowlist(domain: domain)
+          }
+        }
+      }
+    }
+  }
 
   private func performTempUnblock(domain: String, duration: TimeInterval) {
     Task {

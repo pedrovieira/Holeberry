@@ -28,6 +28,14 @@ public class MockPiholeAPI: DNSControlClient {
   /// Arguments passed to the most recent `getRecentBlocked(forClientIp:interval:)` call.
   public private(set) var getRecentBlockedLastArgs: (forClientIp: String?, interval: DateInterval)?
 
+  public var getDomainQueryHistoryStub: Result<[String: DomainQueryHistory], any Error> = .success([:])
+  public var getDomainQueryHistoryHandler:
+    (([String], String, DateInterval) async throws -> [String: DomainQueryHistory])?
+  public private(set) var getDomainQueryHistoryCallCount = 0
+  public private(set) var getDomainQueryHistoryLastArgs:
+    // swiftlint:disable:next large_tuple
+    (domains: [String], forClientIP: String, interval: DateInterval)?
+
   public var getQuerySummaryStub: Result<QuerySummary, any Error> = .success(
     QuerySummary(totalQueries: 0, totalBlocked: 0)
   )
@@ -108,6 +116,17 @@ public class MockPiholeAPI: DNSControlClient {
     getRecentBlockedCallCount += 1
     getRecentBlockedLastArgs = (forClientIp, interval)
     return try getRecentBlockedStub.get()
+  }
+
+  public func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    getDomainQueryHistoryCallCount += 1
+    getDomainQueryHistoryLastArgs = (domains, forClientIP, interval)
+    if let getDomainQueryHistoryHandler {
+      return try await getDomainQueryHistoryHandler(domains, forClientIP, interval)
+    }
+    return try getDomainQueryHistoryStub.get()
   }
 
   public func getQuerySummary() async throws -> QuerySummary {

@@ -75,4 +75,18 @@ public final class DomainUnblockService: DomainUnblocking {
     }
     return results.compactMapValues { try? $0.get() }
   }
+
+  public func unblockHostname(
+    _ hostname: String, duration: TimeInterval?
+  ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
+    await executor.runOnHandles(.all) { handle in
+      try await handle.unblocks.unblockDomain(hostname, duration: duration)
+    }
+  }
+
+  public func ownsTemporaryUnblock(hostname: String) -> Bool {
+    registry.snapshot(.all).contains { target in
+      target.handle?.unblocks.ownsTemporaryUnblock(hostname) == true
+    }
+  }
 }

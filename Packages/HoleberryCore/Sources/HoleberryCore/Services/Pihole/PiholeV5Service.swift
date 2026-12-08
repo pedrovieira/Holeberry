@@ -1,5 +1,8 @@
+import Darwin
 import Foundation
 import OSLog
+
+// swiftlint:disable file_length
 
 /// Pi-hole v5 API implementation using static token auth and query-string endpoints.
 final class PiholeV5Service: DNSControlClient {
@@ -177,6 +180,115 @@ final class PiholeV5Service: DNSControlClient {
       return BlockedDomain(domain: domain, timestamp: timestamp, fromClientIp: client)
     }
     return blocked
+  }
+
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    try Task.checkCancellation()
+    // Validate every target before the one request so an invalid input sends nothing.
+    let identities = try domains.map { try PiholeDomain.validatedIdentity($0) }
+    // v5 selects either time, domain or client filtering. Use integer bounds
+    // covering the captured interval, then enforce its precise limits locally.
+    guard let from = Int(exactly: interval.start.timeIntervalSince1970.rounded(.down)),
+      let until = Int(exactly: interval.end.timeIntervalSince1970.rounded(.up))
+    else {
+      throw ServerError.unknown("Invalid domain query history interval")
+    }
+    let response: V5DomainQueryHistoryResponse = try await send(
+      params: ["getAllQueries": nil, "from": String(from), "until": String(until)],
+      context: "Domain query history",
+      decodingErrorPrefix: "Domain query history")
+    try Task.checkCancellation()
+
+    var rowsByDomain: [String: [V5DomainQueryRow]] = [:]
+    var directMatches: [String: [V5DomainQueryRow]] = [:]
+    var needsNameLookup: [String] = []
+    for identity in identities {
+      let rows = response.data.filter { $0.matches(domain: identity, interval: interval) }
+      rowsByDomain[identity] = rows
+      let matches = rows.filter { $0.client == forClientIP }
+      directMatches[identity] = matches
+      if matches.isEmpty { needsNameLookup.append(identity) }
+    }
+
+    // One client-name lookup serves every domain that matched only by client name.
+    let fallbackRows = needsNameLookup.flatMap { rowsByDomain[$0] ?? [] }
+    let fallbackNames = Self.clientNames(in: fallbackRows)
+    let clients: [V5ClientName]
+    if fallbackNames.isEmpty {
+      clients = []
+    } else {
+      let namesResponse: V5ClientNamesResponse = try await send(
+        params: ["getClientNames": nil],
+        context: "Client names",
+        decodingErrorPrefix: "Domain query history")
+      try Task.checkCancellation()
+      clients = namesResponse.clients
+    }
+
+    var histories: [String: DomainQueryHistory] = [:]
+    for (domain, identity) in zip(domains, identities) {
+      let rows = rowsByDomain[identity] ?? []
+      let matches: [V5DomainQueryRow]
+      if let direct = directMatches[identity], !direct.isEmpty {
+        matches = direct
+      } else {
+        guard
+          let resolved = verifiedClientNames(in: rows, forClientIP: forClientIP, clients: clients)
+        else {
+          // An unverifiable name is inconclusive for this domain only; other domains keep their evidence.
+          histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
+          continue
+        }
+        matches = rows.filter {
+          !Self.isIPAddress($0.client) && resolved.contains(Self.clientNameIdentity($0.client))
+        }
+      }
+      histories[domain] = DomainQueryHistory(
+        entries: matches.map { $0.entry(clientIP: forClientIP) }, isComplete: true)
+    }
+    try Task.checkCancellation()
+    return histories
+  }
+
+  /// Client names in `rows` that are not IP addresses, in the identity form `/api.php?getClientNames` uses.
+  private static func clientNames(in rows: [V5DomainQueryRow]) -> Set<String> {
+    Set(rows.filter { !isIPAddress($0.client) }.map { clientNameIdentity($0.client) })
+  }
+
+  /// Returns the verified client-name identities that belong to `forClientIP`, or `nil`
+  /// when the rows' names cannot be verified for that address.
+  /// Empty when the rows carry no usable name, so no lookup is needed.
+  private func verifiedClientNames(
+    in rows: [V5DomainQueryRow], forClientIP: String, clients: [V5ClientName]
+  ) -> Set<String>? {
+    let names = Self.clientNames(in: rows)
+    guard !names.isEmpty else { return [] }
+    let clientNames = Set(
+      clients.filter { $0.ip == forClientIP }.map { Self.clientNameIdentity($0.name) })
+    guard !clientNames.isEmpty, clientNames.allSatisfy({ !$0.isEmpty && $0 != "hidden" }) else {
+      return nil
+    }
+    let matches = names.intersection(clientNames)
+    guard
+      !clients.contains(where: {
+        matches.contains(Self.clientNameIdentity($0.name)) && $0.ip != forClientIP
+      })
+    else {
+      return nil
+    }
+    return matches
+  }
+
+  private static func clientNameIdentity(_ value: String) -> String {
+    (value.hasSuffix(".") ? String(value.dropLast()) : value).lowercased()
+  }
+
+  private static func isIPAddress(_ value: String) -> Bool {
+    var ipv4 = in_addr()
+    var ipv6 = in6_addr()
+    return value.withCString { inet_pton(AF_INET, $0, &ipv4) == 1 || inet_pton(AF_INET6, $0, &ipv6) == 1 }
   }
 
   /// Adds an exact entry, reading the list first to skip existing entries and classifying the add response message.
@@ -376,6 +488,9 @@ final class PiholeV5Service: DNSControlClient {
     do {
       (data, response) = try await session.data(for: request)
     } catch {
+      if error is CancellationError || (error as? URLError)?.code == .cancelled {
+        throw CancellationError()
+      }
       throw ServerError.transport(error)
     }
 

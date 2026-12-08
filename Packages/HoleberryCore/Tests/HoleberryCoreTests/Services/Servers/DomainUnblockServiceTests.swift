@@ -165,6 +165,73 @@ struct DomainUnblockServiceTests {
     await stopAllCoordinators(in: stack.registry)
   }
 
+  // MARK: - Exact hostname
+
+  @Test("Exact-hostname unblock keeps the www prefix")
+  func unblockHostnameKeepsWWW() async {
+    let stack = makeStackWithTwoServers()
+
+    let outcomes = await stack.unblocks.unblockHostname("www.example.com", duration: 60)
+
+    #expect(outcomes[mockService1.id] == .success(.added))
+    #expect(outcomes[mockService2.id] == .success(.added))
+    #expect(mockService1.addDomainLastDomain == "www.example.com")
+    #expect(mockService2.addDomainLastDomain == "www.example.com")
+    await stopAllCoordinators(in: stack.registry)
+  }
+
+  @Test("Exact-hostname unblock keeps per-server failures")
+  func unblockHostnameKeepsPerServerFailures() async {
+    mockService2.addDomainStub = .failure(ServerError.invalidCredentials)
+    let stack = makeStackWithTwoServers()
+
+    let outcomes = await stack.unblocks.unblockHostname("example.com", duration: 60)
+
+    #expect(outcomes[mockService1.id] == .success(.added))
+    #expect(outcomes[mockService2.id] == .failure(.invalidCredentials))
+    await stopAllCoordinators(in: stack.registry)
+  }
+
+  @Test("A nil duration writes a permanent allow entry and saves no record")
+  func unblockHostnameNilDurationIsPermanent() async {
+    let stack = makeStackWithTwoServers()
+
+    let outcomes = await stack.unblocks.unblockHostname("example.com", duration: nil)
+
+    #expect(outcomes[mockService1.id] == .success(.added))
+    #expect(outcomes[mockService2.id] == .success(.added))
+    #expect(tempStore.temporaryUnblocks[mockService1.id]?.isEmpty ?? true)
+    #expect(tempStore.temporaryUnblocks[mockService2.id]?.isEmpty ?? true)
+    #expect(!stack.unblocks.ownsTemporaryUnblock(hostname: "example.com"))
+    await stopAllCoordinators(in: stack.registry)
+  }
+
+  @Test("Temporary-unblock ownership matches the exact hostname")
+  func ownsTemporaryUnblockMatchesExactHostname() async {
+    let stack = makeStackWithTwoServers()
+    #expect(!stack.unblocks.ownsTemporaryUnblock(hostname: "example.com"), "A new stack owns nothing")
+
+    _ = await stack.unblocks.unblockHostname("example.com", duration: 60)
+
+    #expect(stack.unblocks.ownsTemporaryUnblock(hostname: "example.com"))
+    #expect(stack.unblocks.ownsTemporaryUnblock(hostname: "EXAMPLE.com"))
+    #expect(!stack.unblocks.ownsTemporaryUnblock(hostname: "www.example.com"))
+    await stopAllCoordinators(in: stack.registry)
+  }
+
+  @Test("The existing unblock path still strips www")
+  func existingUnblockStillStripsWWW() async throws {
+    let stack = makeStackWithTwoServers()
+
+    let outcomes = try await stack.unblocks.unblock(domain: "www.example.com", duration: 60)
+
+    #expect(outcomes[mockService1.id] == .added)
+    #expect(outcomes[mockService2.id] == .added)
+    #expect(mockService1.addDomainLastDomain == "example.com")
+    #expect(mockService2.addDomainLastDomain == "example.com")
+    await stopAllCoordinators(in: stack.registry)
+  }
+
   // MARK: - Fan-out guard
 
   /// Separate instances control mutation backoff, expiry, and completion independently.
@@ -388,5 +455,43 @@ struct DomainUnblockServiceTests {
       #expect(store.temporaryUnblocks[raw.id]?.first?.uuid == raw.addDomainLastComment)
     }
     await stopAllCoordinators(in: stack.registry)
+  }
+}
+
+@MainActor
+@Suite("MockDomainUnblocking")
+struct MockDomainUnblockingTests {
+  @Test func hostnameCallsAndOwnershipTracking() async {
+    let mock = MockDomainUnblocking()
+    let serverID = UUID()
+    let expected: [UUID: Result<DomainUnblockOutcome, ServerError>] = [serverID: .success(.added)]
+    mock.unblockHostnameStub = expected
+    mock.ownedHostnames = ["example.com"]
+
+    let result = await mock.unblockHostname("www.example.com", duration: 60)
+
+    #expect(result == expected)
+    #expect(mock.unblockHostnameCallCount == 1)
+    #expect(mock.unblockHostnameCalls == [UnblockHostnameCall(hostname: "www.example.com", duration: 60)])
+    #expect(mock.ownsTemporaryUnblock(hostname: "example.com"))
+    #expect(!mock.ownsTemporaryUnblock(hostname: "www.example.com"))
+    #expect(mock.ownsTemporaryUnblockCallCount == 2)
+  }
+
+  @Test func hostnameHandlerOverridesStub() async {
+    let mock = MockDomainUnblocking()
+    let serverID = UUID()
+    let expected: [UUID: Result<DomainUnblockOutcome, ServerError>] = [serverID: .failure(.unauthorized)]
+    mock.unblockHostnameHandler = { hostname, duration in
+      #expect(hostname == "example.com")
+      #expect(duration == nil)
+      return expected
+    }
+
+    let result = await mock.unblockHostname("example.com", duration: nil)
+
+    #expect(result == expected)
+    #expect(mock.unblockHostnameCallCount == 1)
+    #expect(mock.unblockHostnameCalls == [UnblockHostnameCall(hostname: "example.com", duration: nil)])
   }
 }

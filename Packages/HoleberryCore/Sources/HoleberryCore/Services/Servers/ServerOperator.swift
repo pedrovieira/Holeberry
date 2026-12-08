@@ -7,7 +7,7 @@ import OSLog
 /// Catalog members forward to `ServerRegistry`; fan-out calls snapshot the
 /// selected servers through `ServerOperationExecutor` and return one result per server.
 @MainActor
-public final class ServerOperator: ServerOperating {
+public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
   private let registry: ServerRegistry
   private let connections: any ConnectionReading
   private let executor: ServerOperationExecutor
@@ -62,6 +62,33 @@ public final class ServerOperator: ServerOperating {
 
   public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, ServerError>] {
     await executor.run(scope) { try await $0.getQuerySummary() }
+  }
+
+  /// Reads one query-history window from every configured server. Results are
+  /// keyed by domain, then server, so one server's failure stays visible for
+  /// every domain instead of discarding the others.
+  public func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async -> [String: [UUID: Result<DomainQueryHistory, ServerError>]] {
+    let results = await executor.run(.all) { connection in
+      try await connection.getDomainQueryHistory(
+        domains: domains, forClientIP: forClientIP, interval: interval)
+    }
+    var histories: [String: [UUID: Result<DomainQueryHistory, ServerError>]] = [:]
+    for domain in domains {
+      histories[domain] = results.mapValues { result -> Result<DomainQueryHistory, ServerError> in
+        switch result {
+        case .success(let byDomain):
+          guard let history = byDomain[domain] else {
+            return .failure(.unexpectedResponse("No query history for \(domain)"))
+          }
+          return .success(history)
+        case .failure(let error):
+          return .failure(error)
+        }
+      }
+    }
+    return histories
   }
 
   /// Triggers a blocklist refresh (gravity) on the selected servers; unsupported ones are skipped.

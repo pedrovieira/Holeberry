@@ -92,6 +92,13 @@ extension DomainUnblockCoordinator {
     startExpiryTask(for: renewed)
   }
 
+  /// Whether an active record exists for this exact hostname. A record pending
+  /// removal still counts because its allowlist entry still exists.
+  func ownsTemporaryUnblock(_ hostname: String) -> Bool {
+    let identity = policy.identity(for: hostname)
+    return activeRecords.contains { $0.domain == identity }
+  }
+
   private func cancelRecords(for domain: String) {
     for record in activeRecords where record.domain == domain {
       expiryTasks.removeValue(forKey: record.uuid)?.cancel()

@@ -32,6 +32,7 @@ enum SettingsTab: String, CaseIterable {
 struct SettingsView: View {
   @Default var launchAtLogin: Bool
   @Default var browserTabUnblockEnabled: Bool
+  @Default var checkQueryHistoryBeforeUnblock: Bool
   @Default var showAllClientsRecentBlocked: Bool
   @Default var showPerInstanceStats: Bool
   @Default var showGravityMenuItem: Bool
@@ -73,6 +74,7 @@ struct SettingsView: View {
     self.defaultsSuite = defaultsSuite
     _launchAtLogin = .init(.launchAtLogin(suite: defaultsSuite))
     _browserTabUnblockEnabled = .init(.browserTabUnblockEnabled(suite: defaultsSuite))
+    _checkQueryHistoryBeforeUnblock = .init(.checkQueryHistoryBeforeUnblock(suite: defaultsSuite))
     _showAllClientsRecentBlocked = .init(.showAllClientsRecentBlocked(suite: defaultsSuite))
     _showPerInstanceStats = .init(.showPerInstanceStats(suite: defaultsSuite))
     _showGravityMenuItem = .init(.showGravityMenuItem(suite: defaultsSuite))
@@ -215,7 +217,10 @@ struct SettingsView: View {
       }
     }
 
-    BrowserTabSettingsView(isEnabled: $browserTabUnblockEnabled)
+    BrowserTabSettingsView(
+      isEnabled: $browserTabUnblockEnabled,
+      checkQueryHistoryBeforeUnblock: $checkQueryHistoryBeforeUnblock
+    )
 
     Section("Gravity") {
       VStack(alignment: .leading) {
