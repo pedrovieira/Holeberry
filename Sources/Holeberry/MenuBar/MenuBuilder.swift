@@ -647,7 +647,7 @@ struct MenuBuilder {
 
     case .url(_, let domain):
       let item = NSMenuItem(
-        title: "Unblock \(menuLabelDomain(for: domain))",
+        title: "Unblock \(domain.withoutWWW)",
         action: nil,
         keyEquivalent: ""
       )
@@ -656,15 +656,6 @@ struct MenuBuilder {
       item.submenu = buildDurationSubmenu(for: domain, source: .browserTab, durations: durations, target: target)
       menu.addItem(item)
     }
-  }
-
-  /// Strips a leading "www." for display only. The domain used for unblocking
-  /// keeps its original form.
-  private func menuLabelDomain(for domain: String) -> String {
-    guard domain.count > 4, domain.lowercased().hasPrefix("www.") else {
-      return domain
-    }
-    return String(domain.dropFirst(4))
   }
 
   // MARK: - Settings / Quit

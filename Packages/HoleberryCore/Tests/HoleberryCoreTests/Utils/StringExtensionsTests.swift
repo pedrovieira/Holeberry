@@ -33,16 +33,19 @@ struct StringExtensionsTests {
   }
 
   @Test(
-    "Removes one leading www. prefix and normalizes the identity",
+    "Removes one case-insensitive leading www. label",
     arguments: [
       ("www.example.com", "example.com"),
-      ("WWW.Example.com", "example.com"),
+      ("WWW.Example.com", "Example.com"),
       ("www.www.example.com", "www.example.com"),
-      ("example.com", "example.com")
+      ("example.com", "example.com"),
+      ("www.", "www."),
+      ("wwwexample.com", "wwwexample.com"),
+      ("sub.www.example.com", "sub.www.example.com")
     ]
   )
-  func stripsOneWWWPrefix(input: String, expected: String) {
-    #expect(input.withoutWWWPrefix == expected)
+  func stripsOneWWWLabel(input: String, expected: String) {
+    #expect(input.withoutWWW == expected)
   }
 
   @Test(

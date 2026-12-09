@@ -317,7 +317,7 @@ final class MenuBarController: NSObject {
     Task {
       do {
         let failureOrder = serverOperator.servers.map(\.id)
-        let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: duration)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
         let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
@@ -339,7 +339,7 @@ final class MenuBarController: NSObject {
   private func addToAllowlist(domain: String) {
     Task {
       let failureOrder = serverOperator.servers.map(\.id)
-      let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: nil)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
       let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)

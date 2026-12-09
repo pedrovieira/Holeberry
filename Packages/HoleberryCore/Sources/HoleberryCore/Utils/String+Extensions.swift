@@ -8,10 +8,10 @@ extension String {
     return host
   }
 
-  /// The domain identity with one leading `www.` removed.
-  public var withoutWWWPrefix: String {
-    let identity = PiholeDomain.identity(self)
-    return identity.hasPrefix("www.") ? String(identity.dropFirst(4)) : identity
+  /// This hostname with one leading `www.` label removed, matched case-insensitively.
+  public var withoutWWW: String {
+    guard count > 4, prefix(4).lowercased() == "www." else { return self }
+    return String(dropFirst(4))
   }
 
   /// Whether this string is an IPv4 or IPv6 address literal.

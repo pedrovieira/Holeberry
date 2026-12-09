@@ -189,7 +189,7 @@ final class ShortcutController {
     if let duration {
       do {
         let failureOrder = serverCatalog.servers.map(\.id)
-        let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: duration)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
         let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
@@ -207,7 +207,7 @@ final class ShortcutController {
       // Indefinite: the same non-expiring unblock the menu's "Add to
       // allowlist" action performs (allowlist add, no record, no expiry task).
       let failureOrder = serverCatalog.servers.map(\.id)
-      let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: nil)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
       let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
