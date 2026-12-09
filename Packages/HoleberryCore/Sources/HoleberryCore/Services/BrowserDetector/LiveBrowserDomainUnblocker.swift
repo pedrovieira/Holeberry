@@ -100,14 +100,10 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
         deniedHosts.insert(domain)
       }
     }
-    // An owned record must be renewed or promoted even when ALLOW comes from that same entry.
-    func owned(_ domain: String) -> Bool {
-      ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
-    }
     // ALLOW for a hostname Holeberry owns may come from its own allowlist entry, so only an
     // unowned ALLOW can justify skipping the site's other spelling. A block always forces writes.
     let unownedAllowed = request.candidates.contains { domain in
-      allowedHosts.contains(domain) && !owned(domain)
+      allowedHosts.contains(domain) && !isOwned(domain, ownedBeforeRead: ownedBeforeRead)
     }
     let siteAllowed = unownedAllowed && deniedHosts.isEmpty
 
@@ -116,7 +112,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     var partnerSkippedDomains: [String] = []
     for domain in request.candidates {
       guard !Task.isCancelled else { break }
-      if siteAllowed, !owned(domain) {
+      if siteAllowed, !isOwned(domain, ownedBeforeRead: ownedBeforeRead) {
         if allowedHosts.contains(domain) {
           allowedDomains.append(domain)
         } else {
@@ -136,6 +132,11 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       mutations: mutations,
       allowedDomains: allowedDomains,
       partnerSkippedDomains: partnerSkippedDomains)
+  }
+
+  /// An owned record must be renewed or promoted even when ALLOW comes from that same entry.
+  private func isOwned(_ domain: String, ownedBeforeRead: Set<String>) -> Bool {
+    ownedBeforeRead.contains(domain) || unblocks.ownsTemporaryUnblock(hostname: domain)
   }
 
   private func evaluate(
