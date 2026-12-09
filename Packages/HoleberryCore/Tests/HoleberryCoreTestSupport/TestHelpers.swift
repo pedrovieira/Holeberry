@@ -15,6 +15,86 @@ public enum TestJSON {
   public static let decoder = JSONDecoder()
 }
 
+/// Hands out `UserDefaults` suite names that live under a per-process temporary
+/// folder, so test runs never write plists into `~/Library/Preferences`.
+///
+/// `UserDefaults(suiteName:)` treats an absolute path as the file location, so
+/// the plist lands inside `<temporary directory>/holeberry-tests-<pid>`.
+/// The folder is removed on normal process exit, and a sweep on first use
+/// removes folders left behind by processes that crashed.
+public enum TestDefaultsLocation {
+  /// Returns a fresh suite name under this process's run folder.
+  public static func suiteName(prefix: String) -> String {
+    RunFolder.shared.suiteName(prefix: prefix)
+  }
+}
+
+private func removeRunFolderAtExit() {
+  RunFolder.shared.finish()
+}
+
+private final class RunFolder: @unchecked Sendable {
+  static let shared = RunFolder()
+
+  private static let folderPrefix = "holeberry-tests-"
+
+  private let folder: URL
+  private let lock = NSLock()
+  private var isPrepared = false
+  private var suiteNames: [String] = []
+
+  private init() {
+    let base = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+    folder = base.appendingPathComponent("\(Self.folderPrefix)\(ProcessInfo.processInfo.processIdentifier)")
+    atexit(removeRunFolderAtExit)
+  }
+
+  func suiteName(prefix: String) -> String {
+    lock.withLock {
+      prepareIfNeeded()
+      let name = folder.appendingPathComponent("\(prefix).\(UUID().uuidString)").path
+      suiteNames.append(name)
+      return name
+    }
+  }
+
+  func finish() {
+    let names = lock.withLock { suiteNames }
+    for name in names {
+      UserDefaults(suiteName: name)?.removePersistentDomain(forName: name)
+    }
+    try? FileManager.default.removeItem(at: folder)
+  }
+
+  private func prepareIfNeeded() {
+    guard !isPrepared else { return }
+    isPrepared = true
+    sweepDeadRuns()
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  }
+
+  /// Removes sibling run folders whose process is gone. A live process may be
+  /// running tests from another worktree, so it keeps its folder.
+  private func sweepDeadRuns() {
+    let base = folder.deletingLastPathComponent()
+    guard
+      let entries = try? FileManager.default.contentsOfDirectory(
+        at: base,
+        includingPropertiesForKeys: nil
+      )
+    else { return }
+    let ownPID = ProcessInfo.processInfo.processIdentifier
+    for entry in entries {
+      let name = entry.lastPathComponent
+      guard name.hasPrefix(Self.folderPrefix) else { continue }
+      guard let pid = Int32(name.dropFirst(Self.folderPrefix.count)) else { continue }
+      guard pid != ownPID else { continue }
+      guard kill(pid, 0) == -1, errno == ESRCH else { continue }
+      try? FileManager.default.removeItem(at: entry)
+    }
+  }
+}
+
 /// Creates an isolated `UserDefaults` suite for a single test.
 /// Each call returns a unique, pre-cleaned suite so parallel tests don't interfere.
 public enum TestDefaults {
@@ -25,7 +105,7 @@ public enum TestDefaults {
   /// Same isolated suite, with the domain name kept so tests can snapshot the
   /// exact persistent domain instead of the merged search list.
   public static func makeNamedSuite() -> (name: String, suite: UserDefaults) {
-    let name = "com.holeberry.tests.\(UUID().uuidString)"
+    let name = TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests")
     guard let suite = UserDefaults(suiteName: name) else {
       fatalError("Failed to create test UserDefaults suite")
     }

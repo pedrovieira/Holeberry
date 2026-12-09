@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 
 @testable import HoleberryCore
 
@@ -11,7 +12,7 @@ func withIntegrationLifecycle(
       ServerLifecycleCoordinator, ServerRegistry, IntegrationKeychain, UserDefaults
     ) async throws -> Void
 ) async throws {
-  let suiteName = "com.holeberry.integration.manager.\(UUID().uuidString)"
+  let suiteName = TestDefaultsLocation.suiteName(prefix: "com.holeberry.integration.manager")
   guard let defaults = UserDefaults(suiteName: suiteName) else {
     throw IntegrationContextError.defaultsSuiteUnavailable
   }
