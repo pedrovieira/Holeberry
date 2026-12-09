@@ -548,8 +548,7 @@ struct MenuBuilder {
     for entry in durations {
       addDurationItem(
         to: submenu,
-        domain: domain,
-        duration: entry.seconds,
+        action: DomainMenuAction(domain: domain, duration: entry.seconds),
         title: UnblockDurationFormatter.string(from: entry.seconds),
         target: target
       )
@@ -563,7 +562,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     allowlistItem.target = target
-    allowlistItem.representedObject = domain
+    allowlistItem.representedObject = DomainMenuAction(domain: domain, duration: nil)
     submenu.addItem(allowlistItem)
 
     let customItem = NSMenuItem(
@@ -572,7 +571,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     customItem.target = target
-    customItem.representedObject = domain
+    customItem.representedObject = DomainMenuAction(domain: domain, duration: nil)
     submenu.addItem(customItem)
 
     return submenu
@@ -580,8 +579,7 @@ struct MenuBuilder {
 
   private func addDurationItem(
     to menu: NSMenu,
-    domain: String,
-    duration: TimeInterval,
+    action: DomainMenuAction,
     title: String,
     target: MenuActionTarget
   ) {
@@ -591,7 +589,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     item.target = target
-    item.representedObject = ["domain": domain, "duration": duration] as NSDictionary
+    item.representedObject = action
     menu.addItem(item)
   }
 
