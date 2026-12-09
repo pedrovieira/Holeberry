@@ -122,7 +122,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       unblocker: browserDomainUnblocker,
       notifier: notificationCoordinator,
       serverCatalog: serverOperator,
-      confirmUnblockAnyway: AllowedSiteAlert.confirmUnblockAnyway
+      unblockConfirmation: AllowedSiteAlert.confirmUnblockAnyway
     ) {
       Defaults[.checkQueryHistoryBeforeUnblock(suite: .standard)]
     }

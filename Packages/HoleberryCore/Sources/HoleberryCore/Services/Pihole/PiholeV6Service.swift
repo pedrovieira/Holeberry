@@ -7,6 +7,11 @@ final class PiholeV6Service: DNSControlClient {
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
   private static let queryLimit = 5000
+  /// Rows per history page. One page covers one domain and one client for 15 minutes.
+  private static let historyPageSize = 50
+  /// Upper bound on history pages per hostname. Reading stops earlier on a short page, when
+  /// `recordsFiltered` is covered, or when there is no cursor; past the cap the history is incomplete.
+  private static let historyMaxPages = 3
 
   // MARK: - API
   private var baseURL: URL
@@ -136,16 +141,17 @@ final class PiholeV6Service: DNSControlClient {
     let identity = try PiholeDomain.validatedIdentity(domain)
     var entries: [DomainQueryEntry] = []
     var cursor: Int?
-    for page in 0..<3 {
+    for page in 0..<Self.historyMaxPages {
       try Task.checkCancellation()
       let response: V6DomainQueryHistoryResponse
       do {
+        let pageStart = page * Self.historyPageSize
         response = try await queryHistoryPage(
-          domain: identity, clientIP: forClientIP, interval: interval, start: page * 50, cursor: cursor)
+          domain: identity, clientIP: forClientIP, interval: interval, start: pageStart, cursor: cursor)
       } catch is CancellationError {
         throw CancellationError()
       } catch {
-        if Self.isCancellation(error) { throw CancellationError() }
+        if error.isTaskCancellation { throw CancellationError() }
         // A first-page failure still fails the hostname; a later page keeps the rows read so far.
         guard page > 0 else { throw error }
         return DomainQueryHistory(entries: entries, isComplete: false)
@@ -159,19 +165,15 @@ final class PiholeV6Service: DNSControlClient {
       }
       // A null cursor is the explicit privacy-hidden response, not an empty log.
       if response.cursorWasNull { return DomainQueryHistory(entries: entries, isComplete: false) }
-      if response.queries.count < 50 || response.recordsFiltered.map({ $0 <= (page + 1) * 50 }) == true {
-        return DomainQueryHistory(entries: entries, isComplete: true)
-      }
+      let isLastPage =
+        response.queries.count < Self.historyPageSize
+        || response.recordsFiltered.map { $0 <= (page + 1) * Self.historyPageSize } == true
+      if isLastPage { return DomainQueryHistory(entries: entries, isComplete: true) }
       if page == 0 { cursor = response.cursor }
       // An older response without a cursor cannot support stable pagination.
       if cursor == nil { break }
     }
     return DomainQueryHistory(entries: entries, isComplete: false)
-  }
-
-  /// A cancelled task's read is cancellation, not missing evidence.
-  private static func isCancellation(_ error: any Error) -> Bool {
-    error is CancellationError || Task.isCancelled
   }
 
   private func queryHistoryPage(
@@ -186,7 +188,7 @@ final class PiholeV6Service: DNSControlClient {
       URLQueryItem(name: "client_ip", value: clientIP),
       URLQueryItem(name: "from", value: String(interval.start.timeIntervalSince1970)),
       URLQueryItem(name: "until", value: String(interval.end.timeIntervalSince1970)),
-      URLQueryItem(name: "length", value: "50"),
+      URLQueryItem(name: "length", value: String(Self.historyPageSize)),
       URLQueryItem(name: "start", value: String(start))
     ]
     if let cursor { components.queryItems?.append(URLQueryItem(name: "cursor", value: String(cursor))) }

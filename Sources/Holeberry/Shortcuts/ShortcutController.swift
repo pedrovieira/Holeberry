@@ -188,7 +188,9 @@ final class ShortcutController {
   private func directUnblock(domain: String, duration: TimeInterval?) async {
     if let duration {
       do {
-        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
+        let failureOrder = serverCatalog.servers.map(\.id)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: duration)
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
         )
@@ -204,7 +206,9 @@ final class ShortcutController {
     } else {
       // Indefinite: the same non-expiring unblock the menu's "Add to
       // allowlist" action performs (allowlist add, no record, no expiry task).
-      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
+      let failureOrder = serverCatalog.servers.map(\.id)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: nil)
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
       )

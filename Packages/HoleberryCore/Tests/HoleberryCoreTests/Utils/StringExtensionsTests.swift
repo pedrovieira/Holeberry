@@ -1,5 +1,6 @@
-import HoleberryCore
 import Testing
+
+@testable import HoleberryCore
 
 @Suite("String extensions")
 @MainActor
@@ -29,5 +30,34 @@ struct StringExtensionsTests {
   )
   func missingHostname(input: String) {
     #expect(input.hostname == nil)
+  }
+
+  @Test(
+    "Removes one leading www. prefix and normalizes the identity",
+    arguments: [
+      ("www.example.com", "example.com"),
+      ("WWW.Example.com", "example.com"),
+      ("www.www.example.com", "www.example.com"),
+      ("example.com", "example.com")
+    ]
+  )
+  func stripsOneWWWPrefix(input: String, expected: String) {
+    #expect(input.withoutWWWPrefix == expected)
+  }
+
+  @Test(
+    "Recognizes IPv4 and IPv6 address literals",
+    arguments: ["192.168.1.10", "::1", "fe80::1"]
+  )
+  func recognizesIPAddress(input: String) {
+    #expect(input.isIPAddress)
+  }
+
+  @Test(
+    "Rejects hostnames, empty strings, and incomplete or out-of-range IPv4 addresses",
+    arguments: ["example.com", "", "192.168.1", "999.1.1.1"]
+  )
+  func rejectsNonIPAddress(input: String) {
+    #expect(!input.isIPAddress)
   }
 }

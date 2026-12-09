@@ -140,6 +140,38 @@ struct V5ClientName: Decodable {
 }
 
 struct V5DomainQueryRow: Decodable {
+  private static let ruleBlockedStatuses: Set<String> = [
+    V5QueryStatus.gravity.rawValue,
+    V5QueryStatus.wildcard.rawValue,  // regex
+    V5QueryStatus.exactBlocklist.rawValue,
+    "9",  // gravity CNAME
+    "10",  // regex CNAME
+    "11"  // denylist CNAME
+  ]
+  private static let upstreamBlockedStatuses: Set<String> = [
+    V5QueryStatus.upstreamBlockedIP.rawValue,
+    "7",  // external blocked NULL
+    "8",  // external blocked NXRA
+    "18"  // external blocked EDE15
+  ]
+  private static let answeredStatuses: Set<String> = [
+    "2",  // forwarded
+    "3",  // cache
+    "12",  // retried
+    "13",  // retried DNSSEC
+    "17"  // cache stale
+  ]
+  private static let permittedReplies: Set<String> = [
+    "1",  // NODATA
+    "2",  // NXDOMAIN
+    "3",  // CNAME
+    "4",  // IP
+    "5",  // DOMAIN
+    "6",  // RRNAME
+    "10",  // OTHER
+    "13"  // BLOB
+  ]
+
   let timestamp: Date
   let queryType: String
   let domain: String
@@ -185,16 +217,15 @@ struct V5DomainQueryRow: Decodable {
   }
 
   private var handling: DomainQueryHandling {
-    switch status {
-    case "1", "4", "5", "9", "10", "11": return .ruleBlocked
-    case "6", "7", "8", "18": return .upstreamBlocked
-    case "2", "3", "12", "13", "17":
+    if Self.ruleBlockedStatuses.contains(status) { return .ruleBlocked }
+    if Self.upstreamBlockedStatuses.contains(status) { return .upstreamBlocked }
+    if Self.answeredStatuses.contains(status) {
       // Unknown/no reply and resolver failures cannot establish permitted processing.
-      guard let reply, ["1", "2", "3", "4", "5", "6", "10", "13"].contains(reply) else {
+      guard let reply, Self.permittedReplies.contains(reply) else {
         return .inconclusive
       }
       return .permitted
-    default: return .inconclusive
     }
+    return .inconclusive
   }
 }

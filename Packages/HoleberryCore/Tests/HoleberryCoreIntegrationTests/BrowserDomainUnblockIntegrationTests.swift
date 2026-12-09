@@ -100,7 +100,7 @@ extension PiholeIntegrationTests {
         unblocks: ContextUnblocking(context: context),
         networkInterface: FixedLocalIPAddress(browserClientIP)
       )
-      let result = await workflow.unblock(domain: domain, duration: 300)
+      let result = await workflow.tryUnblock(domain: domain, duration: 300) { _ in false }
 
       #expect(result.outcome == .notBlocked)
       #expect(result.allowedDomains.sorted() == [domain, sibling].sorted())
@@ -203,23 +203,11 @@ private final class ContextUnblocking: DomainUnblocking {
     self.context = context
   }
 
-  func unblock(domain: String, duration: TimeInterval) async throws -> [UUID: DomainUnblockOutcome] {
-    [context.config.id: try await context.unblocks.unblockDomain(domain, duration: duration)]
-  }
-
-  func addToAllowlist(domain: String) async -> [UUID: DomainUnblockOutcome] {
-    do {
-      return [context.config.id: try await context.unblocks.unblockDomain(domain, duration: nil)]
-    } catch {
-      return [:]
-    }
-  }
-
-  func unblockHostname(
-    _ hostname: String, duration: TimeInterval?
+  func unblock(
+    domain: String, duration: TimeInterval?
   ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
     do {
-      return [context.config.id: .success(try await context.unblocks.unblockDomain(hostname, duration: duration))]
+      return [context.config.id: .success(try await context.unblocks.unblockDomain(domain, duration: duration))]
     } catch {
       return [context.config.id: .failure(error as? ServerError ?? .unknown(error.localizedDescription))]
     }

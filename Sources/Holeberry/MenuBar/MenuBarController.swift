@@ -93,7 +93,6 @@ final class MenuBarController: NSObject {
     button.target = self
   }
 
-
   // swiftlint:disable:next function_body_length
   @objc private func handleClick() {
     // Refresh data in the background for next time, but show the menu now with cached data
@@ -281,8 +280,8 @@ final class MenuBarController: NSObject {
 
   // MARK: - Temp Unblock
 
-  /// Routing seam for per-domain menu actions: browser-tab actions consult
-  /// history first; Recently Blocked actions write directly.
+  /// Routes a per-domain menu action: browser-tab actions check query history first;
+  /// Recently Blocked actions write directly.
   static func route(
     source: DomainActionSource,
     browserUnblock: (@escaping @MainActor () async -> Void) async -> Void,
@@ -317,14 +316,14 @@ final class MenuBarController: NSObject {
   private func performTempUnblock(domain: String, duration: TimeInterval) {
     Task {
       do {
-        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
+        let failureOrder = serverOperator.servers.map(\.id)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: duration)
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
         )
       } catch {
-        notificationCoordinator.schedule(
-          .unblockFailed(domain: domain, error: error.localizedDescription)
-        )
+        notificationCoordinator.schedule(.unblockFailed(domain: domain, error: error.localizedDescription))
       }
     }
   }
@@ -339,7 +338,9 @@ final class MenuBarController: NSObject {
 
   private func addToAllowlist(domain: String) {
     Task {
-      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
+      let failureOrder = serverOperator.servers.map(\.id)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWWPrefix, duration: nil)
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
       )

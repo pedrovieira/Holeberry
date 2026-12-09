@@ -3,11 +3,14 @@ import Foundation
 /// Shared browser action used by the menu and keyboard shortcut.
 @MainActor
 public protocol BrowserDomainUnblocking: AnyObject {
-  func unblock(domain: String, duration: TimeInterval?) async -> BrowserDomainUnblockResult
-
-  /// Writes the given hostnames without a history check ("Unblock Anyway").
-  func unblockAnyway(hostnames: [String], requestedDomain: String, duration: TimeInterval?) async
-    -> BrowserDomainUnblockResult
+  /// Checks recent query history, writes the hostnames Pi-hole did not allow, and, only when it allowed
+  /// some, asks `unblockConfirmation` with the hostnames to show whether to write them too.
+  /// Returns one result covering every write.
+  func tryUnblock(
+    domain: String,
+    duration: TimeInterval?,
+    unblockConfirmation: @MainActor ([String]) async -> Bool
+  ) async -> BrowserDomainUnblockResult
 }
 
 /// Aggregate outcome of the managed browser-domain unblock; history failures do not prevent a normal attempt.
@@ -30,34 +33,24 @@ public struct BrowserDomainUnblockResult: Sendable {
   public let allowedDomains: [String]
   /// Skipped hostnames without ALLOW evidence of their own; a sibling candidate was allowed.
   public let partnerSkippedDomains: [String]
-  public let clientIP: String?
   public let serverLabels: [UUID: String]
-  public let checks: [String: [UUID: Result<DomainQueryHandling, ServerError>]]
   public let mutations: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]]
-  /// The duration chosen for this action; nil means permanent.
-  public let duration: TimeInterval?
 
   public init(
     outcome: BrowserDomainUnblockOutcome,
     requestedDomain: String,
     candidateDomains: [String] = [],
-    clientIP: String? = nil,
     serverLabels: [UUID: String] = [:],
-    checks: [String: [UUID: Result<DomainQueryHandling, ServerError>]] = [:],
     mutations: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]] = [:],
     allowedDomains: [String] = [],
-    partnerSkippedDomains: [String] = [],
-    duration: TimeInterval? = nil
+    partnerSkippedDomains: [String] = []
   ) {
     self.allowedDomains = allowedDomains
     self.partnerSkippedDomains = partnerSkippedDomains
     self.outcome = outcome
     self.requestedDomain = requestedDomain
     self.candidateDomains = candidateDomains
-    self.clientIP = clientIP
     self.serverLabels = serverLabels
-    self.checks = checks
     self.mutations = mutations
-    self.duration = duration
   }
 }

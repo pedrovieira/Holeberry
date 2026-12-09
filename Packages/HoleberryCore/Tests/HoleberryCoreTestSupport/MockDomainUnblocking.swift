@@ -1,13 +1,13 @@
 import Foundation
 import HoleberryCore
 
-/// One `unblockHostname` call captured by `MockDomainUnblocking`.
-public struct UnblockHostnameCall: Equatable, Sendable {
-  public let hostname: String
+/// One `unblock` call captured by `MockDomainUnblocking`.
+public struct UnblockCall: Equatable, Sendable {
+  public let domain: String
   public let duration: TimeInterval?
 
-  public init(hostname: String, duration: TimeInterval?) {
-    self.hostname = hostname
+  public init(domain: String, duration: TimeInterval?) {
+    self.domain = domain
     self.duration = duration
   }
 }
@@ -16,47 +16,24 @@ public struct UnblockHostnameCall: Equatable, Sendable {
 /// call tracking.
 @MainActor
 public final class MockDomainUnblocking: DomainUnblocking {
-  public var unblockStub: Result<[UUID: DomainUnblockOutcome], any Error> = .success([:])
-  public var unblockHandler: ((String, TimeInterval) async throws -> [UUID: DomainUnblockOutcome])?
+  public var unblockStub: [UUID: Result<DomainUnblockOutcome, ServerError>] = [:]
+  public var unblockHandler: ((String, TimeInterval?) async -> [UUID: Result<DomainUnblockOutcome, ServerError>])?
   public private(set) var unblockCallCount = 0
-  public private(set) var unblockLastArgs: (domain: String, duration: TimeInterval)?
-
-  public var addToAllowlistStub: [UUID: DomainUnblockOutcome] = [:]
-  public var addToAllowlistHandler: ((String) async -> [UUID: DomainUnblockOutcome])?
-  public private(set) var addToAllowlistCallCount = 0
-  public private(set) var addToAllowlistLastArgs: String?
-
-  public var unblockHostnameStub: [UUID: Result<DomainUnblockOutcome, ServerError>] = [:]
-  public var unblockHostnameHandler:
-    ((String, TimeInterval?) async -> [UUID: Result<DomainUnblockOutcome, ServerError>])?
-  public private(set) var unblockHostnameCallCount = 0
-  public private(set) var unblockHostnameCalls: [UnblockHostnameCall] = []
+  public private(set) var unblockCalls: [UnblockCall] = []
+  public private(set) var unblockLastArgs: (domain: String, duration: TimeInterval?)?
   public var ownedHostnames: Set<String> = []
   public private(set) var ownsTemporaryUnblockCallCount = 0
 
   public init() {}
 
-  public func unblock(domain: String, duration: TimeInterval) async throws -> [UUID: DomainUnblockOutcome] {
+  public func unblock(
+    domain: String, duration: TimeInterval?
+  ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
     unblockCallCount += 1
     unblockLastArgs = (domain, duration)
-    if let unblockHandler { return try await unblockHandler(domain, duration) }
-    return try unblockStub.get()
-  }
-
-  public func addToAllowlist(domain: String) async -> [UUID: DomainUnblockOutcome] {
-    addToAllowlistCallCount += 1
-    addToAllowlistLastArgs = domain
-    if let addToAllowlistHandler { return await addToAllowlistHandler(domain) }
-    return addToAllowlistStub
-  }
-
-  public func unblockHostname(
-    _ hostname: String, duration: TimeInterval?
-  ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
-    unblockHostnameCallCount += 1
-    unblockHostnameCalls.append(UnblockHostnameCall(hostname: hostname, duration: duration))
-    if let unblockHostnameHandler { return await unblockHostnameHandler(hostname, duration) }
-    return unblockHostnameStub
+    unblockCalls.append(UnblockCall(domain: domain, duration: duration))
+    if let unblockHandler { return await unblockHandler(domain, duration) }
+    return unblockStub
   }
 
   public func ownsTemporaryUnblock(hostname: String) -> Bool {

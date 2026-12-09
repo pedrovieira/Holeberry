@@ -24,20 +24,20 @@ final class BrowserDomainUnblockPresenter {
   private let notifier: any BrowserUnblockNotifying
   private let serverCatalog: any ServerCatalog
   /// Swappable for testing; defaults to the real alert at the composition root.
-  private let confirmUnblockAnyway: @MainActor ([String]) -> Bool
+  private let unblockConfirmation: @MainActor ([String]) -> Bool
   private let isHistoryCheckEnabled: () -> Bool
 
   init(
     unblocker: any BrowserDomainUnblocking,
     notifier: any BrowserUnblockNotifying,
     serverCatalog: any ServerCatalog,
-    confirmUnblockAnyway: @escaping @MainActor ([String]) -> Bool,
+    unblockConfirmation: @escaping @MainActor ([String]) -> Bool,
     isHistoryCheckEnabled: @escaping () -> Bool
   ) {
     self.unblocker = unblocker
     self.notifier = notifier
     self.serverCatalog = serverCatalog
-    self.confirmUnblockAnyway = confirmUnblockAnyway
+    self.unblockConfirmation = unblockConfirmation
     self.isHistoryCheckEnabled = isHistoryCheckEnabled
   }
 
@@ -47,14 +47,16 @@ final class BrowserDomainUnblockPresenter {
       await direct()
       return
     }
-    let result = await unblocker.unblock(domain: domain, duration: duration)
+    let result = await unblocker.tryUnblock(domain: domain, duration: duration) { domains in
+      unblockConfirmation(domains)
+    }
     await present(result)
   }
 
   func present(_ result: BrowserDomainUnblockResult) async {
     let feedback = BrowserDomainUnblockFeedback(result: result)
 
-    // Notifications are always scheduled before the alert.
+    // The alert runs inside `tryUnblock`; the write notifications follow it.
     for (hostname, outcomes) in feedback.writtenOutcomes.sorted(by: { $0.key < $1.key }) {
       notifier.scheduleDomainUnblockNoOps(
         outcomes, domain: hostname, labelFor: serverCatalog.displayLabel(for:))
@@ -66,15 +68,5 @@ final class BrowserDomainUnblockPresenter {
         : feedback.failedDomains.joined(separator: " and ")
       notifier.schedule(.unblockFailed(domain: failedDomain, error: failureMessage))
     }
-
-    guard !feedback.alertDomains.isEmpty else { return }
-    guard confirmUnblockAnyway(feedback.alertDomains) else { return }
-
-    let second = await unblocker.unblockAnyway(
-      hostnames: feedback.skippedDomains,
-      requestedDomain: result.requestedDomain,
-      duration: result.duration
-    )
-    await present(second)
   }
 }

@@ -13,8 +13,7 @@ struct BrowserDomainUnblockPresenterTests {
     allowedDomains: [String] = [],
     partnerSkippedDomains: [String] = [],
     mutations: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]] = [:],
-    serverLabels: [UUID: String] = [:],
-    duration: TimeInterval? = nil
+    serverLabels: [UUID: String] = [:]
   ) -> BrowserDomainUnblockResult {
     BrowserDomainUnblockResult(
       outcome: outcome,
@@ -23,8 +22,7 @@ struct BrowserDomainUnblockPresenterTests {
       serverLabels: serverLabels,
       mutations: mutations,
       allowedDomains: allowedDomains,
-      partnerSkippedDomains: partnerSkippedDomains,
-      duration: duration
+      partnerSkippedDomains: partnerSkippedDomains
     )
   }
 
@@ -64,7 +62,7 @@ struct BrowserDomainUnblockPresenterTests {
       unblocker: unblocker,
       notifier: notifier,
       serverCatalog: MockServerOperator(),
-      confirmUnblockAnyway: alert.confirm
+      unblockConfirmation: alert.confirm
     ) {
       checkEnabled
     }
@@ -84,125 +82,112 @@ struct BrowserDomainUnblockPresenterTests {
     }
 
     #expect(directCalls == 1)
-    #expect(unblocker.unblockCallCount == 0)
-    #expect(unblocker.unblockLastArgs == nil)
+    #expect(unblocker.tryUnblockCallCount == 0)
+    #expect(unblocker.tryUnblockLastArgs == nil)
     #expect(harness.notifier.noOpCalls.isEmpty)
     #expect(harness.notifier.scheduledKinds.isEmpty)
     #expect(harness.alert.requestedDomains.isEmpty)
     #expect(log.entries.isEmpty)
   }
 
-  @Test("An ALLOW-only result shows the alert without notifications")
-  func allowOnlyShowsAlertWithoutNotifications() async {
+  @Test("The presenter passes the confirmation through and schedules no notifications for an ALLOW-only result")
+  func allowOnlyAsksConfirmationWithoutNotifications() async {
     let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
-      candidateDomains: ["example.com", "www.example.com"],
-      allowedDomains: ["example.com", "www.example.com"],
-      duration: 1800)
+    unblocker.tryUnblockHandler = { domain, _, confirmation in
+      #expect(await confirmation(["example.com", "www.example.com"]))
+      return BrowserDomainUnblockResult(
+        outcome: .notBlocked,
+        requestedDomain: domain,
+        candidateDomains: ["example.com", "www.example.com"],
+        allowedDomains: ["example.com", "www.example.com"])
+    }
     let log = FakeEventLog()
     let harness = makePresenter(
-      unblocker: unblocker, log: log, alertAnswer: false, checkEnabled: true)
+      unblocker: unblocker, log: log, alertAnswer: true, checkEnabled: true)
 
     await harness.presenter.run(domain: "example.com", duration: 1800) {}
 
     #expect(
-      unblocker.unblockLastArgs
+      unblocker.tryUnblockLastArgs
         == BrowserUnblockCall(domain: "example.com", duration: 1800))
     #expect(log.entries == ["alert"])
     #expect(harness.alert.requestedDomains == [["example.com", "www.example.com"]])
     #expect(harness.notifier.noOpCalls.isEmpty)
     #expect(harness.notifier.scheduledKinds.isEmpty)
-    #expect(unblocker.unblockAnywayCallCount == 0)
+    #expect(unblocker.tryUnblockCallCount == 1)
   }
 
-  @Test("Unblock Anyway writes the skipped hostnames with the chosen duration")
-  func unblockAnywayWritesSkippedHostnamesWithChosenDuration() async {
+  @Test("A combined result schedules notifications and the presenter never calls the unblocker again")
+  func combinedResultSchedulesNotificationsWithoutCallingAgain() async {
+    let serverID = UUID()
     let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
-      candidateDomains: ["example.com", "www.example.com"],
-      allowedDomains: ["example.com", "www.example.com"],
-      duration: 1800)
+    unblocker.tryUnblockHandler = { domain, _, confirmation in
+      #expect(await confirmation(["example.com"]))
+      return BrowserDomainUnblockResult(
+        outcome: .processed,
+        requestedDomain: domain,
+        candidateDomains: ["example.com", "www.example.com"],
+        serverLabels: [serverID: "Server A"],
+        mutations: ["example.com": [serverID: .success(.added)]])
+    }
     let log = FakeEventLog()
     let harness = makePresenter(
       unblocker: unblocker, log: log, alertAnswer: true, checkEnabled: true)
 
     await harness.presenter.run(domain: "example.com", duration: 1800) {}
 
+    #expect(unblocker.tryUnblockCallCount == 1)
     #expect(
-      unblocker.unblockLastArgs
+      unblocker.tryUnblockLastArgs
         == BrowserUnblockCall(domain: "example.com", duration: 1800))
-    #expect(
-      unblocker.unblockAnywayLastArgs
-        == BrowserUnblockAnywayCall(
-          hostnames: ["example.com", "www.example.com"],
-          requestedDomain: "example.com",
-          duration: 1800
-        ))
-  }
-
-  @Test("The alert uses ALLOW domains while Unblock Anyway writes every skipped hostname")
-  func alertUsesAllowedDomainsWhileUnblockAnywayWritesSkippedHostnames() async {
-    let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
-      candidateDomains: ["example.com", "www.example.com"],
-      allowedDomains: ["example.com"],
-      partnerSkippedDomains: ["www.example.com"],
-      duration: 900)
-    let log = FakeEventLog()
-    let harness = makePresenter(
-      unblocker: unblocker, log: log, alertAnswer: true, checkEnabled: true)
-
-    await harness.presenter.run(domain: "example.com", duration: 900) {}
-
-    #expect(unblocker.unblockLastArgs == BrowserUnblockCall(domain: "example.com", duration: 900))
     #expect(harness.alert.requestedDomains == [["example.com"]])
-    #expect(
-      unblocker.unblockAnywayLastArgs
-        == BrowserUnblockAnywayCall(
-          hostnames: ["example.com", "www.example.com"],
-          requestedDomain: "example.com",
-          duration: 900
-        ))
+    #expect(log.entries == ["alert", "noop:example.com"])
+    #expect(harness.notifier.noOpCalls.count == 1)
+    #expect(harness.notifier.noOpCalls.first?.domain == "example.com")
+    #expect(harness.notifier.noOpCalls.first?.outcomes == [serverID: .added])
   }
 
-  @Test("A partner-only skip does not show the alert")
-  func partnerOnlySkipDoesNotShowAlert() async {
+  @Test("A partner-only skip shows no alert and schedules nothing")
+  func partnerOnlySkipDoesNotAskForConfirmation() async {
     let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
+    unblocker.tryUnblockStub = makeResult(
       candidateDomains: ["example.com", "www.example.com"],
-      partnerSkippedDomains: ["www.example.com"],
-      duration: 900)
+      partnerSkippedDomains: ["www.example.com"])
     let log = FakeEventLog()
     let harness = makePresenter(
       unblocker: unblocker, log: log, alertAnswer: true, checkEnabled: true)
 
     await harness.presenter.run(domain: "example.com", duration: 900) {}
 
-    #expect(unblocker.unblockLastArgs == BrowserUnblockCall(domain: "example.com", duration: 900))
+    #expect(
+      unblocker.tryUnblockLastArgs
+        == BrowserUnblockCall(domain: "example.com", duration: 900))
     #expect(harness.alert.requestedDomains.isEmpty)
-    #expect(unblocker.unblockAnywayCallCount == 0)
+    #expect(harness.notifier.noOpCalls.isEmpty)
+    #expect(harness.notifier.scheduledKinds.isEmpty)
   }
 
-  @Test("A mixed result schedules the no-op notification before the alert")
-  func mixedResultNotifiesBeforeAlert() async {
+  @Test("A mixed result schedules the no-op notification after the alert")
+  func mixedResultNotifiesAfterAlert() async {
     let serverID = UUID()
     let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
-      candidateDomains: ["example.com", "www.example.com"],
-      allowedDomains: ["example.com"],
-      mutations: ["www.example.com": [serverID: .success(.alreadyPresent(enabled: true))]],
-      duration: 1800
-    )
+    unblocker.tryUnblockHandler = { domain, _, confirmation in
+      #expect(await confirmation(["example.com"]) == false)
+      return BrowserDomainUnblockResult(
+        outcome: .processed,
+        requestedDomain: domain,
+        candidateDomains: ["example.com", "www.example.com"],
+        serverLabels: [serverID: "Server A"],
+        mutations: ["www.example.com": [serverID: .success(.alreadyPresent(enabled: true))]],
+        allowedDomains: ["example.com"])
+    }
     let log = FakeEventLog()
     let harness = makePresenter(
       unblocker: unblocker, log: log, alertAnswer: false, checkEnabled: true)
 
     await harness.presenter.run(domain: "example.com", duration: 1800) {}
 
-    #expect(
-      unblocker.unblockLastArgs
-        == BrowserUnblockCall(domain: "example.com", duration: 1800))
-    #expect(log.entries == ["noop:www.example.com", "alert"])
+    #expect(log.entries == ["alert", "noop:www.example.com"])
     #expect(harness.notifier.noOpCalls.count == 1)
     #expect(harness.notifier.noOpCalls.first?.domain == "www.example.com")
     #expect(
@@ -215,7 +200,7 @@ struct BrowserDomainUnblockPresenterTests {
     let addedServer = UUID()
     let failedServer = UUID()
     let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
+    unblocker.tryUnblockStub = makeResult(
       outcome: .unavailable,
       candidateDomains: ["example.com"],
       mutations: [
@@ -233,7 +218,7 @@ struct BrowserDomainUnblockPresenterTests {
     await harness.presenter.run(domain: "example.com", duration: 1800) {}
 
     #expect(
-      unblocker.unblockLastArgs
+      unblocker.tryUnblockLastArgs
         == BrowserUnblockCall(domain: "example.com", duration: 1800))
     #expect(harness.notifier.scheduledKinds.count == 1)
     let notification = harness.notifier.scheduledKinds.first ?? ""
@@ -242,40 +227,31 @@ struct BrowserDomainUnblockPresenterTests {
     #expect(notification.contains("Server B"))
   }
 
-  @Test("A failed Unblock Anyway write names the failed hostnames")
-  func failedUnblockAnywayWriteNamesFailedHostnames() async {
+  @Test("A failed combined write names every failed hostname")
+  func failedCombinedWriteNamesFailedHostnames() async {
     let failedServer = UUID()
     let unblocker = MockBrowserDomainUnblocking()
-    unblocker.unblockStub = makeResult(
-      candidateDomains: ["example.com", "www.example.com"],
-      allowedDomains: ["example.com"],
-      partnerSkippedDomains: ["www.example.com"],
-      duration: 600)
-    unblocker.unblockAnywayStub = makeResult(
-      outcome: .unavailable,
-      candidateDomains: ["example.com", "www.example.com"],
-      mutations: [
-        "example.com": [failedServer: .failure(.network("offline"))],
-        "www.example.com": [failedServer: .failure(.network("offline"))]
-      ],
-      serverLabels: [failedServer: "Server B"],
-      duration: 600
-    )
+    unblocker.tryUnblockHandler = { domain, _, confirmation in
+      #expect(await confirmation(["example.com"]))
+      return BrowserDomainUnblockResult(
+        outcome: .unavailable,
+        requestedDomain: domain,
+        candidateDomains: ["example.com", "www.example.com"],
+        serverLabels: [failedServer: "Server B"],
+        mutations: [
+          "example.com": [failedServer: .failure(.network("offline"))],
+          "www.example.com": [failedServer: .failure(.network("offline"))]
+        ],
+        allowedDomains: ["example.com"])
+    }
     let log = FakeEventLog()
     let harness = makePresenter(
       unblocker: unblocker, log: log, alertAnswer: true, checkEnabled: true)
 
     await harness.presenter.run(domain: "example.com", duration: 600) {}
 
-    #expect(unblocker.unblockLastArgs == BrowserUnblockCall(domain: "example.com", duration: 600))
     #expect(harness.alert.requestedDomains == [["example.com"]])
-    #expect(
-      unblocker.unblockAnywayLastArgs
-        == BrowserUnblockAnywayCall(
-          hostnames: ["example.com", "www.example.com"],
-          requestedDomain: "example.com",
-          duration: 600
-        ))
+    #expect(unblocker.tryUnblockCallCount == 1)
     #expect(harness.notifier.scheduledKinds.count == 1)
     let notification = harness.notifier.scheduledKinds.first ?? ""
     #expect(notification.contains("unblockFailed"))

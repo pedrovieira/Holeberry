@@ -28,24 +28,27 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     self.now = now
   }
 
-  public func unblock(domain: String, duration: TimeInterval?) async -> BrowserDomainUnblockResult {
+  public func tryUnblock(
+    domain: String,
+    duration: TimeInterval?,
+    unblockConfirmation: @MainActor ([String]) async -> Bool
+  ) async -> BrowserDomainUnblockResult {
     let candidates: [String]
     do {
       candidates = try BrowserDomainUnblockPolicy.candidates(for: domain)
     } catch {
-      return BrowserDomainUnblockResult(
-        outcome: .failed(.invalidDomain(domain)), requestedDomain: domain, duration: duration)
+      return BrowserDomainUnblockResult(outcome: .failed(.invalidDomain(domain)), requestedDomain: domain)
     }
     let key = Set(candidates)
     guard inFlightCandidates.insert(key).inserted else {
       return BrowserDomainUnblockResult(
-        outcome: .inProgress, requestedDomain: domain, candidateDomains: candidates, duration: duration)
+        outcome: .inProgress, requestedDomain: domain, candidateDomains: candidates)
     }
     defer { inFlightCandidates.remove(key) }
 
     let end = now()
     let interval = DateInterval(start: end.addingTimeInterval(-900), end: end)
-    let request = Request(
+    var request = Request(
       domain: domain,
       candidates: candidates,
       clientIP: networkInterface.localIPAddress(),
@@ -54,40 +57,18 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     guard !request.serverIDs.isEmpty else { return request.result(.noServers) }
     guard !Task.isCancelled else { return request.result(.cancelled) }
 
-    return await perform(request, interval: interval, serverURLs: serverURLs())
-  }
-
-  public func unblockAnyway(
-    hostnames: [String], requestedDomain: String, duration: TimeInterval?
-  ) async -> BrowserDomainUnblockResult {
-    let candidates: [String]
-    do {
-      candidates = try BrowserDomainUnblockPolicy.candidates(for: requestedDomain)
-    } catch {
-      return BrowserDomainUnblockResult(
-        outcome: .failed(.invalidDomain(requestedDomain)), requestedDomain: requestedDomain, duration: duration)
+    let firstResult = await perform(request, interval: interval, serverURLs: serverURLs())
+    let feedback = BrowserDomainUnblockFeedback(result: firstResult)
+    guard !feedback.alertDomains.isEmpty else { return firstResult }
+    guard await unblockConfirmation(feedback.alertDomains), !Task.isCancelled else {
+      return firstResult
     }
-    let key = Set(candidates)
-    guard inFlightCandidates.insert(key).inserted else {
-      return BrowserDomainUnblockResult(
-        outcome: .inProgress, requestedDomain: requestedDomain, candidateDomains: candidates, duration: duration)
-    }
-    defer { inFlightCandidates.remove(key) }
 
-    var request = Request(
-      domain: requestedDomain,
-      candidates: candidates,
-      clientIP: nil,
-      serverLabels: serverLabels(),
-      duration: duration)
-    guard !request.serverIDs.isEmpty else { return request.result(.noServers) }
-    guard !Task.isCancelled else { return request.result(.cancelled) }
-
-    var mutations: Mutations = [:]
-    for hostname in hostnames {
+    var mutations = firstResult.mutations
+    for hostname in feedback.skippedDomains {
       guard !Task.isCancelled else { break }
       addMissingLabels(to: &request)
-      mutations[hostname] = await unblocks.unblockHostname(hostname, duration: duration)
+      mutations[hostname] = await unblocks.unblock(domain: hostname, duration: duration)
     }
     return request.result(outcome(skippedDomains: [], mutations: mutations), mutations: mutations)
   }
@@ -145,14 +126,13 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       }
       // Each write targets the current servers. Keep labels for any that joined since the read.
       addMissingLabels(to: &request)
-      mutations[domain] = await unblocks.unblockHostname(domain, duration: request.duration)
+      mutations[domain] = await unblocks.unblock(domain: domain, duration: request.duration)
     }
     let skippedDomains = request.candidates.filter {
       allowedDomains.contains($0) || partnerSkippedDomains.contains($0)
     }
     return request.result(
       outcome(skippedDomains: skippedDomains, mutations: mutations),
-      checks: checks,
       mutations: mutations,
       allowedDomains: allowedDomains,
       partnerSkippedDomains: partnerSkippedDomains)
@@ -237,7 +217,6 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
 
     func result(
       _ outcome: BrowserDomainUnblockOutcome,
-      checks: Checks = [:],
       mutations: Mutations = [:],
       allowedDomains: [String] = [],
       partnerSkippedDomains: [String] = []
@@ -246,13 +225,10 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
         outcome: outcome,
         requestedDomain: domain,
         candidateDomains: candidates,
-        clientIP: clientIP,
         serverLabels: serverLabels,
-        checks: checks,
         mutations: mutations,
         allowedDomains: allowedDomains,
-        partnerSkippedDomains: partnerSkippedDomains,
-        duration: duration)
+        partnerSkippedDomains: partnerSkippedDomains)
     }
   }
 }

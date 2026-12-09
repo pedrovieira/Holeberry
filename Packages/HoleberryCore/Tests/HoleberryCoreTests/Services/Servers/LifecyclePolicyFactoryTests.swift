@@ -72,8 +72,8 @@ struct LifecyclePolicyFactoryTests {
     )
     stack.unblocks.start()
 
-    let outcomes = try await stack.unblocks.unblock(domain: "x.com", duration: 300)
-    #expect(outcomes[config.id] == .added)
+    let outcomes = await stack.unblocks.unblock(domain: "x.com", duration: 300)
+    #expect(outcomes[config.id] == .success(.added))
 
     // The entry no longer carries the record's token. The production v6 policy
     // would treat it as notOurs and leave it alone; the stub owns every entry.

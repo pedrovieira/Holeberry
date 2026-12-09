@@ -20,18 +20,23 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
         history(.permitted, domain: "www.example.com"))
     }
-    fixture.unblocks.unblockHostnameHandler = { _, _ in
+    fixture.unblocks.unblockHandler = { _, _ in
       Dictionary(uniqueKeysWithValues: ids.map { ($0, .success(.added)) })
     }
 
-    let result = await fixture.workflow.unblock(domain: "www.example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "www.example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.requestedDomain == "www.example.com")
     #expect(result.candidateDomains == ["example.com", "www.example.com"])
     #expect(result.allowedDomains.isEmpty)
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(result.clientIP == clientIP)
     #expect(result.serverLabels[first] == "Kitchen")
     #expect(Set(result.serverLabels.keys) == ids)
     #expect(fixture.history.getDomainQueryHistoryLastArgs?.domains == result.candidateDomains)
@@ -39,11 +44,9 @@ struct BrowserDomainUnblockerTests {
     #expect(
       fixture.history.getDomainQueryHistoryLastArgs?.interval
         == DateInterval(start: now.addingTimeInterval(-900), end: now))
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
     #expect(result.mutations["www.example.com"] != nil)
-    #expect(fixture.unblocks.unblockHostnameCalls.allSatisfy { $0.duration == 300 })
-    #expect(try result.checks["example.com"]?[first]?.get() == .ruleBlocked)
-    #expect(try result.checks["www.example.com"]?[first]?.get() == .permitted)
+    #expect(fixture.unblocks.unblockCalls.allSatisfy { $0.duration == 300 })
   }
 
   @Test func bothBlockedHostnamesAreMutatedIndependently() async throws {
@@ -53,12 +56,18 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub[domain]?[id] = .success(history(.ruleBlocked, domain: domain))
     }
 
-    let result = await fixture.workflow.unblock(domain: "EXAMPLE.COM.", duration: nil)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "EXAMPLE.COM.",
+      duration: nil,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
-    #expect(fixture.unblocks.unblockHostnameCalls.allSatisfy { $0.duration == nil })
+    #expect(fixture.unblocks.unblockCallCount == 2)
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.allSatisfy { $0.duration == nil })
     #expect(result.mutations.count == 2)
   }
 
@@ -68,17 +77,30 @@ struct BrowserDomainUnblockerTests {
     for id in fixture.servers.servers.map(\.id) {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(handling))
     }
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
+    #expect(fixture.unblocks.unblockCallCount == 2)
   }
 
   @Test func noHistoryUnblocksNormally() async {
     let fixture = makeWorkflow()
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
-    #expect(result.checks.count == 2)
+    #expect(fixture.unblocks.unblockCallCount == 2)
+    #expect(fixture.history.getDomainQueryHistoryCallCount == 1)
+    #expect(fixture.history.getDomainQueryHistoryLastArgs?.domains == ["example.com", "www.example.com"])
     #expect(result.allowedDomains.isEmpty)
   }
 
@@ -89,16 +111,21 @@ struct BrowserDomainUnblockerTests {
     for domain in ["example.com", "www.example.com"] {
       for id in fixture.servers.servers.map(\.id) {
         fixture.history.getDomainQueryHistoryStub[domain]?[id] = .success(history(.permitted, domain: domain))
-        fixture.unblocks.unblockHostnameStub[id] = .success(outcome)
+        fixture.unblocks.unblockStub[id] = .success(outcome)
       }
     }
 
-    let result = await fixture.workflow.unblock(
-      domain: "example.com", duration: outcome == .promoted ? nil : 1800)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: outcome == .promoted ? nil : 1800,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
+    #expect(fixture.unblocks.unblockCallCount == 2)
     #expect(Set(result.mutations.keys) == ["example.com", "www.example.com"])
   }
 
@@ -114,11 +141,17 @@ struct BrowserDomainUnblockerTests {
       return fixture.history.getDomainQueryHistoryStub
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 1800)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 1800,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.allowedDomains.isEmpty)
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   enum OwnedPartnerEvidence: CaseIterable {
@@ -143,12 +176,18 @@ struct BrowserDomainUnblockerTests {
       }
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   @Test func ownedApexWithPartnerAllowSkipsPartner() async {
@@ -158,15 +197,18 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
       fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
         history(.permitted, domain: "www.example.com"))
-      fixture.unblocks.unblockHostnameStub[id] = .success(.renewed)
+      fixture.unblocks.unblockStub[id] = .success(.renewed)
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in false })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains == ["www.example.com"])
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com"])
   }
 
   @Test func ownedSiblingOnlyIsWritten() async {
@@ -178,13 +220,16 @@ struct BrowserDomainUnblockerTests {
       }
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 1800)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 1800,
+      unblockConfirmation: { _ in false })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains == ["example.com"])
     #expect(
-      fixture.unblocks.unblockHostnameCalls
-        == [UnblockHostnameCall(hostname: "www.example.com", duration: 1800)])
+      fixture.unblocks.unblockCalls
+        == [UnblockCall(domain: "www.example.com", duration: 1800)])
   }
 
   @Test func existingSiblingCannotHideAllowedDiagnostic() async {
@@ -193,14 +238,17 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
       fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
         DomainQueryHistory(entries: [], isComplete: false))
-      fixture.unblocks.unblockHostnameStub[id] = .success(.alreadyPresent(enabled: true))
+      fixture.unblocks.unblockStub[id] = .success(.alreadyPresent(enabled: true))
     }
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in false })
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
     #expect(result.partnerSkippedDomains == ["www.example.com"])
     #expect(result.mutations.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test func busySiblingCannotHideAllowedDiagnostic() async {
@@ -209,14 +257,17 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
       fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
         DomainQueryHistory(entries: [], isComplete: false))
-      fixture.unblocks.unblockHostnameStub[id] = .success(.inProgress)
+      fixture.unblocks.unblockStub[id] = .success(.inProgress)
     }
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in false })
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
     #expect(result.partnerSkippedDomains == ["www.example.com"])
     #expect(result.mutations.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   enum PartnerEvidence: CaseIterable {
@@ -254,13 +305,16 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["www.example.com"]?[second] = .failure(.network("offline"))
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in false })
 
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
     #expect(result.partnerSkippedDomains == ["www.example.com"])
     #expect(result.mutations.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test(arguments: [DomainQueryHandling.ruleBlocked, .upstreamBlocked])
@@ -272,12 +326,18 @@ struct BrowserDomainUnblockerTests {
         history(denial, domain: "www.example.com"))
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   @Test func blockedApexForcesAllowedPartnerToBeWritten() async {
@@ -288,12 +348,18 @@ struct BrowserDomainUnblockerTests {
         history(.permitted, domain: "www.example.com"))
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   @Test func ownedPartnerOfAllowedHostnameIsWritten() async {
@@ -303,12 +369,15 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in false })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains == ["example.com"])
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["www.example.com"])
   }
 
   @Test func deniedHostnameOnAnotherServerPreventsPartnerSkip() async throws {
@@ -318,12 +387,18 @@ struct BrowserDomainUnblockerTests {
     fixture.history.getDomainQueryHistoryStub["example.com"]?[first] = .success(history(.permitted))
     fixture.history.getDomainQueryHistoryStub["example.com"]?[second] = .success(history(.ruleBlocked))
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
     #expect(result.partnerSkippedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   @Test(arguments: [DomainQueryHandling.ruleBlocked, .upstreamBlocked])
@@ -336,11 +411,17 @@ struct BrowserDomainUnblockerTests {
     fixture.history.getDomainQueryHistoryStub["192.168.1.1"]?[second] = .success(
       history(denial, domain: "192.168.1.1"))
 
-    let result = await fixture.workflow.unblock(domain: "192.168.1.1", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "192.168.1.1",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.outcome == .processed)
     #expect(result.allowedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["192.168.1.1"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["192.168.1.1"])
     #expect(result.mutations["192.168.1.1"] != nil)
   }
 
@@ -356,12 +437,15 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub[domain]?[id] = .success(history(.permitted, domain: domain))
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in false })
 
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com", "www.example.com"])
     #expect(result.mutations.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test func removedServerEvidenceCannotSkipWrite() async {
@@ -377,10 +461,16 @@ struct BrowserDomainUnblockerTests {
       return fixture.history.getDomainQueryHistoryStub
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.allowedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   @Test func changedServerURLCannotSkipWrite() async {
@@ -396,10 +486,16 @@ struct BrowserDomainUnblockerTests {
       return fixture.history.getDomainQueryHistoryStub
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 300)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 300,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.allowedDomains.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCalls.map(\.hostname) == ["example.com", "www.example.com"])
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
   }
 
   @Test("One server's ALLOW for this client is sufficient", arguments: OtherServerEvidence.allCases)
@@ -424,13 +520,16 @@ struct BrowserDomainUnblockerTests {
       fixture.history.getDomainQueryHistoryStub["example.com"]?[second] = nil
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in false })
 
     #expect(result.outcome == .notBlocked)
     #expect(result.allowedDomains == ["example.com"])
     #expect(result.partnerSkippedDomains == ["www.example.com"])
     #expect(result.mutations.isEmpty)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test func anotherClientsAllowDoesNotSkipUnblocking() async throws {
@@ -447,11 +546,17 @@ struct BrowserDomainUnblockerTests {
     fixture.history.getDomainQueryHistoryStub["example.com"]?[first] = .success(
       DomainQueryHistory(entries: [otherClientEntry], isComplete: true))
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
 
     #expect(result.allowedDomains.isEmpty)
     #expect(result.outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
+    #expect(fixture.unblocks.unblockCallCount == 2)
   }
 
   @Test func latestPermittedEntrySupersedesOlderBlock() async throws {
@@ -472,9 +577,12 @@ struct BrowserDomainUnblockerTests {
       }
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in false })
     #expect(result.outcome == .notBlocked)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test func failedHistoryDoesNotPreventNormalUnblocking() async throws {
@@ -483,10 +591,16 @@ struct BrowserDomainUnblockerTests {
     fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.ruleBlocked))
     fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .failure(.unauthorized)
 
-    let result = await fixture.workflow.unblock(domain: "www.example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "www.example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
-    #expect(result.checks["www.example.com"]?[id] == .failure(.unauthorized))
+    #expect(fixture.unblocks.unblockCallCount == 2)
+    #expect(fixture.history.getDomainQueryHistoryLastArgs?.domains == ["example.com", "www.example.com"])
   }
 
   @Test func partialWritesPreserveEveryServerResult() async throws {
@@ -494,13 +608,19 @@ struct BrowserDomainUnblockerTests {
     let first = try #require(fixture.servers.servers.first?.id)
     let second = try #require(fixture.servers.servers.last?.id)
     fixture.history.getDomainQueryHistoryStub["example.com"]?[first] = .success(history(.ruleBlocked))
-    fixture.unblocks.unblockHostnameHandler = { hostname, _ in
+    fixture.unblocks.unblockHandler = { hostname, _ in
       hostname == "example.com"
         ? [first: .success(.added), second: .failure(.network("offline"))]
         : [first: .success(.alreadyPresent(enabled: true)), second: .success(.alreadyPresent(enabled: true))]
     }
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .processed)
     #expect(try result.mutations["example.com"]?[first]?.get() == .added)
     #expect(result.mutations["example.com"]?[second] == .failure(.network("offline")))
@@ -510,11 +630,17 @@ struct BrowserDomainUnblockerTests {
   func existingRowsAreProcessedWithoutBlockEvidence(outcome: DomainUnblockOutcome) async throws {
     let fixture = makeWorkflow()
     let id = try #require(fixture.servers.servers.first?.id)
-    fixture.unblocks.unblockHostnameStub[id] = .success(outcome)
+    fixture.unblocks.unblockStub[id] = .success(outcome)
 
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: outcome == .promoted ? nil : 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: outcome == .promoted ? nil : 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
+    #expect(fixture.unblocks.unblockCallCount == 2)
     #expect(try result.mutations["example.com"]?[id]?.get() == outcome)
   }
 
@@ -524,12 +650,26 @@ struct BrowserDomainUnblockerTests {
     fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.upstreamBlocked))
     fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .success(
       DomainQueryHistory(entries: [], isComplete: false))
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: 60).outcome == .processed)
+    #expect(
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome == .processed)
 
     fixture.history.getDomainQueryHistoryStub["www.example.com"]?[id] = .failure(.unauthorized)
-    let failed = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let failed = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(failed.outcome == .processed)
-    #expect(failed.checks["www.example.com"]?[id] == .failure(.unauthorized))
+    #expect(fixture.unblocks.unblockCallCount == 4)
   }
 
   @Test func failedWritesWithoutRealOutcomeAreUnavailable() async throws {
@@ -537,9 +677,15 @@ struct BrowserDomainUnblockerTests {
     let id = try #require(fixture.servers.servers.first?.id)
     fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.ruleBlocked))
     for server in fixture.servers.servers {
-      fixture.unblocks.unblockHostnameStub[server.id] = .failure(.network("write failed"))
+      fixture.unblocks.unblockStub[server.id] = .failure(.network("write failed"))
     }
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .unavailable)
     #expect(result.mutations["example.com"]?[id] == .failure(.network("write failed")))
   }
@@ -547,29 +693,56 @@ struct BrowserDomainUnblockerTests {
   @Test func missingReadResultsUnblockNormally() async {
     let fixture = makeWorkflow()
     fixture.history.getDomainQueryHistoryStub = [:]
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: 60).outcome == .processed)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
+    #expect(
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome == .processed)
+    #expect(fixture.unblocks.unblockCallCount == 2)
   }
 
   @Test func missingClientIPSkipsReadAndUnblocksNormally() async {
     let fixture = makeWorkflow()
     fixture.resolver.stubbedIP = nil
-    let result = await fixture.workflow.unblock(domain: "example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(
+      domain: "example.com",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(result.outcome == .processed)
     #expect(fixture.history.getDomainQueryHistoryCallCount == 0)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 2)
-    #expect(result.checks.isEmpty)
+    #expect(fixture.unblocks.unblockCallCount == 2)
   }
 
   @Test func invalidHostnameAndNoServersMakeNoRequests() async {
     let fixture = makeWorkflow()
-    let invalid = await fixture.workflow.unblock(domain: "example.com/path", duration: 60)
+    let invalid = await fixture.workflow.tryUnblock(
+      domain: "example.com/path",
+      duration: 60,
+      unblockConfirmation: { _ in
+        Issue.record("unexpected")
+        return false
+      })
     #expect(invalid.outcome == .failed(.invalidDomain("example.com/path")))
-    #expect(invalid.checks.isEmpty && invalid.mutations.isEmpty)
+    #expect(invalid.mutations.isEmpty)
     fixture.servers.servers = []
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: 60).outcome == .noServers)
+    #expect(
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome == .noServers)
     #expect(fixture.history.getDomainQueryHistoryCallCount == 0)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test func clientScopeStaysCapturedAndEachMutationUsesCurrentServers() async throws {
@@ -588,17 +761,24 @@ struct BrowserDomainUnblockerTests {
       await withCheckedContinuation { resume = $0 }
       return histories
     }
-    let task = Task { await fixture.workflow.unblock(domain: "example.com", duration: 60) }
+    let task = Task {
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        })
+    }
     await waitUntil { resume != nil }
     fixture.resolver.stubbedIP = "192.168.1.99"
     fixture.servers.servers.removeAll { $0.id == removed }
     let added = ServerConfig(label: "New", url: "http://new.local", version: .v6)
     fixture.servers.servers.append(added)
-    fixture.unblocks.unblockHostnameStub = [added.id: .failure(.network("New server offline"))]
+    fixture.unblocks.unblockStub = [added.id: .failure(.network("New server offline"))]
     resume?.resume()
 
     let result = await task.value
-    #expect(result.clientIP == clientIP)
     #expect(result.serverLabels[removed] == "Captured server")
     #expect(result.serverLabels[added.id] == "New")
     #expect(fixture.history.getDomainQueryHistoryLastArgs?.forClientIP == clientIP)
@@ -618,26 +798,58 @@ struct BrowserDomainUnblockerTests {
     }
     var writeResume: CheckedContinuation<Void, Never>?
     let ids = Set(fixture.servers.servers.map(\.id))
-    fixture.unblocks.unblockHostnameHandler = { hostname, _ in
+    fixture.unblocks.unblockHandler = { hostname, _ in
       if hostname == "example.com" { await withCheckedContinuation { writeResume = $0 } }
       return Dictionary(uniqueKeysWithValues: ids.map { ($0, .success(.alreadyPresent(enabled: true))) })
     }
-    let first = Task { await fixture.workflow.unblock(domain: "www.example.com", duration: 60) }
+    let first = Task {
+      await fixture.workflow.tryUnblock(
+        domain: "www.example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        })
+    }
     await waitUntil { readResume != nil }
     fixture.resolver.stubbedIP = nil
-    #expect(await fixture.workflow.unblock(domain: "EXAMPLE.COM.", duration: 60).outcome == .inProgress)
+    #expect(
+      await fixture.workflow.tryUnblock(
+        domain: "EXAMPLE.COM.",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome == .inProgress)
     fixture.resolver.stubbedIP = clientIP
     #expect(fixture.history.getDomainQueryHistoryCallCount == 1)
     readResume?.resume()
     await waitUntil { writeResume != nil }
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: nil).outcome == .inProgress)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 1)
+    #expect(
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: nil,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome == .inProgress)
+    #expect(fixture.unblocks.unblockCallCount == 1)
     writeResume?.resume()
     #expect(await first.value.outcome == .processed)
 
     fixture.history.getDomainQueryHistoryHandler = nil
-    fixture.unblocks.unblockHostnameHandler = nil
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: 60).outcome == .processed)
+    fixture.unblocks.unblockHandler = nil
+    #expect(
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome == .processed)
     #expect(fixture.history.getDomainQueryHistoryCallCount == 2)
   }
 
@@ -651,35 +863,59 @@ struct BrowserDomainUnblockerTests {
       await withCheckedContinuation { resume = $0 }
       return histories
     }
-    let task = Task { await fixture.workflow.unblock(domain: "example.com", duration: 60) }
+    let task = Task {
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        })
+    }
     await waitUntil { resume != nil }
     task.cancel()
     resume?.resume()
     let result = await task.value
     #expect(result.outcome == .cancelled)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
-    #expect(try result.checks["example.com"]?[id]?.get() == .ruleBlocked)
+    #expect(fixture.unblocks.unblockCallCount == 0)
+    #expect(fixture.history.getDomainQueryHistoryCallCount == 1)
     #expect(result.mutations.isEmpty)
   }
 
   @Test func cancellationBeforeStartPreventsHistoryReads() async {
     let fixture = makeWorkflow()
-    let task = Task { await fixture.workflow.unblock(domain: "example.com", duration: 60) }
+    let task = Task {
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        })
+    }
     task.cancel()
     #expect(await task.value.outcome == .cancelled)
     #expect(fixture.history.getDomainQueryHistoryCallCount == 0)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
+    #expect(fixture.unblocks.unblockCallCount == 0)
   }
 
   @Test func cancellationAfterCompletedWriteKeepsOutcomeAndStopsNextCandidate() async throws {
     let fixture = makeWorkflow()
     let id = try #require(fixture.servers.servers.first?.id)
     var resume: CheckedContinuation<Void, Never>?
-    fixture.unblocks.unblockHostnameHandler = { _, _ in
+    fixture.unblocks.unblockHandler = { _, _ in
       await withCheckedContinuation { resume = $0 }
       return [id: .success(.renewed)]
     }
-    let task = Task { await fixture.workflow.unblock(domain: "example.com", duration: 60) }
+    let task = Task {
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        })
+    }
     await waitUntil { resume != nil }
     task.cancel()
     resume?.resume()
@@ -687,59 +923,96 @@ struct BrowserDomainUnblockerTests {
     #expect(result.outcome == .processed)
     #expect(try result.mutations["example.com"]?[id]?.get() == .renewed)
     #expect(result.mutations["www.example.com"] == nil)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 1)
+    #expect(fixture.unblocks.unblockCallCount == 1)
   }
 
   @Test func inProgressDoesNotCountAsRealRowOutcome() async {
     let fixture = makeWorkflow()
     for server in fixture.servers.servers {
-      fixture.unblocks.unblockHostnameStub[server.id] = .success(.inProgress)
+      fixture.unblocks.unblockStub[server.id] = .success(.inProgress)
     }
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: 60).outcome != .processed)
-  }
-
-  @Test func unblockAnywayWritesWithoutHistoryRead() async {
-    let fixture = makeWorkflow()
-
-    let result = await fixture.workflow.unblockAnyway(
-      hostnames: ["example.com", "www.example.com"], requestedDomain: "example.com", duration: 1800)
-
-    #expect(fixture.history.getDomainQueryHistoryCallCount == 0)
-    #expect(fixture.unblocks.ownsTemporaryUnblockCallCount == 0)
     #expect(
-      fixture.unblocks.unblockHostnameCalls == [
-        UnblockHostnameCall(hostname: "example.com", duration: 1800),
-        UnblockHostnameCall(hostname: "www.example.com", duration: 1800)
-      ])
-    #expect(result.duration == 1800)
-    #expect(result.allowedDomains.isEmpty)
-    #expect(result.outcome == .processed)
+      await fixture.workflow.tryUnblock(
+        domain: "example.com",
+        duration: 60,
+        unblockConfirmation: { _ in
+          Issue.record("unexpected")
+          return false
+        }
+      ).outcome != .processed)
   }
 
-  @Test func unblockAnywayInFlightReturnsInProgress() async {
+  @Test func confirmationTrueWritesSkippedHostnamesAndMergesResults() async {
     let fixture = makeWorkflow()
-    let histories = fixture.history.getDomainQueryHistoryStub
-    var readResume: CheckedContinuation<Void, Never>?
-    fixture.history.getDomainQueryHistoryHandler = { _, _, _ in
-      await withCheckedContinuation { readResume = $0 }
-      return histories
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
     }
-    let first = Task { await fixture.workflow.unblock(domain: "example.com", duration: 60) }
-    await waitUntil { readResume != nil }
+    var confirmationDomains: [[String]] = []
 
-    let blocked = await fixture.workflow.unblockAnyway(
-      hostnames: ["example.com", "www.example.com"], requestedDomain: "www.example.com", duration: 60)
+    let result = await fixture.workflow.tryUnblock(domain: "example.com", duration: 60) { domains in
+      confirmationDomains.append(domains)
+      return true
+    }
+
+    #expect(confirmationDomains == [["example.com"]])
+    #expect(result.outcome == .processed)
+    #expect(result.allowedDomains.isEmpty)
+    #expect(result.partnerSkippedDomains.isEmpty)
+    #expect(fixture.unblocks.unblockCalls.map(\.domain) == ["example.com", "www.example.com"])
+    #expect(result.mutations["example.com"] != nil)
+    #expect(result.mutations["www.example.com"] != nil)
+  }
+
+  @Test func confirmationFalseReturnsFirstResultUnchanged() async {
+    let fixture = makeWorkflow()
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+    }
+
+    let result = await fixture.workflow.tryUnblock(domain: "example.com", duration: 60) { _ in false }
+
+    #expect(result.outcome == .notBlocked)
+    #expect(result.allowedDomains == ["example.com"])
+    #expect(result.partnerSkippedDomains == ["www.example.com"])
+    #expect(result.mutations.isEmpty)
+    #expect(fixture.unblocks.unblockCallCount == 0)
+  }
+
+  @Test func confirmationIsNotCalledWhenNothingWasAllowed() async {
+    let fixture = makeWorkflow()
+
+    let result = await fixture.workflow.tryUnblock(domain: "example.com", duration: 60) { _ in
+      Issue.record("unexpected unblock confirmation")
+      return false
+    }
+
+    #expect(result.outcome == .processed)
+    #expect(fixture.unblocks.unblockCallCount == 2)
+  }
+
+  @Test func tryUnblockWhileConfirmationPendingReturnsInProgress() async {
+    let fixture = makeWorkflow()
+    for id in fixture.servers.servers.map(\.id) {
+      fixture.history.getDomainQueryHistoryStub["example.com"]?[id] = .success(history(.permitted))
+    }
+    var resume: CheckedContinuation<Void, Never>?
+    let first = Task {
+      await fixture.workflow.tryUnblock(domain: "example.com", duration: 60) { _ in
+        await withCheckedContinuation { resume = $0 }
+        return false
+      }
+    }
+    await waitUntil { resume != nil }
+
+    let blocked = await fixture.workflow.tryUnblock(domain: "example.com", duration: 60) { _ in
+      Issue.record("unexpected unblock confirmation")
+      return false
+    }
 
     #expect(blocked.outcome == .inProgress)
-    #expect(fixture.unblocks.unblockHostnameCallCount == 0)
-    readResume?.resume()
-    _ = await first.value
-  }
-
-  @Test func resultCarriesDuration() async {
-    let fixture = makeWorkflow()
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: nil).duration == nil)
-    #expect(await fixture.workflow.unblock(domain: "example.com", duration: 600).duration == 600)
+    #expect(fixture.unblocks.unblockCallCount == 0)
+    resume?.resume()
+    #expect(await first.value.outcome == .notBlocked)
   }
 
   private struct WorkflowFixture {
@@ -764,7 +1037,7 @@ struct BrowserDomainUnblockerTests {
         })
     }
     let unblocks = MockDomainUnblocking()
-    unblocks.unblockHostnameStub = Dictionary(
+    unblocks.unblockStub = Dictionary(
       uniqueKeysWithValues: servers.servers.map { ($0.id, .success(.added)) })
     let resolver = MockLocalIPAddressResolver()
     resolver.stubbedIP = clientIP

@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import OSLog
 
@@ -145,7 +144,7 @@ final class PiholeV5Service: DNSControlClient {
       "getAllQueries": String(Self.queryLimit),
       "from": String(Int(interval.start.timeIntervalSince1970)),
       "until": String(Int(interval.end.timeIntervalSince1970)),
-      "status": "1,4,5,6"
+      "status": V5QueryStatus.allCases.map(\.rawValue).joined(separator: ",")
     ]
     if let forClientIp {
       params["client"] = forClientIp
@@ -192,24 +191,26 @@ final class PiholeV5Service: DNSControlClient {
     // covering the captured interval, then enforce its precise limits locally.
     guard let from = Int(exactly: interval.start.timeIntervalSince1970.rounded(.down)),
       let until = Int(exactly: interval.end.timeIntervalSince1970.rounded(.up))
-    else {
-      throw ServerError.unknown("Invalid domain query history interval")
+    else { throw ServerError.unknown("Invalid domain query history interval") }
+    let historyParams: [String: String?] = ["getAllQueries": nil, "from": String(from), "until": String(until)]
+    let response: V5DomainQueryHistoryResponse
+    do {
+      response = try await send(
+        params: historyParams, context: "Domain query history", decodingErrorPrefix: "Domain query history")
+    } catch {
+      if error.isTaskCancellation { throw CancellationError() }
+      throw error
     }
-    let response: V5DomainQueryHistoryResponse = try await historyRequest(
-      params: ["getAllQueries": nil, "from": String(from), "until": String(until)],
-      context: "Domain query history")
     try Task.checkCancellation()
 
     var rowsByDomain: [String: [V5DomainQueryRow]] = [:]
     var directMatches: [String: [V5DomainQueryRow]] = [:]
-    var needsNameLookup: [String] = []
     for identity in identities {
       let rows = response.data.filter { $0.matches(domain: identity, interval: interval) }
       rowsByDomain[identity] = rows
-      let matches = rows.filter { $0.client == forClientIP }
-      directMatches[identity] = matches
-      if matches.isEmpty { needsNameLookup.append(identity) }
+      directMatches[identity] = rows.filter { $0.client == forClientIP }
     }
+    let needsNameLookup = identities.filter { directMatches[$0]?.isEmpty == true }
 
     // One client-name lookup serves every domain that matched only by client name.
     let fallbackRows = needsNameLookup.flatMap { rowsByDomain[$0] ?? [] }
@@ -217,13 +218,12 @@ final class PiholeV5Service: DNSControlClient {
     var clients: [V5ClientName] = []
     if !fallbackNames.isEmpty {
       do {
-        let namesResponse: V5ClientNamesResponse = try await historyRequest(
-          params: ["getClientNames": nil],
-          context: "Client names")
+        let namesResponse: V5ClientNamesResponse = try await send(
+          params: ["getClientNames": nil], context: "Client names", decodingErrorPrefix: "Client names")
         try Task.checkCancellation()
         clients = namesResponse.clients
       } catch {
-        if Self.isCancellation(error) { throw CancellationError() }
+        if error.isTaskCancellation { throw CancellationError() }
         // The lookup only resolves name-only rows; direct IP evidence still stands.
         clients = []
       }
@@ -243,12 +243,9 @@ final class PiholeV5Service: DNSControlClient {
           histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
           continue
         }
-        matches = rows.filter {
-          !Self.isIPAddress($0.client) && resolved.contains(Self.clientNameIdentity($0.client))
-        }
+        matches = rows.filter { !$0.client.isIPAddress && resolved.contains(Self.clientNameIdentity($0.client)) }
       }
-      histories[domain] = DomainQueryHistory(
-        entries: matches.map { $0.entry(clientIP: forClientIP) }, isComplete: true)
+      histories[domain] = DomainQueryHistory(entries: matches.map { $0.entry(clientIP: forClientIP) }, isComplete: true)
     }
     try Task.checkCancellation()
     return histories
@@ -256,7 +253,7 @@ final class PiholeV5Service: DNSControlClient {
 
   /// Client names in `rows` that are not IP addresses, in the identity form `/api.php?getClientNames` uses.
   private static func clientNames(in rows: [V5DomainQueryRow]) -> Set<String> {
-    Set(rows.filter { !isIPAddress($0.client) }.map { clientNameIdentity($0.client) })
+    Set(rows.filter { !$0.client.isIPAddress }.map { clientNameIdentity($0.client) })
   }
 
   /// Returns the verified client-name identities that belong to `forClientIP`, or `nil`
@@ -285,12 +282,6 @@ final class PiholeV5Service: DNSControlClient {
 
   private static func clientNameIdentity(_ value: String) -> String {
     (value.hasSuffix(".") ? String(value.dropLast()) : value).lowercased()
-  }
-
-  private static func isIPAddress(_ value: String) -> Bool {
-    var ipv4 = in_addr()
-    var ipv6 = in6_addr()
-    return value.withCString { inet_pton(AF_INET, $0, &ipv4) == 1 || inet_pton(AF_INET6, $0, &ipv6) == 1 }
   }
 
   /// Adds an exact entry, reading the list first to skip existing entries and classifying the add response message.
@@ -497,25 +488,5 @@ final class PiholeV5Service: DNSControlClient {
       throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
-  }
-}
-
-extension PiholeV5Service {
-  /// A cancelled task's read is cancellation, not missing evidence: history reads map it back
-  /// so a cancelled read is never mistaken for an empty query log.
-  func historyRequest<Response: Decodable>(
-    params: [String: String?], context: String
-  ) async throws -> Response {
-    do {
-      return try await send(
-        params: params, context: context, decodingErrorPrefix: "Domain query history")
-    } catch {
-      if Self.isCancellation(error) { throw CancellationError() }
-      throw error
-    }
-  }
-
-  static func isCancellation(_ error: any Error) -> Bool {
-    error is CancellationError || Task.isCancelled
   }
 }
