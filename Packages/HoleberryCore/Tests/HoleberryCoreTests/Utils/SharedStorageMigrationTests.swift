@@ -241,7 +241,7 @@ struct SharedStorageReadinessTests {
     // A second capture would mix this list with the ready marker.
     let withdrawn = try persistedServersDomain([replacement], marker: 0)
     let suite = try #require(
-      SequencedDomainDefaults(suiteName: "com.holeberry.tests.sequenced.\(UUID().uuidString)")
+      SequencedDomainDefaults(suiteName: TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests.sequenced"))
     )
     suite.domains = [ready, withdrawn]
 
@@ -989,7 +989,7 @@ struct SharedStorageMigrationTests {
     let first = ServerConfig(url: "http://first.local", version: .v6)
     let second = ServerConfig(url: "http://second.local", version: .v5)
     let legacy = try #require(
-      SequencedDomainDefaults(suiteName: "com.holeberry.tests.sequenced.\(UUID().uuidString)")
+      SequencedDomainDefaults(suiteName: TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests.sequenced"))
     )
     legacy.domains = [try persistedServersDomain([first]), try persistedServersDomain([second])]
     let shared = TestDefaults.makeNamedSuite()
@@ -1013,7 +1013,7 @@ struct SharedStorageMigrationTests {
 
   private func makeSequencedSuite(_ domains: [[String: Any]]) throws -> SequencedDomainDefaults {
     let suite = try #require(
-      SequencedDomainDefaults(suiteName: "com.holeberry.tests.sequenced.\(UUID().uuidString)")
+      SequencedDomainDefaults(suiteName: TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests.sequenced"))
     )
     suite.domains = domains
     return suite
