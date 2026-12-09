@@ -6,15 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Holeberry detects tabs in these browsers:
-
-        **WebKit:** Safari, Safari Technology Preview, Orion, Orion RC.
-
-        **Chromium:** Chromium (including Ungoogled Chromium), Google Chrome (Beta, Dev, Canary), Microsoft Edge (Beta, Dev, Canary), Brave Browser (Beta, Nightly), Arc, Dia, Ardia, Yab and Yab Dev (regular tabs only), Opera (Next, Developer, GX, Neon, Air), Perplexity Comet, Yandex Browser, Ecosia Browser, Vivaldi (including Snapshot), Helium.
-
-        **Gecko:** Firefox (Developer Edition, Nightly), Zen Browser, Waterfox, Floorp.
-
-        Check the list above first. If your browser is already supported, open a bug report instead.
+        Check the [list of supported browsers](https://github.com/pedrovieira/Holeberry/blob/main/docs/SUPPORTED-BROWSERS.md) first. If your browser is already supported, open a bug report instead.
         If an issue for your browser already exists, add a 👍 to it instead of a duplicate.
 
   - type: checkboxes
