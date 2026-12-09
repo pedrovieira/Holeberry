@@ -261,10 +261,10 @@ struct BrowserDomainUnblockPresenterTests {
 
   @Test("The alert title formats one and two domains")
   func alertTitleFormatsOneAndTwoDomains() {
-    #expect(AllowedSiteAlert.title(for: ["example.com"]) == "example.com isn't blocked by Pi-hole")
+    #expect(AllowedSiteAlert.title(for: ["example.com"]) == "Pi-hole isn't blocking example.com")
     #expect(
       AllowedSiteAlert.title(for: ["example.com", "www.example.com"])
-        == "example.com and www.example.com aren't blocked by Pi-hole"
+        == "Pi-hole isn't blocking example.com and www.example.com"
     )
   }
 }

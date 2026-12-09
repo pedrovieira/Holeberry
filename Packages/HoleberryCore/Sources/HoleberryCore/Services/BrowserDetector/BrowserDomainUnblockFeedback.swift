@@ -1,7 +1,7 @@
 import Foundation
 
 /// What the app shows for a browser unblock result: main's regular unblock notifications
-/// for writes, and the "isn't blocked by Pi-hole" alert for skipped hostnames.
+/// for writes, and the "Pi-hole isn't blocking" alert for skipped hostnames.
 public struct BrowserDomainUnblockFeedback: Equatable, Sendable {
   /// Successful outcomes per written hostname (hostnames with no success are omitted).
   public let writtenOutcomes: [String: [UUID: DomainUnblockOutcome]]
@@ -9,7 +9,7 @@ public struct BrowserDomainUnblockFeedback: Equatable, Sendable {
   public let failureMessage: String?
   /// Hostnames with at least one failed write, in candidate order.
   public let failedDomains: [String]
-  /// Hostnames for the "isn't blocked" alert title: confirmed ALLOW only, in result order.
+  /// Hostnames for the "Pi-hole isn't blocking" alert title: confirmed ALLOW only, in result order.
   public let alertDomains: [String]
   /// Hostnames "Unblock Anyway" writes: ALLOW-skipped and partner-skipped, in candidate order.
   public let skippedDomains: [String]

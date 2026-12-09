@@ -7,8 +7,7 @@ enum AllowedSiteAlert {
     let alert = NSAlert()
     alert.messageText = title(for: domains)
     alert.informativeText =
-      "Pi-hole allowed recent queries from this Mac. Check your browser settings or ad blocker. "
-      + "Other page resources may still be blocked; check Recently Blocked."
+      "Something else may be blocking it, like an ad blocker or another network configuration."
     alert.addButton(withTitle: "OK")
     alert.addButton(withTitle: "Unblock Anyway")
 
@@ -20,14 +19,14 @@ enum AllowedSiteAlert {
   static func title(for domains: [String]) -> String {
     switch domains.count {
     case 0:
-      return "This site isn't blocked by Pi-hole"
+      return "Pi-hole isn't blocking this site"
     case 1:
-      return "\(domains[0]) isn't blocked by Pi-hole"
+      return "Pi-hole isn't blocking \(domains[0])"
     case 2:
-      return "\(domains[0]) and \(domains[1]) aren't blocked by Pi-hole"
+      return "Pi-hole isn't blocking \(domains[0]) and \(domains[1])"
     default:
       let list = domains.dropLast().joined(separator: ", ") + ", and " + domains[domains.count - 1]
-      return "\(list) aren't blocked by Pi-hole"
+      return "Pi-hole isn't blocking \(list)"
     }
   }
 }
