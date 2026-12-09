@@ -1,5 +1,6 @@
 import Defaults
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -691,7 +692,7 @@ struct PiholeIntegrationTests {
     for context: IntegrationContext,
     operation: (any DNSControlClient) async throws -> Void
   ) async throws {
-    let suiteName = "com.holeberry.integration.wrong.\(UUID().uuidString)"
+    let suiteName = TestDefaultsLocation.suiteName(prefix: "com.holeberry.integration.wrong")
     guard let defaults = UserDefaults(suiteName: suiteName) else {
       throw IntegrationContextError.defaultsSuiteUnavailable
     }

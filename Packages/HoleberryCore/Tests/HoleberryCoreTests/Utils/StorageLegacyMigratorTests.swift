@@ -387,8 +387,8 @@ struct StorageLegacyMigratorTests {
 
   @Test func activationIsWrittenOnlyAfterCompletionPublishesAndCredentialsCopy() throws {
     let log = WriteOrderLog()
-    let legacyName = "com.holeberry.tests.order.\(UUID().uuidString)"
-    let sharedName = "com.holeberry.tests.order.\(UUID().uuidString)"
+    let legacyName = TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests.order")
+    let sharedName = TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests.order")
     let legacy = try #require(WriteOrderDefaults(suiteName: legacyName, label: "legacy", log: log))
     let shared = try #require(WriteOrderDefaults(suiteName: sharedName, label: "shared", log: log))
     let activationKeyName = Defaults.Keys.sharedStorageActivatedVersion(suite: legacy).name

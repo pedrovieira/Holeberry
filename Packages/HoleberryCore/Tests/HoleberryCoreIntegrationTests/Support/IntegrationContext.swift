@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 
 @testable import HoleberryCore
 
@@ -115,7 +116,7 @@ final class IntegrationContext {
     cli: ContainerCLI = ContainerCLI()
   ) async throws -> IntegrationContext {
     let baseURL = try IntegrationEnvironment.baseURL(for: target)
-    let suiteName = "com.holeberry.integration.\(UUID().uuidString)"
+    let suiteName = TestDefaultsLocation.suiteName(prefix: "com.holeberry.integration")
     guard let defaults = UserDefaults(suiteName: suiteName) else {
       throw IntegrationContextError.defaultsSuiteUnavailable
     }
