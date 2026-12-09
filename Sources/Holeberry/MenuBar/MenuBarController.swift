@@ -280,10 +280,10 @@ final class MenuBarController: NSObject {
 
   // MARK: - Temp Unblock
 
-  /// Routes a per-domain menu action: browser-tab actions check query history first;
+  /// Unblocks by action source: browser-tab actions check query history first;
   /// Recently Blocked actions write directly.
-  static func route(
-    source: DomainActionSource,
+  static func unblock(
+    from source: DomainActionSource,
     browserUnblock: (@escaping @MainActor () async -> Void) async -> Void,
     directUnblock: @escaping @MainActor () -> Void
   ) async {
@@ -298,8 +298,8 @@ final class MenuBarController: NSObject {
   private func unblockDomain(domain: String, duration: TimeInterval?, source: DomainActionSource) {
     Task { [weak self] in
       guard let self else { return }
-      await Self.route(
-        source: source,
+      await Self.unblock(
+        from: source,
         browserUnblock: { [browserUnblockPresenter] direct in
           await browserUnblockPresenter.run(domain: domain, duration: duration, direct: direct)
         },

@@ -277,8 +277,8 @@ struct DomainActionRoutingTests {
     var browserCalls = 0
     var directCalls = 0
 
-    await MenuBarController.route(
-      source: .browserTab,
+    await MenuBarController.unblock(
+      from: .browserTab,
       browserUnblock: { direct in
         browserCalls += 1
         await direct()
@@ -294,8 +294,8 @@ struct DomainActionRoutingTests {
     var browserCalls = 0
     var directCalls = 0
 
-    await MenuBarController.route(
-      source: .recentlyBlocked,
+    await MenuBarController.unblock(
+      from: .recentlyBlocked,
       browserUnblock: { _ in browserCalls += 1 },
       directUnblock: { directCalls += 1 })
 
