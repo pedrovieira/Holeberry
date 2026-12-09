@@ -15,6 +15,10 @@ public protocol DNSReadClient: AnyObject, Sendable {
   func checkStatus() async throws -> BlockingStatus
   func getQuerySummary() async throws -> QuerySummary
   func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain]
+  /// Reads recent query history for each domain, keyed by the input strings exactly as passed.
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory]
 
   // MARK: - Session
 

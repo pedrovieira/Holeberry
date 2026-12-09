@@ -309,8 +309,8 @@ struct ServerLifecycleConnectionSwapTests {
     defer { fixture.expiryGate.releaseAll() }
     fixture.oldHost.addDomainStub = .success(.added)
 
-    let outcomes = try await fixture.stack.unblocks.unblock(domain: "timer.com", duration: 300)
-    #expect(outcomes[fixture.server.id] == .added)
+    let outcomes = await fixture.stack.unblocks.unblock(domain: "timer.com", duration: 300)
+    #expect(outcomes[fixture.server.id] == .success(.added))
     let record = try #require(fixture.records.first)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
 
@@ -341,7 +341,7 @@ struct ServerLifecycleConnectionSwapTests {
       return .added
     }
 
-    let unblock = Task { try await fixture.stack.unblocks.unblock(domain: "flight.com", duration: 300) }
+    let unblock = Task { await fixture.stack.unblocks.unblock(domain: "flight.com", duration: 300) }
     await waitUntil { addGate.waitingCount == 1 }
     #expect(
       fixture.stack.lifecycle.updateServer(
@@ -351,8 +351,8 @@ struct ServerLifecycleConnectionSwapTests {
       "the old client stays open while the unblock is still in flight")
     addGate.releaseFirst()
 
-    let outcomes = try await unblock.value
-    #expect(outcomes[fixture.server.id] == .added)
+    let outcomes = await unblock.value
+    #expect(outcomes[fixture.server.id] == .success(.added))
     #expect(fixture.oldHost.addDomainCallCount == 1)
     #expect(fixture.newHost.addDomainCallCount == 0)
     await waitUntil { fixture.oldHost.closeCallCount == 1 }
@@ -375,8 +375,8 @@ struct ServerLifecycleConnectionSwapTests {
       fixture.retryGate.releaseAll()
     }
     fixture.oldHost.addDomainStub = .success(.added)
-    let outcomes = try await fixture.stack.unblocks.unblock(domain: "probe.com", duration: 300)
-    #expect(outcomes[fixture.server.id] == .added)
+    let outcomes = await fixture.stack.unblocks.unblock(domain: "probe.com", duration: 300)
+    #expect(outcomes[fixture.server.id] == .success(.added))
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let before = fixture.records
     let builds = fixture.factory.buildClientCallCount

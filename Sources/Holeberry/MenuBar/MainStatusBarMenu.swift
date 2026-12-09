@@ -66,7 +66,7 @@ final class MenuActionTarget: NSObject {
     guard let action = sender.representedObject as? DomainMenuAction,
       let duration = action.duration
     else { return }
-    actions.disableURL(action.domain, duration)
+    actions.disableURL(action.domain, duration, action.source)
   }
 
   @objc func disableURLWithCustomTime(_ sender: NSMenuItem) {
@@ -78,12 +78,12 @@ final class MenuActionTarget: NSObject {
         "Unblock"
       )
     else { return }
-    actions.disableURL(action.domain, seconds)
+    actions.disableURL(action.domain, seconds, action.source)
   }
 
   @objc func addToAllowlistAction(_ sender: NSMenuItem) {
     guard let action = sender.representedObject as? DomainMenuAction else { return }
-    actions.addToAllowlist(action.domain)
+    actions.addToAllowlist(action.domain, action.source)
   }
 
   // MARK: - Browser tab

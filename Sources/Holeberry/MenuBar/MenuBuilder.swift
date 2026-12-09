@@ -525,7 +525,7 @@ struct MenuBuilder {
       userIP: userIP,
       showAllClients: showAllClients
     ) { [self, target, durations] domain in
-      self.buildDurationSubmenu(for: domain, durations: durations, target: target)
+      self.buildDurationSubmenu(for: domain, source: .recentlyBlocked, durations: durations, target: target)
     }
 
     let item = NSMenuItem(title: "Recently Blocked...", action: nil, keyEquivalent: "")
@@ -539,6 +539,7 @@ struct MenuBuilder {
 
   private func buildDurationSubmenu(
     for domain: String,
+    source: DomainActionSource,
     durations: [UnblockDurationEntry],
     target: MenuActionTarget
   ) -> NSMenu {
@@ -548,7 +549,7 @@ struct MenuBuilder {
     for entry in durations {
       addDurationItem(
         to: submenu,
-        action: DomainMenuAction(domain: domain, duration: entry.seconds),
+        action: DomainMenuAction(domain: domain, duration: entry.seconds, source: source),
         title: UnblockDurationFormatter.string(from: entry.seconds),
         target: target
       )
@@ -562,7 +563,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     allowlistItem.target = target
-    allowlistItem.representedObject = DomainMenuAction(domain: domain, duration: nil)
+    allowlistItem.representedObject = DomainMenuAction(domain: domain, duration: nil, source: source)
     submenu.addItem(allowlistItem)
 
     let customItem = NSMenuItem(
@@ -571,7 +572,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     customItem.target = target
-    customItem.representedObject = DomainMenuAction(domain: domain, duration: nil)
+    customItem.representedObject = DomainMenuAction(domain: domain, duration: nil, source: source)
     submenu.addItem(customItem)
 
     return submenu
@@ -646,24 +647,15 @@ struct MenuBuilder {
 
     case .url(_, let domain):
       let item = NSMenuItem(
-        title: "Unblock \(menuLabelDomain(for: domain))",
+        title: "Unblock \(domain.withoutWWW)",
         action: nil,
         keyEquivalent: ""
       )
       item.isEnabled = hasHealthyInstance
       item.visibleImage = browserIcon
-      item.submenu = buildDurationSubmenu(for: domain, durations: durations, target: target)
+      item.submenu = buildDurationSubmenu(for: domain, source: .browserTab, durations: durations, target: target)
       menu.addItem(item)
     }
-  }
-
-  /// Strips a leading "www." for display only. The domain used for unblocking
-  /// keeps its original form.
-  private func menuLabelDomain(for domain: String) -> String {
-    guard domain.count > 4, domain.lowercased().hasPrefix("www.") else {
-      return domain
-    }
-    return String(domain.dropFirst(4))
   }
 
   // MARK: - Settings / Quit

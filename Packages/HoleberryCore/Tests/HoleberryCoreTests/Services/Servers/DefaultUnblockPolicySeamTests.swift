@@ -28,8 +28,8 @@ struct DefaultUnblockPolicySeamTests {
     )
     stack.unblocks.start()
 
-    let outcomes = try await stack.unblocks.unblock(domain: "x.com", duration: 300)
-    #expect(outcomes[config.id] == .added)
+    let outcomes = await stack.unblocks.unblock(domain: "x.com", duration: 300)
+    #expect(outcomes[config.id] == .success(.added))
     let record = try #require(tempStore.temporaryUnblocks[config.id]?.first)
 
     // The entry no longer carries the record's token. v5 trusts the record and

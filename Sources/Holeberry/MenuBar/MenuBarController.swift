@@ -11,6 +11,7 @@ final class MenuBarController: NSObject {
   private let timerManager: TimerManager
   private let serverOperator: any ServerOperating
   private let domainUnblocker: any DomainUnblocking
+  private let browserUnblockPresenter: BrowserDomainUnblockPresenter
   private let reachability: ReachabilityMonitor
   private let statusMonitor: ServerStatusPoller
   private let browserTabCoordinator: BrowserTabCoordinator
@@ -45,6 +46,7 @@ final class MenuBarController: NSObject {
     timerManager: TimerManager,
     serverOperator: any ServerOperating,
     domainUnblocker: any DomainUnblocking,
+    browserUnblockPresenter: BrowserDomainUnblockPresenter,
     reachability: ReachabilityMonitor,
     statusMonitor: ServerStatusPoller,
     browserTabCoordinator: BrowserTabCoordinator,
@@ -58,6 +60,7 @@ final class MenuBarController: NSObject {
     self.timerManager = timerManager
     self.serverOperator = serverOperator
     self.domainUnblocker = domainUnblocker
+    self.browserUnblockPresenter = browserUnblockPresenter
     self.reachability = reachability
     self.statusMonitor = statusMonitor
     self.browserTabCoordinator = browserTabCoordinator
@@ -89,7 +92,6 @@ final class MenuBarController: NSObject {
     button.action = #selector(handleClick)
     button.target = self
   }
-
 
   // swiftlint:disable:next function_body_length
   @objc private func handleClick() {
@@ -135,11 +137,11 @@ final class MenuBarController: NSObject {
             self?.handleGravityOutcomes(outcomes)
           }
         },
-        disableURL: { [weak self] domain, duration in
-          self?.performTempUnblock(domain: domain, duration: duration)
+        disableURL: { [weak self] domain, duration, source in
+          self?.unblockDomain(domain: domain, duration: duration, source: source)
         },
-        addToAllowlist: { [weak self] domain in
-          self?.addToAllowlist(domain: domain)
+        addToAllowlist: { [weak self] domain, source in
+          self?.unblockDomain(domain: domain, duration: nil, source: source)
         },
         enableBrowserPermission: { [weak self] in
           self?.handleEnableBrowserPermission()
@@ -278,17 +280,50 @@ final class MenuBarController: NSObject {
 
   // MARK: - Temp Unblock
 
+  /// Unblocks by action source: browser-tab actions check query history first;
+  /// Recently Blocked actions write directly.
+  static func unblock(
+    from source: DomainActionSource,
+    browserUnblock: (@escaping @MainActor () async -> Void) async -> Void,
+    directUnblock: @escaping @MainActor () -> Void
+  ) async {
+    switch source {
+    case .recentlyBlocked:
+      directUnblock()
+    case .browserTab:
+      await browserUnblock { directUnblock() }
+    }
+  }
+
+  private func unblockDomain(domain: String, duration: TimeInterval?, source: DomainActionSource) {
+    Task { [weak self] in
+      guard let self else { return }
+      await Self.unblock(
+        from: source,
+        browserUnblock: { [browserUnblockPresenter] direct in
+          await browserUnblockPresenter.run(domain: domain, duration: duration, direct: direct)
+        },
+        directUnblock: {
+          if let duration {
+            self.performTempUnblock(domain: domain, duration: duration)
+          } else {
+            self.addToAllowlist(domain: domain)
+          }
+        })
+    }
+  }
+
   private func performTempUnblock(domain: String, duration: TimeInterval) {
     Task {
       do {
-        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
+        let failureOrder = serverOperator.servers.map(\.id)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
         )
       } catch {
-        notificationCoordinator.schedule(
-          .unblockFailed(domain: domain, error: error.localizedDescription)
-        )
+        notificationCoordinator.schedule(.unblockFailed(domain: domain, error: error.localizedDescription))
       }
     }
   }
@@ -303,7 +338,9 @@ final class MenuBarController: NSObject {
 
   private func addToAllowlist(domain: String) {
     Task {
-      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
+      let failureOrder = serverOperator.servers.map(\.id)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
       )

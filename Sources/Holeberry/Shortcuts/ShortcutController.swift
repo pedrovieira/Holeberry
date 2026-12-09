@@ -10,6 +10,7 @@ final class ShortcutController {
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "shortcuts")
   private let serverCatalog: any ServerCatalog
   private let domainUnblocker: any DomainUnblocking
+  private let browserUnblockPresenter: BrowserDomainUnblockPresenter
   private let browserTabCoordinator: BrowserTabCoordinator
   private let statusMonitor: ServerStatusPoller
   private let notificationCoordinator: NotificationCoordinator
@@ -21,6 +22,7 @@ final class ShortcutController {
   init(
     serverCatalog: any ServerCatalog,
     domainUnblocker: any DomainUnblocking,
+    browserUnblockPresenter: BrowserDomainUnblockPresenter,
     browserTabCoordinator: BrowserTabCoordinator,
     statusMonitor: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator,
@@ -28,6 +30,7 @@ final class ShortcutController {
   ) {
     self.serverCatalog = serverCatalog
     self.domainUnblocker = domainUnblocker
+    self.browserUnblockPresenter = browserUnblockPresenter
     self.browserTabCoordinator = browserTabCoordinator
     self.statusMonitor = statusMonitor
     self.notificationCoordinator = notificationCoordinator
@@ -174,9 +177,20 @@ final class ShortcutController {
       return
     }
 
+    await browserUnblockPresenter.run(domain: domain, duration: duration) { [weak self] in
+      guard let self else { return }
+      await directUnblock(domain: domain, duration: duration)
+    }
+  }
+
+  /// The pre-history-check shortcut path: temp unblock, or the permanent
+  /// allowlist add for an indefinite selection, with the same notifications.
+  private func directUnblock(domain: String, duration: TimeInterval?) async {
     if let duration {
       do {
-        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
+        let failureOrder = serverCatalog.servers.map(\.id)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
         )
@@ -192,7 +206,9 @@ final class ShortcutController {
     } else {
       // Indefinite: the same non-expiring unblock the menu's "Add to
       // allowlist" action performs (allowlist add, no record, no expiry task).
-      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
+      let failureOrder = serverCatalog.servers.map(\.id)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
       )
@@ -238,7 +254,10 @@ final class ShortcutController {
     }
 
     guard let duration = seconds else { return }
-    await unblockOnAllServers(domain: domain, duration: duration)
+    await browserUnblockPresenter.run(domain: domain, duration: duration) { [weak self] in
+      guard let self else { return }
+      await directUnblock(domain: domain, duration: duration)
+    }
   }
 
   // MARK: - Gravity

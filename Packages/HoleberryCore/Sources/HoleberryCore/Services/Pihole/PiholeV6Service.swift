@@ -7,6 +7,11 @@ final class PiholeV6Service: DNSControlClient {
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
   private static let queryLimit = 5000
+  /// Rows per history page. One page covers one domain and one client for 15 minutes.
+  private static let historyPageSize = 50
+  /// Upper bound on history pages per hostname. Reading stops earlier on a short page, when
+  /// `recordsFiltered` is covered, or when there is no cursor; past the cap the history is incomplete.
+  private static let historyMaxPages = 3
 
   // MARK: - API
   private var baseURL: URL
@@ -101,6 +106,97 @@ final class PiholeV6Service: DNSControlClient {
         fromClientIp: entry.client.ip
       )
     }
+  }
+
+  // MARK: - Query history
+
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    var histories: [String: DomainQueryHistory] = [:]
+    var firstError: (any Error)?
+    var failures = 0
+    for domain in domains {
+      do {
+        histories[domain] = try await domainQueryHistory(
+          domain: domain, forClientIP: forClientIP, interval: interval)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        failures += 1
+        if firstError == nil { firstError = error }
+        // One hostname's failure must not discard another hostname's evidence.
+        histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
+      }
+    }
+    // A server-wide failure (auth, network) still surfaces instead of looking like no history.
+    if failures == domains.count, let firstError { throw firstError }
+    return histories
+  }
+
+  private func domainQueryHistory(
+    domain: String, forClientIP: String, interval: DateInterval
+  ) async throws -> DomainQueryHistory {
+    let identity = try PiholeDomain.validatedIdentity(domain)
+    var entries: [DomainQueryEntry] = []
+    var cursor: Int?
+    for page in 0..<Self.historyMaxPages {
+      try Task.checkCancellation()
+      let response: V6DomainQueryHistoryResponse
+      do {
+        let pageStart = page * Self.historyPageSize
+        response = try await queryHistoryPage(
+          domain: identity, clientIP: forClientIP, interval: interval, start: pageStart, cursor: cursor)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if error.isTaskCancellation { throw CancellationError() }
+        // A first-page failure still fails the hostname; a later page keeps the rows read so far.
+        guard page > 0 else { throw error }
+        return DomainQueryHistory(entries: entries, isComplete: false)
+      }
+      try Task.checkCancellation()
+      entries += response.queries.compactMap { row in
+        guard row.domain == identity, row.client.ip == forClientIP,
+          row.time >= interval.start.timeIntervalSince1970, row.time < interval.end.timeIntervalSince1970
+        else { return nil }
+        return row.entry
+      }
+      // A null cursor is the explicit privacy-hidden response, not an empty log.
+      if response.cursorWasNull { return DomainQueryHistory(entries: entries, isComplete: false) }
+      let isLastPage =
+        response.queries.count < Self.historyPageSize
+        || response.recordsFiltered.map { $0 <= (page + 1) * Self.historyPageSize } == true
+      if isLastPage { return DomainQueryHistory(entries: entries, isComplete: true) }
+      if page == 0 { cursor = response.cursor }
+      // An older response without a cursor cannot support stable pagination.
+      if cursor == nil { break }
+    }
+    return DomainQueryHistory(entries: entries, isComplete: false)
+  }
+
+  private func queryHistoryPage(
+    domain: String, clientIP: String, interval: DateInterval, start: Int, cursor: Int?
+  ) async throws -> V6DomainQueryHistoryResponse {
+    let queriesURL = baseURL.appendingPathComponent("/api/queries")
+    guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
+      throw ServerError.unknown("Invalid base URL")
+    }
+    components.queryItems = [
+      URLQueryItem(name: "domain", value: domain),
+      URLQueryItem(name: "client_ip", value: clientIP),
+      URLQueryItem(name: "from", value: String(interval.start.timeIntervalSince1970)),
+      URLQueryItem(name: "until", value: String(interval.end.timeIntervalSince1970)),
+      URLQueryItem(name: "length", value: String(Self.historyPageSize)),
+      URLQueryItem(name: "start", value: String(start))
+    ]
+    if let cursor { components.queryItems?.append(URLQueryItem(name: "cursor", value: String(cursor))) }
+    guard let requestURL = components.url else { throw ServerError.unknown("Invalid domain history URL") }
+    return try await send(
+      url: requestURL,
+      context: "Domain query history",
+      decodingErrorPrefix: "Domain query history")
   }
 
   // MARK: - Summary
