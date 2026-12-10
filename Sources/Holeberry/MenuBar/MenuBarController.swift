@@ -5,6 +5,8 @@ import HoleberryCore
 import OSLog
 import Sparkle
 
+// swiftlint:disable file_length
+
 @MainActor
 final class MenuBarController: NSObject {
   private let statusItem: NSStatusItem
@@ -27,20 +29,17 @@ final class MenuBarController: NSObject {
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "menu-bar")
 
   // Menu lifecycle
-  private var currentMenu: NSMenu?
+  private let rootMenu = NSMenu()
+  /// Retains the action target for the items currently in `rootMenu`.
+  /// Kept past menu close so late action dispatch still finds its target.
+  private var currentMenu: MainStatusBarMenu?
 
   // Browser icon cache
   private var appIconCache: [String: NSImage] = [:]
 
   // MARK: - Countdown view
 
-  private lazy var statusItemButton: StatusItemButton = {
-    let view = StatusItemButton()
-    view.onClick = { [weak self] in
-      self?.handleClick()
-    }
-    return view
-  }()
+  private let statusItemButton = StatusItemButton()
 
   init(
     timerManager: TimerManager,
@@ -76,6 +75,7 @@ final class MenuBarController: NSObject {
     super.init()
 
     configureStatusItem()
+    configureMenu()
     observeTimer()
     setupReachability()
   }
@@ -88,12 +88,16 @@ final class MenuBarController: NSObject {
     image?.size = NSSize(width: 20, height: 20)
     button.image = image
     button.image?.isTemplate = true
-    button.action = #selector(handleClick)
-    button.target = self
+  }
+
+  private func configureMenu() {
+    rootMenu.autoenablesItems = false
+    rootMenu.delegate = self
+    statusItem.menu = rootMenu
   }
 
   // swiftlint:disable:next function_body_length
-  @objc private func handleClick() {
+  private func rebuildRootMenu() {
     // Refresh data in the background for next time, but show the menu now with cached data
     statusMonitor.pollNow()
 
@@ -115,7 +119,7 @@ final class MenuBarController: NSObject {
       gravityState = .ready(completedAt: statusMonitor.gravityCompletedAt)
     }
 
-    let menu = menuBuilder.buildMenu(
+    let builtMenu = menuBuilder.buildMenu(
       actions: MenuActions(
         openAppSettings: { [settingsWindowController] in settingsWindowController.showWindow() },
         checkForUpdates: { [updater] in updater.checkForUpdates() },
@@ -165,19 +169,15 @@ final class MenuBarController: NSObject {
       browserTabStatus: browserTabStatus,
       browserIcon: browserIcon
     )
-    menu.delegate = self
-    currentMenu = menu
-    statusItem.menu = menu
-
-    if let button = statusItem.button, statusItemButton.superview === button {
-      menu.popUp(
-        positioning: nil,
-        at: NSPoint(x: 0, y: button.bounds.height),
-        in: button
-      )
-    } else {
-      statusItem.button?.performClick(nil)
+    // MainStatusBarMenu retains the action target that the items reference weakly,
+    // so keep it alive past menu close.
+    let items = builtMenu.items
+    builtMenu.removeAllItems()
+    rootMenu.removeAllItems()
+    for item in items {
+      rootMenu.addItem(item)
     }
+    currentMenu = builtMenu
   }
 
   // MARK: - Timer Observation
@@ -347,8 +347,8 @@ final class MenuBarController: NSObject {
 
   private func handleEnableBrowserPermission() {
     _ = browserTabCoordinator.requestPermissionIfNeededAndResolve()
-    // Rebuild the menu to show updated state
-    handleClick()
+    // Reopen the menu so the refreshed permission state is visible.
+    statusItem.button?.performClick(nil)
   }
 
   // MARK: - Browser Permission Settings
@@ -370,8 +370,18 @@ final class MenuBarController: NSObject {
 // MARK: - NSMenuDelegate
 
 extension MenuBarController: NSMenuDelegate {
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    guard menu === rootMenu else { return }
+    rebuildRootMenu()
+  }
+
+  func menuWillOpen(_ menu: NSMenu) {
+    guard menu === rootMenu else { return }
+    statusItemButton.isMenuOpen = true
+  }
+
   func menuDidClose(_ menu: NSMenu) {
-    currentMenu = nil
-    statusItem.menu = nil
+    guard menu === rootMenu else { return }
+    statusItemButton.isMenuOpen = false
   }
 }
