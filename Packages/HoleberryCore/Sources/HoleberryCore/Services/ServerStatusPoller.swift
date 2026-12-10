@@ -146,7 +146,9 @@ public final class ServerStatusPoller: ObservableObject {
   /// locally, so the menu dot doesn't wait for the next poll.
   ///
   /// The funnel for all blocking changes — prefer this over calling
-  /// `serverOperator.setBlocking(...)` directly. Also starts/cancels the countdown pill.
+  /// `serverOperator.setBlocking(...)` directly. Also starts/cancels the timer
+  /// that drives the menu's disable state: a time-boxed disable shows a countdown,
+  /// an indefinite disable runs with no countdown.
   /// - Returns: Per-server success/failure results (discardable).
   @discardableResult
   public func applyBlockingChange(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
@@ -166,10 +168,12 @@ public final class ServerStatusPoller: ObservableObject {
       }
     }
 
-    // Countdown for time-boxed disables, cancel on re-enable.
+    // Cancel on re-enable. Otherwise run the timer for the disable: time-boxed
+    // disables show a countdown, indefinite ones run with no countdown (duration
+    // nil). Nothing starts when every server failed to apply the change.
     if enabled {
       timerManager.cancel()
-    } else if let duration {
+    } else if results.values.contains(true) {
       timerManager.start(duration: duration)
     }
 
