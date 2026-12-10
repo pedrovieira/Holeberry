@@ -13,6 +13,9 @@ struct MenuSkeletonTests {
     case browserTab
     case permissionDenied
     case timerDisabled
+    case gravityHidden
+    case gravityNotSupported
+    case noServersOffline
   }
 
   @Test("The baseline fixture renders the full menu in fixed section order")
@@ -39,7 +42,6 @@ struct MenuSkeletonTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -61,6 +63,14 @@ struct MenuSkeletonTests {
         "Check for Updates…  action=checkForUpdates:",
         "Quit  ⌘Q  action=terminate:"
       ])
+  }
+
+  @Test(
+    "The menu has no adjacent, leading or trailing separators",
+    arguments: SettingsTailScenario.allCases
+  )
+  func menuHasNoAdjacentLeadingOrTrailingSeparators(scenario: SettingsTailScenario) {
+    requireSeparatorPlacement(in: makeFixture(for: scenario).buildMenu())
   }
 
   @Test("The root menu and duration submenus disable automatic enablement")
@@ -137,6 +147,39 @@ struct MenuSkeletonTests {
       var fixture = MenuFixture()
       fixture.isTimerDisabled = true
       return fixture
+    case .gravityHidden:
+      var fixture = MenuFixture()
+      fixture.gravityState = .hidden
+      return fixture
+    case .gravityNotSupported:
+      var fixture = MenuFixture()
+      fixture.gravityState = .noUpdateCapableInstances
+      return fixture
+    case .noServersOffline:
+      var fixture = MenuFixture()
+      fixture.isConnected = false
+      fixture.servers = []
+      fixture.connectionStatuses = [:]
+      fixture.connectionStates = [:]
+      fixture.blockingStatuses = [:]
+      fixture.querySummaries = [:]
+      return fixture
+    }
+  }
+
+  /// Fails when a menu starts or ends with a separator, or has two in a row.
+  private func requireSeparatorPlacement(in menu: NSMenu) {
+    #expect(menu.items.first?.isSeparatorItem != true)
+    #expect(menu.items.last?.isSeparatorItem != true)
+
+    for (index, item) in menu.items.enumerated() where item.isSeparatorItem && index > 0 {
+      #expect(!menu.items[index - 1].isSeparatorItem)
+    }
+
+    for item in menu.items {
+      if let submenu = item.submenu {
+        requireSeparatorPlacement(in: submenu)
+      }
     }
   }
 

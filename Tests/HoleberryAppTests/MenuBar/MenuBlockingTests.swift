@@ -45,7 +45,6 @@ struct MenuBlockingTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -80,7 +79,6 @@ struct MenuBlockingTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -108,7 +106,6 @@ struct MenuBlockingTests {
         Recently Blocked...  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -138,7 +135,6 @@ struct MenuBlockingTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -161,11 +157,9 @@ struct MenuBlockingTests {
       rendered == """
         No instances configured ⏎ Configure in Settings…  action=openAppSettings:  img
         ---
-        ---
         Re-Enable Blocking  disabled  action=reEnableBlocking:
         ---
         Recently Blocked...  disabled  ▸
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:

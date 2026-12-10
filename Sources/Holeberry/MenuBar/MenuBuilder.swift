@@ -45,7 +45,6 @@ struct MenuBuilder {
       blockingStatuses: blockingStatuses,
       target: target
     )
-    menu.addItem(.separator())
 
     addInstancesSection(
       to: menu,
@@ -57,7 +56,6 @@ struct MenuBuilder {
       showPerInstanceStats: showPerInstanceStats,
       target: target
     )
-    menu.addItem(.separator())
 
     addBlockingControls(
       to: menu,
@@ -81,7 +79,6 @@ struct MenuBuilder {
       )
     }
 
-    menu.addItem(.separator())
     addRecentlyBlockedSection(
       to: menu,
       recentBlockedProvider: recentBlockedProvider,
@@ -208,6 +205,8 @@ struct MenuBuilder {
   ) {
     guard !servers.isEmpty else { return }
 
+    menu.addItem(.separator())
+
     let connectedCount = connectionStatuses.values.filter { $0 == .connected }.count
     let showStats = connectedCount >= 2 && showPerInstanceStats
 
@@ -275,6 +274,8 @@ struct MenuBuilder {
     durations: [UnblockDurationEntry],
     target: MenuActionTarget
   ) {
+    menu.addItem(.separator())
+
     if isTimerDisabled {
       let item = NSMenuItem(
         title: "Re-Enable Blocking",
@@ -518,6 +519,8 @@ struct MenuBuilder {
     hasHealthyInstance: Bool,
     target: MenuActionTarget
   ) {
+    menu.addItem(.separator())
+
     // Capture `self` and `target` strongly — `self` (MenuBuilder) is used once
     // to build the closure that `RecentlyBlockedMenu` stores for its lifetime.
     let submenu = RecentlyBlockedMenu(
@@ -661,8 +664,6 @@ struct MenuBuilder {
   // MARK: - Settings / Quit
 
   private func addSettingsAndQuit(to menu: NSMenu, target: MenuActionTarget) {
-    menu.addItem(.separator())
-
     let settingsItem = NSMenuItem(
       title: "Settings…",
       action: #selector(MenuActionTarget.openAppSettings),

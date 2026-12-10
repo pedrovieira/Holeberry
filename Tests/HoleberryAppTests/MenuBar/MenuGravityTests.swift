@@ -15,7 +15,7 @@ struct MenuGravityTests {
     let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
     let settingsIndex = try #require(lines.firstIndex(of: "Settings…  ⌘,  action=openAppSettings:"))
     try #require(recentlyIndex < settingsIndex)
-    #expect(Array(lines[(recentlyIndex + 1)..<settingsIndex]) == ["---", "---"])
+    #expect(Array(lines[(recentlyIndex + 1)..<settingsIndex]) == ["---"])
   }
 
   @Test("A v5-only setup shows the last-updated row")
@@ -30,7 +30,7 @@ struct MenuGravityTests {
     try #require(recentlyIndex < settingsIndex)
     #expect(
       Array(lines[(recentlyIndex + 1)..<settingsIndex]) == [
-        "---", "Gravity last updated 2 hr. ago  disabled", "---", "---"
+        "---", "Gravity last updated 2 hr. ago  disabled", "---"
       ])
   }
 

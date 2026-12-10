@@ -30,7 +30,6 @@ struct MenuServersTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -52,7 +51,6 @@ struct MenuServersTests {
       rendered == """
         No instances configured ⏎ Configure in Settings…  action=openAppSettings:  img
         ---
-        ---
         Disable Blocking  disabled  ▸
           10 seconds  disabled  rep=10.0  action=toggleDisableBlocking:
           30 seconds  disabled  rep=30.0  action=toggleDisableBlocking:
@@ -62,7 +60,6 @@ struct MenuServersTests {
           Custom...  disabled  action=disableCustomDuration:
         ---
         Recently Blocked...  disabled  ▸
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -86,7 +83,6 @@ struct MenuServersTests {
       rendered == """
         Disconnected  disabled
         ---
-        ---
         Disable Blocking  disabled  ▸
           10 seconds  disabled  rep=10.0  action=toggleDisableBlocking:
           30 seconds  disabled  rep=30.0  action=toggleDisableBlocking:
@@ -96,7 +92,6 @@ struct MenuServersTests {
           Custom...  disabled  action=disableCustomDuration:
         ---
         Recently Blocked...  disabled  ▸
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -129,7 +124,6 @@ struct MenuServersTests {
         Recently Blocked...  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -165,7 +159,6 @@ struct MenuServersTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -200,7 +193,6 @@ struct MenuServersTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -231,7 +223,6 @@ struct MenuServersTests {
         Recently Blocked...  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -268,7 +259,6 @@ struct MenuServersTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -304,7 +294,6 @@ struct MenuServersTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -337,7 +326,6 @@ struct MenuServersTests {
         Recently Blocked...  disabled  ▸
         ---
         Update Gravity  disabled  action=triggerGravityUpdate:
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -376,7 +364,6 @@ struct MenuServersTests {
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
-        ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
         Quit  ⌘Q  action=terminate:
@@ -410,7 +397,6 @@ struct MenuServersTests {
         Recently Blocked...  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
-        ---
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
