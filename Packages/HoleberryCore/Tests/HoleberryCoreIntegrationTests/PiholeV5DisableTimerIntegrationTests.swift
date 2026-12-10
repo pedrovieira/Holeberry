@@ -108,6 +108,9 @@ extension PiholeIntegrationTests {
         // Web v5.17 answers any unknown root path with the admin splash page.
         #expect(absent.status == 200)
         #expect(deadline(from: absent) == nil, "the splash page must not parse as a deadline")
+        #expect(
+          absent.body.localizedCaseInsensitiveContains("<html"),
+          "v5-legacy serves the splash page, not a leftover timer file")
       case .v6, .v6Open:
         Issue.record("unexpected v6 target")
       }
@@ -202,6 +205,9 @@ extension PiholeIntegrationTests {
         // Web v5.17 answers any unknown root path with the admin splash page.
         #expect(absent.status == 200)
         #expect(deadline(from: absent) == nil, "the splash page must not parse as a deadline")
+        #expect(
+          absent.body.localizedCaseInsensitiveContains("<html"),
+          "v5-legacy serves the splash page, not a leftover timer file")
       case .v6, .v6Open:
         Issue.record("unexpected v6 target")
       }

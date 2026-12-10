@@ -131,9 +131,11 @@ final class PiholeV5DisableTimerTests {
 
   @Test("A missing timer file reports an indefinite disable")
   func missingTimerFileReportsNoCountdown() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
     mockSession.handlers = [
       statusHandler(),
-      timerHandler(body: "", statusCode: 404)
+      timerHandler(body: deadlineBody(deadline), statusCode: 404, date: headerDate)
     ]
 
     #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
@@ -154,6 +156,33 @@ final class PiholeV5DisableTimerTests {
     mockSession.handlers = [
       statusHandler(),
       { _ in throw URLError(.timedOut) }
+    ]
+
+    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
+    #expect(mockSession.requests.count == 2)
+  }
+
+  @Test("Task cancellation from the timer read propagates")
+  func timerCancellationPropagates() async throws {
+    mockSession.handlers = [
+      statusHandler(),
+      { _ in throw CancellationError() }
+    ]
+
+    await #expect(throws: CancellationError.self) {
+      try await makeService().checkStatus()
+    }
+  }
+
+  @Test(
+    "Non-integer timer bodies report an indefinite disable",
+    arguments: ["inf", "1e100", "9.2233720368548E+21", "1765370000000.5"]
+  )
+  func nonIntegerTimerBodyReportsNoCountdown(body: String) async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: body, date: headerDate)
     ]
 
     #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
@@ -194,6 +223,8 @@ final class PiholeV5DisableTimerTests {
     #expect(fileRequest.url?.query == nil, "the timer file must not carry the auth token")
     #expect(fileRequest.httpMethod == HTTPMethod.get.rawValue)
     #expect(fileRequest.cachePolicy == .reloadIgnoringLocalCacheData)
+    #expect(fileRequest.timeoutInterval == PiholeV5Service.disableTimerTimeout)
+    #expect(PiholeV5Service.disableTimerTimeout == 3)
   }
 
   @Test("remainingSeconds maps the grace window")
