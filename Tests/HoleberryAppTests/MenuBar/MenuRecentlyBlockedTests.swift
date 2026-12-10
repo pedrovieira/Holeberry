@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite("Menu recently blocked")
 struct MenuRecentlyBlockedTests {
-  // Row 38
   @Test("The baseline menu enables Recently Blocked with an empty submenu")
   func baselineMenuHasEmptyRecentlyBlockedSubmenu() throws {
     let fixture = MenuFixture()
@@ -18,7 +17,6 @@ struct MenuRecentlyBlockedTests {
     #expect(submenu.items.isEmpty)
   }
 
-  // Row 39
   @Test("An empty provider shows the no-domains row")
   func emptyProviderShowsNoDomainsRow() throws {
     let fixture = MenuFixture()
@@ -30,7 +28,6 @@ struct MenuRecentlyBlockedTests {
     }
   }
 
-  // Row 40
   @Test("Entries show the domain, relative age, hit count and per-domain submenu")
   func entriesShowDomainAgeHitsAndPerDomainSubmenu() throws {
     var fixture = MenuFixture()
@@ -61,7 +58,6 @@ struct MenuRecentlyBlockedTests {
     }
   }
 
-  // Row 41
   @Test("Only the entry from this Mac carries the client marker")
   func onlyLocalClientEntryCarriesMarker() throws {
     var fixture = MenuFixture()
@@ -80,7 +76,6 @@ struct MenuRecentlyBlockedTests {
     #expect(MenuRenderer.renderRow(submenu.items[1]) == "tracker.example.net ⏎ 2 hr. ago · 1 hit  ▸")
   }
 
-  // Row 42
   @Test("The client marker requires showAllClients and a matching user IP")
   func markerRequiresShowAllClientsAndMatchingUserIP() throws {
     let timestamp = MenuFixture.twoHoursAgo
@@ -105,7 +100,6 @@ struct MenuRecentlyBlockedTests {
     #expect(MenuRenderer.renderRow(missingIPSubmenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  ▸")
   }
 
-  // Row 43
   @Test("Opening the submenu again re-reads the provider")
   func openingAgainReReadsProvider() throws {
     var entries = [
@@ -136,7 +130,6 @@ struct MenuRecentlyBlockedTests {
     #expect(MenuRenderer.renderRow(submenu.items[0]) == "tracker.example.net ⏎ 2 hr. ago · 3 hits  ▸")
   }
 
-  // Row 44
   @Test("Recently Blocked is disabled offline or without a healthy instance")
   func recentlyBlockedDisabledOfflineOrWithoutHealthyInstance() throws {
     var offline = MenuFixture()

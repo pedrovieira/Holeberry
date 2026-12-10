@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite("Menu blocking")
 struct MenuBlockingTests {
-  // Row 16
   @Test("Mixed blocking states show Blocking Partially Active")
   func mixedBlockingStateShowsPartiallyActive() {
     var fixture = MenuFixture()
@@ -54,7 +53,6 @@ struct MenuBlockingTests {
     )
   }
 
-  // Row 17
   @Test("An indefinite disable without a timer keeps the Disable Blocking submenu")
   func indefiniteDisableWithoutTimerKeepsDisableSubmenu() {
     var fixture = MenuFixture()
@@ -90,7 +88,6 @@ struct MenuBlockingTests {
     )
   }
 
-  // Row 18
   @Test("A running timer shows Re-Enable Blocking instead of the submenu")
   func timerDisabledShowsReEnableBlocking() {
     var fixture = MenuFixture()
@@ -120,7 +117,6 @@ struct MenuBlockingTests {
     )
   }
 
-  // Row 19
   @Test("Re-Enable Blocking is disabled when the network is offline")
   func reEnableBlockingDisabledWhenOffline() {
     var fixture = MenuFixture()
@@ -150,7 +146,6 @@ struct MenuBlockingTests {
     )
   }
 
-  // Row 20
   @Test("Re-Enable Blocking is disabled without servers")
   func reEnableBlockingDisabledWithoutServers() {
     var fixture = MenuFixture()

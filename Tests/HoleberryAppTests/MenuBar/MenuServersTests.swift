@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite("Menu servers")
 struct MenuServersTests {
-  // Row 5
   @Test("A disconnected network disables blocking controls but keeps the menu")
   func disconnectedReachabilityDisablesBlockingControls() {
     var fixture = MenuFixture()
@@ -39,7 +38,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 6
   @Test("No servers show the configuration prompt")
   func noServersConnectedShowsConfigurationStatus() {
     var fixture = MenuFixture()
@@ -73,7 +71,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 7
   @Test("No servers and no network show the disconnected status")
   func noServersDisconnectedShowsDisconnectedStatus() {
     var fixture = MenuFixture()
@@ -108,7 +105,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 8
   @Test("Two servers show combined header stats and per-instance stats")
   func twoServersShowCombinedHeaderAndPerInstanceStats() {
     let rendered = MenuRenderer.render(makeTwoServerFixture().buildMenu())
@@ -142,7 +138,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 9
   @Test("Per-instance stats can be hidden")
   func perInstanceStatsCanBeHidden() {
     var fixture = makeTwoServerFixture()
@@ -178,7 +173,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 10
   @Test("One disconnected server makes the header unreachable")
   func oneDisconnectedServerMakesHeaderUnreachable() {
     var fixture = makeTwoServerFixture()
@@ -214,7 +208,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 11
   @Test("One server never shows per-instance stats")
   func oneServerNeverShowsPerInstanceStats() {
     let rendered = MenuRenderer.render(MenuFixture().buildMenu())
@@ -247,7 +240,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 12
   @Test("A server without a label shows its URL")
   func serverWithoutLabelShowsURL() {
     var fixture = MenuFixture()
@@ -284,7 +276,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 13
   @Test("A server icon adds a second attachment to the instance row")
   func serverIconAddsSecondAttachment() {
     var fixture = MenuFixture()
@@ -321,7 +312,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 14
   @Test("A missing connection status disables blocking and Recently Blocked")
   func missingConnectionStatusDisablesBlockingAndRecentlyBlocked() {
     var fixture = MenuFixture()
@@ -356,7 +346,6 @@ struct MenuServersTests {
     )
   }
 
-  // Row 15
   @Test("Summary counts use compact notation")
   func summaryCountsUseCompactNotation() {
     var zero = MenuFixture()

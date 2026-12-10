@@ -26,7 +26,6 @@ struct MenuBrowserTabTests {
     }
   }
 
-  // Row 28
   @Test("A disabled browser tab adds no browser section")
   func disabledBrowserTabAddsNoBrowserSection() throws {
     let rendered = MenuRenderer.render(MenuFixture().buildMenu())
@@ -43,7 +42,6 @@ struct MenuBrowserTabTests {
     #expect(Array(lines[(customIndex + 1)..<recentlyIndex]) == ["---"])
   }
 
-  // Row 29
   @Test("No browser shows a disabled row after the blocking section")
   func noBrowserShowsDisabledRowAfterBlocking() throws {
     var fixture = MenuFixture()
@@ -60,7 +58,6 @@ struct MenuBrowserTabTests {
     #expect(lines[rowIndex - 1] == "---")
   }
 
-  // Row 30
   @Test("A permission request names the browser and offers the permission action")
   func permissionRequestNamesBrowser() throws {
     var fixture = MenuFixture()
@@ -73,7 +70,6 @@ struct MenuBrowserTabTests {
     )
   }
 
-  // Row 31
   @Test(
     "A denied permission names the browser and the Settings pane",
     arguments: PermissionDeniedCase.allCases
@@ -86,7 +82,6 @@ struct MenuBrowserTabTests {
     #expect(MenuRenderer.renderRow(item) == testCase.expectedRow)
   }
 
-  // Row 32
   @Test("A missing tab URL shows a disabled row")
   func missingTabURLShowsDisabledRow() throws {
     var fixture = MenuFixture()
@@ -96,7 +91,6 @@ struct MenuBrowserTabTests {
     #expect(MenuRenderer.renderRow(item) == "Could not get tab URL  disabled")
   }
 
-  // Row 33
   @Test("The per-domain submenu keeps the original www hostname")
   func perDomainSubmenuKeepsOriginalHostname() throws {
     var fixture = MenuFixture()
@@ -122,7 +116,6 @@ struct MenuBrowserTabTests {
     }
   }
 
-  // Row 34
   @Test(
     "The title strips one case-insensitive www label",
     arguments: [
@@ -138,7 +131,6 @@ struct MenuBrowserTabTests {
     #expect(MenuRenderer.renderRow(item) == expectedRow)
   }
 
-  // Row 35
   @Test("The Unblock row is disabled when the only server is disconnected")
   func unblockDisabledWhenServerDisconnected() throws {
     var fixture = MenuFixture()
@@ -149,7 +141,6 @@ struct MenuBrowserTabTests {
     #expect(MenuRenderer.renderRow(item) == "Unblock example.com  disabled  ▸")
   }
 
-  // Row 36
   @Test("The Unblock row ignores the network reachability flag")
   func unblockIgnoresNetworkReachability() throws {
     var fixture = MenuFixture()
@@ -160,7 +151,6 @@ struct MenuBrowserTabTests {
     #expect(MenuRenderer.renderRow(item) == "Unblock example.com  ▸")
   }
 
-  // Row 37
   @Test("The permission row stays enabled without servers")
   func permissionRowStaysEnabledWithoutServers() throws {
     var fixture = MenuFixture()

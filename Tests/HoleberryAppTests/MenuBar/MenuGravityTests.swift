@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite("Menu gravity")
 struct MenuGravityTests {
-  // Row 45
   @Test("Hidden gravity leaves no section and no extra separator")
   func hiddenGravityLeavesNoSection() throws {
     var fixture = MenuFixture()
@@ -19,7 +18,6 @@ struct MenuGravityTests {
     #expect(Array(lines[(recentlyIndex + 1)..<settingsIndex]) == ["---", "---"])
   }
 
-  // Row 46
   @Test("A v5-only setup shows the last-updated row")
   func v5OnlySetupShowsLastUpdatedRow() throws {
     var fixture = MenuFixture()
@@ -36,7 +34,6 @@ struct MenuGravityTests {
       ])
   }
 
-  // Row 47
   @Test("Two v5 servers show the oldest age with at most")
   func twoV5ServersShowOldestAgeWithAtMost() throws {
     var fixture = makeTwoV5Fixture()
@@ -58,7 +55,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Gravity last updated at most 5 hr. ago  disabled")
   }
 
-  // Row 48
   @Test("A missing timestamp shows unknown")
   func missingTimestampShowsUnknown() throws {
     var fixture = MenuFixture()
@@ -72,7 +68,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Gravity last updated: unknown  disabled")
   }
 
-  // Row 49
   @Test("Two recent updates show moments ago without at most")
   func twoRecentUpdatesShowMomentsAgoWithoutAtMost() throws {
     var fixture = makeTwoV5Fixture()
@@ -95,7 +90,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Gravity last updated moments ago  disabled")
   }
 
-  // Row 50
   @Test("An update in flight shows the spinner row")
   func updatingShowsSpinnerRow() throws {
     var fixture = MenuFixture()
@@ -108,7 +102,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "[view: Updating Gravity…]  disabled")
   }
 
-  // Row 51
   @Test("A ready v6 server without a timestamp shows a one-line Update Gravity")
   func readyV6WithoutTimestampShowsOneLineUpdateGravity() throws {
     var fixture = MenuFixture()
@@ -122,7 +115,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Update Gravity  action=triggerGravityUpdate:")
   }
 
-  // Row 52
   @Test("Two v6 servers show the oldest update with at most")
   func twoV6ServersShowOldestUpdateWithAtMost() throws {
     var fixture = MenuFixture()
@@ -150,7 +142,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Update Gravity ⏎ Updated at most 5 hr. ago  action=triggerGravityUpdate:")
   }
 
-  // Row 53
   @Test("A newer app completion time wins over the server timestamp")
   func newerAppCompletionTimeWins() throws {
     var fixture = MenuFixture()
@@ -160,7 +151,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Update Gravity ⏎ Updated moments ago  action=triggerGravityUpdate:")
   }
 
-  // Row 54
   @Test("A disconnected v6 server disables Update Gravity")
   func disconnectedV6ServerDisablesUpdateGravity() throws {
     var fixture = MenuFixture()
@@ -172,7 +162,6 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Update Gravity  disabled  action=triggerGravityUpdate:")
   }
 
-  // Row 55
   @Test("Mixed v5 and v6 servers take the age from v6 only")
   func mixedServersTakeAgeFromV6Only() throws {
     var fixture = MenuFixture()

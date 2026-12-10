@@ -1,7 +1,7 @@
 import AppKit
 import HoleberryCore
 
-/// Renders an `NSMenu` tree as the stable text used by the W1-C menu inventories.
+/// Renders an `NSMenu` tree as stable text, one line per item, for menu structure tests.
 @MainActor
 enum MenuRenderer {
   static func render(_ menu: NSMenu) -> String {

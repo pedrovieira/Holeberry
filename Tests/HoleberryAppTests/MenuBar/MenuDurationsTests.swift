@@ -5,7 +5,6 @@ import Testing
 @MainActor
 @Suite("Menu durations")
 struct MenuDurationsTests {
-  // Row 21
   @Test("Duration rows have no shortcuts before their submenu opens")
   func durationRowsHaveNoShortcutsBeforeOpening() throws {
     let fixture = MenuFixture()
@@ -25,7 +24,6 @@ struct MenuDurationsTests {
     }
   }
 
-  // Row 22
   @Test("Opening the blocking submenu applies the default shortcuts")
   func openingBlockingSubmenuAppliesDefaultShortcuts() throws {
     let fixture = MenuFixture()
@@ -46,7 +44,6 @@ struct MenuDurationsTests {
     }
   }
 
-  // Row 23
   @Test("Ten durations use Command-1 through Command-0")
   func tenDurationsUseNumberShortcuts() throws {
     var fixture = MenuFixture()
@@ -75,7 +72,6 @@ struct MenuDurationsTests {
     }
   }
 
-  // Row 24
   @Test("An empty duration list keeps the no-timer and custom rows")
   func emptyDurationListKeepsNoTimerAndCustomRows() throws {
     var fixture = MenuFixture()
@@ -94,7 +90,6 @@ struct MenuDurationsTests {
     }
   }
 
-  // Row 25
   @Test("Custom durations format as hours, minutes and seconds")
   func customDurationsFormatAsHoursMinutesAndSeconds() throws {
     var fixture = MenuFixture()
@@ -115,7 +110,6 @@ struct MenuDurationsTests {
     }
   }
 
-  // Row 26
   @Test("Opening a second submenu clears the first, and closing clears the second")
   func openingSecondSubmenuClearsTheFirst() throws {
     var fixture = MenuFixture()
@@ -175,7 +169,6 @@ struct MenuDurationsTests {
     }
   }
 
-  // Row 27
   @Test("The per-domain submenu carries DomainMenuAction payloads and shortcuts")
   func perDomainSubmenuCarriesDomainMenuActions() throws {
     var fixture = MenuFixture()

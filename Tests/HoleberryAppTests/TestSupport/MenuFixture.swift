@@ -1,7 +1,8 @@
 import AppKit
 import HoleberryCore
 
-/// Builder for `MenuBuilder.buildMenu` inputs. The defaults are baseline fixture B.
+/// Builder for `MenuBuilder.buildMenu` inputs. The defaults are one connected v6 server
+/// with blocking enabled and no browser tab.
 @MainActor
 struct MenuFixture {
   static let homeID = UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!

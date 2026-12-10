@@ -39,7 +39,6 @@ struct MenuCertificateIssueTests {
     }
   }
 
-  // Row 57
   @Test(
     "An HTTPS rejection without a pin shows Certificate Not Trusted",
     arguments: TrustCase.allCases
@@ -73,7 +72,6 @@ struct MenuCertificateIssueTests {
     )
   }
 
-  // Row 59
   @Test(
     "Non-certificate states leave only the instance row",
     arguments: NonIssueCase.allCases

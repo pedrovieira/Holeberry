@@ -15,7 +15,6 @@ struct MenuSkeletonTests {
     case timerDisabled
   }
 
-  // Rows 1, 2
   @Test("The baseline fixture renders the full menu in fixed section order")
   func baselineFixtureRendersFullMenu() {
     let rendered = MenuRenderer.render(MenuFixture().buildMenu())
@@ -48,7 +47,6 @@ struct MenuSkeletonTests {
     )
   }
 
-  // Row 3
   @Test(
     "Settings, updates and quit are last and always enabled",
     arguments: SettingsTailScenario.allCases
@@ -65,7 +63,6 @@ struct MenuSkeletonTests {
       ])
   }
 
-  // Row 4
   @Test("The root menu and duration submenus disable automatic enablement")
   func rootAndDurationMenusDisableAutomaticEnablement() throws {
     let menu = MenuFixture().buildMenu()
