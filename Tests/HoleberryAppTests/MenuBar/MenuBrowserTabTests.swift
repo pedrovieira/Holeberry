@@ -1,0 +1,179 @@
+import AppKit
+import HoleberryCore
+import Testing
+
+@MainActor
+@Suite("Menu browser tab")
+struct MenuBrowserTabTests {
+  enum PermissionDeniedCase: String, CaseIterable, Sendable {
+    case chrome
+    case firefox
+
+    var status: ResolvedBrowserTab {
+      switch self {
+      case .chrome: .permissionDenied(.chrome, .automation)
+      case .firefox: .permissionDenied(.firefox, .filesAndFolders)
+      }
+    }
+
+    var expectedRow: String {
+      switch self {
+      case .chrome:
+        "Google Chrome Permission Denied. Enable Permission…  rep=automation  action=openBrowserPermissionSettingsAction:"
+      case .firefox:
+        "Firefox Permission Denied. Enable Permission…  rep=filesAndFolders  action=openBrowserPermissionSettingsAction:"
+      }
+    }
+  }
+
+  // Row 28
+  @Test("A disabled browser tab adds no browser section")
+  func disabledBrowserTabAddsNoBrowserSection() throws {
+    let rendered = MenuRenderer.render(MenuFixture().buildMenu())
+
+    #expect(!rendered.contains("No browser detected"))
+    #expect(!rendered.contains("Unblock "))
+    #expect(!rendered.contains("Permission Denied"))
+    #expect(!rendered.contains("Could not get tab URL"))
+
+    let lines = rendered.components(separatedBy: "\n")
+    let customIndex = try #require(lines.firstIndex(of: "  Custom...  action=disableCustomDuration:"))
+    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
+    #expect(Array(lines[(customIndex + 1)..<recentlyIndex]) == ["---"])
+  }
+
+  // Row 29
+  @Test("No browser shows a disabled row after the blocking section")
+  func noBrowserShowsDisabledRowAfterBlocking() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .noBrowser
+    let menu = fixture.buildMenu()
+    let item = try #require(menu.items.first { $0.title == "No browser detected" })
+
+    #expect(MenuRenderer.renderRow(item) == "No browser detected  disabled")
+
+    let lines = MenuRenderer.render(menu).components(separatedBy: "\n")
+    let rowIndex = try #require(lines.firstIndex(of: "No browser detected  disabled"))
+    let blockingIndex = try #require(lines.firstIndex(of: "Disable Blocking  ▸"))
+    #expect(rowIndex > blockingIndex)
+    #expect(lines[rowIndex - 1] == "---")
+  }
+
+  // Row 30
+  @Test("A permission request names the browser and offers the permission action")
+  func permissionRequestNamesBrowser() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .permissionNeeded(.safari)
+    let item = try #require(fixture.buildMenu().items.first { $0.title.hasPrefix("Safari Detected") })
+
+    #expect(
+      MenuRenderer.renderRow(item)
+        == "Safari Detected. Enable Permission…  rep=safari  action=enableBrowserPermissionAction:"
+    )
+  }
+
+  // Row 31
+  @Test(
+    "A denied permission names the browser and the Settings pane",
+    arguments: PermissionDeniedCase.allCases
+  )
+  func deniedPermissionNamesBrowserAndSettingsPane(testCase: PermissionDeniedCase) throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = testCase.status
+    let item = try #require(fixture.buildMenu().items.first { $0.title.contains("Permission Denied") })
+
+    #expect(MenuRenderer.renderRow(item) == testCase.expectedRow)
+  }
+
+  // Row 32
+  @Test("A missing tab URL shows a disabled row")
+  func missingTabURLShowsDisabledRow() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .noURL(.safari)
+    let item = try #require(fixture.buildMenu().items.first { $0.title == "Could not get tab URL" })
+
+    #expect(MenuRenderer.renderRow(item) == "Could not get tab URL  disabled")
+  }
+
+  // Row 33
+  @Test("The per-domain submenu keeps the original www hostname")
+  func perDomainSubmenuKeepsOriginalHostname() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .url(.safari, "www.example.com")
+    let menu = fixture.buildMenu()
+    let item = try #require(menu.item(withTitle: "Unblock example.com"))
+    let submenu = try #require(item.submenu)
+    let scoper = try #require(submenu.delegate as? DurationShortcutScoper)
+
+    withExtendedLifetime(fixture) {
+      scoper.menuWillOpen(submenu)
+      #expect(
+        MenuRenderer.render(item) == """
+          Unblock example.com  ▸
+            10 seconds  ⌘1  rep={domain="www.example.com", duration=10.0, source=browserTab}  action=disableURLDurationAction:
+            30 seconds  ⌘2  rep={domain="www.example.com", duration=30.0, source=browserTab}  action=disableURLDurationAction:
+            5 minutes  ⌘3  rep={domain="www.example.com", duration=300.0, source=browserTab}  action=disableURLDurationAction:
+            ---
+            Add to allowlist  ⇧⌘A  rep={domain="www.example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
+            Custom...  ⇧⌘C  rep={domain="www.example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+          """
+      )
+    }
+  }
+
+  // Row 34
+  @Test(
+    "The title strips one case-insensitive www label",
+    arguments: [
+      ("WWW.Example.com", "Unblock Example.com", "Unblock Example.com  ▸"),
+      ("www.", "Unblock www.", "Unblock www.  ▸")
+    ]
+  )
+  func titleStripsOneWWWLabel(domain: String, title: String, expectedRow: String) throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .url(.safari, domain)
+    let item = try #require(fixture.buildMenu().items.first { $0.title == title })
+
+    #expect(MenuRenderer.renderRow(item) == expectedRow)
+  }
+
+  // Row 35
+  @Test("The Unblock row is disabled when the only server is disconnected")
+  func unblockDisabledWhenServerDisconnected() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .url(.safari, "example.com")
+    fixture.connectionStatuses[MenuFixture.homeID] = .disconnected
+    let item = try #require(fixture.buildMenu().item(withTitle: "Unblock example.com"))
+
+    #expect(MenuRenderer.renderRow(item) == "Unblock example.com  disabled  ▸")
+  }
+
+  // Row 36
+  @Test("The Unblock row ignores the network reachability flag")
+  func unblockIgnoresNetworkReachability() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .url(.safari, "example.com")
+    fixture.isConnected = false
+    let item = try #require(fixture.buildMenu().item(withTitle: "Unblock example.com"))
+
+    #expect(MenuRenderer.renderRow(item) == "Unblock example.com  ▸")
+  }
+
+  // Row 37
+  @Test("The permission row stays enabled without servers")
+  func permissionRowStaysEnabledWithoutServers() throws {
+    var fixture = MenuFixture()
+    fixture.servers = []
+    fixture.connectionStatuses = [:]
+    fixture.connectionStates = [:]
+    fixture.blockingStatuses = [:]
+    fixture.querySummaries = [:]
+    fixture.browserTabStatus = .permissionNeeded(.safari)
+    let item = try #require(fixture.buildMenu().items.first { $0.title.hasPrefix("Safari Detected") })
+
+    #expect(
+      MenuRenderer.renderRow(item)
+        == "Safari Detected. Enable Permission…  rep=safari  action=enableBrowserPermissionAction:"
+    )
+  }
+}
