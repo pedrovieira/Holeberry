@@ -1432,17 +1432,35 @@ struct ServerStatusPollerTests {
     #expect(timer.isRunning == false)
   }
 
-  @Test("applyBlockingChange starts no timer when every server fails")
-  func applyBlockingChangeStartsNoTimerWhenAllFail() async {
+  @Test("applyBlockingChange starts no timer when every server fails", arguments: [nil, 300] as [TimeInterval?])
+  func applyBlockingChangeStartsNoTimerWhenAllFail(duration: TimeInterval?) async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: false]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
 
-    await poller.applyBlockingChange(enabled: false, duration: nil)
+    await poller.applyBlockingChange(enabled: false, duration: duration)
 
     #expect(timer.isRunning == false)
+  }
+
+  @Test("applyBlockingChange starts the indefinite timer when one server succeeds")
+  func applyBlockingChangeStartsIndefiniteTimerWhenOneServerSucceeds() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    serverOperator.setBlockingStub = [idA: false, idB: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+
+    await poller.applyBlockingChange(enabled: false, duration: nil)
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
   }
 
   @Test("poll runs the indefinite timer when only the second server is disabled")
@@ -1505,6 +1523,66 @@ struct ServerStatusPollerTests {
     await scheduler.fireTick()
 
     #expect(timer.isRunning == false)
+  }
+
+  @Test("indefinite timer clears after a failed poll and a later re-enable")
+  func pollAfterFailedPollCancelsIndefiniteTimer() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(timer.isRunning == true)
+
+    // A failed poll drops the server's status; the indefinite timer must not outlive it.
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
+    await scheduler.fireTick()
+    #expect(timer.isRunning == false)
+
+    // The server comes back re-enabled: ∞ stays cleared.
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == false)
+  }
+
+  @Test("a time-boxed disable replaces a running indefinite timer")
+  func pollReplacesIndefiniteTimerWithTimedCountdown() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(timer.totalDuration == nil)
+
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 120))]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 120)
+  }
+
+  @Test("removing the last server cancels the indefinite timer")
+  func removingLastServerCancelsIndefiniteTimer() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(timer.isRunning == true)
+
+    serverOperator.servers = []
+
+    await waitUntil { timer.isRunning == false }
   }
 
   // MARK: - Gravity Delegation

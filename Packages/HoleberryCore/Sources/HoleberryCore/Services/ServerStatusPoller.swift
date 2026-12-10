@@ -264,6 +264,8 @@ public final class ServerStatusPoller: ObservableObject {
       lastPollError = nil
       connectionStates = [:]
       lastSuccessfulCheck = [:]
+      // No server is left to report a disable, so an indefinite timer must not outlive it.
+      syncCountdownWithServerRemaining()
       return
     }
 
