@@ -1,23 +1,22 @@
 import Foundation
+import HoleberryCore
 import Testing
 
-@testable import HoleberryCore
-
 @Suite("Connection form rules")
-struct ConnectionFormRulesTests {
+struct ConnectionSheetRulesTests {
   private func config(label: String? = "Home", icon: String? = "star.fill") -> ServerConfig {
     ServerConfig(label: label, icon: icon, url: "http://pi.hole", version: .v6)
   }
 
   private func canSubmit(
-    mode: ConnectionFormMode,
+    mode: SheetMode,
     url: String,
     credential: String = "",
     label: String = "",
     icon: String = "",
     isCreating: Bool = false
   ) -> Bool {
-    ConnectionFormRules.canSubmit(
+    ConnectionSheet.canSubmit(
       mode: mode,
       url: url,
       credential: credential,
@@ -29,27 +28,27 @@ struct ConnectionFormRulesTests {
 
   @Test("row 4: accepts valid URLs after normalizing")
   func isValidURLAcceptsValidInput() {
-    #expect(ConnectionFormRules.isValidURL("http://pi.hole/admin/login/"))
-    #expect(ConnectionFormRules.isValidURL("  https://10.0.0.5:8443 "))
-    #expect(ConnectionFormRules.isValidURL("http://[fd00::1]"))
-    #expect(ConnectionFormRules.isValidURL("HTTP://PI.HOLE"))
-    #expect(ConnectionFormRules.isValidURL("http://pi.hole/?x=1"))
+    #expect(ConnectionSheet.isValidURL("http://pi.hole/admin/login/"))
+    #expect(ConnectionSheet.isValidURL("  https://10.0.0.5:8443 "))
+    #expect(ConnectionSheet.isValidURL("http://[fd00::1]"))
+    #expect(ConnectionSheet.isValidURL("HTTP://PI.HOLE"))
+    #expect(ConnectionSheet.isValidURL("http://pi.hole/?x=1"))
   }
 
   @Test("row 5: rejects missing schemes and invalid hosts")
   func isValidURLRejectsInvalidInput() {
-    #expect(!ConnectionFormRules.isValidURL(""))
-    #expect(!ConnectionFormRules.isValidURL("pi.hole"))
-    #expect(!ConnectionFormRules.isValidURL("192.168.1.2"))
-    #expect(!ConnectionFormRules.isValidURL("ftp://pi.hole"))
-    #expect(!ConnectionFormRules.isValidURL("http://"))
+    #expect(!ConnectionSheet.isValidURL(""))
+    #expect(!ConnectionSheet.isValidURL("pi.hole"))
+    #expect(!ConnectionSheet.isValidURL("192.168.1.2"))
+    #expect(!ConnectionSheet.isValidURL("ftp://pi.hole"))
+    #expect(!ConnectionSheet.isValidURL("http://"))
   }
 
   @Test("row 6: URL error only for a non-empty invalid URL outside creation")
   func hasURLError() {
-    #expect(!ConnectionFormRules.hasURLError(url: "", isCreating: false))
-    #expect(!ConnectionFormRules.hasURLError(url: "pi.hole", isCreating: true))
-    #expect(ConnectionFormRules.hasURLError(url: "pi.hole", isCreating: false))
+    #expect(!ConnectionSheet.hasURLError(url: "", isCreating: false))
+    #expect(!ConnectionSheet.hasURLError(url: "pi.hole", isCreating: true))
+    #expect(ConnectionSheet.hasURLError(url: "pi.hole", isCreating: false))
   }
 
   @Test("row 7: add with a valid URL and empty credential can submit")
@@ -59,7 +58,7 @@ struct ConnectionFormRulesTests {
 
   @Test("row 8: add and re-auth reject empty, blank, invalid or busy URLs")
   func canSubmitAddAndReauthRejectsBadURLs() {
-    let modes: [ConnectionFormMode] = [
+    let modes: [SheetMode] = [
       .add(prefillURL: nil),
       .reauthenticate(config())
     ]
@@ -79,7 +78,7 @@ struct ConnectionFormRulesTests {
 
   @Test("row 10: edit with nothing changed cannot submit")
   func canSubmitEditWithoutChanges() {
-    let mode = ConnectionFormMode.edit(config())
+    let mode = SheetMode.edit(config())
     #expect(
       !canSubmit(
         mode: mode,
@@ -92,7 +91,7 @@ struct ConnectionFormRulesTests {
 
   @Test("row 11: edit with any changed field can submit")
   func canSubmitEditWithOneChange() {
-    let mode = ConnectionFormMode.edit(config())
+    let mode = SheetMode.edit(config())
 
     #expect(
       canSubmit(
@@ -131,7 +130,7 @@ struct ConnectionFormRulesTests {
 
   @Test("row 12: spaces or newlines around the stored URL are not a change")
   func canSubmitEditIgnoresSurroundingWhitespace() {
-    let mode = ConnectionFormMode.edit(config())
+    let mode = SheetMode.edit(config())
 
     #expect(
       !canSubmit(
@@ -153,7 +152,7 @@ struct ConnectionFormRulesTests {
 
   @Test("row 13: clearing a label counts as a change")
   func canSubmitEditWithClearedLabel() {
-    let mode = ConnectionFormMode.edit(config(label: "Home"))
+    let mode = SheetMode.edit(config(label: "Home"))
     #expect(
       canSubmit(
         mode: mode,
@@ -166,15 +165,15 @@ struct ConnectionFormRulesTests {
 
   @Test("row 14: label limit is 20")
   func labelMaxLength() {
-    #expect(ConnectionFormRules.labelMaxLength == 20)
+    #expect(ConnectionSheet.labelMaxLength == 20)
   }
 
   @Test("row 15: submitted label falls back to the generated label and truncates")
   func submittedLabel() {
-    #expect(ConnectionFormRules.submittedLabel(typed: "", generated: "silent-reef") == "silent-reef")
-    #expect(ConnectionFormRules.submittedLabel(typed: "  ", generated: "silent-reef") == "silent-reef")
+    #expect(ConnectionSheet.submittedLabel(typed: "", generated: "silent-reef") == "silent-reef")
+    #expect(ConnectionSheet.submittedLabel(typed: "  ", generated: "silent-reef") == "silent-reef")
     #expect(
-      ConnectionFormRules.submittedLabel(
+      ConnectionSheet.submittedLabel(
         typed: String(repeating: "a", count: 25),
         generated: "silent-reef"
       ) == String(repeating: "a", count: 20)
@@ -182,7 +181,7 @@ struct ConnectionFormRulesTests {
 
     let emoji = String(repeating: "🍓", count: 21)
     #expect(
-      ConnectionFormRules.submittedLabel(typed: emoji, generated: "silent-reef")
+      ConnectionSheet.submittedLabel(typed: emoji, generated: "silent-reef")
         == String(repeating: "🍓", count: 20)
     )
   }
@@ -191,22 +190,22 @@ struct ConnectionFormRulesTests {
   func reauthLabel() {
     let existing = String(repeating: "b", count: 25)
     #expect(
-      ConnectionFormRules.reauthLabel(typed: "", existing: existing)
+      ConnectionSheet.reauthLabel(typed: "", existing: existing)
         == String(repeating: "b", count: 20)
     )
-    #expect(ConnectionFormRules.reauthLabel(typed: "", existing: nil) == nil)
-    #expect(ConnectionFormRules.reauthLabel(typed: "  ", existing: "Home") == "  ")
+    #expect(ConnectionSheet.reauthLabel(typed: "", existing: nil) == nil)
+    #expect(ConnectionSheet.reauthLabel(typed: "  ", existing: "Home") == "  ")
   }
 
   @Test("row 17: an empty icon means no icon")
   func icon() {
-    #expect(ConnectionFormRules.icon("") == nil)
-    #expect(ConnectionFormRules.icon("star.fill") == "star.fill")
+    #expect(ConnectionSheet.icon("") == nil)
+    #expect(ConnectionSheet.icon("star.fill") == "star.fill")
   }
 
   @Test("row 19: web UI URL adds the admin path")
   func webUIURL() {
-    #expect(ConnectionFormRules.webUIURL("http://pi.hole/admin/login") == "http://pi.hole/admin")
-    #expect(ConnectionFormRules.webUIURL("https://pi.hole:8443/") == "https://pi.hole:8443/admin")
+    #expect(ConnectionSheet.webUIURL("http://pi.hole/admin/login") == "http://pi.hole/admin")
+    #expect(ConnectionSheet.webUIURL("https://pi.hole:8443/") == "https://pi.hole:8443/admin")
   }
 }

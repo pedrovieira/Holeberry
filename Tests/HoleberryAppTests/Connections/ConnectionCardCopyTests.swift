@@ -21,8 +21,8 @@ struct ConnectionCardCopyTests {
     url: String = "http://pi.hole",
     trust: ServerTrust? = nil,
     state: ServerConnectionState?
-  ) -> ConnectionCardModel {
-    ConnectionCardModel(config: config(label: label, url: url, trust: trust), state: state)
+  ) -> ConnectionCardView.Model {
+    ConnectionCardView.Model(config: config(label: label, url: url, trust: trust), state: state)
   }
 
   @Test("row 61: the unreachable subtitle without a last-seen date")

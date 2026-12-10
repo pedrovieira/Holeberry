@@ -4,6 +4,59 @@ import SymbolPicker
 
 // swiftlint:disable file_length
 
+// MARK: - Sheet Mode
+
+enum SheetMode: Identifiable, Equatable {
+  case add(prefillURL: String? = nil)
+  case edit(ServerConfig, prefillURL: String? = nil)
+  case reauthenticate(ServerConfig)
+
+  var id: String {
+    switch self {
+    case .add: return "add"
+    case .edit: return "edit"
+    case .reauthenticate: return "reauthenticate"
+    }
+  }
+
+  var prefillURL: String {
+    switch self {
+    case .add(let prefill): return prefill ?? ""
+    case .edit(let config, let prefill): return prefill ?? config.url
+    case .reauthenticate(let config): return config.url
+    }
+  }
+
+  /// The server being edited, whose stored URL decides whether a save is a
+  /// URL change.
+  var editingServer: ServerConfig? {
+    if case .edit(let config, _) = self { return config }
+    return nil
+  }
+
+  var existingLabel: String? {
+    switch self {
+    case .edit(let config, _): return config.label
+    case .reauthenticate(let config): return config.label
+    case .add: return nil
+    }
+  }
+
+  var existingIcon: String? {
+    if case .edit(let config, _) = self { return config.icon }
+    return nil
+  }
+
+  /// Whether the form treats the server as having a stored credential.
+  ///
+  /// Add and re-auth always enable the field. Edit asks `read` for the edited
+  /// server, and a missing credential means the server is password-less.
+  func hasStoredCredential(using read: (UUID) -> Bool) -> Bool {
+    guard let editingServer else { return true }
+    return read(editingServer.id)
+  }
+}
+
 public struct ShakeEffect: GeometryEffect {
   private let amount: CGFloat = 10.0
   private let shakesPerUnit: CGFloat = 3.0
@@ -25,7 +78,7 @@ public struct ShakeEffect: GeometryEffect {
 // MARK: - Connection Sheet
 
 struct ConnectionSheet: View {
-  let mode: ConnectionFormMode
+  let mode: SheetMode
   var serverCount: Int = 0
   let onDismiss: () -> Void
   let onCancel: () -> Void
@@ -34,7 +87,7 @@ struct ConnectionSheet: View {
   private let submitter: ConnectionSubmitter
 
   init(
-    mode: ConnectionFormMode,
+    mode: SheetMode,
     serverCount: Int = 0,
     onDismiss: @escaping () -> Void,
     onCancel: @escaping () -> Void,
@@ -78,11 +131,11 @@ struct ConnectionSheet: View {
   }
 
   private var hasURLError: Bool {
-    ConnectionFormRules.hasURLError(url: url, isCreating: isCreating)
+    Self.hasURLError(url: url, isCreating: isCreating)
   }
 
   private var canCreate: Bool {
-    ConnectionFormRules.canSubmit(
+    Self.canSubmit(
       mode: mode,
       url: url,
       credential: credential,
@@ -107,7 +160,7 @@ struct ConnectionSheet: View {
             .frame(width: 85, alignment: .trailing)
           LimitedTextField(
             text: $label,
-            maxLength: ConnectionFormRules.labelMaxLength,
+            maxLength: Self.labelMaxLength,
             placeholder: generatedLabel,
             isEnabled: !isCreating
           ) {
@@ -191,7 +244,7 @@ struct ConnectionSheet: View {
         if isTotpError {
           Spacer()
           Button(Self.openWebUIButtonTitle) {
-            if let nsURL = URL(string: ConnectionFormRules.webUIURL(url)) {
+            if let nsURL = URL(string: Self.webUIURL(url)) {
               NSWorkspace.shared.open(nsURL)
             }
           }
@@ -342,7 +395,7 @@ struct ConnectionSheet: View {
   private func submit() async {
     isCreating = true
     createError = nil
-    let submittedLabel = ConnectionFormRules.submittedLabel(
+    let submittedLabel = Self.submittedLabel(
       typed: label,
       generated: generatedLabel
     )
@@ -427,10 +480,74 @@ struct ConnectionSheet: View {
   }
 }
 
+// MARK: - Form Rules
+
+extension ConnectionSheet {
+  /// Hard cap for the instance label.
+  nonisolated static let labelMaxLength = 20
+
+  nonisolated static func isValidURL(_ string: String) -> Bool {
+    ServerConfig.validatedURL(ServerConfig.normalizedURL(string)) != nil
+  }
+
+  nonisolated static func hasURLError(url: String, isCreating: Bool) -> Bool {
+    !isCreating && !url.isEmpty && !isValidURL(url)
+  }
+
+  // swiftlint:disable:next function_parameter_count
+  nonisolated static func canSubmit(
+    mode: SheetMode,
+    url: String,
+    credential: String,
+    label: String,
+    icon: String,
+    isCreating: Bool
+  ) -> Bool {
+    let trimmedURL = url.trimmingCharacters(in: .whitespaces)
+    let baseValid = !trimmedURL.isEmpty && isValidURL(url) && !isCreating
+
+    switch mode {
+    case .add, .reauthenticate:
+      // Empty credential = password-less; validated on connect.
+      return baseValid
+    case .edit:
+      let labelChanged = label != (mode.existingLabel ?? "")
+      let iconChanged = icon != (mode.existingIcon ?? "")
+      let savedURL = mode.editingServer?.url ?? mode.prefillURL
+      let urlChanged = url.trimmingCharacters(in: .whitespacesAndNewlines) != savedURL
+      return baseValid && (labelChanged || iconChanged || urlChanged || !credential.isEmpty)
+    }
+  }
+
+  /// The label sent on add or edit: a blank field uses the generated label.
+  nonisolated static func submittedLabel(typed: String, generated: String) -> String {
+    let isLabelEmpty = typed.trimmingCharacters(in: .whitespaces).isEmpty
+    return String((isLabelEmpty ? generated : typed).prefix(labelMaxLength))
+  }
+
+  /// The label sent on re-auth. A nil existing label stays nil.
+  nonisolated static func reauthLabel(typed: String, existing: String?) -> String? {
+    if typed.isEmpty {
+      return existing.map { String($0.prefix(labelMaxLength)) }
+    }
+    return String(typed.prefix(labelMaxLength))
+  }
+
+  /// The icon name to save; an empty field means no icon.
+  nonisolated static func icon(_ name: String) -> String? {
+    name.isEmpty ? nil : name
+  }
+
+  /// The Pi-hole web UI URL for a server base URL.
+  nonisolated static func webUIURL(_ url: String) -> String {
+    ServerConfig.normalizedURL(url) + "/admin"
+  }
+}
+
 // MARK: - Copy
 
 extension ConnectionSheet {
-  static func sheetTitle(for mode: ConnectionFormMode) -> String {
+  static func sheetTitle(for mode: SheetMode) -> String {
     switch mode {
     case .add: return String(localized: "New Connection")
     case .edit: return String(localized: "Edit Connection")
@@ -438,7 +555,7 @@ extension ConnectionSheet {
     }
   }
 
-  static func submitTitle(for mode: ConnectionFormMode) -> String {
+  static func submitTitle(for mode: SheetMode) -> String {
     switch mode {
     case .add: return String(localized: "Create")
     case .edit: return String(localized: "Update")
@@ -451,7 +568,7 @@ extension ConnectionSheet {
 
   static func failureMessage(
     for outcome: ConnectionSubmitOutcome,
-    mode: ConnectionFormMode,
+    mode: SheetMode,
     url: String
   ) -> String? {
     guard case .failure(let failure) = outcome else { return nil }
@@ -476,7 +593,7 @@ extension ConnectionSheet {
     return false
   }
 
-  private static func timeoutMessage(for mode: ConnectionFormMode) -> String? {
+  private static func timeoutMessage(for mode: SheetMode) -> String? {
     switch mode {
     case .add: return "Creation failed. Timed out (10s)"
     case .edit: return nil
@@ -492,7 +609,7 @@ extension ConnectionSheet {
     return "The server certificate changed while adding. Try again."
   }
 
-  private static func failedMessage(for mode: ConnectionFormMode, error: any Error) -> String {
+  private static func failedMessage(for mode: SheetMode, error: any Error) -> String {
     switch mode {
     case .add: return "Creation failed: \(error.localizedDescription)"
     case .edit: return "Update failed: \(error.localizedDescription)"
@@ -502,6 +619,31 @@ extension ConnectionSheet {
 }
 
 // MARK: - Helpers
+
+struct TimeoutError: Error, LocalizedError {
+  var errorDescription: String? { "Timed out" }
+}
+
+func withThrowingTimeout<T: Sendable>(
+  seconds: TimeInterval,
+  sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
+  operation: @escaping @MainActor @Sendable () async throws -> T
+) async throws -> T {
+  try await withThrowingTaskGroup(of: T.self) { group in
+    group.addTask {
+      try await operation()
+    }
+    group.addTask {
+      try await sleep(seconds)
+      throw TimeoutError()
+    }
+    guard let result = try await group.next() else {
+      throw TimeoutError()
+    }
+    group.cancelAll()
+    return result
+  }
+}
 
 struct CredentialInfoPopover: View {
   var body: some View {

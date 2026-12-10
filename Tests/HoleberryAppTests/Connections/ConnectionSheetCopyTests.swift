@@ -5,11 +5,11 @@ import Testing
 @MainActor
 @Suite("Connection sheet copy")
 struct ConnectionSheetCopyTests {
-  private let addMode = ConnectionFormMode.add(prefillURL: nil)
-  private let editMode = ConnectionFormMode.edit(
+  private let addMode = SheetMode.add(prefillURL: nil)
+  private let editMode = SheetMode.edit(
     ServerConfig(label: "Home", url: "http://pi.hole", version: .v6)
   )
-  private let reauthMode = ConnectionFormMode.reauthenticate(
+  private let reauthMode = SheetMode.reauthenticate(
     ServerConfig(label: "Home", url: "http://pi.hole", version: .v6)
   )
 

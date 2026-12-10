@@ -1,8 +1,7 @@
 import Foundation
+import HoleberryCore
 import HoleberryCoreTestSupport
 import Testing
-
-@testable import HoleberryCore
 
 @MainActor
 @Suite("Connection submitter")
@@ -23,7 +22,7 @@ struct ConnectionSubmitterTests {
 
   private func submit(
     _ submitter: ConnectionSubmitter,
-    mode: ConnectionFormMode = .add(prefillURL: nil),
+    mode: SheetMode = .add(prefillURL: nil),
     url: String = "http://pi.hole",
     credential: String = "",
     label: String = "",
@@ -144,7 +143,7 @@ struct ConnectionSubmitterTests {
     let recorder = SleepRecorder()
 
     let outcome = await submit(
-      makeSubmitter(mock, sleep: { seconds in await recorder.record(seconds) })
+      makeSubmitter(mock) { seconds in await recorder.record(seconds) }
     )
 
     #expect(isProbeTimedOut(outcome))
@@ -286,7 +285,7 @@ struct ConnectionSubmitterTests {
     let recorder = SleepRecorder()
 
     let outcome = await submit(
-      makeSubmitter(mock, sleep: { seconds in await recorder.record(seconds) }),
+      makeSubmitter(mock) { seconds in await recorder.record(seconds) },
       mode: .edit(server),
       url: "https://10.0.0.5"
     )
@@ -410,7 +409,7 @@ struct ConnectionSubmitterTests {
     let recorder = SleepRecorder()
 
     let outcome = await submit(
-      makeSubmitter(mock, sleep: { seconds in await recorder.record(seconds) }),
+      makeSubmitter(mock) { seconds in await recorder.record(seconds) },
       mode: .reauthenticate(server),
       credential: "typed"
     )

@@ -1,7 +1,8 @@
 import Foundation
+import HoleberryCore
 
 /// Why a connection submission failed. Carries no user-facing copy.
-public enum ConnectionSubmitFailure {
+enum ConnectionSubmitFailure {
   case timedOut
   case probeTimedOut
   case totpRequired
@@ -11,7 +12,7 @@ public enum ConnectionSubmitFailure {
 }
 
 /// The result of a connection submission.
-public enum ConnectionSubmitOutcome {
+enum ConnectionSubmitOutcome {
   case success
   case cancelled
   case failure(ConnectionSubmitFailure)
@@ -21,11 +22,11 @@ public enum ConnectionSubmitOutcome {
 
 /// Runs the connection form's submit flow against the server lifecycle.
 @MainActor
-public struct ConnectionSubmitter {
+struct ConnectionSubmitter {
   private let serverLifecycle: any ServerLifecycleManaging
   private let sleep: @Sendable (TimeInterval) async throws -> Void
 
-  public init(
+  init(
     serverLifecycle: any ServerLifecycleManaging,
     sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
   ) {
@@ -34,15 +35,15 @@ public struct ConnectionSubmitter {
   }
 
   // swiftlint:disable:next function_parameter_count
-  public func submit(
-    mode: ConnectionFormMode,
+  func submit(
+    mode: SheetMode,
     url: String,
     credential: String,
     label: String,
     generatedLabel: String,
     icon: String
   ) async -> ConnectionSubmitOutcome {
-    let submittedLabel = ConnectionFormRules.submittedLabel(typed: label, generated: generatedLabel)
+    let submittedLabel = ConnectionSheet.submittedLabel(typed: label, generated: generatedLabel)
     switch mode {
     case .add:
       return await add(label: submittedLabel, url: url, credential: credential, icon: icon)
@@ -54,7 +55,7 @@ public struct ConnectionSubmitter {
   }
 
   /// Finishes an add after the user confirmed the pinned certificate.
-  public func finishAdd(
+  func finishAdd(
     label: String,
     url: String,
     credential: String,
@@ -72,7 +73,7 @@ public struct ConnectionSubmitter {
 
   /// Finishes an edit after the user confirmed the pinned certificate.
   // swiftlint:disable:next function_parameter_count
-  public func finishEdit(
+  func finishEdit(
     server: ServerConfig,
     label: String,
     url: String,
@@ -122,7 +123,7 @@ public struct ConnectionSubmitter {
       try await withThrowingTimeout(seconds: 10, sleep: sleep) {
         _ = try await serverLifecycle.addServer(
           label: label,
-          icon: ConnectionFormRules.icon(icon),
+          icon: ConnectionSheet.icon(icon),
           url: url,
           credential: credential,
           trust: trust
@@ -193,7 +194,7 @@ public struct ConnectionSubmitter {
     let updated = serverLifecycle.updateServer(
       id: server.id,
       label: label,
-      icon: ConnectionFormRules.icon(icon),
+      icon: ConnectionSheet.icon(icon),
       url: url,
       credential: credential.isEmpty ? nil : credential,
       version: nil,
@@ -226,11 +227,11 @@ public struct ConnectionSubmitter {
       return .failure(.failed(error))
     }
 
-    let serverLabel = ConnectionFormRules.reauthLabel(typed: label, existing: server.label)
+    let serverLabel = ConnectionSheet.reauthLabel(typed: label, existing: server.label)
     let updated = serverLifecycle.updateServer(
       id: server.id,
       label: serverLabel,
-      icon: ConnectionFormRules.icon(icon),
+      icon: ConnectionSheet.icon(icon),
       url: url,
       credential: isPasswordless ? "" : credential
     )

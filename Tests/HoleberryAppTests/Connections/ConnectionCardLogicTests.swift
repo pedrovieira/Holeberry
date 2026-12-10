@@ -1,10 +1,9 @@
 import Foundation
+import HoleberryCore
 import Testing
 
-@testable import HoleberryCore
-
 @Suite("Connection card model")
-struct ConnectionCardModelTests {
+struct ConnectionCardLogicTests {
   private func config(
     label: String? = "Home",
     url: String = "http://pi.hole",
@@ -20,8 +19,8 @@ struct ConnectionCardModelTests {
     version: ServerVersion = .v6,
     trust: ServerTrust? = nil,
     state: ServerConnectionState?
-  ) -> ConnectionCardModel {
-    ConnectionCardModel(
+  ) -> ConnectionCardView.Model {
+    ConnectionCardView.Model(
       config: config(label: label, url: url, version: version, trust: trust),
       state: state
     )
@@ -101,9 +100,9 @@ struct ConnectionCardModelTests {
 
   @Test("row 58: retry failure sticks unless the retry succeeds")
   func retryTransitions() {
-    #expect(ConnectionCardModel.retryFailed(after: .unreachable(lastSeen: nil)))
-    #expect(ConnectionCardModel.retryFailed(after: .authError(reason: .rateLimited)))
-    #expect(!ConnectionCardModel.retryFailed(after: .healthy))
+    #expect(ConnectionCardView.Model.retryFailed(after: .unreachable(lastSeen: nil)))
+    #expect(ConnectionCardView.Model.retryFailed(after: .authError(reason: .rateLimited)))
+    #expect(!ConnectionCardView.Model.retryFailed(after: .healthy))
   }
 
   // MARK: - Subtitle

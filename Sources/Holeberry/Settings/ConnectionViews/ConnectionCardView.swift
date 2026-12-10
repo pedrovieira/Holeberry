@@ -1,6 +1,8 @@
 import HoleberryCore
 import SwiftUI
 
+// swiftlint:disable file_length
+
 struct ConnectionCardView: View {
   let config: ServerConfig
   let state: ServerConnectionState?
@@ -13,8 +15,8 @@ struct ConnectionCardView: View {
 
   @State private var manualRetryFailed = false
 
-  private var model: ConnectionCardModel {
-    ConnectionCardModel(config: config, state: state)
+  private var model: Model {
+    Model(config: config, state: state)
   }
 
   var body: some View {
@@ -90,7 +92,7 @@ struct ConnectionCardView: View {
     case .retry:
       Task {
         let result = await onRetry()
-        if ConnectionCardModel.retryFailed(after: result) {
+        if Model.retryFailed(after: result) {
           manualRetryFailed = true
         }
       }
@@ -186,11 +188,123 @@ struct ConnectionCardView: View {
   }
 }
 
+// MARK: - Model
+
+extension ConnectionCardView {
+  /// What the card's fix control does.
+  enum FixAction: Equatable, Sendable {
+    case certificate
+    case retry
+    case edit
+    case reauthenticate
+  }
+
+  /// The card's second line, before copy is applied.
+  enum Subtitle: Equatable, Sendable {
+    case authFailure(AuthFailureReason)
+    case unreachable(Date?)
+    /// `nil` when the URL cannot produce a `CertificateIssue`; the app falls
+    /// back to its default certificate text.
+    case certificate(CertificateIssue?)
+    case link(host: String)
+  }
+
+  /// What the connection card shows for one server.
+  ///
+  /// Pure display logic: the saved config and the latest connection state go in,
+  /// values come out. Copy stays in the app.
+  struct Model: Sendable {
+    let config: ServerConfig
+    let state: ServerConnectionState?
+
+    init(config: ServerConfig, state: ServerConnectionState?) {
+      self.config = config
+      self.state = state
+    }
+
+    /// The saved label, or the host when the label is nil.
+    ///
+    /// An empty label wins: the card shows it as-is (row 49).
+    var displayName: String {
+      config.label ?? hostname
+    }
+
+    /// The host of the saved URL; the raw URL when it has no parsable host.
+    var hostname: String {
+      URLComponents(string: config.url)?.host ?? config.url
+    }
+
+    var versionLabel: String {
+      config.capabilities.kindLabel
+    }
+
+    var dotColor: ServerStatusColor {
+      switch state {
+      case .healthy: return .healthy
+      case .authError, .certificateRejected: return .offline
+      case .unreachable, nil: return .inactive
+      }
+    }
+
+    /// Only a healthy server pulses.
+    var isPulsing: Bool {
+      state == .healthy
+    }
+
+    var isErrorState: Bool {
+      switch state {
+      case .authError, .unreachable, .certificateRejected: return true
+      case .healthy, nil: return false
+      }
+    }
+
+    /// The fix control's action.
+    ///
+    /// A healthy or unknown server falls through to re-authentication, matching
+    /// the card's accessibility action (rows 55-57).
+    func fixAction(retryFailed: Bool) -> FixAction {
+      switch state {
+      case .certificateRejected: return .certificate
+      case .unreachable where retryFailed: return .edit
+      case .unreachable: return .retry
+      case .authError, .healthy, nil: return .reauthenticate
+      }
+    }
+
+    var subtitle: Subtitle {
+      switch state {
+      case .authError(let reason):
+        return .authFailure(reason)
+      case .certificateRejected:
+        return .certificate(CertificateIssue(config: config, state: state))
+      case .unreachable(let lastSeen):
+        return .unreachable(lastSeen)
+      case .healthy, nil:
+        return .link(host: hostname)
+      }
+    }
+
+    /// The Pi-hole web UI URL.
+    ///
+    /// The saved URL is used verbatim, so a trailing slash gives a double slash
+    /// (row 62).
+    var webUIURL: String {
+      config.url + "/admin"
+    }
+
+    /// Whether a manual retry that returned `result` leaves the card in its
+    /// failed-retry state (row 58).
+    static func retryFailed(after result: ServerConnectionState?) -> Bool {
+      result != .healthy
+    }
+  }
+}
+
 // MARK: - Copy
 
 extension ConnectionCardView {
   /// The fix button's title, after the model picks the action.
-  static func fixButtonTitle(for model: ConnectionCardModel, retryFailed: Bool) -> String {
+  static func fixButtonTitle(for model: Model, retryFailed: Bool) -> String {
     switch model.fixAction(retryFailed: retryFailed) {
     case .certificate:
       return certificateIssue(for: model)?.cardActionTitle ?? String(localized: "Fix")
@@ -223,7 +337,7 @@ extension ConnectionCardView {
   }
 
   /// The combined accessibility label for the whole card (rows 63-64).
-  static func accessibilityLabel(for model: ConnectionCardModel, retryFailed: Bool) -> String {
+  static func accessibilityLabel(for model: Model, retryFailed: Bool) -> String {
     let name = model.displayName
     switch model.subtitle {
     case .authFailure(let reason):
@@ -244,7 +358,7 @@ extension ConnectionCardView {
     "\(title) \(name)"
   }
 
-  private static func certificateIssue(for model: ConnectionCardModel) -> CertificateIssue? {
+  private static func certificateIssue(for model: Model) -> CertificateIssue? {
     if case .certificate(let issue) = model.subtitle {
       return issue
     }

@@ -1,7 +1,6 @@
 import Foundation
+import HoleberryCore
 import Testing
-
-@testable import HoleberryCore
 
 @Suite("Throwing timeout")
 struct ThrowingTimeoutTests {
