@@ -5,6 +5,8 @@ import HoleberryCore
 import OSLog
 import Sparkle
 
+// swiftlint:disable file_length
+
 @MainActor
 final class MenuBarController: NSObject {
   private let statusItem: NSStatusItem
@@ -393,5 +395,15 @@ extension MenuBarController: NSMenuDelegate {
   func menuNeedsUpdate(_ menu: NSMenu) {
     guard menu === rootMenu else { return }
     rebuildRootMenu()
+  }
+
+  func menuWillOpen(_ menu: NSMenu) {
+    guard menu === rootMenu else { return }
+    statusItemButton.isMenuOpen = true
+  }
+
+  func menuDidClose(_ menu: NSMenu) {
+    guard menu === rootMenu else { return }
+    statusItemButton.isMenuOpen = false
   }
 }
