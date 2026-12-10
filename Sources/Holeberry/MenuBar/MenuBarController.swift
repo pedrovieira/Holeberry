@@ -5,8 +5,6 @@ import HoleberryCore
 import OSLog
 import Sparkle
 
-// swiftlint:disable file_length
-
 @MainActor
 final class MenuBarController: NSObject {
   private let statusItem: NSStatusItem
