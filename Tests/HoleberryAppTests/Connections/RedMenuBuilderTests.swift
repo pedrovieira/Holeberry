@@ -155,41 +155,51 @@ struct RedMenuBuilderTests {
 
   @Test("row 78: every item targets the coordinator and enables after update")
   func itemsTargetCoordinator() {
-    let recorder = MenuActionRecorder()
-    let buttonTarget = buttonCoordinator(recorder: recorder, state: .authError(reason: .totpRequired))
-    expectItemsTarget(
-      RedMenuBuilder.makeMenu(
-        config: untrustedConfig,
-        state: .authError(reason: .totpRequired),
-        target: buttonTarget
+    let cases: [(state: ServerConnectionState, actions: [Selector])] = [
+      (
+        .authError(reason: .totpRequired),
+        [RedMenuSelectors.reauthenticate, RedMenuSelectors.edit, RedMenuSelectors.delete]
       ),
-      target: buttonTarget
-    )
+      (
+        .unreachable(lastSeen: nil),
+        [RedMenuSelectors.retry, RedMenuSelectors.edit, RedMenuSelectors.delete]
+      ),
+      (
+        .certificateRejected(lastSeen: nil),
+        [RedMenuSelectors.certificate, RedMenuSelectors.edit, RedMenuSelectors.delete]
+      )
+    ]
+    for menuCase in cases {
+      let recorder = MenuActionRecorder()
+      let buttonTarget = buttonCoordinator(recorder: recorder, state: menuCase.state)
+      expectItemsTarget(
+        RedMenuBuilder.makeMenu(
+          config: untrustedConfig,
+          state: menuCase.state,
+          target: buttonTarget
+        ),
+        target: buttonTarget,
+        actions: menuCase.actions
+      )
 
-    let contextTarget = contextCoordinator(
-      recorder: recorder,
-      state: .authError(reason: .totpRequired)
-    )
-    expectItemsTarget(
-      RedMenuBuilder.makeMenu(
-        config: untrustedConfig,
-        state: .authError(reason: .totpRequired),
-        target: contextTarget
-      ),
-      target: contextTarget
-    )
+      let contextTarget = contextCoordinator(recorder: recorder, state: menuCase.state)
+      expectItemsTarget(
+        RedMenuBuilder.makeMenu(
+          config: untrustedConfig,
+          state: menuCase.state,
+          target: contextTarget
+        ),
+        target: contextTarget,
+        actions: menuCase.actions
+      )
+    }
   }
 
-  private func expectItemsTarget(_ menu: NSMenu, target: AnyObject) {
+  private func expectItemsTarget(_ menu: NSMenu, target: AnyObject, actions: [Selector]) {
     // NSMenu.update() validates against the shared application; a test process
     // has none until it is asked for.
     _ = NSApplication.shared
     menu.update()
-    let actions = [
-      RedMenuSelectors.reauthenticate,
-      RedMenuSelectors.edit,
-      RedMenuSelectors.delete
-    ]
     let items = menu.items.filter { !$0.isSeparatorItem }
     #expect(items.count == actions.count)
     for (item, action) in zip(items, actions) {

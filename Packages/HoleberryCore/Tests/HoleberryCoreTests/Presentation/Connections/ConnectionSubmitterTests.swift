@@ -163,6 +163,18 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerCallCount == 0)
   }
 
+  @Test("row 25: a TLS failure during add reports tlsUntrusted")
+  func addTLSUntrusted() async {
+    let mock = MockServerLifecycleManaging()
+    mock.checkCertificateStub = .success(ServerTrust.system)
+    mock.addServerStub = .failure(ServerError.tlsUntrusted)
+
+    let outcome = await submit(makeSubmitter(mock))
+
+    #expect(isTLSUntrusted(outcome))
+    #expect(mock.addServerCallCount == 1)
+  }
+
   // MARK: - Rows 26-29: edit
 
   @Test("row 26: an unchanged edit skips the probe and keeps the credential")
@@ -196,6 +208,24 @@ struct ConnectionSubmitterTests {
 
     #expect(isSuccess(outcome))
     #expect(mock.updateServerLastArgs?.credential == "new")
+  }
+
+  @Test("row 26: an edit that normalizes to the saved URL skips the probe")
+  func editNormalizedToSavedURL() async {
+    let httpsServer = ServerConfig(label: "Home", url: "https://pi.hole", version: .v6)
+    #expect(!ServerURLUtils.editChangesURL("https://pi.hole/admin", current: httpsServer.url))
+
+    let mock = MockServerLifecycleManaging()
+    let outcome = await submit(
+      makeSubmitter(mock),
+      mode: .edit(httpsServer),
+      url: "https://pi.hole/admin"
+    )
+
+    #expect(isSuccess(outcome))
+    #expect(mock.checkCertificateCallCount == 0)
+    #expect(mock.updateServerCallCount == 1)
+    #expect(mock.updateServerLastArgs?.trust == nil)
   }
 
   @Test("row 27: a changed edit probes and sends the system trust")
@@ -310,6 +340,8 @@ struct ConnectionSubmitterTests {
 
     #expect(isSuccess(outcome))
     #expect(mock.verifyCredentialCallCount == 1)
+    #expect(mock.verifyCredentialLastArgs?.id == server.id)
+    #expect(mock.verifyCredentialLastArgs?.credential == "typed")
     #expect(mock.updateServerLastArgs?.credential == "typed")
   }
 
@@ -325,6 +357,8 @@ struct ConnectionSubmitterTests {
     )
 
     #expect(isSuccess(outcome))
+    #expect(mock.verifyCredentialLastArgs?.id == server.id)
+    #expect(mock.verifyCredentialLastArgs?.credential == "typed")
     #expect(mock.updateServerLastArgs?.credential?.isEmpty == true)
   }
 
@@ -337,6 +371,8 @@ struct ConnectionSubmitterTests {
         await submit(makeSubmitter(totpMock), mode: .reauthenticate(server), credential: "typed")
       )
     )
+    #expect(totpMock.verifyCredentialLastArgs?.id == server.id)
+    #expect(totpMock.verifyCredentialLastArgs?.credential == "typed")
     #expect(totpMock.updateServerCallCount == 0)
 
     let otherMock = MockServerLifecycleManaging()
@@ -347,6 +383,8 @@ struct ConnectionSubmitterTests {
         with: ServerError.unauthorized
       )
     )
+    #expect(otherMock.verifyCredentialLastArgs?.id == server.id)
+    #expect(otherMock.verifyCredentialLastArgs?.credential == "typed")
     #expect(otherMock.updateServerCallCount == 0)
 
     let cancelMock = MockServerLifecycleManaging()
@@ -356,6 +394,8 @@ struct ConnectionSubmitterTests {
         await submit(makeSubmitter(cancelMock), mode: .reauthenticate(server), credential: "typed")
       )
     )
+    #expect(cancelMock.verifyCredentialLastArgs?.id == server.id)
+    #expect(cancelMock.verifyCredentialLastArgs?.credential == "typed")
     #expect(cancelMock.updateServerCallCount == 0)
   }
 
@@ -377,6 +417,8 @@ struct ConnectionSubmitterTests {
 
     #expect(isTimedOut(outcome))
     #expect(await recorder.values == [10])
+    #expect(mock.verifyCredentialLastArgs?.id == server.id)
+    #expect(mock.verifyCredentialLastArgs?.credential == "typed")
     #expect(mock.updateServerCallCount == 0)
   }
 
@@ -392,6 +434,8 @@ struct ConnectionSubmitterTests {
     )
 
     #expect(isFailed(outcome, with: ServerError.unknown("Server not found")))
+    #expect(mock.verifyCredentialLastArgs?.id == server.id)
+    #expect(mock.verifyCredentialLastArgs?.credential == "typed")
     #expect(mock.updateServerCallCount == 0)
   }
 
@@ -407,6 +451,8 @@ struct ConnectionSubmitterTests {
     )
 
     #expect(isUpdateFailed(outcome))
+    #expect(mock.verifyCredentialLastArgs?.id == server.id)
+    #expect(mock.verifyCredentialLastArgs?.credential == "typed")
   }
 
   @Test("row 33: re-auth sends a nil icon when the field is untouched")
@@ -422,6 +468,61 @@ struct ConnectionSubmitterTests {
 
     #expect(isSuccess(outcome))
     #expect(mock.updateServerLastArgs?.icon == nil)
+  }
+
+  // MARK: - Cancelled trust confirmation
+
+  @Test("row 27: finishEdit from a cancelled task updates nothing")
+  func finishEditCancelledTask() async {
+    let mock = MockServerLifecycleManaging()
+    let submitter = makeSubmitter(mock)
+    let gate = CallGate()
+
+    let task = Task {
+      await gate.wait()
+      return isCancelled(
+        await submitter.finishEdit(
+          server: server,
+          label: "Home",
+          url: "https://10.0.0.5",
+          credential: "",
+          icon: "star.fill",
+          fingerprint: "AB"
+        )
+      )
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    task.cancel()
+    gate.releaseAll()
+
+    #expect(await task.value)
+    #expect(mock.updateServerCallCount == 0)
+  }
+
+  @Test("row 23: finishAdd from a cancelled task adds nothing")
+  func finishAddCancelledTask() async {
+    let mock = MockServerLifecycleManaging()
+    let submitter = makeSubmitter(mock)
+    let gate = CallGate()
+
+    let task = Task {
+      await gate.wait()
+      return isCancelled(
+        await submitter.finishAdd(
+          label: "silent-reef",
+          url: "http://pi.hole",
+          credential: "",
+          icon: "",
+          fingerprint: "AB"
+        )
+      )
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    task.cancel()
+    gate.releaseAll()
+
+    #expect(await task.value)
+    #expect(mock.addServerCallCount == 0)
   }
 }
 
@@ -466,6 +567,11 @@ private func isTotpRequired(_ outcome: ConnectionSubmitOutcome) -> Bool {
 
 private func isUpdateFailed(_ outcome: ConnectionSubmitOutcome) -> Bool {
   if case .failure(.updateFailed) = outcome { return true }
+  return false
+}
+
+private func isTLSUntrusted(_ outcome: ConnectionSubmitOutcome) -> Bool {
+  if case .failure(.tlsUntrusted) = outcome { return true }
   return false
 }
 

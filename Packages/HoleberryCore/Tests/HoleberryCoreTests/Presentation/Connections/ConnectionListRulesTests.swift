@@ -83,6 +83,10 @@ struct ConnectionListRulesTests {
       ConnectionListRules.availableSection(serverCount: 1, isScanning: false, hasInstances: true)
         == .instances
     )
+    #expect(
+      ConnectionListRules.availableSection(serverCount: 1, isScanning: true, hasInstances: true)
+        == .instances
+    )
   }
 
   @Test("row 72: the form prefill uses plain HTTP")

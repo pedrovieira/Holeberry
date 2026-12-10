@@ -152,4 +152,32 @@ struct ConnectionCardCopyTests {
       ConnectionCardView.fixButtonTitle(for: changed, retryFailed: false) == "Trust New Certificate…"
     )
   }
+
+  @Test("row 56/64: an unpinned HTTPS certificate uses the issue copy")
+  func certificateUntrustedCopy() {
+    let state = ServerConnectionState.certificateRejected(lastSeen: nil)
+    let issue: CertificateIssue = .certificateUntrusted
+    #expect(CertificateIssue(config: config(url: "https://pi.hole"), state: state) == issue)
+
+    let untrusted = model(url: "https://pi.hole", state: state)
+    #expect(ConnectionCardView.fixButtonTitle(for: untrusted, retryFailed: false) == issue.cardActionTitle)
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: untrusted, retryFailed: false)
+        == "Home, \(issue.cardSubtitle), button: \(issue.cardActionTitle)"
+    )
+  }
+
+  @Test("row 56/64: an HTTP redirect uses the issue copy")
+  func insecureRedirectCopy() {
+    let state = ServerConnectionState.certificateRejected(lastSeen: nil)
+    let issue: CertificateIssue = .insecureRedirect
+    #expect(CertificateIssue(config: config(), state: state) == issue)
+
+    let redirect = model(state: state)
+    #expect(ConnectionCardView.fixButtonTitle(for: redirect, retryFailed: false) == issue.cardActionTitle)
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: redirect, retryFailed: false)
+        == "Home, \(issue.cardSubtitle), button: \(issue.cardActionTitle)"
+    )
+  }
 }
