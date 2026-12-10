@@ -67,8 +67,9 @@ final class PiholeV5Service: DNSControlClient {
     if rawStatus == "enabled" {
       return .enabled
     }
-    return .disabled(remainingSeconds: nil)
+    return .disabled(remainingSeconds: await disableTimerRemainingSeconds())
   }
+
   // MARK: - Summary
 
   func getQuerySummary() async throws -> QuerySummary {
@@ -488,5 +489,58 @@ final class PiholeV5Service: DNSControlClient {
       throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
+  }
+}
+
+// MARK: - Disable timer
+
+/// The optional remaining time behind a v5 disabled status.
+extension PiholeV5Service {
+  /// v5 re-enables a few seconds after the deadline; inside this window report 0 instead of indefinite.
+  nonisolated static let disableTimerExpiryGrace: TimeInterval = 15
+  /// The timer file only adds detail to `?status`, so its read must not stall the poll.
+  nonisolated static let disableTimerTimeout: TimeInterval = 3
+
+  /// Reads the static timer file that `api.php?disable=N` writes. Best effort:
+  /// `?status` stays the source of truth, and `nil` means an indefinite disable.
+  private func disableTimerRemainingSeconds() async -> TimeInterval? {
+    var request = URLRequest(url: baseURL.appendingPathComponent("custom_disable_timer"))
+    request.httpMethod = HTTPMethod.get.rawValue
+    request.timeoutInterval = Self.disableTimerTimeout
+    // The deadline changes on every disable; a cached copy or its Date header would give a wrong countdown.
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await session.data(for: request)
+    } catch {
+      // A missing or unreachable file is not an error: the countdown is optional.
+      logger.debug(
+        "Disable timer read failed: \(String(describing: error), privacy: .private)"
+      )
+      return nil
+    }
+
+    guard let httpResponse = response as? HTTPURLResponse, httpResponse.isSuccess else {
+      return nil
+    }
+    let body = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let deadline = Double(body), deadline.isFinite, deadline > 0 else {
+      return nil
+    }
+
+    let serverNow = httpResponse.serverDate ?? Date()
+    return Self.remainingSeconds(deadlineMilliseconds: deadline, serverNow: serverNow)
+  }
+
+  /// Seconds left until a timed disable expires; `nil` means the deadline is stale.
+  nonisolated static func remainingSeconds(
+    deadlineMilliseconds: Double, serverNow: Date
+  ) -> TimeInterval? {
+    let remaining = deadlineMilliseconds / 1000 - serverNow.timeIntervalSince1970
+    if remaining > 0 { return remaining }
+    if remaining > -disableTimerExpiryGrace { return 0 }
+    return nil
   }
 }

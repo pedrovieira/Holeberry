@@ -66,7 +66,7 @@ struct PiholeIntegrationTests {
 
   @Test(
     "v5 wrong token is unauthorized",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5WrongTokenIsUnauthorized(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
@@ -112,7 +112,7 @@ struct PiholeIntegrationTests {
 
   @Test(
     "v5 credential probe rejects a wrong token",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5VerifyCredentialRejectsWrongToken(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
@@ -131,7 +131,7 @@ struct PiholeIntegrationTests {
 
   @Test(
     "valid v5 credential adds the server",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5ValidCredentialAddsServer(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
@@ -173,7 +173,7 @@ struct PiholeIntegrationTests {
 
   @Test(
     "v5 re-authentication verifies the token",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5ReauthenticationVerifiesCredential(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
