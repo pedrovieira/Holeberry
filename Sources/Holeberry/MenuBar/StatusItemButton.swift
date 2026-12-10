@@ -74,11 +74,7 @@ final class StatusItemButton: NSView {
     return NSRect(x: x, y: y, width: ceil(size.width), height: size.height)
   }
 
-  // MARK: - Click callback
-
-  /// Called when the user clicks the status item. The owning controller
-  /// sets this to handle menu presentation.
-  var onClick: (() -> Void)?
+  // MARK: - Preferred width
 
   /// The preferred pill width for the current text. The owning controller
   /// reads this to resize the status item smoothly.
@@ -107,14 +103,12 @@ final class StatusItemButton: NSView {
     needsDisplay = true
   }
 
-  // MARK: - Mouse
+  // MARK: - Hit testing
 
-  override func mouseDown(with event: NSEvent) {
-    onClick?()
-  }
-
-  override func rightMouseDown(with event: NSEvent) {
-    onClick?()
+  /// Clicks pass through to the underlying status bar button, which owns
+  /// the native highlight and menu presentation.
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    nil
   }
 
   // MARK: - Sizing
