@@ -77,7 +77,6 @@ final class MenuBarController: NSObject {
 
     configureStatusItem()
     observeTimer()
-    pollInitialStatus()
     setupReachability()
   }
 
@@ -246,27 +245,6 @@ final class MenuBarController: NSObject {
       configureStatusItem()
       button.title = ""
       button.setAccessibilityLabel("Pi-hole blocking active")
-    }
-  }
-
-  // MARK: - Initial Status
-
-  private func pollInitialStatus() {
-    guard let server = serverOperator.servers.first else { return }
-    Task {
-      let statuses = await serverOperator.getBlockingStatus(scope: .all)
-      if case .success(let status) = statuses[server.id] {
-        switch status {
-        case .enabled:
-          timerManager.cancel()
-        case .disabled(let remaining):
-          if let remaining, remaining > 0 {
-            timerManager.start(duration: remaining)
-          } else {
-            timerManager.start(duration: nil)
-          }
-        }
-      }
     }
   }
 
