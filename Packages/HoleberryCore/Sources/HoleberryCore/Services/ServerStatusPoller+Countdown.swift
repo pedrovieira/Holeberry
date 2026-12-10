@@ -49,8 +49,8 @@ extension ServerStatusPoller {
       timerManager.start(duration: remaining)
       return
     }
-    // An indefinite timer outlived its disable: the server re-enabled or dropped out.
-    if timerManager.isRunning {
+    // An indefinite timer outlived every disable: the servers re-enabled or dropped out.
+    if timerManager.isRunning, !hasDisabledServers() {
       timerManager.cancel()
     }
   }

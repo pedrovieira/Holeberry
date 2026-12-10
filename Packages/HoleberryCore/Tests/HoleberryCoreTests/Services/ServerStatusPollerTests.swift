@@ -1651,6 +1651,32 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration == 120)
   }
 
+  @Test("an indefinite timer stays while a server has a short time-boxed disable")
+  func pollKeepsIndefiniteTimerForShortTimedDisable() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+
+    // A short remaining time is inside the re-check window: the server is still
+    // disabled, so the indefinite timer must not be cancelled.
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
+    await scheduler.fireTick()
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == false)
+  }
+
   @Test("removing the last server cancels the indefinite timer")
   func removingLastServerCancelsIndefiniteTimer() async {
     let id = UUID()
