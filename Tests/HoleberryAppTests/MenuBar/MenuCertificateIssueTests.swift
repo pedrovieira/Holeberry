@@ -89,6 +89,7 @@ struct MenuCertificateIssueTests {
     let menu = fixture.buildMenu()
     let lines = MenuRenderer.render(menu).components(separatedBy: "\n")
     let instanceIndex = try #require(lines.firstIndex(of: "◉ Home  disabled"))
+    try #require(lines.indices.contains(instanceIndex + 1))
 
     #expect(instanceRows(in: menu) == ["INSTANCES  disabled", "◉ Home  disabled"])
     #expect(lines[instanceIndex + 1] == "---")

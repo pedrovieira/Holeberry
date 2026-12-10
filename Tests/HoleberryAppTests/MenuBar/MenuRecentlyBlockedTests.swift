@@ -24,8 +24,8 @@ struct MenuRecentlyBlockedTests {
     let fixture = MenuFixture()
     let submenu = try recentlyBlockedSubmenu(in: fixture.buildMenu())
 
-    withExtendedLifetime(fixture) {
-      submenu.menuNeedsUpdate(submenu)
+    try withExtendedLifetime(fixture) {
+      try updateRecentlyBlockedMenu(submenu)
       #expect(MenuRenderer.render(submenu) == "No recently blocked domains  disabled")
     }
   }
@@ -52,8 +52,8 @@ struct MenuRecentlyBlockedTests {
     let submenu = try recentlyBlockedSubmenu(in: fixture.buildMenu())
 
     try withExtendedLifetime(fixture) {
-      submenu.menuNeedsUpdate(submenu)
-      #expect(submenu.items.count == 2)
+      try updateRecentlyBlockedMenu(submenu)
+      try #require(submenu.items.count == 2)
       #expect(MenuRenderer.renderRow(submenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  ▸")
       #expect(MenuRenderer.renderRow(submenu.items[1]) == "tracker.example.net ⏎ 2 hr. ago · 5 hits  ▸")
       try expectPerDomainSubmenu(of: submenu.items[0], domain: "ads.example.com")
@@ -74,7 +74,8 @@ struct MenuRecentlyBlockedTests {
     ]
     let submenu = try recentlyBlockedSubmenu(in: fixture.buildMenu())
 
-    submenu.menuNeedsUpdate(submenu)
+    try updateRecentlyBlockedMenu(submenu)
+    try #require(submenu.items.count == 2)
     #expect(MenuRenderer.renderRow(submenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  img  ▸")
     #expect(MenuRenderer.renderRow(submenu.items[1]) == "tracker.example.net ⏎ 2 hr. ago · 1 hit  ▸")
   }
@@ -90,7 +91,8 @@ struct MenuRecentlyBlockedTests {
     hiddenClients.userIP = "192.168.1.10"
     hiddenClients.recentBlocked = [entry]
     let hiddenSubmenu = try recentlyBlockedSubmenu(in: hiddenClients.buildMenu())
-    hiddenSubmenu.menuNeedsUpdate(hiddenSubmenu)
+    try updateRecentlyBlockedMenu(hiddenSubmenu)
+    try #require(hiddenSubmenu.items.count == 1)
     #expect(MenuRenderer.renderRow(hiddenSubmenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  ▸")
 
     var missingUserIP = MenuFixture()
@@ -98,7 +100,8 @@ struct MenuRecentlyBlockedTests {
     missingUserIP.userIP = nil
     missingUserIP.recentBlocked = [entry]
     let missingIPSubmenu = try recentlyBlockedSubmenu(in: missingUserIP.buildMenu())
-    missingIPSubmenu.menuNeedsUpdate(missingIPSubmenu)
+    try updateRecentlyBlockedMenu(missingIPSubmenu)
+    try #require(missingIPSubmenu.items.count == 1)
     #expect(MenuRenderer.renderRow(missingIPSubmenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  ▸")
   }
 
@@ -116,7 +119,8 @@ struct MenuRecentlyBlockedTests {
     fixture.recentBlockedProvider = { entries }
     let submenu = try recentlyBlockedSubmenu(in: fixture.buildMenu())
 
-    submenu.menuNeedsUpdate(submenu)
+    try updateRecentlyBlockedMenu(submenu)
+    try #require(submenu.items.count == 1)
     #expect(MenuRenderer.renderRow(submenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  ▸")
 
     entries = [
@@ -127,8 +131,8 @@ struct MenuRecentlyBlockedTests {
         fromClientIp: "192.168.1.10"
       )
     ]
-    submenu.menuNeedsUpdate(submenu)
-    #expect(submenu.items.count == 1)
+    try updateRecentlyBlockedMenu(submenu)
+    try #require(submenu.items.count == 1)
     #expect(MenuRenderer.renderRow(submenu.items[0]) == "tracker.example.net ⏎ 2 hr. ago · 3 hits  ▸")
   }
 
@@ -149,6 +153,12 @@ struct MenuRecentlyBlockedTests {
   private func recentlyBlockedSubmenu(in menu: NSMenu) throws -> RecentlyBlockedMenu {
     let item = try #require(menu.item(withTitle: "Recently Blocked..."))
     return try #require(item.submenu as? RecentlyBlockedMenu)
+  }
+
+  /// Requires the self-delegate wiring, then fills the submenu through the delegate.
+  private func updateRecentlyBlockedMenu(_ menu: RecentlyBlockedMenu) throws {
+    try #require(menu.delegate === menu)
+    menu.delegate?.menuNeedsUpdate?(menu)
   }
 
   private func expectPerDomainSubmenu(of item: NSMenuItem, domain: String) throws {

@@ -15,6 +15,7 @@ struct MenuGravityTests {
     #expect(!lines.contains { $0.contains("Gravity") })
     let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
     let settingsIndex = try #require(lines.firstIndex(of: "Settings…  ⌘,  action=openAppSettings:"))
+    try #require(recentlyIndex < settingsIndex)
     #expect(Array(lines[(recentlyIndex + 1)..<settingsIndex]) == ["---", "---"])
   }
 
@@ -28,6 +29,7 @@ struct MenuGravityTests {
 
     let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
     let settingsIndex = try #require(lines.firstIndex(of: "Settings…  ⌘,  action=openAppSettings:"))
+    try #require(recentlyIndex < settingsIndex)
     #expect(
       Array(lines[(recentlyIndex + 1)..<settingsIndex]) == [
         "---", "Gravity last updated 2 hr. ago  disabled", "---", "---"
@@ -100,7 +102,9 @@ struct MenuGravityTests {
     fixture.gravityState = .updating
     let menu = fixture.buildMenu()
     let item = try #require(menu.items.first { $0.view != nil })
+    let view = try #require(item.view)
 
+    try #require(containsSpinningProgressIndicator(in: view))
     #expect(MenuRenderer.renderRow(item) == "[view: Updating Gravity…]  disabled")
   }
 
@@ -219,5 +223,10 @@ struct MenuGravityTests {
 
   private func updateGravityItem(in menu: NSMenu) throws -> NSMenuItem {
     try #require(menu.items.first { ($0.attributedTitle?.string ?? $0.title).hasPrefix("Update Gravity") })
+  }
+
+  private func containsSpinningProgressIndicator(in view: NSView) -> Bool {
+    if let spinner = view as? NSProgressIndicator, spinner.style == .spinning { return true }
+    return view.subviews.contains { containsSpinningProgressIndicator(in: $0) }
   }
 }

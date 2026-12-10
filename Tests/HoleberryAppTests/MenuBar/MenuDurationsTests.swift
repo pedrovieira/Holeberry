@@ -125,6 +125,7 @@ struct MenuDurationsTests {
     let domain = try #require(menu.item(withTitle: "Unblock example.com")?.submenu)
     let scoper = try #require(blocking.delegate as? DurationShortcutScoper)
 
+    try #require(domain.delegate === scoper)
     withExtendedLifetime(fixture) {
       scoper.menuWillOpen(blocking)
       #expect(

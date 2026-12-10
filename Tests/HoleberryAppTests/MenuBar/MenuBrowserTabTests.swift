@@ -39,6 +39,7 @@ struct MenuBrowserTabTests {
     let lines = rendered.components(separatedBy: "\n")
     let customIndex = try #require(lines.firstIndex(of: "  Custom...  action=disableCustomDuration:"))
     let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
+    try #require(customIndex < recentlyIndex)
     #expect(Array(lines[(customIndex + 1)..<recentlyIndex]) == ["---"])
   }
 
@@ -55,7 +56,7 @@ struct MenuBrowserTabTests {
     let lines = MenuRenderer.render(menu).components(separatedBy: "\n")
     let rowIndex = try #require(lines.firstIndex(of: "No browser detected  disabled"))
     let blockingIndex = try #require(lines.firstIndex(of: "Disable Blocking  ▸"))
-    #expect(rowIndex > blockingIndex)
+    try #require(rowIndex > blockingIndex)
     #expect(lines[rowIndex - 1] == "---")
   }
 

@@ -11,6 +11,7 @@ struct MenuSkeletonTests {
     case offline
     case twoServers
     case browserTab
+    case permissionDenied
     case timerDisabled
   }
 
@@ -80,6 +81,23 @@ struct MenuSkeletonTests {
     #expect(domainSubmenu.autoenablesItems == false)
   }
 
+  @Test(
+    "Every action item targets the shared menu action target",
+    arguments: [
+      SettingsTailScenario.baseline,
+      .browserTab,
+      .permissionDenied,
+      .noServers
+    ]
+  )
+  func actionItemsTargetTheSharedActionTarget(scenario: SettingsTailScenario) throws {
+    let menu = makeFixture(for: scenario).buildMenu()
+    let settingsItem = try #require(menu.item(withTitle: "Settings…"))
+    let expectedTarget = try #require(settingsItem.target)
+
+    try requireActionTargets(in: menu, expected: expectedTarget)
+  }
+
   private func makeFixture(for scenario: SettingsTailScenario) -> MenuFixture {
     switch scenario {
     case .baseline:
@@ -114,10 +132,32 @@ struct MenuSkeletonTests {
       var fixture = MenuFixture()
       fixture.browserTabStatus = .url(.safari, "example.com")
       return fixture
+    case .permissionDenied:
+      var fixture = MenuFixture()
+      fixture.browserTabStatus = .permissionDenied(.chrome, .automation)
+      return fixture
     case .timerDisabled:
       var fixture = MenuFixture()
       fixture.isTimerDisabled = true
       return fixture
+    }
+  }
+
+  /// `terminate:` has a nil target (first responder) — MenuBuilder.swift:682-686.
+  /// AppKit supplies `submenuAction:`; every other action targets the shared `MenuActionTarget`.
+  private func requireActionTargets(in menu: NSMenu, expected: AnyObject) throws {
+    for item in menu.items {
+      if let action = item.action {
+        let selector = NSStringFromSelector(action)
+        if selector == "terminate:" {
+          try #require(item.target == nil)
+        } else if selector != "submenuAction:" {
+          try #require(item.target === expected)
+        }
+      }
+      if let submenu = item.submenu {
+        try requireActionTargets(in: submenu, expected: expected)
+      }
     }
   }
 }

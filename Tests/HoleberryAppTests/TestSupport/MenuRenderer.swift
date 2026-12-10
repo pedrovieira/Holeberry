@@ -115,6 +115,7 @@ enum MenuRenderer {
   }
 
   private static func representation(of value: Any) -> String {
+    if let string = value as? String { return "\"\(string)\"" }
     if let duration = value as? TimeInterval { return String(duration) }
     if let action = value as? DomainMenuAction {
       let duration = action.duration.map { String($0) } ?? "nil"
