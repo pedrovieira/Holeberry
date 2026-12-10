@@ -1,0 +1,155 @@
+import Foundation
+import HoleberryCore
+import Testing
+
+@MainActor
+@Suite("Connection card copy")
+struct ConnectionCardCopyTests {
+  private let now = Date(timeIntervalSince1970: 2_000_000)
+  private let english = Locale(identifier: "en_US")
+
+  private func config(
+    label: String? = "Home",
+    url: String = "http://pi.hole",
+    trust: ServerTrust? = nil
+  ) -> ServerConfig {
+    ServerConfig(label: label, url: url, version: .v6, trust: trust)
+  }
+
+  private func model(
+    label: String? = "Home",
+    url: String = "http://pi.hole",
+    trust: ServerTrust? = nil,
+    state: ServerConnectionState?
+  ) -> ConnectionCardModel {
+    ConnectionCardModel(config: config(label: label, url: url, trust: trust), state: state)
+  }
+
+  @Test("row 61: the unreachable subtitle without a last-seen date")
+  func unreachableSubtitleWithoutLastSeen() {
+    #expect(
+      ConnectionCardView.unreachableSubtitle(lastSeen: nil, now: now, locale: english)
+        == "Unreachable"
+    )
+  }
+
+  @Test("row 61: the unreachable subtitle shows whole minutes")
+  func unreachableSubtitleRelativeTime() {
+    let threeMinutesAgo = now.addingTimeInterval(-3 * 60)
+    #expect(
+      ConnectionCardView.unreachableSubtitle(
+        lastSeen: threeMinutesAgo,
+        now: now,
+        locale: english
+      ) == "Unreachable · 3 min. ago"
+    )
+  }
+
+  @Test("row 61: under a minute floors at one minute")
+  func unreachableSubtitleFloorsMinutes() {
+    let tenSecondsAgo = now.addingTimeInterval(-10)
+    #expect(
+      ConnectionCardView.unreachableSubtitle(
+        lastSeen: tenSecondsAgo,
+        now: now,
+        locale: english
+      ) == "Unreachable · 1 min. ago"
+    )
+  }
+
+  @Test("row 61: a future date reads as future-relative")
+  func unreachableSubtitleFuture() {
+    let twoMinutesAhead = now.addingTimeInterval(2 * 60)
+    #expect(
+      ConnectionCardView.unreachableSubtitle(
+        lastSeen: twoMinutesAhead,
+        now: now,
+        locale: english
+      ) == "Unreachable · in 2 min."
+    )
+  }
+
+  @Test("row 63: the card accessibility label per state")
+  func accessibilityLabel() {
+    #expect(
+      ConnectionCardView.accessibilityLabel(
+        for: model(state: .authError(reason: .passwordMayHaveChanged)),
+        retryFailed: false
+      ) == "Home, Password may have changed, button: Re-authenticate"
+    )
+    #expect(
+      ConnectionCardView.accessibilityLabel(
+        for: model(state: .unreachable(lastSeen: nil)),
+        retryFailed: false
+      ) == "Home, unreachable, button: Retry"
+    )
+    #expect(
+      ConnectionCardView.accessibilityLabel(
+        for: model(state: .unreachable(lastSeen: nil)),
+        retryFailed: true
+      ) == "Home, unreachable, button: Edit connection"
+    )
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: model(state: .healthy), retryFailed: false)
+        == "Home"
+    )
+  }
+
+  @Test("row 64: the certificate card label uses the issue copy")
+  func accessibilityLabelCertificate() {
+    let changed = model(
+      url: "https://pi.hole",
+      trust: .pinned(sha256: "AB"),
+      state: .certificateRejected(lastSeen: nil)
+    )
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: changed, retryFailed: false)
+        == "Home, Certificate changed, button: Trust New Certificate…"
+    )
+  }
+
+  @Test("row 65: the fix button label is title plus name")
+  func fixButtonAccessibilityLabel() {
+    #expect(
+      ConnectionCardView.fixButtonAccessibilityLabel(title: "Retry", name: "Home") == "Retry Home"
+    )
+  }
+
+  @Test("row 55-57: the fix button title follows the action")
+  func fixButtonTitle() {
+    #expect(
+      ConnectionCardView.fixButtonTitle(
+        for: model(state: .authError(reason: .totpRequired)),
+        retryFailed: false
+      ) == "Re-authenticate"
+    )
+    #expect(
+      ConnectionCardView.fixButtonTitle(
+        for: model(state: .unreachable(lastSeen: nil)),
+        retryFailed: false
+      ) == "Retry"
+    )
+    #expect(
+      ConnectionCardView.fixButtonTitle(
+        for: model(state: .unreachable(lastSeen: nil)),
+        retryFailed: true
+      ) == "Fix"
+    )
+    #expect(
+      ConnectionCardView.fixButtonTitle(for: model(state: .healthy), retryFailed: false)
+        == "Re-authenticate"
+    )
+  }
+
+  @Test("row 56: the certificate fix button uses the issue action")
+  func fixButtonTitleCertificate() {
+    let changed = model(
+      url: "https://pi.hole",
+      trust: .pinned(sha256: "AB"),
+      state: .certificateRejected(lastSeen: nil)
+    )
+    #expect(
+      ConnectionCardView.fixButtonTitle(for: changed, retryFailed: false) == "Trust New Certificate…"
+    )
+  }
+}

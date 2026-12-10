@@ -5,7 +5,7 @@ struct ConnectionListView: View {
   let serverLifecycle: any ServerLifecycleManaging
   @ObservedObject var discoveryService: PiholeDiscoveryService
   @ObservedObject var statusPoller: ServerStatusPoller
-  @State private var sheetMode: SheetMode?
+  @State private var sheetMode: ConnectionFormMode?
   @State private var showDeleteConfirmation = false
   @State private var showDeleteError = false
   @State private var serverToDelete: ServerConfig?
@@ -20,16 +20,19 @@ struct ConnectionListView: View {
   }
 
   private var filteredInstances: [PiholeDiscoveryService.DiscoveredInstance] {
-    discoveryService.discoveredInstances.filter { instance in
-      !statusPoller.servers.contains { server in
-        guard let components = URLComponents(string: server.url),
-          let host = components.host
-        else {
-          return server.url.contains(instance.addr)
-        }
-        return host == instance.addr
-      }
-    }
+    ConnectionListRules.unconfiguredInstances(
+      discoveryService.discoveredInstances,
+      address: { $0.addr },
+      servers: statusPoller.servers
+    )
+  }
+
+  private var availableSection: ConnectionListRules.AvailableSection {
+    ConnectionListRules.availableSection(
+      serverCount: statusPoller.servers.count,
+      isScanning: discoveryService.isScanning,
+      hasInstances: !filteredInstances.isEmpty
+    )
   }
 
   @ViewBuilder
@@ -194,7 +197,7 @@ struct ConnectionListView: View {
         connectionRow(for: server)
       }
 
-      if statusPoller.servers.count < 2 {
+      if ConnectionListRules.canAddConnection(serverCount: statusPoller.servers.count) {
         Button {
           sheetMode = .add(prefillURL: nil)
         } label: {
@@ -208,7 +211,7 @@ struct ConnectionListView: View {
         .padding(.vertical, 4)
       }
 
-      if statusPoller.servers.count >= 2 {
+      if ConnectionListRules.showsMaxConnectionsMessage(serverCount: statusPoller.servers.count) {
         HStack(spacing: 6) {
           Image(systemName: "plus")
           Text("Maximum connections reached")
@@ -234,25 +237,26 @@ struct ConnectionListView: View {
 
     // --- Section 2: Instances Found ---
     Section {
-      if statusPoller.servers.count >= 2 {
+      switch availableSection {
+      case .slotsFilled:
         Text("All connection slots filled")
           .font(.system(size: 11))
           .foregroundColor(.secondary)
           .frame(height: 30)
-      } else if discoveryService.isScanning && filteredInstances.isEmpty {
+      case .scanning:
         Text("Scanning your network...")
           .font(.system(size: 11))
           .foregroundColor(.secondary)
           .frame(height: 30)
-      } else if !discoveryService.isScanning && filteredInstances.isEmpty {
+      case .noneFound:
         Text("No Pi-hole instances found")
           .font(.system(size: 11))
           .foregroundColor(.secondary)
           .frame(height: 30)
-      } else {
+      case .instances:
         ForEach(filteredInstances) { instance in
           DiscoveredRow(instance: instance) {
-            sheetMode = .add(prefillURL: "http://\(instance.addr)")
+            sheetMode = .add(prefillURL: ConnectionListRules.prefillURL(for: instance.addr))
           }
         }
       }
@@ -322,12 +326,12 @@ struct ConnectionListView: View {
     // --- Lifecycle ---
     .task {
       statusPoller.pollNow()
-      if statusPoller.servers.count < 2 {
+      if ConnectionListRules.shouldScan(serverCount: statusPoller.servers.count) {
         await discoveryService.scan()
       }
     }
     .onChange(of: statusPoller.servers.count) {
-      guard statusPoller.servers.count < 2 else { return }
+      guard ConnectionListRules.shouldScan(serverCount: statusPoller.servers.count) else { return }
       Task { await discoveryService.scan() }
     }
     .onChange(of: sheetMode) { _, newMode in
