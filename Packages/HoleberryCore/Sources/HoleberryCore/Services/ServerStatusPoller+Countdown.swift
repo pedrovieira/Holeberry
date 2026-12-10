@@ -15,8 +15,10 @@ extension ServerStatusPoller {
   /// server-reported disable starts the countdown from its remaining time, or
   /// the indefinite timer when none is reported, and an indefinite timer with
   /// nothing left disabled is cancelled. Covers disables initiated outside the
-  /// app, relaunches mid-unblock, and server timer resets. A time-boxed disable
-  /// wins over an indefinite one so the menu shows the countdown.
+  /// app, relaunches mid-unblock, and server timer resets. An indefinite disable
+  /// wins over a time-boxed one: blocking stays off after the shorter timer
+  /// ends, so the pill must not promise a return. A running countdown is left to
+  /// finish.
   func syncCountdownWithServerRemaining() {
     // A running time-boxed countdown ends itself and drives the expiry re-check.
     if timerManager.isRunning, timerManager.totalDuration != nil {
@@ -34,17 +36,17 @@ extension ServerStatusPoller {
         hasIndefiniteDisable = true
       }
     }
+    if hasIndefiniteDisable {
+      if !timerManager.isRunning {
+        timerManager.start(duration: nil)
+      }
+      return
+    }
     // Ignore the last few seconds: the server's timer lags the local one, and the
     // expiry re-check already covers that window. Re-arming here would flash a
     // short pill that expires and re-checks again.
     if remaining > 5 {
       timerManager.start(duration: remaining)
-      return
-    }
-    if hasIndefiniteDisable {
-      if !timerManager.isRunning {
-        timerManager.start(duration: nil)
-      }
       return
     }
     // An indefinite timer outlived its disable: the server re-enabled or dropped out.

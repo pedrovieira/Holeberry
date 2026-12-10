@@ -1485,8 +1485,8 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration == nil)
   }
 
-  @Test("poll prefers the time-boxed countdown over an indefinite disable")
-  func pollPrefersTimedCountdownOverIndefinite() async {
+  @Test("poll prefers an indefinite disable over a time-boxed countdown")
+  func pollPrefersIndefiniteOverTimedCountdown() async {
     let idA = UUID()
     let idB = UUID()
     serverOperator.servers = [
@@ -1504,7 +1504,90 @@ struct ServerStatusPollerTests {
     await scheduler.fireTick()
 
     #expect(timer.isRunning == true)
-    #expect(timer.totalDuration == 120)
+    #expect(timer.totalDuration == nil)
+  }
+
+  @Test("an indefinite timer survives another server going time-boxed")
+  func pollKeepsIndefiniteTimerWhenAnotherServerGoesTimed() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.disabled(remainingSeconds: nil)),
+      idB: .success(.enabled)
+    ]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(timer.totalDuration == nil)
+
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.disabled(remainingSeconds: nil)),
+      idB: .success(.disabled(remainingSeconds: 120))
+    ]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+  }
+
+  @Test("a running countdown is not replaced by an indefinite report")
+  func pollLeavesRunningCountdownForIndefiniteReport() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+
+    await poller.applyBlockingChange(enabled: false, duration: 300)
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 300)
+
+    // v5 servers report every disable as `.disabled(nil)`; the menu-started
+    // countdown must survive that report.
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 300)
+
+    // A later time-boxed report must not restart it either.
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 600))]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 300)
+  }
+
+  @Test("countdown expiry hands over to the indefinite timer")
+  func countdownExpiryHandsOverToIndefiniteTimer() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    serverOperator.setBlockingStub = [idA: true, idB: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer) { _ in }
+
+    await poller.applyBlockingChange(enabled: false, duration: 0)
+    #expect(timer.totalDuration != nil)
+
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.disabled(remainingSeconds: nil)),
+      idB: .success(.enabled)
+    ]
+    timer.countdownTick()
+
+    await waitUntil { timer.isRunning }
+    #expect(timer.totalDuration == nil)
   }
 
   @Test("poll-observed re-enable cancels the indefinite timer")
