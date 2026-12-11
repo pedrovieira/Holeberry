@@ -491,8 +491,24 @@ struct ConnectionSubmitterTests {
     #expect(mock.verifyCredentialLastArgs?.credential == "typed")
   }
 
-  @Test("re-auth sends a nil icon when the field is untouched")
-  func reauthSendsNilIcon() async {
+  @Test("re-auth keeps the stored icon")
+  func reauthKeepsStoredIcon() async {
+    let mock = MockServerLifecycleManaging()
+    let mode = SheetMode.reauthenticate(server)
+
+    let outcome = await submit(
+      makeSubmitter(mock),
+      mode: mode,
+      credential: "typed",
+      icon: mode.existingIcon ?? ""
+    )
+
+    #expect(isSuccess(outcome))
+    #expect(mock.updateServerLastArgs?.icon == "star.fill")
+  }
+
+  @Test("re-auth sends a nil icon when the field is cleared")
+  func reauthClearedIconSendsNil() async {
     let mock = MockServerLifecycleManaging()
 
     let outcome = await submit(

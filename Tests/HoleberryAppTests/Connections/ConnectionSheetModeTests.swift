@@ -36,7 +36,7 @@ struct SheetModeTests {
 
     let reauthenticate = SheetMode.reauthenticate(config())
     #expect(reauthenticate.existingLabel == "Home")
-    #expect(reauthenticate.existingIcon == nil)
+    #expect(reauthenticate.existingIcon == "star.fill")
   }
 
   @Test("edit mode exposes its saved server")

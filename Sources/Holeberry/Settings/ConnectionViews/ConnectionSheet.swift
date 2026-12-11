@@ -43,8 +43,11 @@ enum SheetMode: Identifiable, Equatable {
   }
 
   var existingIcon: String? {
-    if case .edit(let config, _) = self { return config.icon }
-    return nil
+    switch self {
+    case .edit(let config, _): return config.icon
+    case .reauthenticate(let config): return config.icon
+    case .add: return nil
+    }
   }
 
   /// Whether the form treats the server as having a stored credential.
