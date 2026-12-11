@@ -3,7 +3,7 @@ import UserNotifications
 /// The slice of `UNUserNotificationCenter` the app uses.
 ///
 /// `UNUserNotificationCenter.current()` usually traps outside an app bundle, so
-/// tests inject this seam instead of touching the system center.
+/// tests inject a mock center instead of touching the system center.
 @MainActor
 protocol UserNotificationCenterProtocol: AnyObject {
   var delegate: (any UNUserNotificationCenterDelegate)? { get set }
