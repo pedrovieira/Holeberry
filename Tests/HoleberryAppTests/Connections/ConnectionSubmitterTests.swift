@@ -59,6 +59,21 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
+  @Test("an add sends a typed credential to the server")
+  func addSendsTypedCredential() async {
+    let mock = MockServerLifecycleManaging()
+    mock.checkCertificateStub = .success(ServerTrust.system)
+
+    let outcome = await submit(
+      makeSubmitter(mock),
+      url: "https://pi.hole",
+      credential: "s3cret-token"
+    )
+
+    #expect(isSuccess(outcome))
+    #expect(mock.addServerLastArgs?.credential == "s3cret-token")
+  }
+
   @Test("row 21: add maps TOTP, other errors and cancellation")
   func addFailureMapping() async {
     let totpMock = MockServerLifecycleManaging()
@@ -84,9 +99,8 @@ struct ConnectionSubmitterTests {
     }
     let recorder = SleepRecorder()
     let sleep: @Sendable (TimeInterval) async throws -> Void = { seconds in
-      if seconds == 10 {
-        await recorder.record(seconds)
-      } else {
+      let callIndex = await recorder.record(seconds)
+      if callIndex == 0 {
         await blockUntilCancelled()
       }
     }
@@ -94,7 +108,7 @@ struct ConnectionSubmitterTests {
     let outcome = await submit(makeSubmitter(mock, sleep: sleep))
 
     #expect(isTimedOut(outcome))
-    #expect(await recorder.values == [10])
+    #expect(await recorder.values == [8, 10])
   }
 
   @Test("row 23: the probe trust decision is sent on add")
@@ -102,9 +116,11 @@ struct ConnectionSubmitterTests {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.system)
 
-    let outcome = await submit(makeSubmitter(mock))
+    let outcome = await submit(makeSubmitter(mock), url: "https://pi.hole")
 
     #expect(isSuccess(outcome))
+    #expect(mock.checkCertificateLastURL == "https://pi.hole")
+    #expect(mock.addServerLastArgs?.url == "https://pi.hole")
     #expect(mock.addServerLastArgs?.trust == .system)
   }
 
@@ -114,21 +130,28 @@ struct ConnectionSubmitterTests {
     mock.checkCertificateStub = .success(ServerTrust.pinned(sha256: "AB"))
     let submitter = makeSubmitter(mock)
 
-    let prompt = await submit(submitter)
+    let prompt = await submit(
+      submitter,
+      url: "https://pi.hole",
+      credential: "s3cret-token"
+    )
 
     #expect(trustFingerprint(prompt) == "AB")
+    #expect(mock.checkCertificateLastURL == "https://pi.hole")
     #expect(mock.addServerCallCount == 0)
 
     let outcome = await submitter.finishAdd(
       label: "silent-reef",
-      url: "http://pi.hole",
-      credential: "",
+      url: "https://pi.hole",
+      credential: "s3cret-token",
       icon: "",
       fingerprint: "AB"
     )
 
     #expect(isSuccess(outcome))
     #expect(mock.addServerCallCount == 1)
+    #expect(mock.addServerLastArgs?.url == "https://pi.hole")
+    #expect(mock.addServerLastArgs?.credential == "s3cret-token")
     #expect(mock.addServerLastArgs?.trust == .pinned(sha256: "AB"))
   }
 
@@ -143,7 +166,9 @@ struct ConnectionSubmitterTests {
     let recorder = SleepRecorder()
 
     let outcome = await submit(
-      makeSubmitter(mock) { seconds in await recorder.record(seconds) }
+      makeSubmitter(mock) { seconds in
+        _ = await recorder.record(seconds)
+      }
     )
 
     #expect(isProbeTimedOut(outcome))
@@ -188,6 +213,7 @@ struct ConnectionSubmitterTests {
     #expect(isSuccess(outcome))
     #expect(mock.checkCertificateCallCount == 0)
     #expect(mock.updateServerCallCount == 1)
+    #expect(mock.updateServerLastArgs?.id == server.id)
     #expect(mock.updateServerLastArgs?.credential == nil)
     #expect(mock.updateServerLastArgs?.version == nil)
     #expect(mock.updateServerLastArgs?.trust == nil)
@@ -224,6 +250,7 @@ struct ConnectionSubmitterTests {
     #expect(isSuccess(outcome))
     #expect(mock.checkCertificateCallCount == 0)
     #expect(mock.updateServerCallCount == 1)
+    #expect(mock.updateServerLastArgs?.id == httpsServer.id)
     #expect(mock.updateServerLastArgs?.trust == nil)
   }
 
@@ -235,12 +262,14 @@ struct ConnectionSubmitterTests {
     let outcome = await submit(
       makeSubmitter(mock),
       mode: .edit(server),
-      url: "http://10.0.0.5"
+      url: "https://10.0.0.5"
     )
 
     #expect(isSuccess(outcome))
     #expect(mock.checkCertificateCallCount == 1)
-    #expect(mock.checkCertificateLastURL == "http://10.0.0.5")
+    #expect(mock.checkCertificateLastURL == "https://10.0.0.5")
+    #expect(mock.updateServerLastArgs?.id == server.id)
+    #expect(mock.updateServerLastArgs?.url == "https://10.0.0.5")
     #expect(mock.updateServerLastArgs?.trust == .system)
     #expect(mock.updateServerLastArgs?.version == nil)
     #expect(mock.verifyCredentialCallCount == 0)
@@ -271,6 +300,8 @@ struct ConnectionSubmitterTests {
     )
 
     #expect(isSuccess(outcome))
+    #expect(mock.updateServerLastArgs?.id == server.id)
+    #expect(mock.updateServerLastArgs?.url == "https://10.0.0.5")
     #expect(mock.updateServerLastArgs?.trust == .pinned(sha256: "AB"))
   }
 
@@ -285,7 +316,9 @@ struct ConnectionSubmitterTests {
     let recorder = SleepRecorder()
 
     let outcome = await submit(
-      makeSubmitter(mock) { seconds in await recorder.record(seconds) },
+      makeSubmitter(mock) { seconds in
+        _ = await recorder.record(seconds)
+      },
       mode: .edit(server),
       url: "https://10.0.0.5"
     )
@@ -341,6 +374,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.verifyCredentialCallCount == 1)
     #expect(mock.verifyCredentialLastArgs?.id == server.id)
     #expect(mock.verifyCredentialLastArgs?.credential == "typed")
+    #expect(mock.updateServerLastArgs?.id == server.id)
     #expect(mock.updateServerLastArgs?.credential == "typed")
   }
 
@@ -358,6 +392,7 @@ struct ConnectionSubmitterTests {
     #expect(isSuccess(outcome))
     #expect(mock.verifyCredentialLastArgs?.id == server.id)
     #expect(mock.verifyCredentialLastArgs?.credential == "typed")
+    #expect(mock.updateServerLastArgs?.id == server.id)
     #expect(mock.updateServerLastArgs?.credential?.isEmpty == true)
   }
 
@@ -409,7 +444,9 @@ struct ConnectionSubmitterTests {
     let recorder = SleepRecorder()
 
     let outcome = await submit(
-      makeSubmitter(mock) { seconds in await recorder.record(seconds) },
+      makeSubmitter(mock) { seconds in
+        _ = await recorder.record(seconds)
+      },
       mode: .reauthenticate(server),
       credential: "typed"
     )
@@ -475,26 +512,20 @@ struct ConnectionSubmitterTests {
   func finishEditCancelledTask() async {
     let mock = MockServerLifecycleManaging()
     let submitter = makeSubmitter(mock)
-    let gate = CallGate()
 
     let task = Task {
-      await gate.wait()
-      return isCancelled(
-        await submitter.finishEdit(
-          server: server,
-          label: "Home",
-          url: "https://10.0.0.5",
-          credential: "",
-          icon: "star.fill",
-          fingerprint: "AB"
-        )
+      withUnsafeCurrentTask { $0?.cancel() }
+      return await submitter.finishEdit(
+        server: server,
+        label: "Home",
+        url: "https://10.0.0.5",
+        credential: "",
+        icon: "star.fill",
+        fingerprint: "AB"
       )
     }
-    await waitUntil { gate.waitingCount == 1 }
-    task.cancel()
-    gate.releaseAll()
 
-    #expect(await task.value)
+    #expect(isCancelled(await task.value))
     #expect(mock.updateServerCallCount == 0)
   }
 
@@ -502,26 +533,66 @@ struct ConnectionSubmitterTests {
   func finishAddCancelledTask() async {
     let mock = MockServerLifecycleManaging()
     let submitter = makeSubmitter(mock)
-    let gate = CallGate()
 
     let task = Task {
-      await gate.wait()
-      return isCancelled(
-        await submitter.finishAdd(
-          label: "silent-reef",
-          url: "http://pi.hole",
-          credential: "",
-          icon: "",
-          fingerprint: "AB"
-        )
+      withUnsafeCurrentTask { $0?.cancel() }
+      return await submitter.finishAdd(
+        label: "silent-reef",
+        url: "https://pi.hole",
+        credential: "",
+        icon: "",
+        fingerprint: "AB"
       )
+    }
+
+    #expect(isCancelled(await task.value))
+    #expect(mock.addServerCallCount == 0)
+  }
+
+  // MARK: - Cancelled certificate probe
+
+  @Test("cancelling an add during the certificate probe adds nothing")
+  func addCancelledDuringProbe() async {
+    let mock = MockServerLifecycleManaging()
+    let gate = CallGate()
+    mock.checkCertificateHandler = { _ in
+      try await gate.waitCancellable()
+      return nil
+    }
+    let submitter = makeSubmitter(mock)
+
+    let task = Task {
+      await submit(submitter, url: "https://pi.hole")
     }
     await waitUntil { gate.waitingCount == 1 }
     task.cancel()
     gate.releaseAll()
 
-    #expect(await task.value)
+    #expect(isCancelled(await task.value))
+    #expect(mock.checkCertificateCallCount == 1)
     #expect(mock.addServerCallCount == 0)
+  }
+
+  @Test("cancelling a URL edit during the certificate probe updates nothing")
+  func editCancelledDuringProbe() async {
+    let mock = MockServerLifecycleManaging()
+    let gate = CallGate()
+    mock.checkCertificateHandler = { _ in
+      try await gate.waitCancellable()
+      return nil
+    }
+    let submitter = makeSubmitter(mock)
+
+    let task = Task {
+      await submit(submitter, mode: .edit(server), url: "https://10.0.0.5")
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    task.cancel()
+    gate.releaseAll()
+
+    #expect(isCancelled(await task.value))
+    #expect(mock.checkCertificateCallCount == 1)
+    #expect(mock.updateServerCallCount == 0)
   }
 }
 
@@ -534,8 +605,9 @@ private func blockUntilCancelled() async {
 private actor SleepRecorder {
   private(set) var values: [TimeInterval] = []
 
-  func record(_ seconds: TimeInterval) {
+  func record(_ seconds: TimeInterval) -> Int {
     values.append(seconds)
+    return values.count - 1
   }
 }
 

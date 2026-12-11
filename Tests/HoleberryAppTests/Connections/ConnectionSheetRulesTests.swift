@@ -73,7 +73,18 @@ struct ConnectionSheetRulesTests {
 
   @Test("row 9: re-auth needs no field change")
   func canSubmitReauthWithoutChanges() {
-    #expect(canSubmit(mode: .reauthenticate(config()), url: "http://pi.hole"))
+    let server = config()
+    let mode = SheetMode.reauthenticate(server)
+
+    #expect(
+      canSubmit(
+        mode: mode,
+        url: mode.prefillURL,
+        credential: "",
+        label: mode.existingLabel ?? "",
+        icon: mode.existingIcon ?? ""
+      )
+    )
   }
 
   @Test("row 10: edit with nothing changed cannot submit")
