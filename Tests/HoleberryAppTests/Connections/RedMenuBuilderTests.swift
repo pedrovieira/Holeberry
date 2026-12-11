@@ -68,7 +68,7 @@ struct RedMenuBuilderTests {
 
   // MARK: - Menu shape
 
-  @Test("row 74: nil and healthy states show Edit, a separator, then Delete")
+  @Test("nil and healthy states show Edit, a separator, then Delete")
   func plainMenu() {
     let target = NSObject()
     let expected = ["Edit", "—", "Delete"]
@@ -79,7 +79,7 @@ struct RedMenuBuilderTests {
     )
   }
 
-  @Test("row 75: every auth failure offers Re-authenticate first")
+  @Test("every auth failure offers Re-authenticate first")
   func authErrorMenu() {
     let reasons: [AuthFailureReason] = [
       .missingCredential,
@@ -99,7 +99,7 @@ struct RedMenuBuilderTests {
     }
   }
 
-  @Test("row 76: unreachable offers Retry connection, with or without a last-seen date")
+  @Test("unreachable offers Retry connection, with or without a last-seen date")
   func unreachableMenu() {
     let now = Date(timeIntervalSince1970: 1_000)
     for state in [ServerConnectionState.unreachable(lastSeen: nil), .unreachable(lastSeen: now)] {
@@ -108,7 +108,7 @@ struct RedMenuBuilderTests {
     }
   }
 
-  @Test("row 77: each certificate issue titles its action")
+  @Test("each certificate issue titles its action")
   func certificateMenu() {
     let cases = [
       CertificateMenuCase(
@@ -137,7 +137,7 @@ struct RedMenuBuilderTests {
     }
   }
 
-  @Test("row 79: Delete keeps its red attributed title")
+  @Test("Delete keeps its red attributed title")
   func deleteTitleIsRed() {
     let menu = RedMenuBuilder.makeMenu(config: httpConfig, state: .healthy, target: NSObject())
     let deleteItem = menu.items[2]
@@ -153,7 +153,7 @@ struct RedMenuBuilderTests {
 
   // MARK: - Wiring
 
-  @Test("row 78: every item targets the coordinator and enables after update")
+  @Test("every item targets the coordinator and enables after update")
   func itemsTargetCoordinator() {
     let cases: [(state: ServerConnectionState, actions: [Selector])] = [
       (
@@ -210,7 +210,7 @@ struct RedMenuBuilderTests {
     }
   }
 
-  @Test("row 80: the button coordinator runs only the matching closure")
+  @Test("the button coordinator runs only the matching closure")
   func buttonCoordinatorSelectors() {
     let selectors: [(String, Selector)] = [
       ("edit", RedMenuSelectors.edit),
@@ -228,7 +228,7 @@ struct RedMenuBuilderTests {
     }
   }
 
-  @Test("row 80: the context coordinator runs only the matching closure")
+  @Test("the context coordinator runs only the matching closure")
   func contextCoordinatorSelectors() {
     let selectors: [(String, Selector)] = [
       ("edit", RedMenuSelectors.edit),

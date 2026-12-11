@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Throwing timeout")
 struct ThrowingTimeoutTests {
-  @Test("row 34: the operation result wins and the sleep is cancelled")
+  @Test("the operation result wins and the sleep is cancelled")
   func operationResultWins() async throws {
     let sleepCancelled = Flag()
     let sleep: @Sendable (TimeInterval) async throws -> Void = { _ in
@@ -18,7 +18,7 @@ struct ThrowingTimeoutTests {
     #expect(await sleepCancelled.value)
   }
 
-  @Test("row 35: the sleep wins and the operation sees cancellation")
+  @Test("the sleep wins and the operation sees cancellation")
   func sleepWins() async throws {
     let started = StartSignal()
     let operationCancelled = Flag()
@@ -38,7 +38,7 @@ struct ThrowingTimeoutTests {
     #expect(await operationCancelled.value)
   }
 
-  @Test("row 36: an operation error is rethrown")
+  @Test("an operation error is rethrown")
   func operationErrorWins() async throws {
     let sleep: @Sendable (TimeInterval) async throws -> Void = { _ in
       await waitForCancellation()
@@ -52,7 +52,7 @@ struct ThrowingTimeoutTests {
     }
   }
 
-  @Test("row 37: the sleep receives the timeout in seconds")
+  @Test("the sleep receives the timeout in seconds")
   func sleepReceivesSeconds() async throws {
     let recorder = SleepRecorder()
     let sleep: @Sendable (TimeInterval) async throws -> Void = { seconds in
@@ -70,7 +70,7 @@ struct ThrowingTimeoutTests {
     #expect(await recorder.values == [10])
   }
 
-  @Test("row 38: TimeoutError describes itself")
+  @Test("TimeoutError describes itself")
   func errorDescription() {
     #expect(TimeoutError().localizedDescription == "Timed out")
   }

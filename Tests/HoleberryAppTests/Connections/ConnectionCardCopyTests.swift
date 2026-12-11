@@ -25,7 +25,7 @@ struct ConnectionCardCopyTests {
     ConnectionCardView.Model(config: config(label: label, url: url, trust: trust), state: state)
   }
 
-  @Test("row 61: the unreachable subtitle without a last-seen date")
+  @Test("the unreachable subtitle without a last-seen date")
   func unreachableSubtitleWithoutLastSeen() {
     #expect(
       ConnectionCardView.unreachableSubtitle(lastSeen: nil, now: now, locale: english)
@@ -33,7 +33,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 61: the unreachable subtitle shows whole minutes")
+  @Test("the unreachable subtitle shows whole minutes")
   func unreachableSubtitleRelativeTime() {
     let threeMinutesAgo = now.addingTimeInterval(-3 * 60)
     #expect(
@@ -45,7 +45,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 61: under a minute floors at one minute")
+  @Test("under a minute floors at one minute")
   func unreachableSubtitleFloorsMinutes() {
     let tenSecondsAgo = now.addingTimeInterval(-10)
     #expect(
@@ -57,7 +57,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 61: a future date reads as future-relative")
+  @Test("a future date reads as future-relative")
   func unreachableSubtitleFuture() {
     let twoMinutesAhead = now.addingTimeInterval(2 * 60)
     #expect(
@@ -69,7 +69,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 63: the card accessibility label per state")
+  @Test("the card accessibility label follows the state")
   func accessibilityLabel() {
     #expect(
       ConnectionCardView.accessibilityLabel(
@@ -95,7 +95,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 64: the certificate card label uses the issue copy")
+  @Test("the certificate card label uses the issue copy")
   func accessibilityLabelCertificate() {
     let changed = model(
       url: "https://pi.hole",
@@ -108,14 +108,14 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 65: the fix button label is title plus name")
+  @Test("the fix button label is title plus name")
   func fixButtonAccessibilityLabel() {
     #expect(
       ConnectionCardView.fixButtonAccessibilityLabel(title: "Retry", name: "Home") == "Retry Home"
     )
   }
 
-  @Test("row 55-57: the fix button title follows the action")
+  @Test("the fix button title follows the action")
   func fixButtonTitle() {
     #expect(
       ConnectionCardView.fixButtonTitle(
@@ -141,7 +141,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 56: the certificate fix button uses the issue action")
+  @Test("the certificate fix button uses the issue action")
   func fixButtonTitleCertificate() {
     let changed = model(
       url: "https://pi.hole",
@@ -153,7 +153,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 56/64: an unpinned HTTPS certificate uses the issue copy")
+  @Test("an unpinned HTTPS certificate uses the issue copy")
   func certificateUntrustedCopy() {
     let state = ServerConnectionState.certificateRejected(lastSeen: nil)
     let issue: CertificateIssue = .certificateUntrusted
@@ -167,7 +167,7 @@ struct ConnectionCardCopyTests {
     )
   }
 
-  @Test("row 56/64: an HTTP redirect uses the issue copy")
+  @Test("an HTTP redirect uses the issue copy")
   func insecureRedirectCopy() {
     let state = ServerConnectionState.certificateRejected(lastSeen: nil)
     let issue: CertificateIssue = .insecureRedirect

@@ -13,7 +13,7 @@ struct ConnectionSheetCopyTests {
     ServerConfig(label: "Home", url: "http://pi.hole", version: .v6)
   )
 
-  @Test("row 39: add failure messages")
+  @Test("add failure messages")
   func addFailureMessages() {
     #expect(
       ConnectionSheet.failureMessage(for: .failure(.timedOut), mode: addMode, url: "http://pi.hole")
@@ -33,7 +33,7 @@ struct ConnectionSheetCopyTests {
     #expect(ConnectionSheet.isTOTP(.failure(.totpRequired)))
   }
 
-  @Test("row 40: an HTTP add explains the HTTPS redirect")
+  @Test("an HTTP add explains the HTTPS redirect")
   func addTLSUntrustedHTTP() {
     #expect(
       ConnectionSheet.failureMessage(
@@ -46,7 +46,7 @@ struct ConnectionSheetCopyTests {
     )
   }
 
-  @Test("row 41: an HTTPS add reports the changed certificate")
+  @Test("an HTTPS add reports the changed certificate")
   func addTLSUntrustedHTTPS() {
     #expect(
       ConnectionSheet.failureMessage(
@@ -57,7 +57,7 @@ struct ConnectionSheetCopyTests {
     )
   }
 
-  @Test("row 42: re-auth failure messages")
+  @Test("re-auth failure messages")
   func reauthFailureMessages() {
     #expect(
       ConnectionSheet.failureMessage(for: .failure(.timedOut), mode: reauthMode, url: "http://pi.hole")
@@ -80,7 +80,7 @@ struct ConnectionSheetCopyTests {
     #expect(ConnectionSheet.isTOTP(.failure(.totpRequired)))
   }
 
-  @Test("row 43: a refused update reports the update failure")
+  @Test("a refused update reports the update failure")
   func updateFailureMessage() {
     #expect(
       ConnectionSheet.failureMessage(
@@ -91,13 +91,13 @@ struct ConnectionSheetCopyTests {
     )
   }
 
-  @Test("row 44: cancellation has no message and is not TOTP")
+  @Test("cancellation has no message and is not TOTP")
   func cancellationIsSilent() {
     #expect(ConnectionSheet.failureMessage(for: .cancelled, mode: addMode, url: "http://pi.hole") == nil)
     #expect(!ConnectionSheet.isTOTP(.cancelled))
   }
 
-  @Test("row 45: sheet and submit titles")
+  @Test("sheet and submit titles")
   func titles() {
     #expect(ConnectionSheet.sheetTitle(for: addMode) == "New Connection")
     #expect(ConnectionSheet.sheetTitle(for: editMode) == "Edit Connection")
@@ -107,7 +107,7 @@ struct ConnectionSheetCopyTests {
     #expect(ConnectionSheet.submitTitle(for: reauthMode) == "Re-authenticate")
   }
 
-  @Test("row 46: the probe timeout has its own message")
+  @Test("the probe timeout has its own message")
   func probeTimeoutMessage() {
     #expect(
       ConnectionSheet.failureMessage(
@@ -118,7 +118,7 @@ struct ConnectionSheetCopyTests {
     )
   }
 
-  @Test("row 47: the probe failure prefix follows the mode")
+  @Test("the probe failure prefix follows the mode")
   func probeFailurePrefix() {
     #expect(
       ConnectionSheet.failureMessage(
@@ -136,7 +136,7 @@ struct ConnectionSheetCopyTests {
     )
   }
 
-  @Test("row 48: the TOTP state shows the web UI and cancel buttons")
+  @Test("the TOTP state shows the web UI and cancel buttons")
   func totpButtons() {
     #expect(ConnectionSheet.openWebUIButtonTitle == "Open Pi-hole Web UI")
     #expect(ConnectionSheet.cancelButtonTitle == "Cancel")

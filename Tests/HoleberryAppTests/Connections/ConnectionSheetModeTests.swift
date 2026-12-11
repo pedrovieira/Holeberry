@@ -8,14 +8,14 @@ struct SheetModeTests {
     ServerConfig(label: label, icon: icon, url: "http://pi.hole:8080/pihole", version: .v6)
   }
 
-  @Test("row 1: each mode has a stable id")
+  @Test("each mode has a stable id")
   func id() {
     #expect(SheetMode.add(prefillURL: nil).id == "add")
     #expect(SheetMode.edit(config()).id == "edit")
     #expect(SheetMode.reauthenticate(config()).id == "reauthenticate")
   }
 
-  @Test("row 2: prefillURL by mode")
+  @Test("each mode prefills its URL")
   func prefillURL() {
     #expect(SheetMode.add(prefillURL: nil).prefillURL.isEmpty)
     #expect(SheetMode.add(prefillURL: "http://10.0.0.5").prefillURL == "http://10.0.0.5")
@@ -24,7 +24,7 @@ struct SheetModeTests {
     #expect(SheetMode.reauthenticate(config()).prefillURL == "http://pi.hole:8080/pihole")
   }
 
-  @Test("row 3: existing label and icon by mode")
+  @Test("the existing label and icon follow the mode")
   func existingLabelAndIcon() {
     let add = SheetMode.add(prefillURL: nil)
     #expect(add.existingLabel == nil)
@@ -47,7 +47,7 @@ struct SheetModeTests {
     #expect(SheetMode.reauthenticate(server).editingServer == nil)
   }
 
-  @Test("row 18: add and re-auth assume a stored credential")
+  @Test("add and re-auth assume a stored credential")
   func hasStoredCredentialForAddAndReauth() {
     var readIDs: [UUID] = []
 
@@ -68,7 +68,7 @@ struct SheetModeTests {
     #expect(readIDs.isEmpty)
   }
 
-  @Test("row 18: edit returns the stored-credential read")
+  @Test("edit returns the stored-credential read")
   func hasStoredCredentialForEdit() {
     let server = config()
     var readIDs: [UUID] = []

@@ -39,9 +39,9 @@ struct ConnectionSubmitterTests {
     )
   }
 
-  // MARK: - Rows 20-25: add
+  // MARK: - Add
 
-  @Test("row 20: add probes, then sends the verbatim URL")
+  @Test("add probes, then sends the verbatim URL")
   func addHappyPath() async {
     let mock = MockServerLifecycleManaging()
     let outcome = await submit(makeSubmitter(mock), url: " http://pi.hole/admin ")
@@ -74,7 +74,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerLastArgs?.credential == "s3cret-token")
   }
 
-  @Test("row 21: add maps TOTP, other errors and cancellation")
+  @Test("add maps TOTP, other errors and cancellation")
   func addFailureMapping() async {
     let totpMock = MockServerLifecycleManaging()
     totpMock.addServerStub = .failure(ServerError.totpRequired)
@@ -90,7 +90,7 @@ struct ConnectionSubmitterTests {
     #expect(isCancelled(await submit(makeSubmitter(cancelMock))))
   }
 
-  @Test("row 22: add asks the sleep for 10 seconds and times out")
+  @Test("add asks the sleep for 10 seconds and times out")
   func addTimesOut() async {
     let mock = MockServerLifecycleManaging()
     let gate = CallGate()
@@ -111,7 +111,7 @@ struct ConnectionSubmitterTests {
     #expect(await recorder.values == [8, 10])
   }
 
-  @Test("row 23: the probe trust decision is sent on add")
+  @Test("the probe trust decision is sent on add")
   func addSendsProbeTrust() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.system)
@@ -124,7 +124,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerLastArgs?.trust == .system)
   }
 
-  @Test("row 23: a pinned probe prompts, then finishAdd sends the pin")
+  @Test("a pinned probe prompts, then finishAdd sends the pin")
   func addPinnedProbePrompts() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.pinned(sha256: "AB"))
@@ -155,7 +155,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerLastArgs?.trust == .pinned(sha256: "AB"))
   }
 
-  @Test("row 24: a probe timeout asks the sleep for 8 seconds and sends no add")
+  @Test("a probe timeout asks the sleep for 8 seconds and sends no add")
   func probeTimesOut() async {
     let mock = MockServerLifecycleManaging()
     let gate = CallGate()
@@ -176,7 +176,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerCallCount == 0)
   }
 
-  @Test("row 25: a probe failure sends no add")
+  @Test("a probe failure sends no add")
   func probeFailureSendsNoAdd() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .failure(ServerError.unauthorized)
@@ -187,7 +187,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerCallCount == 0)
   }
 
-  @Test("row 25: a TLS failure during add reports tlsUntrusted")
+  @Test("a TLS failure during add reports tlsUntrusted")
   func addTLSUntrusted() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.system)
@@ -199,9 +199,9 @@ struct ConnectionSubmitterTests {
     #expect(mock.addServerCallCount == 1)
   }
 
-  // MARK: - Rows 26-29: edit
+  // MARK: - Edit
 
-  @Test("row 26: an unchanged edit skips the probe and keeps the credential")
+  @Test("an unchanged edit skips the probe and keeps the credential")
   func editUnchangedKeepsCredential() async {
     let mock = MockServerLifecycleManaging()
     let outcome = await submit(
@@ -221,7 +221,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.verifyCredentialCallCount == 0)
   }
 
-  @Test("row 26: an unchanged edit replaces a typed credential")
+  @Test("an unchanged edit replaces a typed credential")
   func editUnchangedReplacesCredential() async {
     let mock = MockServerLifecycleManaging()
     let outcome = await submit(
@@ -235,7 +235,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerLastArgs?.credential == "new")
   }
 
-  @Test("row 26: an edit that normalizes to the saved URL skips the probe")
+  @Test("an edit that normalizes to the saved URL skips the probe")
   func editNormalizedToSavedURL() async {
     let httpsServer = ServerConfig(label: "Home", url: "https://pi.hole", version: .v6)
     #expect(!ServerURLUtils.editChangesURL("https://pi.hole/admin", current: httpsServer.url))
@@ -254,7 +254,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerLastArgs?.trust == nil)
   }
 
-  @Test("row 27: a changed edit probes and sends the system trust")
+  @Test("a changed edit probes and sends the system trust")
   func editChangedSendsSystemTrust() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.system)
@@ -275,7 +275,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.verifyCredentialCallCount == 0)
   }
 
-  @Test("row 27: a pinned edit probe prompts, then finishEdit sends the pin")
+  @Test("a pinned edit probe prompts, then finishEdit sends the pin")
   func editPinnedProbePrompts() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.pinned(sha256: "AB"))
@@ -305,7 +305,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerLastArgs?.trust == .pinned(sha256: "AB"))
   }
 
-  @Test("row 28: a changed edit probe timeout sends no update")
+  @Test("a changed edit probe timeout sends no update")
   func editProbeTimesOut() async {
     let mock = MockServerLifecycleManaging()
     let gate = CallGate()
@@ -328,7 +328,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
-  @Test("row 28: a changed edit probe failure sends no update")
+  @Test("a changed edit probe failure sends no update")
   func editProbeFailureSendsNoUpdate() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .failure(ServerError.unauthorized)
@@ -343,7 +343,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
-  @Test("row 29: a refused update reports updateFailed")
+  @Test("a refused update reports updateFailed")
   func editUpdateRefused() async {
     let mock = MockServerLifecycleManaging()
     mock.updateServerStub = false
@@ -357,9 +357,9 @@ struct ConnectionSubmitterTests {
     #expect(isUpdateFailed(outcome))
   }
 
-  // MARK: - Rows 30-33: re-authentication
+  // MARK: - Re-authentication
 
-  @Test("row 30: re-auth keeps a typed credential when the server has a password")
+  @Test("re-auth keeps a typed credential when the server has a password")
   func reauthWithPasswordKeepsTypedCredential() async {
     let mock = MockServerLifecycleManaging()
     mock.verifyCredentialStub = .success(false)
@@ -378,7 +378,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerLastArgs?.credential == "typed")
   }
 
-  @Test("row 30: re-auth clears the credential on a password-less server")
+  @Test("re-auth clears the credential on a password-less server")
   func reauthPasswordlessClearsCredential() async {
     let mock = MockServerLifecycleManaging()
     mock.verifyCredentialStub = .success(true)
@@ -396,7 +396,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerLastArgs?.credential?.isEmpty == true)
   }
 
-  @Test("row 31: re-auth maps TOTP, other errors and cancellation")
+  @Test("re-auth maps TOTP, other errors and cancellation")
   func reauthFailureMapping() async {
     let totpMock = MockServerLifecycleManaging()
     totpMock.verifyCredentialStub = .failure(ServerError.totpRequired)
@@ -433,7 +433,7 @@ struct ConnectionSubmitterTests {
     #expect(cancelMock.updateServerCallCount == 0)
   }
 
-  @Test("row 31: re-auth asks the sleep for 10 seconds and times out")
+  @Test("re-auth asks the sleep for 10 seconds and times out")
   func reauthTimesOut() async {
     let mock = MockServerLifecycleManaging()
     let gate = CallGate()
@@ -458,7 +458,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
-  @Test("row 32: a deleted server fails the re-auth")
+  @Test("a deleted server fails the re-auth")
   func reauthDeletedServer() async {
     let mock = MockServerLifecycleManaging()
     mock.verifyCredentialStub = .failure(ServerError.unknown("Server not found"))
@@ -475,7 +475,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
-  @Test("row 32: a refused update after verify reports updateFailed")
+  @Test("a refused update after verify reports updateFailed")
   func reauthUpdateRefused() async {
     let mock = MockServerLifecycleManaging()
     mock.updateServerStub = false
@@ -491,7 +491,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.verifyCredentialLastArgs?.credential == "typed")
   }
 
-  @Test("row 33: re-auth sends a nil icon when the field is untouched")
+  @Test("re-auth sends a nil icon when the field is untouched")
   func reauthSendsNilIcon() async {
     let mock = MockServerLifecycleManaging()
 
@@ -508,7 +508,7 @@ struct ConnectionSubmitterTests {
 
   // MARK: - Cancelled trust confirmation
 
-  @Test("row 27: finishEdit from a cancelled task updates nothing")
+  @Test("finishEdit from a cancelled task updates nothing")
   func finishEditCancelledTask() async {
     let mock = MockServerLifecycleManaging()
     let submitter = makeSubmitter(mock)
@@ -529,7 +529,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
-  @Test("row 23: finishAdd from a cancelled task adds nothing")
+  @Test("finishAdd from a cancelled task adds nothing")
   func finishAddCancelledTask() async {
     let mock = MockServerLifecycleManaging()
     let submitter = makeSubmitter(mock)

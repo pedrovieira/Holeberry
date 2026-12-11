@@ -26,7 +26,7 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 4: accepts valid URLs after normalizing")
+  @Test("accepts valid URLs after normalizing")
   func isValidURLAcceptsValidInput() {
     #expect(ConnectionSheet.isValidURL("http://pi.hole/admin/login/"))
     #expect(ConnectionSheet.isValidURL("  https://10.0.0.5:8443 "))
@@ -35,7 +35,7 @@ struct ConnectionSheetRulesTests {
     #expect(ConnectionSheet.isValidURL("http://pi.hole/?x=1"))
   }
 
-  @Test("row 5: rejects missing schemes and invalid hosts")
+  @Test("rejects missing schemes and invalid hosts")
   func isValidURLRejectsInvalidInput() {
     #expect(!ConnectionSheet.isValidURL(""))
     #expect(!ConnectionSheet.isValidURL("pi.hole"))
@@ -44,19 +44,19 @@ struct ConnectionSheetRulesTests {
     #expect(!ConnectionSheet.isValidURL("http://"))
   }
 
-  @Test("row 6: URL error only for a non-empty invalid URL outside creation")
+  @Test("URL error only for a non-empty invalid URL outside creation")
   func hasURLError() {
     #expect(!ConnectionSheet.hasURLError(url: "", isCreating: false))
     #expect(!ConnectionSheet.hasURLError(url: "pi.hole", isCreating: true))
     #expect(ConnectionSheet.hasURLError(url: "pi.hole", isCreating: false))
   }
 
-  @Test("row 7: add with a valid URL and empty credential can submit")
+  @Test("add with a valid URL and empty credential can submit")
   func canSubmitAdd() {
     #expect(canSubmit(mode: .add(prefillURL: nil), url: "http://pi.hole"))
   }
 
-  @Test("row 8: add and re-auth reject empty, blank, invalid or busy URLs")
+  @Test("add and re-auth reject empty, blank, invalid or busy URLs")
   func canSubmitAddAndReauthRejectsBadURLs() {
     let modes: [SheetMode] = [
       .add(prefillURL: nil),
@@ -71,7 +71,7 @@ struct ConnectionSheetRulesTests {
     }
   }
 
-  @Test("row 9: re-auth needs no field change")
+  @Test("re-auth needs no field change")
   func canSubmitReauthWithoutChanges() {
     let server = config()
     let mode = SheetMode.reauthenticate(server)
@@ -87,7 +87,7 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 10: edit with nothing changed cannot submit")
+  @Test("edit with nothing changed cannot submit")
   func canSubmitEditWithoutChanges() {
     let mode = SheetMode.edit(config())
     #expect(
@@ -100,7 +100,7 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 11: edit with any changed field can submit")
+  @Test("edit with any changed field can submit")
   func canSubmitEditWithOneChange() {
     let mode = SheetMode.edit(config())
 
@@ -139,7 +139,7 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 12: spaces or newlines around the stored URL are not a change")
+  @Test("spaces or newlines around the stored URL are not a change")
   func canSubmitEditIgnoresSurroundingWhitespace() {
     let mode = SheetMode.edit(config())
 
@@ -161,7 +161,7 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 13: clearing a label counts as a change")
+  @Test("clearing a label counts as a change")
   func canSubmitEditWithClearedLabel() {
     let mode = SheetMode.edit(config(label: "Home"))
     #expect(
@@ -174,12 +174,12 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 14: label limit is 20")
+  @Test("label limit is 20")
   func labelMaxLength() {
     #expect(ConnectionSheet.labelMaxLength == 20)
   }
 
-  @Test("row 15: submitted label falls back to the generated label and truncates")
+  @Test("submitted label falls back to the generated label and truncates")
   func submittedLabel() {
     #expect(ConnectionSheet.submittedLabel(typed: "", generated: "silent-reef") == "silent-reef")
     #expect(ConnectionSheet.submittedLabel(typed: "  ", generated: "silent-reef") == "silent-reef")
@@ -197,7 +197,7 @@ struct ConnectionSheetRulesTests {
     )
   }
 
-  @Test("row 16: re-auth label keeps a nil label and does not trim")
+  @Test("re-auth label keeps a nil label and does not trim")
   func reauthLabel() {
     let existing = String(repeating: "b", count: 25)
     #expect(
@@ -208,13 +208,13 @@ struct ConnectionSheetRulesTests {
     #expect(ConnectionSheet.reauthLabel(typed: "  ", existing: "Home") == "  ")
   }
 
-  @Test("row 17: an empty icon means no icon")
+  @Test("an empty icon means no icon")
   func icon() {
     #expect(ConnectionSheet.icon("") == nil)
     #expect(ConnectionSheet.icon("star.fill") == "star.fill")
   }
 
-  @Test("row 19: web UI URL adds the admin path")
+  @Test("web UI URL adds the admin path")
   func webUIURL() {
     #expect(ConnectionSheet.webUIURL("http://pi.hole/admin/login") == "http://pi.hole/admin")
     #expect(ConnectionSheet.webUIURL("https://pi.hole:8443/") == "https://pi.hole:8443/admin")

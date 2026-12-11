@@ -4,7 +4,7 @@ import Testing
 @MainActor
 @Suite("Auth failure reason copy")
 struct AuthFailureReasonCopyTests {
-  @Test("row 81: every reason has its subtitle")
+  @Test("every reason has its subtitle")
   func subtitleText() {
     #expect(AuthFailureReason.missingCredential.subtitleText == "No saved credential")
     #expect(AuthFailureReason.passwordMayHaveChanged.subtitleText == "Password may have changed")

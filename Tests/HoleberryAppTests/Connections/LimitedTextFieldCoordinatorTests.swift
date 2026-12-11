@@ -29,7 +29,7 @@ struct LimitedTextFieldCoordinatorTests {
     return Notification(name: NSControl.textDidChangeNotification, object: field)
   }
 
-  @Test("row 82: typing past the limit truncates the field and the binding")
+  @Test("typing past the limit truncates the field and the binding")
   func truncatesOverLimit() {
     let box = TextBox()
     let coordinator = makeCoordinator(box: box)
@@ -42,7 +42,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == String(repeating: "a", count: 20))
   }
 
-  @Test("row 83: text under the limit is kept and synced")
+  @Test("text under the limit is kept and synced")
   func keepsTextUnderLimit() {
     let box = TextBox()
     let coordinator = makeCoordinator(box: box)
@@ -53,7 +53,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == "abcde")
   }
 
-  @Test("row 83: exactly the limit is kept and synced")
+  @Test("exactly the limit is kept and synced")
   func keepsTextAtLimit() {
     let box = TextBox()
     let coordinator = makeCoordinator(box: box)
@@ -66,7 +66,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == typed)
   }
 
-  @Test("row 84: emoji are counted as characters")
+  @Test("emoji are counted as characters")
   func truncatesEmoji() {
     let box = TextBox()
     let coordinator = makeCoordinator(box: box)
@@ -79,7 +79,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == String(repeating: "😀", count: 20))
   }
 
-  @Test("row 84: combined characters are counted as characters")
+  @Test("combined characters are counted as characters")
   func truncatesCombinedCharacters() {
     let box = TextBox()
     let coordinator = makeCoordinator(box: box)
@@ -92,7 +92,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == String(repeating: "e\u{301}", count: 20))
   }
 
-  @Test("row 85: ending editing syncs the binding")
+  @Test("ending editing syncs the binding")
   func endEditingSyncsBinding() {
     let box = TextBox()
     let coordinator = makeCoordinator(box: box)
@@ -106,7 +106,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == "abc")
   }
 
-  @Test("row 86: Return commits and is consumed")
+  @Test("Return commits and is consumed")
   func returnCommits() {
     let box = TextBox()
     var commits = 0
@@ -122,7 +122,7 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(commits == 1)
   }
 
-  @Test("row 86: any other command key passes through")
+  @Test("any other command key passes through")
   func otherCommandsPassThrough() {
     let box = TextBox()
     var commits = 0
