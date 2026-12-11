@@ -131,6 +131,9 @@ enum IntegrationEnvironment {
 
   static let selectedTargets: [IntegrationTarget] = selected()
 
+  /// The selected v5 lanes; every v5-only integration case uses this list.
+  static let v5Targets: [IntegrationTarget] = selectedTargets.filter(\.isV5)
+
   static func isSelected(_ target: IntegrationTarget) -> Bool {
     selectedTargets.contains(target)
   }
