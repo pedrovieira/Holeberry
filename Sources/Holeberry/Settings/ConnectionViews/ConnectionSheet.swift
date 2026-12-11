@@ -631,6 +631,7 @@ private enum TimeoutOutcome<T: Sendable>: Sendable {
 
 /// Runs `operation` with a deadline. A late success wins over the timeout, so an operation that
 /// finishes after its deadline (for example a server that is already saved) is not reported as a failure.
+/// A caller that is cancelled before the late result arrives gets `CancellationError`, not a late value.
 func withThrowingTimeout<T: Sendable>(
   seconds: TimeInterval,
   sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
@@ -656,6 +657,7 @@ func withThrowingTimeout<T: Sendable>(
       guard let late = try? await group.next(), case .value(let result) = late else {
         throw TimeoutError()
       }
+      try Task.checkCancellation()
       return result
     }
   }

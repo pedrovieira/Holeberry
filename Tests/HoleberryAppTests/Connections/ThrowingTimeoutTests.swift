@@ -56,6 +56,33 @@ struct ThrowingTimeoutTests {
     #expect(result == 42)
   }
 
+  @Test("a cancelled caller does not get a late value")
+  func cancelledCallerDoesNotGetLateValue() async throws {
+    let started = StartSignal()
+    let timerFired = StartSignal()
+    let gate = StartSignal()
+    let sleep: @Sendable (TimeInterval) async throws -> Void = { _ in
+      await started.wait()
+      await timerFired.signal()
+    }
+    let operation: @MainActor @Sendable () async throws -> Int = {
+      await started.signal()
+      await gate.wait()
+      return 42
+    }
+
+    let task = Task {
+      try await withThrowingTimeout(seconds: 10, sleep: sleep, operation: operation)
+    }
+    await timerFired.wait()
+    task.cancel()
+    await gate.signal()
+
+    await #expect(throws: CancellationError.self) {
+      try await task.value
+    }
+  }
+
   @Test("a timed-out operation that then fails reports a timeout")
   func timedOutOperationLateFailureTimesOut() async throws {
     let started = StartSignal()
