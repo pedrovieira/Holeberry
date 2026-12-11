@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Custom menu bar status item view that draws a capsule with a countdown progress ring,
 /// a shield icon, and monospaced time text.
@@ -12,6 +13,8 @@ final class StatusItemButton: NSView {
     static let height: CGFloat = 22
     static let borderWidth: CGFloat = 1.5
     static let fontPointSize: CGFloat = 12
+    static let ringFadeOutDuration: CFTimeInterval = 0.12
+    static let ringFadeInDuration: CFTimeInterval = 0.2
   }
 
   // MARK: - State
@@ -46,6 +49,36 @@ final class StatusItemButton: NSView {
     return layer
   }()
 
+  // MARK: - Menu Highlight
+
+  /// Fades the capsule ring and progress arc out while the menu bar highlight
+  /// is drawn around the item, so the two outlines do not stack. The icon and
+  /// time text stay visible.
+  var isMenuOpen = false {
+    didSet {
+      guard isMenuOpen != oldValue else { return }
+      applyRingVisibility()
+    }
+  }
+
+  /// Fades the ring and arc to match `isMenuOpen`. The fade out is shorter
+  /// than the fade in so the ring keeps up with the instant system highlight.
+  private func applyRingVisibility() {
+    CATransaction.begin()
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      CATransaction.setDisableActions(true)
+    } else {
+      CATransaction.setAnimationDuration(
+        isMenuOpen ? Layout.ringFadeOutDuration : Layout.ringFadeInDuration
+      )
+      CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeInEaseOut))
+    }
+    let opacity: Float = isMenuOpen ? 0 : 1
+    inactiveBorderLayer.opacity = opacity
+    progressArcLayer.opacity = opacity
+    CATransaction.commit()
+  }
+
   // MARK: - Font
 
   private let timeFont: NSFont = {
@@ -74,11 +107,7 @@ final class StatusItemButton: NSView {
     return NSRect(x: x, y: y, width: ceil(size.width), height: size.height)
   }
 
-  // MARK: - Click callback
-
-  /// Called when the user clicks the status item. The owning controller
-  /// sets this to handle menu presentation.
-  var onClick: (() -> Void)?
+  // MARK: - Preferred width
 
   /// The preferred pill width for the current text. The owning controller
   /// reads this to resize the status item smoothly.
@@ -107,14 +136,12 @@ final class StatusItemButton: NSView {
     needsDisplay = true
   }
 
-  // MARK: - Mouse
+  // MARK: - Hit testing
 
-  override func mouseDown(with event: NSEvent) {
-    onClick?()
-  }
-
-  override func rightMouseDown(with event: NSEvent) {
-    onClick?()
+  /// Clicks pass through to the underlying status bar button, which owns
+  /// the native highlight and menu presentation.
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    nil
   }
 
   // MARK: - Sizing

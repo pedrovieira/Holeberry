@@ -74,6 +74,7 @@ struct MenuBuilder {
         browserStatus: browserTabStatus,
         browserIcon: browserIcon,
         durations: durations,
+        isConnected: isConnected,
         hasHealthyInstance: hasHealthyInstance,
         target: target
       )
@@ -605,6 +606,7 @@ struct MenuBuilder {
     browserStatus: ResolvedBrowserTab,
     browserIcon: NSImage?,
     durations: [UnblockDurationEntry],
+    isConnected: Bool,
     hasHealthyInstance: Bool,
     target: MenuActionTarget
   ) {
@@ -654,7 +656,7 @@ struct MenuBuilder {
         action: nil,
         keyEquivalent: ""
       )
-      item.isEnabled = hasHealthyInstance
+      item.isEnabled = isConnected && hasHealthyInstance
       item.visibleImage = browserIcon
       item.submenu = buildDurationSubmenu(for: domain, source: .browserTab, durations: durations, target: target)
       menu.addItem(item)
