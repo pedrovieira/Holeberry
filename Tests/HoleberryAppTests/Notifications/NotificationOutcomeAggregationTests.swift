@@ -62,7 +62,9 @@ struct NotificationOutcomeAggregationTests {
 
   @Test("partial run with no change")
   func partialNoChange() {
-    let kind = UserNotificationKind.gravityOutcome([home: .succeeded, office: .noChange]) { _ in "Office" }
+    let kind = UserNotificationKind.gravityOutcome([home: .succeeded, office: .noChange]) {
+      $0 == self.home ? "Home" : "Office"
+    }
     let failure = partialFailure(kind)
     #expect(failure?.serverName == "Office")
     #expect(failure?.category == "no change detected")
@@ -108,6 +110,18 @@ struct NotificationOutcomeAggregationTests {
     }
     #expect(kinds.count == 2)
     #expect(noOpSummary(kinds) == ["ads.example|Home|true", "ads.example|Office|false"])
+  }
+
+  @Test("an unknown allowlist state survives aggregation and copy")
+  func noOpKeepsUnknownEnabledState() {
+    let kinds = UserNotificationKind.domainNoOps(
+      [home: .alreadyPresent(enabled: nil)],
+      domain: "ads.example"
+    ) { _ in "Home" }
+
+    #expect(kinds.count == 1)
+    #expect(noOpSummary(kinds) == ["ads.example|Home|nil"])
+    #expect(UserNotificationContent(kind: kinds[0]).body == "ads.example is already allowlisted on Home.")
   }
 
   @Test("missing label falls back to Pi-hole")

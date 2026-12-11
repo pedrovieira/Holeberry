@@ -47,6 +47,23 @@ struct NotificationCoordinatorTests {
     #expect(request.trigger == nil)
   }
 
+  @Test("a shortcut error plays a sound while a quiet kind stays silent")
+  func shortcutErrorPlaysSoundQuietKindDoesNot() {
+    let coordinator = makeCoordinator()
+    coordinator.schedule(.shortcutError(action: "enable", error: "boom"))
+    coordinator.schedule(.domainUnblockEnded(domain: "a.com"))
+
+    #expect(center.addCallCount == 2)
+    let shortcut = center.addedRequests.first {
+      $0.content.categoryIdentifier == "SHORTCUT_ERROR"
+    }
+    let quiet = center.addedRequests.first {
+      $0.content.categoryIdentifier == "DOMAIN_UNBLOCK_ENDED"
+    }
+    #expect(shortcut?.content.sound != nil)
+    #expect(quiet?.content.sound == nil)
+  }
+
   @Test("a disabled toggle suppresses the request")
   func disabledToggleSuppressesRequest() {
     setUnblockEndedEnabled(false)
@@ -118,6 +135,18 @@ struct NotificationCoordinatorTests {
     #expect(center.addedRequests[0].content.subtitle == "Server Office failed with network")
   }
 
+  @Test("an enabled gravity-completed toggle posts one completion request")
+  func gravityCompletionPostsOneRequest() {
+    setGravityCompletedEnabled(true)
+    let coordinator = makeCoordinator()
+    let home = UUID()
+    coordinator.scheduleGravityOutcomeNotifications([home: .succeeded]) { _ in "Home" }
+
+    #expect(center.addCallCount == 1)
+    #expect(center.addedRequests[0].content.categoryIdentifier == "GRAVITY_COMPLETED")
+    #expect(center.addedRequests[0].content.body == "Gravity updated.")
+  }
+
   @Test("a disabled gravity-completed toggle suppresses success but not failure")
   func gravityCompletedToggleSuppressesSuccess() {
     setGravityCompletedEnabled(false)
@@ -148,6 +177,12 @@ struct NotificationCoordinatorTests {
     #expect(center.addCallCount == 2)
     #expect(
       center.addedRequests.allSatisfy { $0.content.categoryIdentifier == "DOMAIN_UNBLOCK_NO_OP" }
+    )
+    #expect(
+      Set(center.addedRequests.map(\.content.body)) == [
+        "ads.example is already allowlisted on Home.",
+        "The allowlist entry for ads.example on Office is disabled. Enable it in Pi-hole."
+      ]
     )
   }
 

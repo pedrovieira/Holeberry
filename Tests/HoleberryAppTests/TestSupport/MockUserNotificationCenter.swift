@@ -46,7 +46,7 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
   ) {
     requestAuthorizationCallCount += 1
     requestAuthorizationOptions = options
-    completion(true, requestAuthorizationError)
+    completion(requestAuthorizationError == nil, requestAuthorizationError)
   }
 }
 

@@ -229,6 +229,10 @@ struct UnblockEndedNotifierTests {
     postDomain("a.com", on: notificationCenter)
     await settle()
     #expect(center.addCallCount == 0)
+
+    postDomain("b.com", on: notificationCenter)
+    await waitUntil { center.addCallCount == 1 }
+    #expect(center.addedRequests[0].content.body == "b.com is blocked again.")
     withExtendedLifetime(notifier) {}
   }
 
