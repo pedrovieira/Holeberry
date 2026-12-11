@@ -55,7 +55,26 @@ struct MenuBrowserTabTests {
     let rowIndex = try #require(lines.firstIndex(of: "No browser detected  disabled"))
     let blockingIndex = try #require(lines.firstIndex(of: "Disable Blocking  ▸"))
     try #require(rowIndex > blockingIndex)
+    try #require(rowIndex + 2 < lines.count)
     #expect(lines[rowIndex - 1] == "---")
+    #expect(lines[rowIndex + 1] == "---")
+    #expect(lines[rowIndex + 2] == "Recently Blocked...  ▸")
+  }
+
+  @Test("The browser row is followed by one separator and Recently Blocked")
+  func browserRowIsFollowedBySeparatorAndRecentlyBlocked() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .url(.safari, "example.com")
+    let menu = fixture.buildMenu()
+    let item = try #require(menu.items.first { $0.title == "Unblock example.com" })
+
+    #expect(MenuRenderer.renderRow(item) == "Unblock example.com  ▸")
+
+    let items = menu.items
+    let rowIndex = try #require(items.firstIndex(of: item))
+    try #require(rowIndex + 2 < items.count)
+    #expect(items[rowIndex + 1].isSeparatorItem)
+    #expect(items[rowIndex + 2].title == "Recently Blocked...")
   }
 
   @Test("A permission request names the browser and offers the permission action")

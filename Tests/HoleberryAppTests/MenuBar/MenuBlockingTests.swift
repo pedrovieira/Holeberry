@@ -170,4 +170,15 @@ struct MenuBlockingTests {
         """
     )
   }
+
+  @Test("Re-Enable Blocking is disabled when no server is connected")
+  func reEnableBlockingDisabledWhenNoServerIsConnected() throws {
+    var fixture = MenuFixture()
+    fixture.isTimerDisabled = true
+    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: 120)]
+    fixture.connectionStatuses[MenuFixture.homeID] = .disconnected
+    let item = try #require(fixture.buildMenu().item(withTitle: "Re-Enable Blocking"))
+
+    #expect(MenuRenderer.renderRow(item) == "Re-Enable Blocking  disabled  action=reEnableBlocking:")
+  }
 }

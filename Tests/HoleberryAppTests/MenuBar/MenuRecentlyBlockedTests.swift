@@ -46,15 +46,18 @@ struct MenuRecentlyBlockedTests {
         fromClientIp: "192.168.1.10"
       )
     ]
-    let submenu = try recentlyBlockedSubmenu(in: fixture.buildMenu())
+    let menu = fixture.buildMenu()
+    let submenu = try recentlyBlockedSubmenu(in: menu)
+    let settingsItem = try #require(menu.item(withTitle: "Settings…"))
+    let expectedTarget = try #require(settingsItem.target)
 
     try withExtendedLifetime(fixture) {
       try updateRecentlyBlockedMenu(submenu)
       try #require(submenu.items.count == 2)
       #expect(MenuRenderer.renderRow(submenu.items[0]) == "ads.example.com ⏎ 2 hr. ago · 1 hit  ▸")
       #expect(MenuRenderer.renderRow(submenu.items[1]) == "tracker.example.net ⏎ 2 hr. ago · 5 hits  ▸")
-      try expectPerDomainSubmenu(of: submenu.items[0], domain: "ads.example.com")
-      try expectPerDomainSubmenu(of: submenu.items[1], domain: "tracker.example.net")
+      try expectPerDomainSubmenu(of: submenu.items[0], domain: "ads.example.com", expectedTarget: expectedTarget)
+      try expectPerDomainSubmenu(of: submenu.items[1], domain: "tracker.example.net", expectedTarget: expectedTarget)
     }
   }
 
@@ -154,7 +157,7 @@ struct MenuRecentlyBlockedTests {
     menu.delegate?.menuNeedsUpdate?(menu)
   }
 
-  private func expectPerDomainSubmenu(of item: NSMenuItem, domain: String) throws {
+  private func expectPerDomainSubmenu(of item: NSMenuItem, domain: String, expectedTarget: AnyObject) throws {
     let submenu = try #require(item.submenu)
     let scoper = try #require(submenu.delegate as? DurationShortcutScoper)
     scoper.menuWillOpen(submenu)
@@ -169,5 +172,9 @@ struct MenuRecentlyBlockedTests {
         Custom...  ⇧⌘C  rep={domain="\(domain)", duration=nil, source=recentlyBlocked}  action=disableURLWithCustomTime:
         """
     )
+
+    for submenuItem in submenu.items where submenuItem.action != nil {
+      try #require(submenuItem.target === expectedTarget)
+    }
   }
 }
