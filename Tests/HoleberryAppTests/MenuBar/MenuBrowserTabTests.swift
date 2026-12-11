@@ -141,14 +141,14 @@ struct MenuBrowserTabTests {
     #expect(MenuRenderer.renderRow(item) == "Unblock example.com  disabled  ▸")
   }
 
-  @Test("The Unblock row ignores the network reachability flag")
-  func unblockIgnoresNetworkReachability() throws {
+  @Test("The Unblock row is disabled when the Mac is offline")
+  func unblockDisabledWhenOffline() throws {
     var fixture = MenuFixture()
     fixture.browserTabStatus = .url(.safari, "example.com")
     fixture.isConnected = false
     let item = try #require(fixture.buildMenu().item(withTitle: "Unblock example.com"))
 
-    #expect(MenuRenderer.renderRow(item) == "Unblock example.com  ▸")
+    #expect(MenuRenderer.renderRow(item) == "Unblock example.com  disabled  ▸")
   }
 
   @Test("The permission row stays enabled without servers")

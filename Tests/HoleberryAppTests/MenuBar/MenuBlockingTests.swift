@@ -52,8 +52,8 @@ struct MenuBlockingTests {
     )
   }
 
-  @Test("An indefinite disable without a timer keeps the Disable Blocking submenu")
-  func indefiniteDisableWithoutTimerKeepsDisableSubmenu() {
+  @Test("A disabled status without a running timer keeps the Disable Blocking submenu")
+  func disabledWithoutTimerKeepsDisableSubmenu() {
     var fixture = MenuFixture()
     fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: nil)]
     fixture.isTimerDisabled = false
@@ -86,10 +86,13 @@ struct MenuBlockingTests {
     )
   }
 
-  @Test("A running timer shows Re-Enable Blocking instead of the submenu")
-  func timerDisabledShowsReEnableBlocking() {
+  @Test(
+    "A running timer shows Re-Enable Blocking instead of the submenu",
+    arguments: [120, nil] as [TimeInterval?]
+  )
+  func timerDisabledShowsReEnableBlocking(remainingSeconds: TimeInterval?) {
     var fixture = MenuFixture()
-    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: 120)]
+    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: remainingSeconds)]
     fixture.isTimerDisabled = true
     let rendered = MenuRenderer.render(fixture.buildMenu())
 
