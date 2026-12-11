@@ -349,14 +349,16 @@ struct ServerLifecycleCoordinatorTests {
     #expect(clientFactory.buildClientCallCount == 1)
   }
 
-  @Test("addServer stores an empty label as nil")
-  func addServerStoresEmptyLabelAsNil() async throws {
+  @Test("addServer stores a blank label as nil", arguments: ["", "  "])
+  func addServerStoresBlankLabelAsNil(label: String) async throws {
     let stack = makeStack()
 
-    try await stack.lifecycle.addServer(label: "", url: "http://test.com", credential: "secret")
+    try await stack.lifecycle.addServer(label: label, url: "http://test.com", credential: "secret")
 
-    #expect(stack.registry.servers.first?.label == nil)
-    #expect(storage.servers.first?.label == nil)
+    let registered = try #require(stack.registry.servers.first)
+    let stored = try #require(storage.servers.first)
+    #expect(registered.label == nil)
+    #expect(stored.label == nil)
   }
 
   @Test("addServer normalizes a pasted admin URL before detection and storage")

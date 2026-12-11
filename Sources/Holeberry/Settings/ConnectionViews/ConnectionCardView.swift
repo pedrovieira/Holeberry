@@ -222,11 +222,11 @@ extension ConnectionCardView {
       self.state = state
     }
 
-    /// The saved label, or the host when the label is nil.
+    /// The saved label, or the host when the label is nil or blank.
     ///
-    /// Core saves a blank label as nil, so the card shows the host.
+    /// Older builds could save a blank label.
     var displayName: String {
-      config.label ?? hostname
+      config.displayName
     }
 
     /// The host of the saved URL; the raw URL when it has no parsable host.
