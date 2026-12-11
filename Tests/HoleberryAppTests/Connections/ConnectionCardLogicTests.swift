@@ -92,10 +92,10 @@ struct ConnectionCardLogicTests {
     #expect(rejected.fixAction(retryFailed: true) == .certificate)
   }
 
-  @Test("healthy and unknown servers fall through to re-auth")
-  func fixActionFallthrough() {
-    #expect(model(state: .healthy).fixAction(retryFailed: false) == .reauthenticate)
-    #expect(model(state: nil).fixAction(retryFailed: false) == .reauthenticate)
+  @Test("healthy and unknown servers have no fix action")
+  func fixActionNone() {
+    #expect(model(state: .healthy).fixAction(retryFailed: false) == nil)
+    #expect(model(state: nil).fixAction(retryFailed: false) == nil)
   }
 
   @Test("retry failure sticks unless the retry succeeds")

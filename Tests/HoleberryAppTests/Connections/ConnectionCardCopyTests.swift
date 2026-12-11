@@ -137,8 +137,9 @@ struct ConnectionCardCopyTests {
     )
     #expect(
       ConnectionCardView.fixButtonTitle(for: model(state: .healthy), retryFailed: false)
-        == "Re-authenticate"
+        == nil
     )
+    #expect(ConnectionCardView.fixButtonTitle(for: model(state: nil), retryFailed: false) == nil)
   }
 
   @Test("the certificate fix button uses the issue action")

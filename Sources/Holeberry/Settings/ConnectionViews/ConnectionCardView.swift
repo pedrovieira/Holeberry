@@ -42,8 +42,8 @@ struct ConnectionCardView: View {
       Spacer()
 
       HStack(spacing: 6) {
-        if model.isErrorState {
-          fixButton
+        if let title = Self.fixButtonTitle(for: model, retryFailed: manualRetryFailed) {
+          fixButton(title: title)
         } else {
           Text(model.versionLabel)
             .font(.system(size: 9, weight: .medium))
@@ -75,16 +75,19 @@ struct ConnectionCardView: View {
     }
     .accessibilityElement(children: .combine)
     .accessibilityLabel(Self.accessibilityLabel(for: model, retryFailed: manualRetryFailed))
-    .accessibilityAction {
+    .accessibilityActions {
       // The combined element announces the fix button; make it activatable.
-      performFixAction()
+      if let title = Self.fixButtonTitle(for: model, retryFailed: manualRetryFailed) {
+        Button(title, action: performFixAction)
+      }
     }
   }
 
   /// The action behind the fix button — shared by the button and the
   /// combined accessibility element.
   private func performFixAction() {
-    switch model.fixAction(retryFailed: manualRetryFailed) {
+    guard let action = model.fixAction(retryFailed: manualRetryFailed) else { return }
+    switch action {
     case .certificate:
       onCertificateAction()
     case .edit:
@@ -163,10 +166,8 @@ struct ConnectionCardView: View {
     }
   }
 
-  private var fixButton: some View {
-    let title = Self.fixButtonTitle(for: model, retryFailed: manualRetryFailed)
-
-    return Button(action: performFixAction) {
+  private func fixButton(title: String) -> some View {
+    Button(action: performFixAction) {
       Group {
         if isChecking {
           ProgressView()
@@ -258,16 +259,16 @@ extension ConnectionCardView {
       }
     }
 
-    /// The fix control's action.
+    /// The fix control's action, or `nil` when there is nothing to fix.
     ///
-    /// A healthy or unknown server falls through to re-authentication, matching
-    /// the card's accessibility action (rows 55-57).
-    func fixAction(retryFailed: Bool) -> FixAction {
+    /// A healthy or unknown server has no fix action.
+    func fixAction(retryFailed: Bool) -> FixAction? {
       switch state {
       case .certificateRejected: return .certificate
       case .unreachable where retryFailed: return .edit
       case .unreachable: return .retry
-      case .authError, .healthy, nil: return .reauthenticate
+      case .authError: return .reauthenticate
+      case .healthy, nil: return nil
       }
     }
 
@@ -304,8 +305,10 @@ extension ConnectionCardView {
 
 extension ConnectionCardView {
   /// The fix button's title, after the model picks the action.
-  static func fixButtonTitle(for model: Model, retryFailed: Bool) -> String {
+  static func fixButtonTitle(for model: Model, retryFailed: Bool) -> String? {
     switch model.fixAction(retryFailed: retryFailed) {
+    case nil:
+      return nil
     case .certificate:
       return certificateIssue(for: model)?.cardActionTitle ?? String(localized: "Fix")
     case .retry:
