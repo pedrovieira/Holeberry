@@ -50,6 +50,9 @@ enum SheetMode: Identifiable, Equatable {
     }
   }
 
+  /// The icon field's starting value: the saved icon, or empty.
+  var initialIconName: String { existingIcon ?? "" }
+
   /// Whether the form treats the server as having a stored credential.
   ///
   /// Add and re-auth always enable the field. Edit asks `read` for the edited
@@ -103,7 +106,7 @@ struct ConnectionSheet: View {
     self.serverLifecycle = serverLifecycle
     submitter = ConnectionSubmitter(serverLifecycle: serverLifecycle)
     _label = State(initialValue: mode.existingLabel ?? "")
-    _iconName = State(initialValue: mode.existingIcon ?? "")
+    _iconName = State(initialValue: mode.initialIconName)
     hasStoredCredential = mode.hasStoredCredential { id in
       serverLifecycle.hasStoredCredential(id: id)
     }

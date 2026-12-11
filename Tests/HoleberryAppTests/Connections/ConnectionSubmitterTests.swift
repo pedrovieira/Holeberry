@@ -500,7 +500,7 @@ struct ConnectionSubmitterTests {
       makeSubmitter(mock),
       mode: mode,
       credential: "typed",
-      icon: mode.existingIcon ?? ""
+      icon: mode.initialIconName
     )
 
     #expect(isSuccess(outcome))
