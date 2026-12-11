@@ -175,7 +175,7 @@ struct MenuGravityTests {
       MenuFixture.homeID: QuerySummary(
         totalQueries: 1_000,
         totalBlocked: 250,
-        gravityLastUpdated: Date().addingTimeInterval(-(1 * 3600 + 300))
+        gravityLastUpdated: fiveHoursAgo
       ),
       MenuFixture.officeID: QuerySummary(
         totalQueries: 500,
