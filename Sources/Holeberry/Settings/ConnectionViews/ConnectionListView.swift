@@ -1,6 +1,8 @@
 import HoleberryCore
 import SwiftUI
 
+// swiftlint:disable file_length
+
 struct ConnectionListView: View {
   let serverLifecycle: any ServerLifecycleManaging
   @ObservedObject var discoveryService: PiholeDiscoveryService
@@ -20,16 +22,19 @@ struct ConnectionListView: View {
   }
 
   private var filteredInstances: [PiholeDiscoveryService.DiscoveredInstance] {
-    discoveryService.discoveredInstances.filter { instance in
-      !statusPoller.servers.contains { server in
-        guard let components = URLComponents(string: server.url),
-          let host = components.host
-        else {
-          return server.url.contains(instance.addr)
-        }
-        return host == instance.addr
-      }
-    }
+    ConnectionListView.unconfiguredInstances(
+      discoveryService.discoveredInstances,
+      address: { $0.addr },
+      servers: statusPoller.servers
+    )
+  }
+
+  private var availableSection: ConnectionListView.AvailableSection {
+    ConnectionListView.availableSection(
+      serverCount: statusPoller.servers.count,
+      isScanning: discoveryService.isScanning,
+      hasInstances: !filteredInstances.isEmpty
+    )
   }
 
   @ViewBuilder
@@ -194,7 +199,7 @@ struct ConnectionListView: View {
         connectionRow(for: server)
       }
 
-      if statusPoller.servers.count < 2 {
+      if ConnectionListView.canAddConnection(serverCount: statusPoller.servers.count) {
         Button {
           sheetMode = .add(prefillURL: nil)
         } label: {
@@ -208,7 +213,7 @@ struct ConnectionListView: View {
         .padding(.vertical, 4)
       }
 
-      if statusPoller.servers.count >= 2 {
+      if ConnectionListView.showsMaxConnectionsMessage(serverCount: statusPoller.servers.count) {
         HStack(spacing: 6) {
           Image(systemName: "plus")
           Text("Maximum connections reached")
@@ -234,25 +239,26 @@ struct ConnectionListView: View {
 
     // --- Section 2: Instances Found ---
     Section {
-      if statusPoller.servers.count >= 2 {
+      switch availableSection {
+      case .slotsFilled:
         Text("All connection slots filled")
           .font(.system(size: 11))
           .foregroundColor(.secondary)
           .frame(height: 30)
-      } else if discoveryService.isScanning && filteredInstances.isEmpty {
+      case .scanning:
         Text("Scanning your network...")
           .font(.system(size: 11))
           .foregroundColor(.secondary)
           .frame(height: 30)
-      } else if !discoveryService.isScanning && filteredInstances.isEmpty {
+      case .noneFound:
         Text("No Pi-hole instances found")
           .font(.system(size: 11))
           .foregroundColor(.secondary)
           .frame(height: 30)
-      } else {
+      case .instances:
         ForEach(filteredInstances) { instance in
           DiscoveredRow(instance: instance) {
-            sheetMode = .add(prefillURL: "http://\(instance.addr)")
+            sheetMode = .add(prefillURL: ConnectionListView.prefillURL(for: instance.addr))
           }
         }
       }
@@ -322,12 +328,12 @@ struct ConnectionListView: View {
     // --- Lifecycle ---
     .task {
       statusPoller.pollNow()
-      if statusPoller.servers.count < 2 {
+      if ConnectionListView.shouldScan(serverCount: statusPoller.servers.count) {
         await discoveryService.scan()
       }
     }
     .onChange(of: statusPoller.servers.count) {
-      guard statusPoller.servers.count < 2 else { return }
+      guard ConnectionListView.shouldScan(serverCount: statusPoller.servers.count) else { return }
       Task { await discoveryService.scan() }
     }
     .onChange(of: sheetMode) { _, newMode in
@@ -335,6 +341,75 @@ struct ConnectionListView: View {
         Task { statusPoller.pollNow() }
       }
     }
+  }
+}
+
+// MARK: - Rules
+
+extension ConnectionListView {
+  /// The connection slot count the list enforces.
+  ///
+  /// Core keeps the same limit privately in `ServerLifecycleCoordinator`; this
+  /// keeps today's hard-coded value so behaviour does not change (row 70).
+  nonisolated private static let maxConnections = 2
+
+  /// What the available-instances section shows.
+  enum AvailableSection: Equatable, Sendable {
+    case slotsFilled
+    case scanning
+    case noneFound
+    case instances
+  }
+
+  /// The discovered instances that no saved server covers, in input order.
+  ///
+  /// A server hides an instance when its URL host equals the address
+  /// (case-sensitive), or, for a URL without a host, when the raw URL contains
+  /// the address (rows 66-69).
+  nonisolated static func unconfiguredInstances<T>(
+    _ instances: [T],
+    address: (T) -> String,
+    servers: [ServerConfig]
+  ) -> [T] {
+    instances.filter { instance in
+      let instanceAddress = address(instance)
+      return !servers.contains { server in
+        guard let host = URLComponents(string: server.url)?.host else {
+          return server.url.contains(instanceAddress)
+        }
+        return host == instanceAddress
+      }
+    }
+  }
+
+  nonisolated static func canAddConnection(serverCount: Int) -> Bool {
+    serverCount < maxConnections
+  }
+
+  nonisolated static func shouldScan(serverCount: Int) -> Bool {
+    serverCount < maxConnections
+  }
+
+  /// Whether the list shows its "maximum connections reached" row (row 73).
+  nonisolated static func showsMaxConnectionsMessage(serverCount: Int) -> Bool {
+    serverCount >= maxConnections
+  }
+
+  /// The available-instances section. Filled slots win over every other state
+  /// (row 71).
+  nonisolated static func availableSection(
+    serverCount: Int,
+    isScanning: Bool,
+    hasInstances: Bool
+  ) -> AvailableSection {
+    if serverCount >= maxConnections { return .slotsFilled }
+    if hasInstances { return .instances }
+    return isScanning ? .scanning : .noneFound
+  }
+
+  /// The form prefill for a discovered instance (row 72).
+  nonisolated static func prefillURL(for address: String) -> String {
+    "http://\(address)"
   }
 }
 
