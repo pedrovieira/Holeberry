@@ -224,7 +224,7 @@ extension ConnectionCardView {
 
     /// The saved label, or the host when the label is nil.
     ///
-    /// An empty label wins: the card shows it as-is (row 49).
+    /// Core saves a blank label as nil, so the card shows the host.
     var displayName: String {
       config.label ?? hostname
     }
