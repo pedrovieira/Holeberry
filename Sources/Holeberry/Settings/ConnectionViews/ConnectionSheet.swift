@@ -624,24 +624,40 @@ struct TimeoutError: Error, LocalizedError {
   var errorDescription: String? { "Timed out" }
 }
 
+private enum TimeoutOutcome<T: Sendable>: Sendable {
+  case value(T)
+  case timedOut
+}
+
+/// Runs `operation` with a deadline. A late success wins over the timeout, so an operation that
+/// finishes after its deadline (for example a server that is already saved) is not reported as a failure.
 func withThrowingTimeout<T: Sendable>(
   seconds: TimeInterval,
   sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
   operation: @escaping @MainActor @Sendable () async throws -> T
 ) async throws -> T {
-  try await withThrowingTaskGroup(of: T.self) { group in
+  try await withThrowingTaskGroup(of: TimeoutOutcome<T>.self) { group in
     group.addTask {
-      try await operation()
+      .value(try await operation())
     }
     group.addTask {
       try await sleep(seconds)
+      return .timedOut
+    }
+    guard let first = try await group.next() else {
       throw TimeoutError()
     }
-    guard let result = try await group.next() else {
-      throw TimeoutError()
+    switch first {
+    case .value(let result):
+      group.cancelAll()
+      return result
+    case .timedOut:
+      group.cancelAll()
+      guard let late = try? await group.next(), case .value(let result) = late else {
+        throw TimeoutError()
+      }
+      return result
     }
-    group.cancelAll()
-    return result
   }
 }
 
