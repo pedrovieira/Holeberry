@@ -8,19 +8,24 @@ public final class MockURLSessionFactory: URLSessionFactory {
   public var makeSessionHandler: (@MainActor () -> any HTTPRequestable)?
   public private(set) var makeSessionCallCount = 0
   public private(set) var lastConfiguration: URLSessionConfiguration?
-  public private(set) var lastTrustedHosts: Set<String>?
-  public private(set) var trustedHostsHistory: [Set<String>] = []
+  public private(set) var lastHost: String?
+  public private(set) var hostHistory: [String?] = []
+  public private(set) var lastPinnedCertificateSHA256: String?
+  public private(set) var pinnedCertificateSHA256History: [String?] = []
 
   public init() {}
 
   public func makeSession(
     configuration: URLSessionConfiguration,
-    trustedHosts: Set<String>
+    host: String?,
+    pinnedCertificateSHA256: String?
   ) -> any HTTPRequestable {
     makeSessionCallCount += 1
     lastConfiguration = configuration
-    lastTrustedHosts = trustedHosts
-    trustedHostsHistory.append(trustedHosts)
+    lastHost = host
+    hostHistory.append(host)
+    lastPinnedCertificateSHA256 = pinnedCertificateSHA256
+    pinnedCertificateSHA256History.append(pinnedCertificateSHA256)
     if let makeSessionHandler {
       return makeSessionHandler()
     }

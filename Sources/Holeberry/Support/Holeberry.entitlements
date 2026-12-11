@@ -51,6 +51,7 @@
         <string>com.vivaldi.Vivaldi</string>
         <string>com.vivaldi.Vivaldi.snapshot</string>
         <string>net.imput.helium</string>
+        <string>com.dewbrowser.macos</string>
     </array>
 
     <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
@@ -59,6 +60,9 @@
         <string>/Library/Application Support/zen/</string>
         <string>/Library/Application Support/Waterfox/</string>
         <string>/Library/Application Support/Floorp/</string>
+        <string>/Library/Application Support/librewolf/</string>
+        <string>/Library/Application Support/Pale Moon/</string>
+        <string>/Library/Application Support/SeaMonkey/</string>
     </array>
 
     <key>com.apple.security.temporary-exception.mach-lookup.global-name</key>

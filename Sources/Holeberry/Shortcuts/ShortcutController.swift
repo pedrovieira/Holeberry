@@ -8,8 +8,9 @@ import OSLog
 @MainActor
 final class ShortcutController {
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "shortcuts")
-  private let serverManager: any ServerCatalog
+  private let serverCatalog: any ServerCatalog
   private let domainUnblocker: any DomainUnblocking
+  private let browserUnblockPresenter: BrowserDomainUnblockPresenter
   private let browserTabCoordinator: BrowserTabCoordinator
   private let statusMonitor: ServerStatusPoller
   private let notificationCoordinator: NotificationCoordinator
@@ -19,15 +20,17 @@ final class ShortcutController {
   private var cancellables = Set<AnyCancellable>()
 
   init(
-    serverManager: any ServerCatalog,
+    serverCatalog: any ServerCatalog,
     domainUnblocker: any DomainUnblocking,
+    browserUnblockPresenter: BrowserDomainUnblockPresenter,
     browserTabCoordinator: BrowserTabCoordinator,
     statusMonitor: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator,
     defaultsSuite: UserDefaults = .standard
   ) {
-    self.serverManager = serverManager
+    self.serverCatalog = serverCatalog
     self.domainUnblocker = domainUnblocker
+    self.browserUnblockPresenter = browserUnblockPresenter
     self.browserTabCoordinator = browserTabCoordinator
     self.statusMonitor = statusMonitor
     self.notificationCoordinator = notificationCoordinator
@@ -145,7 +148,7 @@ final class ShortcutController {
   // MARK: - Blocking
 
   private func setBlockingOnAll(enabled: Bool, duration: TimeInterval?) async {
-    let servers = serverManager.servers
+    let servers = serverCatalog.servers
 
     guard !servers.isEmpty else {
       logger.debug("Shortcut fired but no servers configured — skipping")
@@ -154,7 +157,7 @@ final class ShortcutController {
 
     // Preserve the action's server names if a server is renamed or removed while awaiting the result.
     let serverLabels = Dictionary(
-      uniqueKeysWithValues: servers.map { ($0.id, serverManager.displayLabel(for: $0.id) ?? "Pi-hole") }
+      uniqueKeysWithValues: servers.map { ($0.id, serverCatalog.displayLabel(for: $0.id) ?? "Pi-hole") }
     )
 
     // Route through the same funnel as the menu so the menu-bar dot and
@@ -169,16 +172,27 @@ final class ShortcutController {
   }
 
   private func unblockOnAllServers(domain: String, duration: TimeInterval?) async {
-    guard !serverManager.servers.isEmpty else {
+    guard !serverCatalog.servers.isEmpty else {
       logger.debug("Unblock shortcut fired but no servers configured — skipping")
       return
     }
 
+    await browserUnblockPresenter.run(domain: domain, duration: duration) { [weak self] in
+      guard let self else { return }
+      await directUnblock(domain: domain, duration: duration)
+    }
+  }
+
+  /// The pre-history-check shortcut path: temp unblock, or the permanent
+  /// allowlist add for an indefinite selection, with the same notifications.
+  private func directUnblock(domain: String, duration: TimeInterval?) async {
     if let duration {
       do {
-        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
+        let failureOrder = serverCatalog.servers.map(\.id)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
-          outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
+          outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
         )
       } catch {
         logger.warning(
@@ -192,9 +206,11 @@ final class ShortcutController {
     } else {
       // Indefinite: the same non-expiring unblock the menu's "Add to
       // allowlist" action performs (allowlist add, no record, no expiry task).
-      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
+      let failureOrder = serverCatalog.servers.map(\.id)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
-        outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
+        outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
       )
     }
   }
@@ -202,7 +218,7 @@ final class ShortcutController {
   // MARK: - Custom Duration
 
   private func promptCustomDurationThenSetBlocking() async {
-    guard !serverManager.servers.isEmpty else {
+    guard !serverCatalog.servers.isEmpty else {
       logger.debug("disableCustom shortcut fired but no servers configured — skipping")
       return
     }
@@ -222,7 +238,7 @@ final class ShortcutController {
   }
 
   private func promptCustomDurationThenUnblock(domain: String) async {
-    guard !serverManager.servers.isEmpty else {
+    guard !serverCatalog.servers.isEmpty else {
       logger.debug("Unblock current tab shortcut fired but no servers configured — skipping")
       return
     }
@@ -238,20 +254,23 @@ final class ShortcutController {
     }
 
     guard let duration = seconds else { return }
-    await unblockOnAllServers(domain: domain, duration: duration)
+    await browserUnblockPresenter.run(domain: domain, duration: duration) { [weak self] in
+      guard let self else { return }
+      await directUnblock(domain: domain, duration: duration)
+    }
   }
 
   // MARK: - Gravity
 
   private func triggerGravityUpdate() async {
-    // No-op without a connected v6 instance or while an update is in flight.
-    let hasConnectedV6 = serverManager.servers.contains {
-      $0.version == .v6 && statusMonitor.connectionStatuses[$0.id] == .connected
+    // No-op without a connected server that can refresh blocklists, or while an update is in flight.
+    let hasConnectedRefreshCapable = serverCatalog.servers.contains {
+      $0.capabilities.blocklistRefresh.isAvailable && statusMonitor.connectionStatuses[$0.id] == .connected
     }
-    guard hasConnectedV6, !statusMonitor.isGravityUpdating else { return }
+    guard hasConnectedRefreshCapable, !statusMonitor.isGravityUpdating else { return }
 
     let outcomes = await statusMonitor.applyGravityUpdate()
-    notificationCoordinator.scheduleGravityOutcomeNotifications(outcomes, labelFor: serverManager.displayLabel(for:))
+    notificationCoordinator.scheduleGravityOutcomeNotifications(outcomes, labelFor: serverCatalog.displayLabel(for:))
   }
 
   // MARK: - Error Notification

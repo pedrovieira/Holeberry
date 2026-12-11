@@ -2,13 +2,13 @@ import Foundation
 import HoleberryCore
 import Testing
 
-// Inventory rows 29-30: PiholeError to notification subtext category.
+// Inventory rows 29-30: ServerError to notification subtext category.
 @Suite("Gravity error category")
 @MainActor
 struct GravityErrorCategoryTests {
   @Test("every error maps to its short category")
   func everyCase() {
-    let cases: [(PiholeError, String)] = [
+    let cases: [(ServerError, String)] = [
       (.unauthorized, "authentication"),
       (.invalidCredentials, "authentication"),
       (.network("x"), "network"),
@@ -33,7 +33,7 @@ struct GravityErrorCategoryTests {
 
   @Test("associated values do not change the category")
   func associatedValuesIgnored() {
-    #expect(PiholeError.network("a").gravityErrorCategory == PiholeError.network("b").gravityErrorCategory)
-    #expect(PiholeError.server(500, nil).gravityErrorCategory == PiholeError.server(401, "x").gravityErrorCategory)
+    #expect(ServerError.network("a").gravityErrorCategory == ServerError.network("b").gravityErrorCategory)
+    #expect(ServerError.server(500, nil).gravityErrorCategory == ServerError.server(401, "x").gravityErrorCategory)
   }
 }

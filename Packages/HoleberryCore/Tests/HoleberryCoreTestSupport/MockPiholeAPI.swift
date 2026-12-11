@@ -1,14 +1,13 @@
 import Foundation
 import HoleberryCore
 
-/// Configurable mock implementing `PiholeAPIProviding` with stub injection, call-count tracking, and failure injection.
+/// Configurable mock implementing `DNSControlClient` with stub injection, call-count tracking, and failure injection.
 @MainActor
-public class MockPiholeAPI: PiholeAPIProviding {
+public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
-  public var label: String?
   public var url: String
   public var version: ServerVersion
-  /// Simulated password-less state reported to the manager.
+  /// Simulated password-less state returned by `verifyCredential()`.
   public var isPasswordless = false
 
   public var checkStatusStub: Result<BlockingStatus, any Error> = .success(.enabled)
@@ -26,6 +25,16 @@ public class MockPiholeAPI: PiholeAPIProviding {
 
   public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
   public private(set) var getRecentBlockedCallCount = 0
+  /// Arguments passed to the most recent `getRecentBlocked(forClientIp:interval:)` call.
+  public private(set) var getRecentBlockedLastArgs: (forClientIp: String?, interval: DateInterval)?
+
+  public var getDomainQueryHistoryStub: Result<[String: DomainQueryHistory], any Error> = .success([:])
+  public var getDomainQueryHistoryHandler:
+    (([String], String, DateInterval) async throws -> [String: DomainQueryHistory])?
+  public private(set) var getDomainQueryHistoryCallCount = 0
+  public private(set) var getDomainQueryHistoryLastArgs:
+    // swiftlint:disable:next large_tuple
+    (domains: [String], forClientIP: String, interval: DateInterval)?
 
   public var getQuerySummaryStub: Result<QuerySummary, any Error> = .success(
     QuerySummary(totalQueries: 0, totalBlocked: 0)
@@ -33,8 +42,8 @@ public class MockPiholeAPI: PiholeAPIProviding {
   public var getQuerySummaryHandler: (() async throws -> QuerySummary)?
   public private(set) var getQuerySummaryCallCount = 0
 
-  public var updateGravityStub: Result<Void, any Error> = .success(())
-  public private(set) var updateGravityCallCount = 0
+  public var refreshBlocklistsStub: Result<Void, any Error> = .success(())
+  public private(set) var refreshBlocklistsCallCount = 0
 
   public var addDomainStub: Result<DomainAddOutcome, any Error> = .success(.added)
   public var addDomainHandler: ((String, DomainListType, String?) async throws -> DomainAddOutcome)?
@@ -71,12 +80,10 @@ public class MockPiholeAPI: PiholeAPIProviding {
 
   public init(
     id: UUID = UUID(),
-    label: String? = nil,
     url: String = "http://test.local",
     version: ServerVersion = .v6
   ) {
     self.id = id
-    self.label = label
     self.url = url
     self.version = version
   }
@@ -87,10 +94,15 @@ public class MockPiholeAPI: PiholeAPIProviding {
     return try checkStatusStub.get()
   }
 
-  public func verifyCredential() async throws {
+  @discardableResult
+  public func verifyCredential() async throws -> Bool {
     verifyCredentialCallCount += 1
-    if let verifyCredentialHandler { return try await verifyCredentialHandler() }
+    if let verifyCredentialHandler {
+      try await verifyCredentialHandler()
+      return isPasswordless
+    }
     try verifyCredentialStub.get()
+    return isPasswordless
   }
 
   public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
@@ -102,7 +114,19 @@ public class MockPiholeAPI: PiholeAPIProviding {
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     getRecentBlockedCallCount += 1
+    getRecentBlockedLastArgs = (forClientIp, interval)
     return try getRecentBlockedStub.get()
+  }
+
+  public func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    getDomainQueryHistoryCallCount += 1
+    getDomainQueryHistoryLastArgs = (domains, forClientIP, interval)
+    if let getDomainQueryHistoryHandler {
+      return try await getDomainQueryHistoryHandler(domains, forClientIP, interval)
+    }
+    return try getDomainQueryHistoryStub.get()
   }
 
   public func getQuerySummary() async throws -> QuerySummary {
@@ -111,9 +135,9 @@ public class MockPiholeAPI: PiholeAPIProviding {
     return try getQuerySummaryStub.get()
   }
 
-  public func updateGravity() async throws {
-    updateGravityCallCount += 1
-    try updateGravityStub.get()
+  public func refreshBlocklists() async throws {
+    refreshBlocklistsCallCount += 1
+    try refreshBlocklistsStub.get()
   }
 
   public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {

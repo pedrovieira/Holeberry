@@ -13,7 +13,7 @@ public struct ServerQueryObservation: Equatable, Sendable {
     /// The server returned a query summary at the batch completion time.
     case success(QuerySummary, checkedAt: Date)
     /// The server returned no usable query summary at the batch completion time.
-    case failure(PiholeError, checkedAt: Date)
+    case failure(ServerError, checkedAt: Date)
   }
 
   public let server: ServerConfig
@@ -40,7 +40,7 @@ public struct ServerQueryObservation: Equatable, Sendable {
   /// unavailable server, not an omission. Results for other servers are ignored.
   public static func make(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     checkedAt: Date?
   ) -> [ServerQueryObservation] {
     var seenServerIDs: Set<UUID> = []
@@ -131,7 +131,7 @@ public struct ServerQueryObservation: Equatable, Sendable {
   private static let missingResultDescription = "Missing query summary result"
 
   private static func state(
-    for result: Result<QuerySummary, PiholeError>?,
+    for result: Result<QuerySummary, ServerError>?,
     checkedAt: Date
   ) -> State {
     switch result {

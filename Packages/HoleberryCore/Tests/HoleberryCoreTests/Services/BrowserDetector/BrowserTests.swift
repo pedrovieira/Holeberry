@@ -36,4 +36,21 @@ struct BrowserTests {
     #expect(Browser.floorp.appName == "Floorp")
     #expect(Browser(rawValue: "app.floorp.Floorp") == .floorp)
   }
+
+  @Test("Dew is recognized by its release bundle ID and named Dew")
+  func dewIdentity() {
+    #expect(Browser.dew.bundleID == "com.dewbrowser.macos")
+    #expect(Browser.dew.appName == "Dew")
+    #expect(Browser(rawValue: "com.dewbrowser.macos") == .dew)
+  }
+
+  @Test("LibreWolf, Pale Moon, and SeaMonkey are recognized by their bundle IDs")
+  func newGeckoIdentities() {
+    #expect(Browser(rawValue: "net.librewolf.librewolf") == .librewolf)
+    #expect(Browser.librewolf.appName == "LibreWolf")
+    #expect(Browser(rawValue: "org.mozilla.pale moon") == .paleMoon)  // literal space
+    #expect(Browser.paleMoon.appName == "Pale Moon")
+    #expect(Browser(rawValue: "org.mozilla.seamonkey") == .seamonkey)
+    #expect(Browser.seamonkey.appName == "SeaMonkey")
+  }
 }

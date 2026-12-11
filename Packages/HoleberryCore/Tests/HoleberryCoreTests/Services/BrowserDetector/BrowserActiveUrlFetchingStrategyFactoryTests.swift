@@ -73,6 +73,13 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     #expect(strategy is ChromiumUrlFetchingStrategy)
   }
 
+  @Test("Dew uses ChromiumUrlFetchingStrategy")
+  func dewStrategy() {
+    let strategy = factory.strategy(for: .dew)
+    #expect(strategy is ChromiumUrlFetchingStrategy)
+    #expect(strategy.browser == .dew)
+  }
+
   @Test("Arc uses ChromiumUrlFetchingStrategy")
   func arcStrategy() {
     let strategy = factory.strategy(for: .arc)
@@ -84,6 +91,15 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     let strategy = factory.strategy(for: .ardia)
     #expect(strategy is ChromiumUrlFetchingStrategy)
     #expect(strategy.browser == .ardia)
+  }
+
+  @Test("LibreWolf, Pale Moon, and SeaMonkey use GeckoSessionStoreUrlFetchingStrategy")
+  func newGeckoBrowsersStrategy() {
+    for browser in [Browser.librewolf, .paleMoon, .seamonkey] {
+      let strategy = factory.strategy(for: browser)
+      #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
+      #expect(strategy.browser == browser)
+    }
   }
 
   @Test("Factory supports every browser case without crashing")

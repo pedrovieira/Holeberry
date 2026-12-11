@@ -44,32 +44,34 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   private lazy var appStorage = makeAppStorage()
   private lazy var tempUnblockStore = ConcreteTempUnblockStore(suite: .standard)
-  private lazy var authFactory = ConcreteAuthSessionFactory()
-  private lazy var serviceFactory = ConcretePiholeServiceFactory(
-    authSessionFactory: authFactory,
-    tempUnblockStore: tempUnblockStore
-  )
-  private lazy var versionDetector = PiholeVersionDetector()
-  private lazy var urlSessionFactory = ConcreteURLSessionFactory()
-  private lazy var serverManager: PiholeServerManager = {
+  private lazy var connectionStore: any ConnectionStoring = appStorage.storage ?? UnavailableConnectionStore()
+  private lazy var serverRegistry = ServerRegistry()
+  private lazy var serverLifecycle: ServerLifecycleCoordinator = {
     let writesSharedStore = appStorage.status == .shared
-    return PiholeServerManager(
-      connectionStore: appStorage.storage ?? UnavailableConnectionStore(),
-      serviceFactory: serviceFactory,
-      versionDetector: versionDetector,
-      urlSessionFactory: urlSessionFactory,
+    return ServerLifecycleCoordinator(
+      registry: serverRegistry,
+      connections: connectionStore,
+      tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {
       guard writesSharedStore else { return }
       WidgetCenter.shared.reloadAllTimelines()
     }
   }()
+  private lazy var serverOperator = ServerOperator(registry: serverRegistry, connections: connectionStore)
+  private lazy var domainUnblocks = DomainUnblockService(registry: serverRegistry)
+  private lazy var browserDomainUnblocker = LiveBrowserDomainUnblocker(
+    servers: serverOperator,
+    history: serverOperator,
+    unblocks: domainUnblocks,
+    networkInterface: localIPResolver
+  )
   private lazy var localIPResolver = LocalIPAddressResolver()
   private lazy var dnsServerResolver = EffectiveDNSServerResolver()
   private lazy var pollScheduler = TaskPollScheduler()
-  private lazy var gravityUpdater = LiveGravityUpdater(manager: serverManager)
+  private lazy var gravityUpdater = LiveGravityUpdater(serverOperator: serverOperator)
   private lazy var statusPoller = ServerStatusPoller(
-    manager: serverManager,
+    serverOperator: serverOperator,
     networkInterface: localIPResolver,
     pollingInterval: 30,
     scheduler: pollScheduler,
@@ -101,6 +103,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   // swiftlint:disable:next function_body_length
   func applicationDidFinishLaunching(_ notification: Notification) {
     NSApp.setActivationPolicy(.accessory)
+    serverLifecycle.start()
+    domainUnblocks.start()
+    // Legacy servers may lack a certificate decision; the loop must not block launch.
+    serverLifecycle.startTrustBackfill()
 
     if appStorage.activatedNow {
       WidgetCenter.shared.reloadAllTimelines()
@@ -113,9 +119,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       openUpdateAlert: { [weak self] in self?.updaterController?.checkForUpdates(nil) }
     )
     self.notificationCoordinator = notificationCoordinator
+    let browserUnblockPresenter = BrowserDomainUnblockPresenter(
+      unblocker: browserDomainUnblocker,
+      notifier: notificationCoordinator,
+      serverCatalog: serverOperator,
+      unblockConfirmation: AllowedSiteAlert.confirmUnblockAnyway
+    ) {
+      Defaults[.checkQueryHistoryBeforeUnblock(suite: .standard)]
+    }
     let gravityOutcomeNotifier = GravityOutcomeNotifier(
       notificationCoordinator: notificationCoordinator,
-      serverManager: serverManager
+      serverCatalog: serverRegistry
     )
 
     let gravityCadenceScheduler = LiveGravityCadenceScheduler(
@@ -133,7 +147,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // A fresh prompt once the first server is added; authorization is asked
     // only while .notDetermined.
-    notificationServerCancellable = serverManager.serversPublisher
+    notificationServerCancellable = serverRegistry.serversPublisher
       .dropFirst()
       .receive(on: DispatchQueue.main)
       .sink { [weak self] _ in
@@ -159,7 +173,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     self.updaterController = updaterController
 
     let settingsWindowController = SettingsWindowController(
-      serverManager: serverManager,
+      serverLifecycle: serverLifecycle,
       updater: updaterController.updater,
       discoveryService: discoveryService,
       statusPoller: statusPoller,
@@ -189,8 +203,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     menuBarController = MenuBarController(
       timerManager: timerManager,
-      serverManager: serverManager,
-      domainUnblocker: serverManager,
+      serverOperator: serverOperator,
+      domainUnblocker: domainUnblocks,
+      browserUnblockPresenter: browserUnblockPresenter,
       reachability: reachability,
       statusMonitor: statusPoller,
       browserTabCoordinator: browserTabCoordinator,
@@ -201,15 +216,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       settingsWindowController: settingsWindowController
     )
     shortcutController = ShortcutController(
-      serverManager: serverManager,
-      domainUnblocker: serverManager,
+      serverCatalog: serverRegistry,
+      domainUnblocker: domainUnblocks,
+      browserUnblockPresenter: browserUnblockPresenter,
       browserTabCoordinator: browserTabCoordinator,
       statusMonitor: statusPoller,
       notificationCoordinator: notificationCoordinator
     )
     unblockEndedNotifier = UnblockEndedNotifier(
       statusMonitor: statusPoller,
-      serverManager: serverManager,
+      serverCatalog: serverRegistry,
       notificationCoordinator: notificationCoordinator,
       now: Date.init
     )
@@ -218,7 +234,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   /// Asks for notification permission once a server is configured; the
   /// coordinator itself doesn't know about servers.
   private func requestNotificationAuthorizationIfNeeded() {
-    guard !serverManager.servers.isEmpty else { return }
+    guard !serverRegistry.servers.isEmpty else { return }
     notificationCoordinator?.requestAuthorizationIfNeeded()
   }
 
@@ -261,7 +277,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       do {
         try await withThrowingTaskGroup(of: Void.self) { group in
           group.addTask {
-            await self.serverManager.closeAll()
+            await self.serverLifecycle.closeAll()
           }
           group.addTask {
             try await sleepForSeconds(5)

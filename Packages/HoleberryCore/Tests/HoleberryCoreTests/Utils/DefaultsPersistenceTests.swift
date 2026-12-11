@@ -72,20 +72,27 @@ struct DefaultsPersistenceTests {
     // Can't write corrupted data through Defaults (it encodes properly),
     // so inject bad JSON directly via UserDefaults to test the error path.
     suite.set("<bad json>", forKey: "servers")
-    let mockFactory = ConcretePiholeServiceFactory(
-      authSessionFactory: MockAuthSessionFactory(),
-      tempUnblockStore: MockTempUnblockStore()
+    let mockFactory = ConcreteDNSClientFactory(
+      authSessionFactory: MockAuthSessionFactory()
     )
-    let manager = PiholeServerManager(
-      connectionStore: ConcreteConnectionStore(
+    let registry = ServerRegistry()
+    let lifecycle = ServerLifecycleCoordinator(
+      registry: registry,
+      connections: ConcreteConnectionStore(
         serversSuite: suite,
         keychain: MockKeychainManager()
       ),
-      serviceFactory: mockFactory,
+      clientFactory: mockFactory,
+      urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
-      urlSessionFactory: MockURLSessionFactory()
+      certificateProbe: MockCertificateProbe(),
+      trustScheduler: MockPollScheduler(),
+      tempUnblockStore: MockTempUnblockStore(),
+      unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
+      allowsServerChanges: true
     )
-    #expect(manager.servers.isEmpty)
+    lifecycle.start()
+    #expect(registry.servers.isEmpty)
   }
 
   @Test func sharedStorageMigrationVersionDefaultsToZero() {

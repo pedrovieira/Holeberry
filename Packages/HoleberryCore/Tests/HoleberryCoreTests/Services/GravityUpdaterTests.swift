@@ -7,7 +7,7 @@ import Testing
 @MainActor
 @Suite("LiveGravityUpdater")
 struct GravityUpdaterTests {
-  private let mockManager = MockPiholeServerManager()
+  private let serverOperator = MockServerOperator()
 
   /// Small real sleep: the watchdog can't outrun the instant mock trigger; verification stays ~100ms.
   private func makeUpdater(
@@ -16,7 +16,7 @@ struct GravityUpdaterTests {
       try? await Task.sleep(nanoseconds: 100_000_000)
     }
   ) -> LiveGravityUpdater {
-    LiveGravityUpdater(manager: mockManager, sleep: sleep, gravityTriggerTimeout: timeout)
+    LiveGravityUpdater(serverOperator: serverOperator, sleep: sleep, gravityTriggerTimeout: timeout)
   }
 
   // MARK: - applyUpdate()
@@ -24,20 +24,20 @@ struct GravityUpdaterTests {
   @Test("applyUpdate succeeds when last_update moved")
   func applyUpdateSucceeded() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let oldDate = Date(timeIntervalSince1970: 1_000)
     let newDate = Date(timeIntervalSince1970: 2_000)
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.getQuerySummaryResponses = [
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
 
     #expect(outcomes == [id: .succeeded])
-    #expect(mockManager.updateGravityCallCount == 1)
+    #expect(serverOperator.refreshBlocklistsCallCount == 1)
     #expect(updater.isUpdating == false)
     #expect(updater.completedAt[id] != nil)
   }
@@ -45,8 +45,8 @@ struct GravityUpdaterTests {
   @Test("isUpdating stays true until applyUpdate finishes")
   func isUpdatingStaysTrueUntilFinished() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryResponses = [
       [
         id: .success(
           QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 1_000)))
@@ -56,11 +56,11 @@ struct GravityUpdaterTests {
           QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 2_000)))
       ]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
     let updater = makeUpdater()
 
     // Runs during the post-trigger verification fetch.
-    mockManager.getQuerySummaryGate = {
+    serverOperator.getQuerySummaryGate = {
       #expect(updater.isUpdating)
     }
 
@@ -73,14 +73,14 @@ struct GravityUpdaterTests {
   @Test("applyUpdate reports failure when the after-fetch and re-check fail")
   func unverifiableAfterFetchFails() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let oldDate = Date(timeIntervalSince1970: 1_000)
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.getQuerySummaryResponses = [
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [id: .failure(.network("offline"))],
       [id: .failure(.network("offline"))]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -96,13 +96,13 @@ struct GravityUpdaterTests {
   @Test("applyUpdate does not report noChange when both fetches fail")
   func bothFetchesFail() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryResponses = [
       [id: .failure(.network("offline"))],
       [id: .failure(.network("offline"))],
       [id: .failure(.network("offline"))]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -116,9 +116,9 @@ struct GravityUpdaterTests {
   @Test("applyUpdate aborts a hung trigger at the watchdog deadline")
   func watchdogTimeout() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     // Simulate a trigger that never returns until cancelled.
-    mockManager.updateGravityGate = {
+    serverOperator.refreshBlocklistsGate = {
       try? await Task.sleep(nanoseconds: UInt64(60 * 1_000_000_000))
     }
     let updater = makeUpdater(timeout: 0.05)
@@ -136,15 +136,15 @@ struct GravityUpdaterTests {
   @Test("applyUpdate reports noChange when last_update did not move")
   func noChange() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let date = Date(timeIntervalSince1970: 1_000)
     // Third response feeds the delayed re-check.
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.getQuerySummaryResponses = [
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: date))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: date))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: date))]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -156,30 +156,30 @@ struct GravityUpdaterTests {
   @Test("applyUpdate re-checks a stale after-fetch and succeeds on retry")
   func rechecksStaleAfterFetch() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let oldDate = Date(timeIntervalSince1970: 1_000)
     let newDate = Date(timeIntervalSince1970: 2_000)
     // Immediate after-fetch can lag; the delayed re-check sees the new one.
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.getQuerySummaryResponses = [
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
 
     #expect(outcomes == [id: .succeeded])
-    #expect(mockManager.getQuerySummaryCallCount == 3)
+    #expect(serverOperator.getQuerySummaryCallCount == 3)
     #expect(updater.completedAt[id] != nil)
   }
 
   @Test("applyUpdate reports failure")
   func reportsFailure() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.updateGravityStub = [id: .failure(.network("down"))]
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.refreshBlocklistsStub = [id: .failure(.network("down"))]
 
     let updater = makeUpdater()
     let outcomes = await updater.applyUpdate()
@@ -190,16 +190,16 @@ struct GravityUpdaterTests {
   @Test("applyUpdate ignores a second trigger while running")
   func concurrentGuard() async {
     let id = UUID()
-    mockManager.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryResponses = [
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: nil))],
       [id: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date()))]
     ]
-    mockManager.updateGravityStub = [id: .success(())]
+    serverOperator.refreshBlocklistsStub = [id: .success(())]
     let updater = makeUpdater()
 
     // Hold the first update open; the second trigger arrives meanwhile.
-    mockManager.updateGravityGate = {
+    serverOperator.refreshBlocklistsGate = {
       let second = await updater.applyUpdate()
       #expect(second.isEmpty)
       #expect(updater.isUpdating)
@@ -209,25 +209,25 @@ struct GravityUpdaterTests {
 
     #expect(outcomes == [id: .succeeded])
     #expect(updater.isUpdating == false)
-    #expect(mockManager.updateGravityCallCount == 1)
+    #expect(serverOperator.refreshBlocklistsCallCount == 1)
   }
 
   @Test("applyUpdate ignores servers that report gravity as unsupported")
   func ignoresUnsupportedServers() async {
     let v6ID = UUID()
     let v5ID = UUID()
-    mockManager.servers = [
+    serverOperator.servers = [
       ServerConfig(id: v6ID, url: "http://a.local", version: .v6),
       ServerConfig(id: v5ID, url: "http://b.local", version: .v5)
     ]
     let oldDate = Date(timeIntervalSince1970: 1_000)
     let newDate = Date(timeIntervalSince1970: 2_000)
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.getQuerySummaryResponses = [
       [v6ID: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))],
       [v6ID: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))]
     ]
-    // Simulate an unsupported result slipping through the manager.
-    mockManager.updateGravityStub = [
+    // Simulate an unsupported result slipping through the server operations.
+    serverOperator.refreshBlocklistsStub = [
       v6ID: .success(()),
       v5ID: .failure(.unsupported("Gravity updates via API are not supported by Pi-hole v5"))
     ]
@@ -243,13 +243,13 @@ struct GravityUpdaterTests {
   func pruneDropsRemovedServers() async {
     let kept = UUID()
     let removed = UUID()
-    mockManager.servers = [
+    serverOperator.servers = [
       ServerConfig(id: kept, url: "http://a.local", version: .v6),
       ServerConfig(id: removed, url: "http://b.local", version: .v6)
     ]
     let oldDate = Date(timeIntervalSince1970: 1_000)
     let newDate = Date(timeIntervalSince1970: 2_000)
-    mockManager.getQuerySummaryResponses = [
+    serverOperator.getQuerySummaryResponses = [
       [
         kept: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate)),
         removed: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: oldDate))
@@ -259,7 +259,7 @@ struct GravityUpdaterTests {
         removed: .success(QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: newDate))
       ]
     ]
-    mockManager.updateGravityStub = [kept: .success(()), removed: .success(())]
+    serverOperator.refreshBlocklistsStub = [kept: .success(()), removed: .success(())]
 
     let updater = makeUpdater()
     _ = await updater.applyUpdate()

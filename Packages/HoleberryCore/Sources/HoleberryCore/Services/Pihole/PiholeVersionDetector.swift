@@ -9,8 +9,8 @@ import OSLog
 ///
 /// Any other response is treated as unreachable.
 ///
-/// The `PiholeVersionDetecting` seam lets `PiholeServerManager` and tests depend
-/// on the probe behavior without the concrete detector.
+/// The `PiholeVersionDetecting` protocol lets `ServerLifecycleCoordinator` and tests
+/// depend on the probe behavior without the concrete detector.
 public protocol PiholeVersionDetecting: Sendable {
   func detect(baseURL: URL, session: any HTTPRequestable) async throws -> ServerVersion
 }
@@ -42,7 +42,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
     components?.queryItems = [versionQueryItem]
 
     guard let probeURL = components?.url else {
-      throw PiholeError.unknown("Failed to build probe URL")
+      throw ServerError.unknown("Failed to build probe URL")
     }
 
     var request = URLRequest(url: probeURL)
@@ -52,11 +52,11 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
     do {
       (data, response) = try await session.data(for: request)
     } catch {
-      throw PiholeError.network(error.localizedDescription)
+      throw ServerError.transport(error)
     }
 
     guard let httpResponse = response as? HTTPURLResponse else {
-      throw PiholeError.unknown("Invalid response during version probe")
+      throw ServerError.unknown("Invalid response during version probe")
     }
 
     switch httpResponse.statusCode {
@@ -65,7 +65,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
         let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
         json[Self.versionKey] != nil
       else {
-        throw PiholeError.unknown(
+        throw ServerError.unknown(
           "Unexpected response from server. Verify the URL points to a Pi-hole instance."
         )
       }
@@ -78,7 +78,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
         let hint = hint(from: json),
         hint.contains("/api")
       else {
-        throw PiholeError.unknown(
+        throw ServerError.unknown(
           "Unexpected response from server. Verify the URL points to a Pi-hole instance."
         )
       }
@@ -86,7 +86,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
       return .v6
 
     default:
-      throw PiholeError.unknown(
+      throw ServerError.unknown(
         "Server did not respond as a Pi-hole instance (HTTP \(httpResponse.statusCode))"
       )
     }

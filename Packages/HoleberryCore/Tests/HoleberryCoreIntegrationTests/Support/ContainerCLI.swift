@@ -28,6 +28,7 @@ enum ContainerService: String, Sendable {
   case v5 = "pihole-v5"
   case v5Legacy = "pihole-v5-legacy"
   case v6 = "pihole-v6"
+  case v6TLS = "pihole-v6-tls"
   case v6Open = "pihole-v6-open"
 }
 
@@ -220,7 +221,9 @@ struct ContainerCLI {
   func v5Token(on service: ContainerService = .v5) async throws -> String {
     let output = try await run(
       service,
-      "sh", "-c", "grep -m1 '^WEBPASSWORD=' /etc/pihole/setupVars.conf"
+      "sh",
+      "-c",
+      "grep -m1 '^WEBPASSWORD=' /etc/pihole/setupVars.conf"
     )
     guard
       let line = output.split(whereSeparator: \.isNewline).first,

@@ -1,0 +1,28 @@
+public struct ServerCapabilities: Sendable, Equatable {
+  public enum Availability: Sendable, Equatable {
+    case available
+    case unavailable(reason: String)
+
+    public var isAvailable: Bool {
+      switch self {
+      case .available: return true
+      case .unavailable: return false
+      }
+    }
+  }
+
+  /// Trigger a blocklist refresh ("gravity" on Pi-hole).
+  public let blocklistRefresh: Availability
+  /// Short kind label for connection cards, e.g. "v5", "v6".
+  public let kindLabel: String
+}
+
+extension ServerConfig {
+  /// Pure: no network, no storage. Each adapter declares its own capabilities.
+  public var capabilities: ServerCapabilities {
+    switch version {
+    case .v5: return PiholeV5Service.capabilities
+    case .v6: return PiholeV6Service.capabilities
+    }
+  }
+}

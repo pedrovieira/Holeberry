@@ -1,5 +1,6 @@
 import Defaults
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -42,7 +43,7 @@ struct PiholeIntegrationTests {
       }
 
       if target.isPasswordless {
-        let passwordless = await context.service.isPasswordless
+        let passwordless = try await context.service.verifyCredential()
         #expect(passwordless == true, "an empty v6 password must be treated as password-less")
       } else {
         // A wrong credential must fail an authenticated mutation, and it must
@@ -65,21 +66,17 @@ struct PiholeIntegrationTests {
 
   @Test(
     "v5 wrong token is unauthorized",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5WrongTokenIsUnauthorized(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let wrongService = PiholeV5Service(
-        id: UUID(),
-        label: "wrong token",
-        url: context.config.url,
-        version: .v5,
         baseURL: context.baseURL,
         session: context.session,
         apiToken: "definitely-wrong-token"
       )
       if target == .v5 {
-        await #expect(throws: PiholeError.unauthorized) {
+        await #expect(throws: ServerError.unauthorized) {
           try await wrongService.checkStatus()
         }
       } else {
@@ -91,10 +88,10 @@ struct PiholeIntegrationTests {
       }
 
       // Full add path: version detection, credential probe, failure, no persistence.
-      try await withServerManager { manager, keychain, defaults in
+      try await withIntegrationLifecycle { lifecycle, registry, keychain, defaults in
         var thrown: (any Error)?
         do {
-          try await manager.addServer(
+          try await lifecycle.addServer(
             label: "\(target.rawValue) wrong token",
             url: context.config.url,
             credential: "definitely-wrong-token"
@@ -102,8 +99,8 @@ struct PiholeIntegrationTests {
         } catch {
           thrown = error
         }
-        #expect((thrown as? PiholeError) == .unauthorized)
-        #expect(manager.servers.isEmpty)
+        #expect((thrown as? ServerError) == .unauthorized)
+        #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
         let persisted = ConcreteConnectionStore(
           serversSuite: defaults, keychain: keychain
@@ -115,22 +112,18 @@ struct PiholeIntegrationTests {
 
   @Test(
     "v5 credential probe rejects a wrong token",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5VerifyCredentialRejectsWrongToken(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let wrongService = PiholeV5Service(
-        id: UUID(),
-        label: "wrong token",
-        url: context.config.url,
-        version: .v5,
         baseURL: context.baseURL,
         session: context.session,
         apiToken: "definitely-wrong-token"
       )
       // `getQueryTypes` is auth-gated on every v5 web version, so this one
       // request rejects the token even where `status` is not gated.
-      await #expect(throws: PiholeError.unauthorized) {
+      await #expect(throws: ServerError.unauthorized) {
         try await wrongService.verifyCredential()
       }
     }
@@ -138,26 +131,26 @@ struct PiholeIntegrationTests {
 
   @Test(
     "valid v5 credential adds the server",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5ValidCredentialAddsServer(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let credential = try await context.cli.v5Token(on: context.container)
-      try await withServerManager { manager, keychain, defaults in
-        try await manager.addServer(
+      try await withIntegrationLifecycle { lifecycle, registry, keychain, defaults in
+        try await lifecycle.addServer(
           label: "\(target.rawValue) valid token",
           url: context.config.url,
           credential: credential
         )
 
-        #expect(manager.servers.count == 1)
-        let server = try #require(manager.servers.first)
+        #expect(registry.servers.count == 1)
+        let server = try #require(registry.servers.first)
         #expect(server.version == .v5)
         #expect(keychain.storedCount == 1)
         #expect(keychain.credential(for: server.id) == credential)
 
         // An independent store must see the saved configuration, not just the
-        // manager's in-memory array.
+        // registry's in-memory array.
         let persisted = ConcreteConnectionStore(
           serversSuite: defaults, keychain: keychain
         ).loadServers()
@@ -167,8 +160,8 @@ struct PiholeIntegrationTests {
         #expect(persistedServer.url == server.url)
         #expect(persistedServer.version == .v5)
 
-        #expect(manager.deleteServer(id: server.id))
-        #expect(manager.servers.isEmpty)
+        #expect(lifecycle.deleteServer(id: server.id))
+        #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
         let afterDelete = ConcreteConnectionStore(
           serversSuite: defaults, keychain: keychain
@@ -180,30 +173,30 @@ struct PiholeIntegrationTests {
 
   @Test(
     "v5 re-authentication verifies the token",
-    arguments: IntegrationEnvironment.selectedTargets.filter(\.isV5)
+    arguments: IntegrationEnvironment.v5Targets
   )
   func v5ReauthenticationVerifiesCredential(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let credential = try await context.cli.v5Token(on: context.container)
-      try await withServerManager { manager, keychain, defaults in
-        try await manager.addServer(
+      try await withIntegrationLifecycle { lifecycle, registry, keychain, defaults in
+        try await lifecycle.addServer(
           label: "\(target.rawValue) re-authentication",
           url: context.config.url,
           credential: credential
         )
-        let server = try #require(manager.servers.first)
+        let server = try #require(registry.servers.first)
 
-        let isPasswordless = try await manager.verifyCredential(
+        let isPasswordless = try await lifecycle.verifyCredential(
           id: server.id, credential: credential)
         #expect(isPasswordless == false)
 
-        await #expect(throws: PiholeError.unauthorized) {
-          _ = try await manager.verifyCredential(
+        await #expect(throws: ServerError.unauthorized) {
+          _ = try await lifecycle.verifyCredential(
             id: server.id, credential: "definitely-wrong-token")
         }
 
         // The rejected probe must not disturb the saved server or credential.
-        #expect(manager.servers.count == 1)
+        #expect(registry.servers.count == 1)
         #expect(keychain.storedCount == 1)
         #expect(keychain.credential(for: server.id) == credential)
         let persisted = ConcreteConnectionStore(
@@ -212,8 +205,8 @@ struct PiholeIntegrationTests {
         #expect(persisted.count == 1)
         #expect(persisted.first?.id == server.id)
 
-        #expect(manager.deleteServer(id: server.id))
-        #expect(manager.servers.isEmpty)
+        #expect(lifecycle.deleteServer(id: server.id))
+        #expect(registry.servers.isEmpty)
         #expect(keychain.storedCount == 0)
       }
     }
@@ -409,7 +402,7 @@ struct PiholeIntegrationTests {
       try await seedDeny([domain], context: context)
       try await waitForBlocked(domain, context: context)
 
-      let outcome = try await context.service.unblockDomain(domain, duration: 20)
+      let outcome = try await context.unblocks.unblockDomain(domain, duration: 20)
       #expect(outcome == .added)
 
       try await pollUntil(timeout: .seconds(10), description: "temporary unblock returns the local DNS answer") {
@@ -453,7 +446,7 @@ struct PiholeIntegrationTests {
       let existingComment = existing?.comment
       #expect(existing != nil)
 
-      let existingOutcome = try await context.service.unblockDomain(
+      let existingOutcome = try await context.unblocks.unblockDomain(
         "allowed.holeberry.test", duration: 2
       )
       if case .alreadyPresent = existingOutcome {
@@ -536,9 +529,9 @@ struct PiholeIntegrationTests {
       switch target.version {
       case .v5:
         do {
-          try await context.service.updateGravity()
+          try await context.service.refreshBlocklists()
           Issue.record("v5 must report API gravity updates as unsupported")
-        } catch let error as PiholeError {
+        } catch let error as ServerError {
           guard case .unsupported = error else {
             Issue.record("unexpected v5 gravity error: \(error)")
             return
@@ -558,7 +551,11 @@ struct PiholeIntegrationTests {
       SELECT EXISTS(SELECT 1 FROM gravity WHERE domain = 'gravity.holeberry.test');
       """
     let before = try await context.cli.run(
-      context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db", fixtureExists
+      context.container,
+      "pihole-FTL",
+      "sqlite3",
+      "/etc/pihole/gravity.db",
+      fixtureExists
     )
     try #require(before.trimmingCharacters(in: .whitespacesAndNewlines) == "1")
 
@@ -566,12 +563,15 @@ struct PiholeIntegrationTests {
       // Remove only the compiled fixture row. Its source adlist stays unchanged,
       // so a real gravity rebuild must import it again.
       let removed = try await context.cli.run(
-        context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db",
+        context.container,
+        "pihole-FTL",
+        "sqlite3",
+        "/etc/pihole/gravity.db",
         "DELETE FROM gravity WHERE domain = 'gravity.holeberry.test'; \(fixtureExists)"
       )
       try #require(removed.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
 
-      try await context.service.updateGravity()
+      try await context.service.refreshBlocklists()
 
       let rebuilt = try await context.cli.run(
         context.container, "pihole-FTL", "sqlite3", "/etc/pihole/gravity.db", fixtureExists
@@ -690,9 +690,9 @@ struct PiholeIntegrationTests {
 
   private func withWrongCredentialService(
     for context: IntegrationContext,
-    operation: (any PiholeServiceProviding) async throws -> Void
+    operation: (any DNSControlClient) async throws -> Void
   ) async throws {
-    let suiteName = "com.holeberry.integration.wrong.\(UUID().uuidString)"
+    let suiteName = TestDefaultsLocation.suiteName(prefix: "com.holeberry.integration.wrong")
     guard let defaults = UserDefaults(suiteName: suiteName) else {
       throw IntegrationContextError.defaultsSuiteUnavailable
     }
@@ -707,49 +707,13 @@ struct PiholeIntegrationTests {
     }
     let config = ServerConfig(url: context.config.url, version: context.version)
 
-    let service = try ConcretePiholeServiceFactory(
-      authSessionFactory: ConcreteAuthSessionFactory(),
-      tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
-    ).buildService(
+    let service = try ConcreteDNSClientFactory(
+      authSessionFactory: ConcreteAuthSessionFactory()
+    ).buildClient(
       config: config,
       credential: "wrong-credential",
       session: session
     )
     try await operation(service)
-  }
-
-  /// Runs a manager scenario with isolated persistence and always closes its
-  /// services. The scenario removes any server and credential it adds.
-  private func withServerManager(
-    _ operation: @MainActor (PiholeServerManager, IntegrationKeychain, UserDefaults) async throws -> Void
-  ) async throws {
-    let suiteName = "com.holeberry.integration.manager.\(UUID().uuidString)"
-    guard let defaults = UserDefaults(suiteName: suiteName) else {
-      throw IntegrationContextError.defaultsSuiteUnavailable
-    }
-    defaults.removePersistentDomain(forName: suiteName)
-    defer { defaults.removePersistentDomain(forName: suiteName) }
-
-    let keychain = IntegrationKeychain()
-    let manager = PiholeServerManager(
-      connectionStore: ConcreteConnectionStore(
-        serversSuite: defaults,
-        keychain: keychain
-      ),
-      serviceFactory: ConcretePiholeServiceFactory(
-        authSessionFactory: ConcreteAuthSessionFactory(),
-        tempUnblockStore: ConcreteTempUnblockStore(suite: defaults)
-      ),
-      versionDetector: PiholeVersionDetector(),
-      urlSessionFactory: ConcreteURLSessionFactory()
-    )
-    do {
-      try await operation(manager, keychain, defaults)
-    } catch {
-      let operationError = error
-      await manager.closeAll()
-      throw operationError
-    }
-    await manager.closeAll()
   }
 }

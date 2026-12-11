@@ -1,0 +1,53 @@
+name: "✨ Feature request"
+description: Suggest an idea for Holeberry.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share one idea per issue. Search existing open and closed issues first.
+        To support an existing request, add a 👍 reaction to it instead of a "+1" comment.
+        We use 👍 counts to decide what to build.
+        For a new browser, use the browser support form.
+        For a new DNS provider, use the DNS provider form.
+
+  - type: checkboxes
+    id: searched_issues
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing open and closed issues
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What problem do you have? Describe your use case.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed_solution
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+
+  - type: textarea
+    id: mockups
+    attributes:
+      label: Mockups or screenshots
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I can help build this feature

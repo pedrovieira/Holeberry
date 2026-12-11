@@ -53,6 +53,7 @@ let package = Package(
             name: "HoleberryCoreIntegrationTests",
             dependencies: [
                 "HoleberryCore",
+                "HoleberryCoreTestSupport",
                 .product(name: "Defaults", package: "Defaults"),
                 .product(name: "Subprocess", package: "swift-subprocess"),
             ],

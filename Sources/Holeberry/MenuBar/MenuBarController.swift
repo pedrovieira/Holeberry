@@ -9,8 +9,9 @@ import Sparkle
 final class MenuBarController: NSObject {
   private let statusItem: NSStatusItem
   private let timerManager: TimerManager
-  private let serverManager: any PiholeServerManaging
+  private let serverOperator: any ServerOperating
   private let domainUnblocker: any DomainUnblocking
+  private let browserUnblockPresenter: BrowserDomainUnblockPresenter
   private let reachability: ReachabilityMonitor
   private let statusMonitor: ServerStatusPoller
   private let browserTabCoordinator: BrowserTabCoordinator
@@ -26,25 +27,23 @@ final class MenuBarController: NSObject {
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "menu-bar")
 
   // Menu lifecycle
-  private var currentMenu: NSMenu?
+  private let rootMenu = NSMenu()
+  /// Retains the action target for the items currently in `rootMenu`.
+  /// Kept past menu close so late action dispatch still finds its target.
+  private var currentMenu: MainStatusBarMenu?
 
   // Browser icon cache
   private var appIconCache: [String: NSImage] = [:]
 
   // MARK: - Countdown view
 
-  private lazy var statusItemButton: StatusItemButton = {
-    let view = StatusItemButton()
-    view.onClick = { [weak self] in
-      self?.handleClick()
-    }
-    return view
-  }()
+  private let statusItemButton = StatusItemButton()
 
   init(
     timerManager: TimerManager,
-    serverManager: any PiholeServerManaging,
+    serverOperator: any ServerOperating,
     domainUnblocker: any DomainUnblocking,
+    browserUnblockPresenter: BrowserDomainUnblockPresenter,
     reachability: ReachabilityMonitor,
     statusMonitor: ServerStatusPoller,
     browserTabCoordinator: BrowserTabCoordinator,
@@ -56,8 +55,9 @@ final class MenuBarController: NSObject {
     settingsWindowController: SettingsWindowController
   ) {
     self.timerManager = timerManager
-    self.serverManager = serverManager
+    self.serverOperator = serverOperator
     self.domainUnblocker = domainUnblocker
+    self.browserUnblockPresenter = browserUnblockPresenter
     self.reachability = reachability
     self.statusMonitor = statusMonitor
     self.browserTabCoordinator = browserTabCoordinator
@@ -73,8 +73,8 @@ final class MenuBarController: NSObject {
     super.init()
 
     configureStatusItem()
+    configureMenu()
     observeTimer()
-    pollInitialStatus()
     setupReachability()
   }
 
@@ -86,13 +86,16 @@ final class MenuBarController: NSObject {
     image?.size = NSSize(width: 20, height: 20)
     button.image = image
     button.image?.isTemplate = true
-    button.action = #selector(handleClick)
-    button.target = self
   }
 
+  private func configureMenu() {
+    rootMenu.autoenablesItems = false
+    rootMenu.delegate = self
+    statusItem.menu = rootMenu
+  }
 
   // swiftlint:disable:next function_body_length
-  @objc private func handleClick() {
+  private func rebuildRootMenu() {
     // Refresh data in the background for next time, but show the menu now with cached data
     statusMonitor.pollNow()
 
@@ -102,10 +105,10 @@ final class MenuBarController: NSObject {
     let gravityState: GravityMenuState
     if !Defaults[.showGravityMenuItem(suite: defaultsSuite)] {
       gravityState = .hidden
-    } else if !serverManager.servers.isEmpty,
-      serverManager.servers.allSatisfy({ $0.version == .v5 })
+    } else if !serverOperator.servers.isEmpty,
+      serverOperator.servers.allSatisfy({ !$0.capabilities.blocklistRefresh.isAvailable })
     {
-      // No instance can update gravity via the API (v5-only); show a
+      // No configured instance can refresh blocklists via the API; show a
       // "last updated" row instead.
       gravityState = .noUpdateCapableInstances
     } else if statusMonitor.isGravityUpdating {
@@ -114,12 +117,12 @@ final class MenuBarController: NSObject {
       gravityState = .ready(completedAt: statusMonitor.gravityCompletedAt)
     }
 
-    let menu = menuBuilder.buildMenu(
+    let builtMenu = menuBuilder.buildMenu(
       actions: MenuActions(
         openAppSettings: { [settingsWindowController] in settingsWindowController.showWindow() },
         checkForUpdates: { [updater] in updater.checkForUpdates() },
-        disableBlocking: { [serverManager, statusMonitor] duration in
-          guard !serverManager.servers.isEmpty else { return }
+        disableBlocking: { [serverOperator, statusMonitor] duration in
+          guard !serverOperator.servers.isEmpty else { return }
           Task {
             await statusMonitor.applyBlockingChange(enabled: false, duration: duration)
           }
@@ -135,11 +138,11 @@ final class MenuBarController: NSObject {
             self?.handleGravityOutcomes(outcomes)
           }
         },
-        disableURL: { [weak self] domain, duration in
-          self?.performTempUnblock(domain: domain, duration: duration)
+        disableURL: { [weak self] domain, duration, source in
+          self?.unblockDomain(domain: domain, duration: duration, source: source)
         },
-        addToAllowlist: { [weak self] domain in
-          self?.addToAllowlist(domain: domain)
+        addToAllowlist: { [weak self] domain, source in
+          self?.unblockDomain(domain: domain, duration: nil, source: source)
         },
         enableBrowserPermission: { [weak self] in
           self?.handleEnableBrowserPermission()
@@ -156,26 +159,23 @@ final class MenuBarController: NSObject {
       durations: Defaults[.unblockDurations(suite: defaultsSuite)],
       isConnected: reachability.isConnected,
       connectionStatuses: statusMonitor.connectionStatuses,
+      connectionStates: statusMonitor.connectionStates,
       blockingStatuses: statusMonitor.blockingStatuses,
       gravityState: gravityState,
       querySummaries: statusMonitor.querySummaries,
-      servers: serverManager.servers,
+      servers: serverOperator.servers,
       browserTabStatus: browserTabStatus,
       browserIcon: browserIcon
     )
-    menu.delegate = self
-    currentMenu = menu
-    statusItem.menu = menu
-
-    if let button = statusItem.button, statusItemButton.superview === button {
-      menu.popUp(
-        positioning: nil,
-        at: NSPoint(x: 0, y: button.bounds.height),
-        in: button
-      )
-    } else {
-      statusItem.button?.performClick(nil)
+    // MainStatusBarMenu retains the action target that the items reference weakly,
+    // so keep it alive past menu close.
+    let items = builtMenu.items
+    builtMenu.removeAllItems()
+    rootMenu.removeAllItems()
+    for item in items {
+      rootMenu.addItem(item)
     }
+    currentMenu = builtMenu
   }
 
   // MARK: - Timer Observation
@@ -246,27 +246,6 @@ final class MenuBarController: NSObject {
     }
   }
 
-  // MARK: - Initial Status
-
-  private func pollInitialStatus() {
-    guard let server = serverManager.servers.first else { return }
-    Task {
-      let statuses = await serverManager.getBlockingStatus(scope: .all)
-      if case .success(let status) = statuses[server.id] {
-        switch status {
-        case .enabled:
-          timerManager.cancel()
-        case .disabled(let remaining):
-          if let remaining, remaining > 0 {
-            timerManager.start(duration: remaining)
-          } else {
-            timerManager.start(duration: nil)
-          }
-        }
-      }
-    }
-  }
-
   // MARK: - Reachability
 
   private func setupReachability() {
@@ -277,17 +256,50 @@ final class MenuBarController: NSObject {
 
   // MARK: - Temp Unblock
 
+  /// Unblocks by action source: browser-tab actions check query history first;
+  /// Recently Blocked actions write directly.
+  static func unblock(
+    from source: DomainActionSource,
+    browserUnblock: (@escaping @MainActor () async -> Void) async -> Void,
+    directUnblock: @escaping @MainActor () -> Void
+  ) async {
+    switch source {
+    case .recentlyBlocked:
+      directUnblock()
+    case .browserTab:
+      await browserUnblock { directUnblock() }
+    }
+  }
+
+  private func unblockDomain(domain: String, duration: TimeInterval?, source: DomainActionSource) {
+    Task { [weak self] in
+      guard let self else { return }
+      await Self.unblock(
+        from: source,
+        browserUnblock: { [browserUnblockPresenter] direct in
+          await browserUnblockPresenter.run(domain: domain, duration: duration, direct: direct)
+        },
+        directUnblock: {
+          if let duration {
+            self.performTempUnblock(domain: domain, duration: duration)
+          } else {
+            self.addToAllowlist(domain: domain)
+          }
+        })
+    }
+  }
+
   private func performTempUnblock(domain: String, duration: TimeInterval) {
     Task {
       do {
-        let outcomes = try await domainUnblocker.unblock(domain: domain, duration: duration)
+        let failureOrder = serverOperator.servers.map(\.id)
+        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
-          outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
+          outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
         )
       } catch {
-        notificationCoordinator.schedule(
-          .unblockFailed(domain: domain, error: error.localizedDescription)
-        )
+        notificationCoordinator.schedule(.unblockFailed(domain: domain, error: error.localizedDescription))
       }
     }
   }
@@ -302,9 +314,11 @@ final class MenuBarController: NSObject {
 
   private func addToAllowlist(domain: String) {
     Task {
-      let outcomes = await domainUnblocker.addToAllowlist(domain: domain)
+      let failureOrder = serverOperator.servers.map(\.id)
+      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
-        outcomes, domain: domain, labelFor: serverManager.displayLabel(for:)
+        outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
       )
     }
   }
@@ -331,8 +345,8 @@ final class MenuBarController: NSObject {
 
   private func handleEnableBrowserPermission() {
     _ = browserTabCoordinator.requestPermissionIfNeededAndResolve()
-    // Rebuild the menu to show updated state
-    handleClick()
+    // Reopen the menu so the refreshed permission state is visible.
+    statusItem.button?.performClick(nil)
   }
 
   // MARK: - Browser Permission Settings
@@ -354,8 +368,18 @@ final class MenuBarController: NSObject {
 // MARK: - NSMenuDelegate
 
 extension MenuBarController: NSMenuDelegate {
+  func menuNeedsUpdate(_ menu: NSMenu) {
+    guard menu === rootMenu else { return }
+    rebuildRootMenu()
+  }
+
+  func menuWillOpen(_ menu: NSMenu) {
+    guard menu === rootMenu else { return }
+    statusItemButton.isMenuOpen = true
+  }
+
   func menuDidClose(_ menu: NSMenu) {
-    currentMenu = nil
-    statusItem.menu = nil
+    guard menu === rootMenu else { return }
+    statusItemButton.isMenuOpen = false
   }
 }

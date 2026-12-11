@@ -8,6 +8,7 @@ struct ConnectionCardView: View {
   let onEdit: () -> Void
   let onDelete: () -> Void
   let onReauthenticate: () -> Void
+  let onCertificateAction: () -> Void
   let onRetry: () async -> ServerConnectionState
 
   @State private var manualRetryFailed = false
@@ -17,16 +18,17 @@ struct ConnectionCardView: View {
   }
 
   private var versionLabel: String {
-    switch config.version {
-    case .v5: return "v5"
-    case .v6: return "v6"
-    }
+    config.capabilities.kindLabel
+  }
+
+  private var certificateIssue: CertificateIssue? {
+    CertificateIssue(config: config, state: state)
   }
 
   private var dotColor: Color {
     switch state {
     case .healthy: return ServerStatusColor.healthy.color
-    case .authError: return ServerStatusColor.offline.color
+    case .authError, .certificateRejected: return ServerStatusColor.offline.color
     case .unreachable, nil: return ServerStatusColor.inactive.color
     }
   }
@@ -34,6 +36,7 @@ struct ConnectionCardView: View {
   private var isErrorState: Bool {
     if case .authError = state { return true }
     if case .unreachable = state { return true }
+    if case .certificateRejected = state { return true }
     return false
   }
 
@@ -73,9 +76,11 @@ struct ConnectionCardView: View {
         }
 
         RedMenuButton(
+          config: config,
           editAction: onEdit,
           deleteAction: onDelete,
           reauthenticateAction: onReauthenticate,
+          certificateAction: onCertificateAction,
           retryAction: { Task { _ = await onRetry() } },
           state: state
         )
@@ -100,7 +105,9 @@ struct ConnectionCardView: View {
   /// The action behind the fix button — shared by the button and the
   /// combined accessibility element.
   private func performFixAction() {
-    if case .unreachable = state, manualRetryFailed {
+    if case .certificateRejected = state {
+      onCertificateAction()
+    } else if case .unreachable = state, manualRetryFailed {
       onEdit()
     } else if case .unreachable = state {
       Task {
@@ -118,26 +125,25 @@ struct ConnectionCardView: View {
   private var subtitleView: some View {
     switch state {
     case .authError(let reason):
-      HStack(spacing: 4) {
-        Image(systemName: "lock.fill")
-          .font(.system(size: 13))
-          .foregroundColor(.red.opacity(0.85))
-        Text(reason.subtitleText)
-          .font(.system(size: 12))
-          .foregroundColor(.red.opacity(0.85))
-          .lineLimit(2)
-          .offset(y: 1)
-      }
+      subtitleRow(
+        systemImage: "lock.fill",
+        text: reason.subtitleText,
+        color: .red.opacity(0.85),
+        textOffset: 1
+      )
+    case .certificateRejected:
+      subtitleRow(
+        systemImage: "lock.trianglebadge.exclamationmark",
+        text: certificateIssue?.cardSubtitle ?? String(localized: "Certificate not trusted"),
+        color: .red.opacity(0.85),
+        textOffset: 1
+      )
     case .unreachable(let lastSeen):
-      HStack(spacing: 4) {
-        Image(systemName: "wifi.slash")
-          .font(.system(size: 13))
-          .foregroundColor(.secondary)
-        Text(unreachableSubtitle(lastSeen: lastSeen))
-          .font(.system(size: 12))
-          .foregroundColor(.secondary)
-          .lineLimit(2)
-      }
+      subtitleRow(
+        systemImage: "wifi.slash",
+        text: unreachableSubtitle(lastSeen: lastSeen),
+        color: .secondary
+      )
     default:
       Button {
         if let url = URL(string: config.url + "/admin") {
@@ -158,10 +164,32 @@ struct ConnectionCardView: View {
     }
   }
 
+  /// One subtitle row: status icon plus issue text, sharing the error styling.
+  private func subtitleRow(
+    systemImage: String,
+    text: String,
+    color: Color,
+    textOffset: CGFloat = 0
+  ) -> some View {
+    HStack(spacing: 4) {
+      Image(systemName: systemImage)
+        .font(.system(size: 13))
+        .foregroundColor(color)
+      Text(text)
+        .font(.system(size: 12))
+        .foregroundColor(color)
+        .lineLimit(2)
+        .offset(y: textOffset)
+    }
+  }
+
   private var fixButton: some View {
     let title: String
     let action: () -> Void
-    if case .unreachable = state, manualRetryFailed {
+    if case .certificateRejected = state {
+      title = certificateIssue?.cardActionTitle ?? String(localized: "Fix")
+      action = onCertificateAction
+    } else if case .unreachable = state, manualRetryFailed {
       title = String(localized: "Fix")
       action = onEdit
     } else if case .unreachable = state {
@@ -206,6 +234,10 @@ struct ConnectionCardView: View {
     switch state {
     case .authError(let reason):
       return "\(name), \(reason.subtitleText), button: Re-authenticate"
+    case .certificateRejected:
+      let subtitle = certificateIssue?.cardSubtitle ?? String(localized: "Certificate not trusted")
+      let action = certificateIssue?.cardActionTitle ?? String(localized: "Fix")
+      return "\(name), \(subtitle), button: \(action)"
     case .unreachable:
       return "\(name), unreachable, button: \(manualRetryFailed ? "Edit connection" : "Retry")"
     case .healthy, nil:

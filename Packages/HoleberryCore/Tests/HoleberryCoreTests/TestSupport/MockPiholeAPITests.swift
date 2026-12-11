@@ -41,16 +41,16 @@ struct MockPiholeAPITests {
 
   @Test func failureInjection() async {
     let mock = MockPiholeAPI()
-    mock.checkStatusStub = .failure(PiholeError.unauthorized)
-    await #expect(throws: PiholeError.unauthorized) {
+    mock.checkStatusStub = .failure(ServerError.unauthorized)
+    await #expect(throws: ServerError.unauthorized) {
       try await mock.checkStatus()
     }
   }
 
   @Test func queuedAddResultsCaptureEveryComment() async throws {
     let mock = MockPiholeAPI()
-    mock.addDomainStubQueue = [.failure(PiholeError.network("lost")), .success(.alreadyPresent)]
-    await #expect(throws: PiholeError.network("lost")) {
+    mock.addDomainStubQueue = [.failure(ServerError.network("lost")), .success(.alreadyPresent)]
+    await #expect(throws: ServerError.network("lost")) {
       try await mock.addDomain("test.com", to: .allow, comment: "first-token")
     }
     #expect(try await mock.addDomain("test.com", to: .allow, comment: nil) == .alreadyPresent)
@@ -66,14 +66,14 @@ struct MockPiholeAPITests {
     #expect(mock.deleteDomainLastList == .deny)
   }
 
-  @Test func updateGravity() async throws {
+  @Test func refreshBlocklists() async throws {
     let mock = MockPiholeAPI()
-    try await mock.updateGravity()
-    #expect(mock.updateGravityCallCount == 1)
+    try await mock.refreshBlocklists()
+    #expect(mock.refreshBlocklistsCallCount == 1)
 
-    mock.updateGravityStub = .failure(PiholeError.network("down"))
-    await #expect(throws: PiholeError.network("down")) {
-      try await mock.updateGravity()
+    mock.refreshBlocklistsStub = .failure(ServerError.network("down"))
+    await #expect(throws: ServerError.network("down")) {
+      try await mock.refreshBlocklists()
     }
   }
 }

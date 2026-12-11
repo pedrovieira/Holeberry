@@ -17,36 +17,21 @@ public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactor
   }
 
   public func strategy(for browser: Browser) -> any BrowserActiveUrlFetchingStrategy {
+    if let layout = GeckoProfileLayout(browser: browser) {
+      return GeckoSessionStoreUrlFetchingStrategy(
+        browser: browser,
+        supportDirName: layout.supportDirName,
+        category: layout.category,
+        sessionStoreFiles: layout.sessionStoreFiles
+      )
+    }
+
     switch browser {
     case .safari, .safariTechnologyPreview, .orion, .orionRC:
       return WebKitUrlFetchingStrategy(
         browser: browser,
         permissionChecker: permissionChecker,
         scriptExecutor: scriptExecutor
-      )
-    case .firefox, .firefoxDeveloperEdition, .firefoxNightly:
-      return GeckoSessionStoreUrlFetchingStrategy(
-        browser: browser,
-        supportDirName: "Firefox",
-        category: "firefox-sessionstore"
-      )
-    case .zen:
-      return GeckoSessionStoreUrlFetchingStrategy(
-        browser: browser,
-        supportDirName: "zen",
-        category: "zen-sessionstore"
-      )
-    case .waterfox:
-      return GeckoSessionStoreUrlFetchingStrategy(
-        browser: browser,
-        supportDirName: "Waterfox",
-        category: "waterfox-sessionstore"
-      )
-    case .floorp:
-      return GeckoSessionStoreUrlFetchingStrategy(
-        browser: browser,
-        supportDirName: "Floorp",
-        category: "floorp-sessionstore"
       )
 
     // Browsers whose scripting dictionary defines the Chromium active-tab command.
@@ -63,6 +48,7 @@ public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactor
       .ecosia,
       .vivaldi, .vivaldiSnapshot,
       .helium,
+      .dew,
       .chrome, .chromeBeta, .chromeDev, .chromeCanary:
       return ChromiumUrlFetchingStrategy(
         browser: browser,

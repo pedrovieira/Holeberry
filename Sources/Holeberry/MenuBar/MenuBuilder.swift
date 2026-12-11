@@ -7,7 +7,7 @@ import HoleberryCore
 ///
 /// Receives all data and actions as parameters; returns a fully-built
 /// `MainStatusBarMenu` whose items target the shared `MenuActionTarget`.
-/// No dependencies on `PiholeServerManager`, `TimerManager`, or `SPUUpdater`.
+/// No dependencies on `ServerOperator`, `TimerManager`, or `SPUUpdater`.
 @MainActor
 struct MenuBuilder {
   /// Retained here so duration submenus keep their delegate alive.
@@ -24,6 +24,7 @@ struct MenuBuilder {
     durations: [UnblockDurationEntry],
     isConnected: Bool,
     connectionStatuses: [UUID: ConnectionStatus],
+    connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
     gravityState: GravityMenuState,
     querySummaries: [UUID: QuerySummary],
@@ -49,10 +50,12 @@ struct MenuBuilder {
     addInstancesSection(
       to: menu,
       connectionStatuses: connectionStatuses,
+      connectionStates: connectionStates,
       blockingStatuses: blockingStatuses,
       querySummaries: querySummaries,
       servers: servers,
-      showPerInstanceStats: showPerInstanceStats
+      showPerInstanceStats: showPerInstanceStats,
+      target: target
     )
     menu.addItem(.separator())
 
@@ -73,6 +76,7 @@ struct MenuBuilder {
         browserStatus: browserTabStatus,
         browserIcon: browserIcon,
         durations: durations,
+        isConnected: isConnected,
         hasHealthyInstance: hasHealthyInstance,
         target: target
       )
@@ -196,10 +200,12 @@ struct MenuBuilder {
   private func addInstancesSection(
     to menu: NSMenu,
     connectionStatuses: [UUID: ConnectionStatus],
+    connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
     querySummaries: [UUID: QuerySummary],
     servers: [ServerConfig],
-    showPerInstanceStats: Bool
+    showPerInstanceStats: Bool,
+    target: MenuActionTarget
   ) {
     guard !servers.isEmpty else { return }
 
@@ -241,6 +247,20 @@ struct MenuBuilder {
       }
       item.isEnabled = false
       menu.addItem(item)
+
+      if let issue = CertificateIssue(config: config, state: connectionStates[config.id]) {
+        let issueItem = NSMenuItem(
+          title: issue.menuBarActionTitle,
+          action: #selector(MenuActionTarget.openAppSettings),
+          keyEquivalent: ""
+        )
+        issueItem.target = target
+        issueItem.visibleImage = NSImage(
+          systemSymbolName: "lock.trianglebadge.exclamationmark",
+          accessibilityDescription: issue.cardSubtitle
+        )
+        menu.addItem(issueItem)
+      }
     }
   }
 
@@ -317,7 +337,7 @@ struct MenuBuilder {
     gravityState: GravityMenuState,
     target: MenuActionTarget
   ) {
-    let v6Servers = servers.filter { $0.version == .v6 }
+    let refreshCapableServers = servers.filter { $0.capabilities.blocklistRefresh.isAvailable }
 
     switch gravityState {
     case .hidden:
@@ -338,17 +358,17 @@ struct MenuBuilder {
       menu.addItem(makeGravityUpdatingItem())
 
     case .ready(let completedAt):
-      guard !v6Servers.isEmpty else { return }
+      guard !refreshCapableServers.isEmpty else { return }
 
       menu.addItem(.separator())
 
-      let connectedV6 = v6Servers.filter { connectionStatuses[$0.id] == .connected }
-      let hasConnectedV6 = !connectedV6.isEmpty
+      let connectedRefreshCapable = refreshCapableServers.filter { connectionStatuses[$0.id] == .connected }
+      let hasConnectedRefreshCapable = !connectedRefreshCapable.isEmpty
       // Show the stalest server: the oldest "last updated" date = the max age.
       // Pi-hole stamps `last_update` mid-run, so it lags the actual completion.
       // Clamp to the app-observed completion time when it's newer.
       let maxAge =
-        connectedV6
+        connectedRefreshCapable
         .compactMap { server -> Date? in
           guard let serverDate = querySummaries[server.id]?.gravityLastUpdated else { return nil }
           guard let appCompletedAt = completedAt[server.id] else { return serverDate }
@@ -362,10 +382,10 @@ struct MenuBuilder {
         keyEquivalent: ""
       )
       item.target = target
-      item.isEnabled = hasConnectedV6
+      item.isEnabled = hasConnectedRefreshCapable
       item.setAccessibilityLabel("Update gravity filter lists")
       if let maxAge {
-        item.attributedTitle = gravityAttributedTitle(maxAge: maxAge, showAtMost: connectedV6.count > 1)
+        item.attributedTitle = gravityAttributedTitle(maxAge: maxAge, showAtMost: connectedRefreshCapable.count > 1)
       }
       menu.addItem(item)
     }
@@ -506,7 +526,7 @@ struct MenuBuilder {
       userIP: userIP,
       showAllClients: showAllClients
     ) { [self, target, durations] domain in
-      self.buildDurationSubmenu(for: domain, durations: durations, target: target)
+      self.buildDurationSubmenu(for: domain, source: .recentlyBlocked, durations: durations, target: target)
     }
 
     let item = NSMenuItem(title: "Recently Blocked...", action: nil, keyEquivalent: "")
@@ -520,6 +540,7 @@ struct MenuBuilder {
 
   private func buildDurationSubmenu(
     for domain: String,
+    source: DomainActionSource,
     durations: [UnblockDurationEntry],
     target: MenuActionTarget
   ) -> NSMenu {
@@ -529,8 +550,7 @@ struct MenuBuilder {
     for entry in durations {
       addDurationItem(
         to: submenu,
-        domain: domain,
-        duration: entry.seconds,
+        action: DomainMenuAction(domain: domain, duration: entry.seconds, source: source),
         title: UnblockDurationFormatter.string(from: entry.seconds),
         target: target
       )
@@ -544,7 +564,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     allowlistItem.target = target
-    allowlistItem.representedObject = domain
+    allowlistItem.representedObject = DomainMenuAction(domain: domain, duration: nil, source: source)
     submenu.addItem(allowlistItem)
 
     let customItem = NSMenuItem(
@@ -553,7 +573,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     customItem.target = target
-    customItem.representedObject = domain
+    customItem.representedObject = DomainMenuAction(domain: domain, duration: nil, source: source)
     submenu.addItem(customItem)
 
     return submenu
@@ -561,8 +581,7 @@ struct MenuBuilder {
 
   private func addDurationItem(
     to menu: NSMenu,
-    domain: String,
-    duration: TimeInterval,
+    action: DomainMenuAction,
     title: String,
     target: MenuActionTarget
   ) {
@@ -572,7 +591,7 @@ struct MenuBuilder {
       keyEquivalent: ""
     )
     item.target = target
-    item.representedObject = ["domain": domain, "duration": duration] as NSDictionary
+    item.representedObject = action
     menu.addItem(item)
   }
 
@@ -584,6 +603,7 @@ struct MenuBuilder {
     browserStatus: ResolvedBrowserTab,
     browserIcon: NSImage?,
     durations: [UnblockDurationEntry],
+    isConnected: Bool,
     hasHealthyInstance: Bool,
     target: MenuActionTarget
   ) {
@@ -629,24 +649,15 @@ struct MenuBuilder {
 
     case .url(_, let domain):
       let item = NSMenuItem(
-        title: "Unblock \(menuLabelDomain(for: domain))",
+        title: "Unblock \(domain.withoutWWW)",
         action: nil,
         keyEquivalent: ""
       )
-      item.isEnabled = hasHealthyInstance
+      item.isEnabled = isConnected && hasHealthyInstance
       item.visibleImage = browserIcon
-      item.submenu = buildDurationSubmenu(for: domain, durations: durations, target: target)
+      item.submenu = buildDurationSubmenu(for: domain, source: .browserTab, durations: durations, target: target)
       menu.addItem(item)
     }
-  }
-
-  /// Strips a leading "www." for display only. The domain used for unblocking
-  /// keeps its original form.
-  private func menuLabelDomain(for domain: String) -> String {
-    guard domain.count > 4, domain.lowercased().hasPrefix("www.") else {
-      return domain
-    }
-    return String(domain.dropFirst(4))
   }
 
   // MARK: - Settings / Quit

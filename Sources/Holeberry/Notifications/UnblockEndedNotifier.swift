@@ -28,7 +28,7 @@ final class UnblockEndedNotifier {
   }
 
   private let statusMonitor: ServerStatusPoller
-  private let serverManager: any ServerCatalog
+  private let serverCatalog: any ServerCatalog
   private let notificationCoordinator: NotificationCoordinator
   private let notificationCenter: NotificationCenter
   private let now: () -> Date
@@ -37,13 +37,13 @@ final class UnblockEndedNotifier {
 
   init(
     statusMonitor: ServerStatusPoller,
-    serverManager: any ServerCatalog,
+    serverCatalog: any ServerCatalog,
     notificationCoordinator: NotificationCoordinator,
     notificationCenter: NotificationCenter = .default,
     now: @escaping () -> Date
   ) {
     self.statusMonitor = statusMonitor
-    self.serverManager = serverManager
+    self.serverCatalog = serverCatalog
     self.notificationCoordinator = notificationCoordinator
     self.notificationCenter = notificationCenter
     self.now = now
@@ -67,9 +67,9 @@ final class UnblockEndedNotifier {
 
   private func notifyUnblockEnded(serverIDs: Set<UUID>) {
     let names = Self.serverNames(
-      servers: serverManager.servers,
+      servers: serverCatalog.servers,
       restoredIDs: serverIDs,
-      labelFor: serverManager.displayLabel(for:)
+      labelFor: serverCatalog.displayLabel(for:)
     )
     notificationCoordinator.schedule(.unblockEnded(serverNames: names))
   }

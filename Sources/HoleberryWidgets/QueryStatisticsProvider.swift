@@ -39,11 +39,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     } catch {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
-    let client = OnDemandQueryStatisticsClient(
-      connections: connections,
-      clientFactory: ConcretePiholeClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
-      urlSessionFactory: ConcreteURLSessionFactory()
-    )
+    let client = OnDemandQueryStatisticsClient(connections: connections)
     let batch = await client.fetchStatistics(scope: scope)
     // observedAt is stamped inside the client before it closes the transports.
     logSummaryFailures(batch.results)
@@ -89,8 +85,8 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
 
   /// Logs the coarse failure categories.
   /// Never logs credentials, response bodies, server URLs, or server UUIDs.
-  private func logSummaryFailures(_ results: [UUID: Result<QuerySummary, PiholeError>]) {
-    let failures = results.values.compactMap { result -> PiholeError? in
+  private func logSummaryFailures(_ results: [UUID: Result<QuerySummary, ServerError>]) {
+    let failures = results.values.compactMap { result -> ServerError? in
       guard case .failure(let error) = result else { return nil }
       return error
     }
@@ -101,14 +97,16 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     Self.logger.error("\(message, privacy: .public)")
   }
 
-  private static func failureCategory(_ error: PiholeError) -> String {
+  private static func failureCategory(_ error: ServerError) -> String {
     switch error {
     case .unauthorized, .invalidCredentials, .missingCredential:
       return "credential"
     case .server(let code, _):
       return "server-\(code)"
-    case .network, .tlsUntrusted:
+    case .network:
       return "network"
+    case .tlsUntrusted:
+      return "tls"
     case .decoding, .unexpectedResponse:
       return "decoding"
     case .totpRequired:
@@ -138,7 +136,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   @MainActor
   private func completedEntry(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     observedAt: Date,
     scope: ServerScope
   ) -> QueryStatisticsEntry {

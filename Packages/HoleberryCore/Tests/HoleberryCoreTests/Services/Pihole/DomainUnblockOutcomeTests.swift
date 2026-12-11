@@ -8,6 +8,25 @@ import Testing
 @MainActor
 @Suite("Domain unblock outcomes")
 struct DomainUnblockOutcomeTests {
+  private func makeCoordinator(
+    service: any DNSControlClient,
+    version: ServerVersion,
+    serverID: UUID,
+    suite: UserDefaults = TestDefaults.makeSuite(),
+    sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
+  ) -> DomainUnblockCoordinator {
+    let connection = ServerConnection(client: service)
+    let coordinator = DomainUnblockCoordinator(
+      serverID: serverID,
+      connection: connection,
+      store: makeTestTempUnblockStore(suite: suite),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      sleep: sleep
+    )
+    coordinator.start()
+    return coordinator
+  }
+
   @Test(
     "Existing entries report their enabled state and never start a timer",
     arguments: [ServerVersion.v5, .v6], [Bool?.some(true), .some(false), nil]
@@ -19,13 +38,16 @@ struct DomainUnblockOutcomeTests {
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: "manual", enabled: enabled)
     )
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: service,
+      version: version,
+      serverID: service.id,
+      suite: suite,
       sleep: { _ in
         Issue.record("An existing entry must not start an expiry timer")
       })
     #expect(
-      try await decorator.unblockDomain("Example.COM", duration: 60)
+      try await coordinator.unblockDomain("Example.COM", duration: 60)
         == .alreadyPresent(enabled: enabled))
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
     #expect(service.deleteDomainCallCount == 0)
@@ -38,15 +60,18 @@ struct DomainUnblockOutcomeTests {
   func unknownExistingState() async throws {
     let service = MockPiholeAPI()
     service.addDomainStub = .success(.alreadyPresent)
-    service.getDomainStub = .failure(PiholeError.network("offline"))
+    service.getDomainStub = .failure(ServerError.network("offline"))
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: service,
+      version: .v6,
+      serverID: service.id,
+      suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
       })
     #expect(
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: nil))
     #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
   }
@@ -58,10 +83,9 @@ struct DomainUnblockOutcomeTests {
     service.getDomainStub = .success(
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: "manual", enabled: false)
     )
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()))
+    let coordinator = makeCoordinator(service: service, version: .v6, serverID: service.id)
     #expect(
-      try await decorator.unblockDomain("example.com", duration: nil)
+      try await coordinator.unblockDomain("example.com", duration: nil)
         == .alreadyPresent(enabled: false))
   }
 
@@ -69,16 +93,19 @@ struct DomainUnblockOutcomeTests {
   func internationalExistingEntry(version: ServerVersion) async throws {
     let session = MockURLSession()
     let baseURL = URL(string: "http://test.local")!
-    let service: any PiholeAPIProviding
+    let serverID = UUID()
+    let service: any DNSControlClient
     if version == .v5 {
       service = PiholeV5Service(
-        id: UUID(), label: nil, url: baseURL.absoluteString, version: .v5,
-        baseURL: baseURL, session: session, apiToken: "test-token"
+        baseURL: baseURL,
+        session: session,
+        apiToken: "test-token"
       )
     } else {
       service = PiholeV6Service(
-        id: UUID(), label: nil, url: baseURL.absoluteString, version: .v6,
-        baseURL: baseURL, urlSession: session, authSession: MockAuthSessionProvider()
+        baseURL: baseURL,
+        urlSession: session,
+        authSession: MockAuthSessionProvider()
       )
     }
     session.asyncHandler = { request in
@@ -101,10 +128,9 @@ struct DomainUnblockOutcomeTests {
         Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
       )
     }
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()))
+    let coordinator = makeCoordinator(service: service, version: version, serverID: serverID)
     #expect(
-      try await decorator.unblockDomain("BÜCHER.de", duration: nil)
+      try await coordinator.unblockDomain("BÜCHER.de", duration: nil)
         == .alreadyPresent(enabled: false))
     #expect(session.requests.count == 2)
   }
@@ -112,9 +138,11 @@ struct DomainUnblockOutcomeTests {
   @Test("V5 pre-existing entries are only read, preserving disabled state and group assignments")
   func v5ExistingConfigurationPreserved() async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = PiholeV5Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v5,
-      baseURL: URL(string: "http://test.local")!, session: session, apiToken: "test-token"
+      baseURL: URL(string: "http://test.local")!,
+      session: session,
+      apiToken: "test-token"
     )
     let body = #"{"data":[{"id":1,"type":0,"domain":"example.com","enabled":0,"comment":"manual","groups":[2]}]}"#
     session.asyncHandler = { request in
@@ -126,21 +154,22 @@ struct DomainUnblockOutcomeTests {
       )
     }
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite))
+    let coordinator = makeCoordinator(service: service, version: .v5, serverID: serverID, suite: suite)
     #expect(
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: false))
     #expect(session.requests.count == 2)
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
   }
 
   @Test("A V5 external duplicate reports a no-op and is never tracked for deletion")
   func v5ExternalDuplicateIsNotTracked() async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = PiholeV5Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v5,
-      baseURL: URL(string: "http://test.local")!, session: session, apiToken: "test-token"
+      baseURL: URL(string: "http://test.local")!,
+      session: session,
+      apiToken: "test-token"
     )
     let bodies = [
       #"{"data":[]}"#,
@@ -153,15 +182,18 @@ struct DomainUnblockOutcomeTests {
       }
     }
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite),
+    let coordinator = makeCoordinator(
+      service: service,
+      version: .v5,
+      serverID: serverID,
+      suite: suite,
       sleep: { _ in
         Issue.record("A duplicate must not start an expiry timer")
       })
     #expect(
-      try await decorator.unblockDomain("example.com", duration: 60)
+      try await coordinator.unblockDomain("example.com", duration: 60)
         == .alreadyPresent(enabled: true))
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
     #expect(session.requests.count == 3)
   }
 
@@ -171,9 +203,11 @@ struct DomainUnblockOutcomeTests {
   )
   func v6ExistingConfigurationPreserved(status: Int, duration: TimeInterval?) async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = PiholeV6Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v6,
-      baseURL: URL(string: "http://test.local")!, urlSession: session, authSession: MockAuthSessionProvider()
+      baseURL: URL(string: "http://test.local")!,
+      urlSession: session,
+      authSession: MockAuthSessionProvider()
     )
     let duplicate: String
     if status == 201 {
@@ -189,8 +223,11 @@ struct DomainUnblockOutcomeTests {
         return (
           Data(duplicate.utf8),
           HTTPURLResponse(
-            url: request.url!, statusCode: status,
-            httpVersion: nil, headerFields: nil)!
+            url: request.url!,
+            statusCode: status,
+            httpVersion: nil,
+            headerFields: nil
+          )!
         )
       },
       { request in
@@ -201,19 +238,21 @@ struct DomainUnblockOutcomeTests {
         return (
           Data(body.utf8),
           HTTPURLResponse(
-            url: request.url!, statusCode: 200,
-            httpVersion: nil, headerFields: nil)!
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: nil,
+            headerFields: nil
+          )!
         )
       }
     ]
     let suite = TestDefaults.makeSuite()
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: suite))
+    let coordinator = makeCoordinator(service: service, version: .v6, serverID: serverID, suite: suite)
     #expect(
-      try await decorator.unblockDomain("Example.COM", duration: duration)
+      try await coordinator.unblockDomain("Example.COM", duration: duration)
         == .alreadyPresent(enabled: false))
     #expect(session.requests.count == 2)
-    #expect(Defaults[.tempUnblocks(for: service.id, suite: suite)].isEmpty)
+    #expect(Defaults[.tempUnblocks(for: serverID, suite: suite)].isEmpty)
   }
 
   @Test(
@@ -222,9 +261,11 @@ struct DomainUnblockOutcomeTests {
   )
   func v6UnknownExistingState(status: Int, body: String) async throws {
     let session = MockURLSession()
+    let serverID = UUID()
     let service = PiholeV6Service(
-      id: UUID(), label: nil, url: "http://test.local", version: .v6,
-      baseURL: URL(string: "http://test.local")!, urlSession: session, authSession: MockAuthSessionProvider()
+      baseURL: URL(string: "http://test.local")!,
+      urlSession: session,
+      authSession: MockAuthSessionProvider()
     )
     session.handlers = [
       { request in
@@ -241,10 +282,9 @@ struct DomainUnblockOutcomeTests {
         )
       }
     ]
-    let decorator = TemporaryUnblockPiholeServiceDecorator(
-      service: service, storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite()))
+    let coordinator = makeCoordinator(service: service, version: .v6, serverID: serverID)
     #expect(
-      try await decorator.unblockDomain("Example.COM", duration: nil)
+      try await coordinator.unblockDomain("Example.COM", duration: nil)
         == .alreadyPresent(enabled: nil))
     #expect(session.requests.count == 2)
   }

@@ -5,7 +5,7 @@ import SwiftUI
 
 final class SettingsWindowController: NSWindowController {
   let discoveryService: PiholeDiscoveryService
-  private let serverManager: any ServerLifecycleManaging
+  private let serverLifecycle: any ServerLifecycleManaging
   private let defaultsSuite: UserDefaults
   private var updater: SPUUpdater?
   private let statusPoller: ServerStatusPoller
@@ -14,7 +14,7 @@ final class SettingsWindowController: NSWindowController {
   private var hasSetContentView = false
 
   init(
-    serverManager: any ServerLifecycleManaging,
+    serverLifecycle: any ServerLifecycleManaging,
     updater: SPUUpdater?,
     discoveryService: PiholeDiscoveryService,
     statusPoller: ServerStatusPoller,
@@ -29,7 +29,7 @@ final class SettingsWindowController: NSWindowController {
       defer: false
     )
     self.discoveryService = discoveryService
-    self.serverManager = serverManager
+    self.serverLifecycle = serverLifecycle
     self.defaultsSuite = defaultsSuite
     self.updater = updater
     self.statusPoller = statusPoller
@@ -67,7 +67,7 @@ final class SettingsWindowController: NSWindowController {
     if !hasSetContentView {
       window?.contentView = NSHostingView(
         rootView: SettingsView(
-          serverManager: serverManager,
+          serverLifecycle: serverLifecycle,
           startupStatus: startupStatus,
           updater: updater,
           defaultsSuite: defaultsSuite,

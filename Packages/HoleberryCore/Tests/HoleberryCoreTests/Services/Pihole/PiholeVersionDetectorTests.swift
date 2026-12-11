@@ -59,7 +59,7 @@ final class PiholeVersionDetectorTests {
     await #expect {
       try await detector.detect(baseURL: Self.baseURL, session: mockSession)
     } throws: { error in
-      guard case PiholeError.unknown = error else {
+      guard case ServerError.unknown = error else {
         Issue.record("Expected .unknown, got \(error)")
         return false
       }
@@ -71,10 +71,22 @@ final class PiholeVersionDetectorTests {
   func throwsOnNetworkError() async throws {
     mockSession.handlers = [
       { _ in
-        throw PiholeError.network("Connection refused")
+        throw ServerError.network("Connection refused")
       }
     ]
-    await #expect(throws: PiholeError.network("Network error: Connection refused")) {
+    await #expect(throws: ServerError.network("Network error: Connection refused")) {
+      try await detector.detect(baseURL: Self.baseURL, session: mockSession)
+    }
+  }
+
+  @Test("Throws tlsUntrusted on a TLS transport failure")
+  func throwsOnTLSTransportFailure() async throws {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+    await #expect(throws: ServerError.tlsUntrusted) {
       try await detector.detect(baseURL: Self.baseURL, session: mockSession)
     }
   }
@@ -91,7 +103,7 @@ final class PiholeVersionDetectorTests {
     await #expect {
       try await detector.detect(baseURL: Self.baseURL, session: mockSession)
     } throws: { error in
-      guard case PiholeError.unknown = error else {
+      guard case ServerError.unknown = error else {
         Issue.record("Expected .unknown, got \(error)")
         return false
       }
@@ -111,7 +123,7 @@ final class PiholeVersionDetectorTests {
     await #expect {
       try await detector.detect(baseURL: Self.baseURL, session: mockSession)
     } throws: { error in
-      guard case PiholeError.unknown = error else {
+      guard case ServerError.unknown = error else {
         Issue.record("Expected .unknown, got \(error)")
         return false
       }
@@ -131,7 +143,7 @@ final class PiholeVersionDetectorTests {
     await #expect {
       try await detector.detect(baseURL: Self.baseURL, session: mockSession)
     } throws: { error in
-      guard case PiholeError.unknown = error else {
+      guard case ServerError.unknown = error else {
         Issue.record("Expected .unknown, got \(error)")
         return false
       }

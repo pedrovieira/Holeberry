@@ -74,6 +74,8 @@ Holeberry 使用 Developer ID 签名，并已通过 Apple 完全公证（notariz
 
 Holeberry 能检测 **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Firefox、Zen 等）**中的当前标签页，一键解除该域名的屏蔽——当页面因 Pi-hole 屏蔽而无法加载时尤其好用。查看[支持的浏览器完整列表](docs/SUPPORTED-BROWSERS.md)。
 
+- **查询历史检查：**解除浏览器标签页的屏蔽前，Holeberry 会检查过去 15 分钟内来自这台 Mac 的 Pi-hole 查询；如果 Pi-hole 允许了该网站，Holeberry 会发出警告，而不是添加白名单条目。可在「设置 → 通用 → 浏览器标签页」中的「当 Pi-hole 未屏蔽该网站时发出警告」关闭此功能。(translation pending review)
+
 解除单个域名的屏蔽胜过全局禁用：页面能正常加载，网络的其他部分仍然受到保护。（你的智能电视可不会同意——它向外界发送的流量实在太多，恨不得来个全局解除。别听它的。）你也可以顺手把该域名加入白名单。
 
 <p align="center">

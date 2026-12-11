@@ -1,16 +1,17 @@
 import Foundation
+import Security
 
-/// URL session delegate that trusts self-signed TLS certificates for user-approved hosts.
+/// URL session delegate that applies evaluate-first TLS trust for one host.
+///
+/// The system validates first. Only when the system rejects the certificate and
+/// its leaf SHA-256 matches the saved pin does the delegate accept it.
 public final class CertificateTrustDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
-  private let trustedHostsProvider: () -> Set<String>
-  private let onUntrustedHost: ((String) -> Void)?
+  private let host: String?
+  private let pinnedCertificateSHA256: String?
 
-  public init(
-    trustedHosts: @escaping @autoclosure () -> Set<String>,
-    onUntrustedHost: ((String) -> Void)? = nil
-  ) {
-    self.trustedHostsProvider = trustedHosts
-    self.onUntrustedHost = onUntrustedHost
+  public init(host: String?, pinnedCertificateSHA256: String?) {
+    self.host = host
+    self.pinnedCertificateSHA256 = pinnedCertificateSHA256
   }
 
   public func urlSession(
@@ -20,17 +21,25 @@ public final class CertificateTrustDelegate: NSObject, URLSessionDelegate, @unch
   ) {
     let protectionSpace = challenge.protectionSpace
     guard protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-      let host = protectionSpace.host as String?,
+      let host,
+      protectionSpace.host.caseInsensitiveCompare(host) == .orderedSame,
       let serverTrust = protectionSpace.serverTrust
     else {
       completionHandler(.performDefaultHandling, nil)
       return
     }
 
-    if trustedHostsProvider().contains(host) {
+    var error: CFError?
+    let systemTrusted = SecTrustEvaluateWithError(serverTrust, &error)
+    let decision = ServerTrustEvaluator.decide(
+      systemTrusted: systemTrusted,
+      leafSHA256: ServerTrustEvaluator.leafSHA256(of: serverTrust),
+      pin: pinnedCertificateSHA256
+    )
+    switch decision {
+    case .acceptPinned:
       completionHandler(.useCredential, URLCredential(trust: serverTrust))
-    } else {
-      onUntrustedHost?(host)
+    case .performDefaultHandling:
       completionHandler(.performDefaultHandling, nil)
     }
   }

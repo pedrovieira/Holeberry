@@ -3,33 +3,45 @@
 public enum ServerCheckFailure: Equatable, Sendable {
   case auth(AuthFailureReason)
   case unreachable
+  case certificateRejected
   case unsupported
 
-  public static func classify(_ error: PiholeError) -> ServerCheckFailure {
+  public static func classify(_ error: ServerError) -> ServerCheckFailure {
     switch error {
-    case .invalidCredentials, .reauthenticationFailed:
-      return .auth(.passwordMayHaveChanged)
-    case .missingCredential:
-      return .auth(.missingCredential)
-    case .unauthorized:
-      return .auth(.authenticationFailed)
-    case .server(let code, _) where code == 401:
-      // v5: wrong token surfaces as HTTP 401 from api.php
-      return .auth(.authenticationFailed)
-    case .totpRequired:
-      return .auth(.totpRequired)
-    case .rateLimited:
-      return .auth(.rateLimited)
-    case .sessionLimitReached:
-      return .auth(.sessionLimitReached)
     case .unsupported:
       return .unsupported
-    case .network, .tlsUntrusted, .decoding, .unexpectedResponse, .unknown, .invalidDomain, .invalidServerURL:
+    case .tlsUntrusted:
+      return .certificateRejected
+    case .invalidCredentials, .reauthenticationFailed, .missingCredential, .unauthorized,
+      .server(401, _), .totpRequired, .rateLimited, .sessionLimitReached:
+      // `authReason` covers every case in this arm.
+      return .auth(authReason(for: error) ?? .authenticationFailed)
+    case .network, .decoding, .unexpectedResponse, .unknown, .invalidDomain, .invalidServerURL, .server:
       // `.invalidDomain` and `.invalidServerURL` are caller input, not a server
       // state; a health check never produces them, and this bucket is a formality.
       return .unreachable
-    case .server:
-      return .unreachable
+    }
+  }
+
+  private static func authReason(for error: ServerError) -> AuthFailureReason? {
+    switch error {
+    case .invalidCredentials, .reauthenticationFailed:
+      return .passwordMayHaveChanged
+    case .missingCredential:
+      return .missingCredential
+    case .unauthorized:
+      return .authenticationFailed
+    case .server(let code, _) where code == 401:
+      // v5: wrong token surfaces as HTTP 401 from api.php
+      return .authenticationFailed
+    case .totpRequired:
+      return .totpRequired
+    case .rateLimited:
+      return .rateLimited
+    case .sessionLimitReached:
+      return .sessionLimitReached
+    default:
+      return nil
     }
   }
 }

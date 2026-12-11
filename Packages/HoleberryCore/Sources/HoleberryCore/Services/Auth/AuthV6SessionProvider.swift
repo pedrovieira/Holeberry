@@ -9,7 +9,7 @@ import OSLog
 /// SID.  ``close()`` is final: later requests throw `CancellationError`, a login
 /// that lands after close deletes its own session, and the shared transport is
 /// released once that happens.
-public actor AuthV6SessionProvider: AuthSessionProviding {
+actor AuthV6SessionProvider: AuthSessionProviding {
   private let host: URL
   private let password: String
   private let urlSession: any HTTPRequestable
@@ -31,11 +31,11 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
   /// Set when ``close()`` starts; never reset.
   private var closed = false
 
-  public var isPasswordless: Bool { passwordless }
+  var isPasswordless: Bool { passwordless }
 
   // MARK: - Init
 
-  public init(
+  init(
     host: URL,
     password: String,
     urlSession: any HTTPRequestable
@@ -47,7 +47,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
 
   // MARK: - AuthSessionProviding
 
-  public func authorizedRequest<T>(
+  func authorizedRequest<T>(
     _ operation: @Sendable (String) async throws -> (T, HTTPURLResponse)
   ) async throws -> T where T: Sendable {
     if closed { throw CancellationError() }
@@ -94,7 +94,7 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     if closed { throw CancellationError() }
 
     guard let newSid = sid else {
-      throw PiholeError.reauthenticationFailed
+      throw ServerError.reauthenticationFailed
     }
     let (retryResult, retryResponse) = try await operation(newSid)
 
@@ -104,12 +104,12 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
       throw CancellationError()
     }
     guard retryResponse.statusCode != 401 else {
-      throw PiholeError.reauthenticationFailed
+      throw ServerError.reauthenticationFailed
     }
     return retryResult
   }
 
-  public func close() async {
+  func close() async {
     guard !closed else { return }
     closed = true
     let pendingLogin = loginTask
@@ -158,8 +158,8 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
   /// the task, so it runs exactly once even if every waiter is cancelled.
   private func makeLoginTask() -> Task<AuthResponse, any Error> {
     Task { [host, password, urlSession, logger] in
-      guard await !self.isClosedForLogin() else {
-        await self.loginFailed()
+      guard !self.isClosedForLogin() else {
+        self.loginFailed()
         throw CancellationError()
       }
       do {
@@ -169,14 +169,14 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
           urlSession: urlSession,
           logger: logger
         )
-        if let lateSid = await self.publish(response) {
+        if let lateSid = self.publish(response) {
           // Await the late DELETE inside the login task so transport release
           // only happens after the session is revoked.
           await self.revokeSession(lateSid)
         }
         return response
       } catch {
-        await self.loginFailed()
+        self.loginFailed()
         throw error
       }
     }
@@ -265,21 +265,21 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
     do {
       (data, response) = try await urlSession.data(for: request)
     } catch {
-      throw PiholeError.network(error.localizedDescription)
+      throw ServerError.transport(error)
     }
 
     guard let httpResponse = response as? HTTPURLResponse else {
-      throw PiholeError.unknown("Invalid response from auth endpoint")
+      throw ServerError.unknown("Invalid response from auth endpoint")
     }
 
     guard httpResponse.isSuccess else {
       switch httpResponse.statusCode {
       case 401:
-        throw PiholeError.invalidCredentials
+        throw ServerError.invalidCredentials
       case 429:
-        throw Self.isSessionLimit(data) ? PiholeError.sessionLimitReached : PiholeError.rateLimited
+        throw Self.isSessionLimit(data) ? ServerError.sessionLimitReached : ServerError.rateLimited
       default:
-        throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+        throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
     }
 
@@ -293,11 +293,11 @@ public actor AuthV6SessionProvider: AuthSessionProviding {
         Error: \(error.localizedDescription, privacy: .private)
         """
       )
-      throw PiholeError.decoding(error.localizedDescription)
+      throw ServerError.decoding(error.localizedDescription)
     }
 
     if authResponse.totp == true {
-      throw PiholeError.totpRequired
+      throw ServerError.totpRequired
     }
 
     logger.debug("Authenticated successfully")

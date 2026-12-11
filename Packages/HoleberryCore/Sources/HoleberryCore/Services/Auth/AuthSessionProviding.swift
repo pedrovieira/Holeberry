@@ -7,7 +7,7 @@ import Foundation
 /// re-login for each session generation.  No proactive refresh is performed;
 /// Pi-hole v6 uses sliding-window sessions so every authenticated request is
 /// itself a refresh.
-public protocol AuthSessionProviding: Sendable {
+package protocol AuthSessionProviding: Sendable {
   /// True when the server reported no password is set (FTL EMPTYPASS): no
   /// session exists and requests run without a SID.  Stays readable after
   /// ``close()``.
@@ -19,9 +19,9 @@ public protocol AuthSessionProviding: Sendable {
   /// - If no session exists yet one is acquired first.
   /// - A 401 causes at most one shared re-login for each session generation,
   ///   then `operation` is retried exactly once.  If the retry also 401s
-  ///   ``PiholeError/reauthenticationFailed`` is thrown.
+  ///   ``ServerError/reauthenticationFailed`` is thrown.
   /// - When a re-login yields no SID (password-less server),
-  ///   ``PiholeError/reauthenticationFailed`` is thrown without a retry.
+  ///   ``ServerError/reauthenticationFailed`` is thrown without a retry.
   /// - Other non-2xx responses (including 5xx) are returned as-is; the
   ///   caller owns that inspection.
   /// - After ``close()`` this throws `CancellationError` and sends nothing.

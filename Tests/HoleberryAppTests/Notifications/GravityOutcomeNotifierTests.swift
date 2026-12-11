@@ -16,13 +16,13 @@ struct GravityOutcomeNotifierTests {
   func namesFailedServer() {
     let home = UUID()
     let office = UUID()
-    let manager = MockPiholeServerManager()
-    manager.servers = [server(home, label: "Home"), server(office, label: "Office")]
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [server(home, label: "Home"), server(office, label: "Office")]
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notifier = GravityOutcomeNotifier(
       notificationCoordinator: coordinator,
-      serverManager: manager
+      serverCatalog: serverOperator
     )
 
     notifier.notify([home: .succeeded, office: .failed(.unauthorized)])
@@ -35,13 +35,13 @@ struct GravityOutcomeNotifierTests {
   func unknownServerFallsBack() {
     let home = UUID()
     let unknown = UUID()
-    let manager = MockPiholeServerManager()
-    manager.servers = [server(home, label: "Home")]
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [server(home, label: "Home")]
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notifier = GravityOutcomeNotifier(
       notificationCoordinator: coordinator,
-      serverManager: manager
+      serverCatalog: serverOperator
     )
 
     notifier.notify([home: .succeeded, unknown: .failed(.network("x"))])

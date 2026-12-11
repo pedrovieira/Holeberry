@@ -6,22 +6,24 @@ import SwiftUI
 
 /// Selectors are identical across both coordinator classes, which both
 /// implement `editTapped` / `deleteTapped` / `reauthenticateTapped` /
-/// `retryTapped`.
+/// `certificateTapped` / `retryTapped`.
 enum RedMenuSelectors {
   static let edit = Selector(("editTapped"))
   static let delete = Selector(("deleteTapped"))
   static let reauthenticate = Selector(("reauthenticateTapped"))
+  static let certificate = Selector(("certificateTapped"))
   static let retry = Selector(("retryTapped"))
 }
 
 /// Builds the NSMenu used by both the button and the right-click overlay.
-/// Gains state-aware recovery items: "Re-authenticate…" for auth errors and
-/// "Retry connection" for unreachable. The existing "Edit" item already covers
-/// the relabeled "Edit connection" button, so no second edit item is added.
-/// Menu items route via selectors to the coordinator's closures — no actions
-/// are passed in.
+/// Gains state-aware recovery items: "Re-authenticate…" for auth errors,
+/// "Trust…” for certificate issues, and "Retry connection" for unreachable.
+/// The existing "Edit" item already covers the relabeled "Edit connection"
+/// button, so no second edit item is added. Menu items route via selectors to
+/// the coordinator's closures — no actions are passed in.
 enum RedMenuBuilder {
   static func makeMenu(
+    config: ServerConfig,
     state: ServerConnectionState?,
     target: AnyObject
   ) -> NSMenu {
@@ -37,6 +39,12 @@ enum RedMenuBuilder {
       reauthItem.visibleImage = NSImage(
         systemSymbolName: "lock.fill", accessibilityDescription: "Re-authenticate")
       menu.addItem(reauthItem)
+    }
+
+    if case .certificateRejected = state,
+      let issue = CertificateIssue(config: config, state: state)
+    {
+      menu.addItem(makeCertificateItem(issue: issue, target: target))
     }
 
     if case .unreachable = state {
@@ -81,6 +89,19 @@ enum RedMenuBuilder {
     menu.addItem(deleteItem)
     return menu
   }
+
+  private static func makeCertificateItem(issue: CertificateIssue, target: AnyObject) -> NSMenuItem {
+    let certificateItem = NSMenuItem(
+      title: issue.cardActionTitle,
+      action: RedMenuSelectors.certificate,
+      keyEquivalent: ""
+    )
+    certificateItem.target = target
+    certificateItem.visibleImage = NSImage(
+      systemSymbolName: "lock.trianglebadge.exclamationmark",
+      accessibilityDescription: issue.cardSubtitle)
+    return certificateItem
+  }
 }
 
 // MARK: - "···" Button
@@ -91,9 +112,11 @@ enum RedMenuBuilder {
 /// because `NSMenuItem` has no destructive style. This bridges AppKit to use
 /// `NSAttributedString` with `.systemRed` on the Delete item.
 struct RedMenuButton: NSViewRepresentable {
+  let config: ServerConfig
   let editAction: () -> Void
   let deleteAction: () -> Void
   let reauthenticateAction: () -> Void
+  let certificateAction: () -> Void
   let retryAction: () -> Void
   let state: ServerConnectionState?
 
@@ -110,18 +133,22 @@ struct RedMenuButton: NSViewRepresentable {
   }
 
   func updateNSView(_ nsView: NSButton, context: Context) {
+    context.coordinator.config = config
     context.coordinator.editAction = editAction
     context.coordinator.deleteAction = deleteAction
     context.coordinator.reauthenticateAction = reauthenticateAction
+    context.coordinator.certificateAction = certificateAction
     context.coordinator.retryAction = retryAction
     context.coordinator.state = state
   }
 
   func makeCoordinator() -> Coordinator {
     Coordinator(
+      config: config,
       editAction: editAction,
       deleteAction: deleteAction,
       reauthenticateAction: reauthenticateAction,
+      certificateAction: certificateAction,
       retryAction: retryAction,
       state: state
     )
@@ -129,28 +156,35 @@ struct RedMenuButton: NSViewRepresentable {
 
   @MainActor
   final class Coordinator: NSObject {
+    var config: ServerConfig
     var editAction: () -> Void
     var deleteAction: () -> Void
     var reauthenticateAction: () -> Void
+    var certificateAction: () -> Void
     var retryAction: () -> Void
     var state: ServerConnectionState?
 
     init(
+      config: ServerConfig,
       editAction: @escaping () -> Void,
       deleteAction: @escaping () -> Void,
       reauthenticateAction: @escaping () -> Void,
+      certificateAction: @escaping () -> Void,
       retryAction: @escaping () -> Void,
       state: ServerConnectionState?
     ) {
+      self.config = config
       self.editAction = editAction
       self.deleteAction = deleteAction
       self.reauthenticateAction = reauthenticateAction
+      self.certificateAction = certificateAction
       self.retryAction = retryAction
       self.state = state
     }
 
     @objc func buttonClicked(_ sender: NSButton) {
       let menu = RedMenuBuilder.makeMenu(
+        config: config,
         state: state,
         target: self
       )
@@ -164,6 +198,7 @@ struct RedMenuButton: NSViewRepresentable {
     @objc func editTapped() { editAction() }
     @objc func deleteTapped() { deleteAction() }
     @objc func reauthenticateTapped() { reauthenticateAction() }
+    @objc func certificateTapped() { certificateAction() }
     @objc func retryTapped() { retryAction() }
   }
 }
@@ -173,9 +208,11 @@ struct RedMenuButton: NSViewRepresentable {
 /// A transparent overlay that shows the same red-menu on right-click.
 /// Apply via `.overlay(RedContextMenu(...))` on the row.
 struct RedContextMenu: NSViewRepresentable {
+  let config: ServerConfig
   let editAction: () -> Void
   let deleteAction: () -> Void
   let reauthenticateAction: () -> Void
+  let certificateAction: () -> Void
   let retryAction: () -> Void
   let state: ServerConnectionState?
 
@@ -186,18 +223,22 @@ struct RedContextMenu: NSViewRepresentable {
   }
 
   func updateNSView(_ nsView: ContextMenuOverlayView, context: Context) {
+    context.coordinator.config = config
     context.coordinator.editAction = editAction
     context.coordinator.deleteAction = deleteAction
     context.coordinator.reauthenticateAction = reauthenticateAction
+    context.coordinator.certificateAction = certificateAction
     context.coordinator.retryAction = retryAction
     context.coordinator.state = state
   }
 
   func makeCoordinator() -> ContextMenuCoordinator {
     ContextMenuCoordinator(
+      config: config,
       editAction: editAction,
       deleteAction: deleteAction,
       reauthenticateAction: reauthenticateAction,
+      certificateAction: certificateAction,
       retryAction: retryAction,
       state: state
     )
@@ -205,22 +246,28 @@ struct RedContextMenu: NSViewRepresentable {
 
   @MainActor
   final class ContextMenuCoordinator: NSObject {
+    var config: ServerConfig
     var editAction: () -> Void
     var deleteAction: () -> Void
     var reauthenticateAction: () -> Void
+    var certificateAction: () -> Void
     var retryAction: () -> Void
     var state: ServerConnectionState?
 
     init(
+      config: ServerConfig,
       editAction: @escaping () -> Void,
       deleteAction: @escaping () -> Void,
       reauthenticateAction: @escaping () -> Void,
+      certificateAction: @escaping () -> Void,
       retryAction: @escaping () -> Void,
       state: ServerConnectionState?
     ) {
+      self.config = config
       self.editAction = editAction
       self.deleteAction = deleteAction
       self.reauthenticateAction = reauthenticateAction
+      self.certificateAction = certificateAction
       self.retryAction = retryAction
       self.state = state
     }
@@ -228,6 +275,7 @@ struct RedContextMenu: NSViewRepresentable {
     @objc func editTapped() { editAction() }
     @objc func deleteTapped() { deleteAction() }
     @objc func reauthenticateTapped() { reauthenticateAction() }
+    @objc func certificateTapped() { certificateAction() }
     @objc func retryTapped() { retryAction() }
   }
 }
@@ -241,6 +289,7 @@ final class ContextMenuOverlayView: NSView {
       return
     }
     let menu = RedMenuBuilder.makeMenu(
+      config: coordinator.config,
       state: coordinator.state,
       target: coordinator
     )

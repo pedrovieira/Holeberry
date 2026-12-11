@@ -20,10 +20,6 @@ final class PiholeV6ServiceTests {
   ) -> PiholeV6Service {
     let mockAuth = authSession ?? MockAuthSessionProvider()
     return PiholeV6Service(
-      id: UUID(),
-      label: "Test v6",
-      url: baseURL,
-      version: .v6,
       baseURL: URL(string: baseURL)!,
       urlSession: mockSession,
       authSession: mockAuth
@@ -45,6 +41,18 @@ final class PiholeV6ServiceTests {
     let status = try await makeService().checkStatus()
     #expect(status == .enabled)
     #expect(mockSession.requests.count == 1)
+  }
+
+  @Test("checkStatus maps a TLS transport failure to tlsUntrusted")
+  func checkStatusTLSUntrusted() async {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+    await #expect(throws: ServerError.tlsUntrusted) {
+      try await makeService().checkStatus()
+    }
   }
 
   @Test("verifyCredential succeeds on a valid status flow")
@@ -100,12 +108,18 @@ final class PiholeV6ServiceTests {
         #expect(request.value(forHTTPHeaderField: "X-FTL-SID") == nil, "no session header for password-less servers")
         let response = try #require(v6Response())
         return (Data(#"{"blocking":"enabled"}"#.utf8), response)
+      },
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        #expect(request.value(forHTTPHeaderField: "X-FTL-SID") == nil, "no session header for password-less servers")
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"enabled"}"#.utf8), response)
       }
     ]
     let service = makeService(authSession: mockAuth)
     let status = try await service.checkStatus()
     #expect(status == .enabled)
-    #expect(await service.isPasswordless == true)
+    #expect(try await service.verifyCredential() == true)
   }
 
   @Test("attaches X-FTL-SID header for a real session")
@@ -133,7 +147,7 @@ final class PiholeV6ServiceTests {
         return (Data("Internal Server Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Internal Server Error")) {
+    await #expect(throws: ServerError.server(500, "Internal Server Error")) {
       try await makeService().checkStatus()
     }
   }
@@ -151,7 +165,7 @@ final class PiholeV6ServiceTests {
     await #expect {
       try await makeService().checkStatus()
     } throws: { error in
-      guard case PiholeError.decoding = error else {
+      guard case ServerError.decoding = error else {
         Issue.record("Expected decoding error, got \(error)")
         return false
       }
@@ -212,7 +226,6 @@ final class PiholeV6ServiceTests {
     try await makeService().setBlocking(enabled: false, duration: nil)
   }
 
-
   // MARK: - getQuerySummary
 
   @Test("getQuerySummary decodes v6 format")
@@ -263,7 +276,7 @@ final class PiholeV6ServiceTests {
     await #expect {
       try await makeService().getQuerySummary()
     } throws: { error in
-      guard case PiholeError.decoding(let message) = error else {
+      guard case ServerError.decoding(let message) = error else {
         Issue.record("Expected decoding error, got \(error)")
         return false
       }
@@ -281,15 +294,15 @@ final class PiholeV6ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getQuerySummary()
     }
   }
 
-  // MARK: - updateGravity
+  // MARK: - refreshBlocklists
 
-  @Test("updateGravity POSTs with a long timeout")
-  func updateGravity() async throws {
+  @Test("refreshBlocklists POSTs with a long timeout")
+  func refreshBlocklists() async throws {
     mockSession.handlers = [
       { request in
         #expect(request.url?.path == "/api/action/gravity")
@@ -299,20 +312,20 @@ final class PiholeV6ServiceTests {
         return (Data("streamed output".utf8), response)
       }
     ]
-    try await makeService().updateGravity()
+    try await makeService().refreshBlocklists()
     #expect(mockSession.requests.count == 1)
   }
 
-  @Test("updateGravity throws on server error")
-  func updateGravityServerError() async throws {
+  @Test("refreshBlocklists throws on server error")
+  func refreshBlocklistsServerError() async throws {
     mockSession.handlers = [
-      { request in
+      { _ in
         let response = try #require(v6Response(statusCode: 500))
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
-      try await makeService().updateGravity()
+    await #expect(throws: ServerError.server(500, "Error")) {
+      try await makeService().refreshBlocklists()
     }
   }
 
@@ -331,7 +344,7 @@ final class PiholeV6ServiceTests {
         let data = Data(
           #"""
           {"domains":[{"id":1,"domain":"example.com","type":"allow","comment":""}],
-           "processed":{"success":[{"item":"example.com"}],"errors":[]}}
+          "processed":{"success":[{"item":"example.com"}],"errors":[]}}
           """#.utf8)
         return (data, response)
       }
@@ -418,8 +431,8 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"domains":[{"id":1,"domain":"dupe.com","type":"allow","comment":"manual"}],
-           "processed":{"success":[],"errors":[{"item":"dupe.com",
-           "error":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}]}}
+          "processed":{"success":[],"errors":[{"item":"dupe.com",
+          "error":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}]}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 201)))
       }
@@ -434,7 +447,7 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"error":{"key":"database_error","message":"Could not add to gravity database",
-           "hint":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}}
+          "hint":"UNIQUE constraint failed: domainlist.domain, domainlist.type"}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 400)))
       }
@@ -449,7 +462,7 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"error":{"key":"database_error","message":"Could not add to gravity database",
-           "hint":"The item is already present"}}
+          "hint":"The item is already present"}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 400)))
       }
@@ -471,7 +484,7 @@ final class PiholeV6ServiceTests {
       { _ in (Data(body.utf8), try #require(v6Response(statusCode: statusCode))) }
     ]
     let expectedMessage = statusCode == 400 ? body : message
-    await #expect(throws: PiholeError.server(statusCode, expectedMessage)) {
+    await #expect(throws: ServerError.server(statusCode, expectedMessage)) {
       try await makeService().addDomain("example.com", to: .allow, comment: "uuid")
     }
   }
@@ -482,12 +495,12 @@ final class PiholeV6ServiceTests {
       { _ in
         let body = #"""
           {"domains":[],"processed":{"success":[],"errors":[{"item":"example.com",
-           "error":"attempt to write a readonly database"}]}}
+          "error":"attempt to write a readonly database"}]}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 201)))
       }
     ]
-    await #expect(throws: PiholeError.server(201, "attempt to write a readonly database")) {
+    await #expect(throws: ServerError.server(201, "attempt to write a readonly database")) {
       try await makeService().addDomain("example.com", to: .allow, comment: "uuid")
     }
   }
@@ -496,12 +509,12 @@ final class PiholeV6ServiceTests {
   func addDomainOther400() async throws {
     let body = #"""
       {"error":{"key":"database_error","message":"Could not add to gravity database",
-       "hint":"attempt to write a readonly database"}}
+      "hint":"attempt to write a readonly database"}}
       """#
     mockSession.handlers = [
       { _ in (Data(body.utf8), try #require(v6Response(statusCode: 400))) }
     ]
-    await #expect(throws: PiholeError.server(400, body)) {
+    await #expect(throws: ServerError.server(400, body)) {
       try await makeService().addDomain("example.com", to: .allow, comment: "uuid")
     }
   }
@@ -523,7 +536,7 @@ final class PiholeV6ServiceTests {
       _ = try await makeService().addDomain("example.com", to: .allow, comment: "uuid")
       Issue.record("An unconfirmed insert must not be reported as added")
     } catch {
-      guard case .decoding = error as? PiholeError else {
+      guard case .decoding = error as? ServerError else {
         Issue.record("Expected a decoding error, got \(error)")
         return
       }
@@ -538,7 +551,7 @@ final class PiholeV6ServiceTests {
         #expect(request.httpMethod == "POST")
         let body = #"""
           {"domains":[{"id":1,"domain":"example.com","type":"allow","comment":"uuid"}],
-           "processed":{"success":[{"item":"example.com"}],"errors":[]}}
+          "processed":{"success":[{"item":"example.com"}],"errors":[]}}
           """#
         return (Data(body.utf8), try #require(v6Response(statusCode: 201)))
       }
@@ -564,9 +577,7 @@ final class PiholeV6ServiceTests {
         return (Data(body.utf8), try #require(v6Response()))
       }
     ]
-    let service: any PiholeAPIProviding = TemporaryUnblockPiholeServiceDecorator(
-      service: makeService(), storage: makeTestTempUnblockStore(suite: TestDefaults.makeSuite())
-    )
+    let service: any DNSControlClient = makeService()
     let entry = try #require(try await service.getDomain("example.com", from: list))
     #expect(entry.domain == "example.com")
     #expect(entry.type == list.rawValue)
@@ -630,7 +641,7 @@ final class PiholeV6ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getDomains(from: .allow)
     }
   }
@@ -694,7 +705,7 @@ final class PiholeV6ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getRecentBlocked(
         forClientIp: nil,
         interval: DateInterval(start: Date(), end: Date())
@@ -786,7 +797,7 @@ final class PiholeV6ServiceTests {
       if request.httpMethod == "DELETE" {
         return (Data(), try #require(v6Response(statusCode: 204)))
       }
-      throw PiholeError.unknown("Unexpected request in late login close test")
+      throw ServerError.unknown("Unexpected request in late login close test")
     }
 
     let auth = AuthV6SessionProvider(
@@ -843,7 +854,7 @@ final class PiholeV6ServiceTests {
         let data = Data(
           #"""
           {"domains":[{"id":1,"domain":"example.com","type":"allow","comment":""}],
-           "processed":{"success":[{"item":"example.com"}],"errors":[]}}
+          "processed":{"success":[{"item":"example.com"}],"errors":[]}}
           """#.utf8)
         return (data, response)
       }
@@ -863,7 +874,7 @@ final class PiholeV6ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().setBlocking(enabled: true, duration: nil)
     }
   }
@@ -878,7 +889,7 @@ final class PiholeV6ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().addDomain("example.com", to: .allow, comment: nil)
     }
   }
@@ -893,7 +904,7 @@ final class PiholeV6ServiceTests {
         return (Data("Error".utf8), response)
       }
     ]
-    await #expect(throws: PiholeError.server(500, "Error")) {
+    await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().deleteDomain("example.com", from: .allow)
     }
   }
@@ -914,7 +925,7 @@ final class PiholeV6ServiceTests {
         interval: DateInterval(start: Date(), end: Date())
       )
     } throws: { error in
-      guard case PiholeError.decoding = error else {
+      guard case ServerError.decoding = error else {
         Issue.record("Expected decoding error, got \(error)")
         return false
       }
@@ -970,7 +981,7 @@ final class PiholeV6ServiceTests {
     await #expect {
       try await makeService().getDomains(from: .allow)
     } throws: { error in
-      guard case PiholeError.decoding = error else {
+      guard case ServerError.decoding = error else {
         Issue.record("Expected decoding error, got \(error)")
         return false
       }

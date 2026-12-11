@@ -4,13 +4,6 @@ import Foundation
 public enum ServerVersion: String, Codable, Sendable, CaseIterable {
   case v5
   case v6
-
-  public var displayName: String {
-    switch self {
-    case .v5: return "Pi-hole v5"
-    case .v6: return "Pi-hole v6"
-    }
-  }
 }
 
 public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
@@ -22,6 +15,9 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
   /// Non-secret credential revision used to reject stale fetches.
   /// Nil in configurations saved before revisions were added.
   public var connectionRevision: UUID?
+  /// The saved TLS trust decision. Nil until the server has been probed; legacy
+  /// servers and plain-HTTP servers stay nil.
+  public var trust: ServerTrust?
 
   public init(
     id: UUID = UUID(),
@@ -29,7 +25,8 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     icon: String? = nil,
     url: String,
     version: ServerVersion,
-    connectionRevision: UUID? = nil
+    connectionRevision: UUID? = nil,
+    trust: ServerTrust? = nil
   ) {
     self.id = id
     self.label = label
@@ -37,6 +34,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     self.url = url
     self.version = version
     self.connectionRevision = connectionRevision
+    self.trust = trust
   }
 
   /// The saved label when nonblank, otherwise the hostname, otherwise the URL.
@@ -72,10 +70,12 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     PiholeURLNormalizer.normalizedURL(string)
   }
 
-  /// Compares connection settings and credential revision, ignoring display metadata.
+  /// Compares connection settings, credential revision, and TLS trust state,
+  /// ignoring display metadata.
   public func hasSameConnection(as other: ServerConfig) -> Bool {
     id == other.id && url == other.url && version == other.version
       && connectionRevision == other.connectionRevision
+      && trust == other.trust
   }
 
   public static func == (lhs: ServerConfig, rhs: ServerConfig) -> Bool {

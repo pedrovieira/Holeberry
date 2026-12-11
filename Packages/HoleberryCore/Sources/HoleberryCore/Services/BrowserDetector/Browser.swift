@@ -48,6 +48,8 @@ public enum Browser: String, CaseIterable, Sendable {
   case vivaldiSnapshot = "com.vivaldi.Vivaldi.snapshot"
   // Helium
   case helium = "net.imput.helium"
+  // Dew
+  case dew = "com.dewbrowser.macos"
   // Firefox
   case firefox = "org.mozilla.firefox"
   case firefoxDeveloperEdition = "org.mozilla.firefoxdeveloperedition"
@@ -58,6 +60,12 @@ public enum Browser: String, CaseIterable, Sendable {
   case waterfox = "net.waterfox.waterfox"
   // Floorp
   case floorp = "app.floorp.Floorp"
+  // LibreWolf
+  case librewolf = "net.librewolf.librewolf"
+  // Pale Moon
+  case paleMoon = "org.mozilla.pale moon"
+  // SeaMonkey
+  case seamonkey = "org.mozilla.seamonkey"
 
   public var bundleID: String { rawValue }
 
@@ -96,12 +104,16 @@ public enum Browser: String, CaseIterable, Sendable {
     case .vivaldi: return "Vivaldi"
     case .vivaldiSnapshot: return "Vivaldi Snapshot"
     case .helium: return "Helium"
+    case .dew: return "Dew"
     case .firefox: return "Firefox"
     case .firefoxDeveloperEdition: return "Firefox Developer Edition"
     case .firefoxNightly: return "Firefox Nightly"
     case .zen: return "Zen Browser"
     case .waterfox: return "Waterfox"
     case .floorp: return "Floorp"
+    case .librewolf: return "LibreWolf"
+    case .paleMoon: return "Pale Moon"
+    case .seamonkey: return "SeaMonkey"
     }
   }
 }

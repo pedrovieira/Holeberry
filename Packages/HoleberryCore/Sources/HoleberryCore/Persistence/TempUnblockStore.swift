@@ -8,6 +8,7 @@ import Foundation
 public protocol TempUnblockStoring {
   func loadTemporaryUnblocks(for serverID: UUID) -> [TempUnblockRecord]
   func saveTemporaryUnblocks(_ records: [TempUnblockRecord], for serverID: UUID)
+  func removeTemporaryUnblocks(for serverID: UUID)
 }
 
 // MARK: - Temporary Unblock Store
@@ -28,5 +29,9 @@ public final class ConcreteTempUnblockStore: TempUnblockStoring {
 
   public func saveTemporaryUnblocks(_ records: [TempUnblockRecord], for serverID: UUID) {
     Defaults[.tempUnblocks(for: serverID, suite: suite)] = records
+  }
+
+  public func removeTemporaryUnblocks(for serverID: UUID) {
+    Defaults.reset(.tempUnblocks(for: serverID, suite: suite))
   }
 }

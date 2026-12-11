@@ -1,15 +1,10 @@
 import Foundation
 import OSLog
 
-/// Pi-hole v5 API implementation using static token auth and query-string endpoints.
-public final class PiholeV5Service: PiholeAPIProviding {
-  // MARK: - Identity & Config
-  public let id: UUID
-  public var label: String?
-  public var url: String
-  public var version: ServerVersion
-  public var isPasswordless: Bool { apiToken.isEmpty }
+// swiftlint:disable file_length
 
+/// Pi-hole v5 API implementation using static token auth and query-string endpoints.
+final class PiholeV5Service: DNSControlClient {
   // MARK: - API
   private var baseURL: URL
   private var session: any HTTPRequestable
@@ -23,60 +18,61 @@ public final class PiholeV5Service: PiholeAPIProviding {
   /// (which ignore those params) still bound their response.
   private static let queryLimit = 5000
 
-  public init(
-    id: UUID,
-    label: String?,
-    url: String,
-    version: ServerVersion,
+  /// Shown as the `.unsupported` reason and as the capability's unavailable reason.
+  nonisolated static let blocklistRefreshUnsupportedReason = "Gravity updates via API are not supported by Pi-hole v5"
+  /// What a v5 server can do; read through `ServerConfig.capabilities`, never from a live client.
+  nonisolated static let capabilities = ServerCapabilities(
+    blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason), kindLabel: "v5")
+
+  init(
     baseURL: URL,
     session: any HTTPRequestable,
     apiToken: String
   ) {
-    self.id = id
-    self.label = label
-    self.url = url
-    self.version = version
     self.baseURL = baseURL
     self.session = session
     self.apiToken = apiToken
   }
 
-  public func close() async {
+  func close() async {
     // v5 has no session-based auth — just tear down the session
     session.invalidateAndCancel()
   }
 
-  public func verifyCredential() async throws {
+  @discardableResult
+  func verifyCredential() async throws -> Bool {
     // One request is enough: `getQueryTypes` is auth-gated on every v5 web version,
     // while `status` is ungated before v5.18 and adds no auth proof.
     let response: V5CredentialProbeResponse = try await send(
       params: ["getQueryTypes": nil], context: "Credential check")
-    if response.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
+    if response.ftlNotRunning == true { throw ServerError.server(200, "FTL not running") }
     // AdminLTE answers HTTP 200 with an `error` message when it cannot reach FTL.
-    if let error = response.error { throw PiholeError.server(200, error) }
+    if let error = response.error { throw ServerError.server(200, error) }
     // A valid token always gets a `querytypes` key; a rejected one answers `[]`, which
     // `throwIfAuthenticationRejected` already handles. Any other reply is unexpected.
     guard response.querytypes != nil else {
-      throw PiholeError.unexpectedResponse("missing querytypes key")
+      throw ServerError.unexpectedResponse("missing querytypes key")
     }
+    return apiToken.isEmpty
   }
 
-  public func checkStatus() async throws -> BlockingStatus {
+  func checkStatus() async throws -> BlockingStatus {
     let status: V5StatusResponse = try await send(
       params: ["status": nil], context: "Blocking status")
-    if status.ftlNotRunning == true { throw PiholeError.server(200, "FTL not running") }
+    if status.ftlNotRunning == true { throw ServerError.server(200, "FTL not running") }
 
     // v5.18+ answers 200 `[]` for a rejected token; `{}` still means unauthenticated.
-    guard let rawStatus = status.status else { throw PiholeError.unauthorized }
+    guard let rawStatus = status.status else { throw ServerError.unauthorized }
 
     if rawStatus == "enabled" {
       return .enabled
     }
-    return .disabled(remainingSeconds: nil)
+    return .disabled(remainingSeconds: try await disableTimerRemainingSeconds())
   }
+
   // MARK: - Summary
 
-  public func getQuerySummary() async throws -> QuerySummary {
+  func getQuerySummary() async throws -> QuerySummary {
     let (data, httpResponse) = try await getRequest(
       path: "/admin/api.php", params: ["summaryRaw": nil]
     )
@@ -86,16 +82,16 @@ public final class PiholeV5Service: PiholeAPIProviding {
     do {
       response = try decodeResponse(
         data: data, response: httpResponse, context: "Query summary")
-    } catch PiholeError.decoding {
+    } catch ServerError.decoding {
       let body = String(data: data, encoding: .utf8) ?? ""
-      throw PiholeError.decoding("Unexpected summary format: \(body)")
+      throw ServerError.decoding("Unexpected summary format: \(body)")
     }
 
     guard let totalQueries = Int(exactly: response.dnsQueriesToday),
       let totalBlocked = Int(exactly: response.adsBlockedToday)
     else {
       let body = String(data: data, encoding: .utf8) ?? ""
-      throw PiholeError.decoding("Unexpected summary format: \(body)")
+      throw ServerError.decoding("Unexpected summary format: \(body)")
     }
 
     let gravityLastUpdated: Date?
@@ -115,20 +111,20 @@ public final class PiholeV5Service: PiholeAPIProviding {
     )
   }
 
-  public func updateGravity() async throws {
+  func refreshBlocklists() async throws {
     // v5 has no token-authenticated gravity trigger (the web UI's internal
     // script requires a PHP session cookie). Supported automation is
     // server-side only (cron / `pihole -g`).
-    throw PiholeError.unsupported("Gravity updates via API are not supported by Pi-hole v5")
+    throw ServerError.unsupported(Self.blocklistRefreshUnsupportedReason)
   }
 
-  public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
+  func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
     if enabled {
       let (data, httpResponse) = try await getRequest(
         path: "/admin/api.php", params: ["enable": nil]
       )
       guard httpResponse.isSuccess else {
-        throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+        throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
       try throwIfAuthenticationRejected(data)
     } else {
@@ -137,19 +133,19 @@ public final class PiholeV5Service: PiholeAPIProviding {
         path: "/admin/api.php", params: ["disable": String(seconds)]
       )
       guard httpResponse.isSuccess else {
-        throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+        throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
       }
       try throwIfAuthenticationRejected(data)
     }
   }
 
-  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
+  func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     // Pass server-side filtering params; silently ignored on FTL < v5.2
     var params: [String: String?] = [
       "getAllQueries": String(Self.queryLimit),
       "from": String(Int(interval.start.timeIntervalSince1970)),
       "until": String(Int(interval.end.timeIntervalSince1970)),
-      "status": "1,4,5,6"
+      "status": V5QueryStatus.allCases.map(\.rawValue).joined(separator: ",")
     ]
     if let forClientIp {
       params["client"] = forClientIp
@@ -159,7 +155,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     do {
       response = try await send(
         params: params, context: "Recent blocked queries")
-    } catch PiholeError.decoding {
+    } catch ServerError.decoding {
       return []
     }
     let rows = response.data
@@ -186,8 +182,111 @@ public final class PiholeV5Service: PiholeAPIProviding {
     return blocked
   }
 
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    try Task.checkCancellation()
+    // Validate every target before the one request so an invalid input sends nothing.
+    let identities = try domains.map { try PiholeDomain.validatedIdentity($0) }
+    // v5 selects either time, domain or client filtering. Use integer bounds
+    // covering the captured interval, then enforce its precise limits locally.
+    guard let from = Int(exactly: interval.start.timeIntervalSince1970.rounded(.down)),
+      let until = Int(exactly: interval.end.timeIntervalSince1970.rounded(.up))
+    else { throw ServerError.unknown("Invalid domain query history interval") }
+    let historyParams: [String: String?] = ["getAllQueries": nil, "from": String(from), "until": String(until)]
+    let response: V5DomainQueryHistoryResponse
+    do {
+      response = try await send(
+        params: historyParams, context: "Domain query history", decodingErrorPrefix: "Domain query history")
+    } catch {
+      if error.isTaskCancellation { throw CancellationError() }
+      throw error
+    }
+    try Task.checkCancellation()
+
+    var rowsByDomain: [String: [V5DomainQueryRow]] = [:]
+    var directMatches: [String: [V5DomainQueryRow]] = [:]
+    for identity in identities {
+      let rows = response.data.filter { $0.matches(domain: identity, interval: interval) }
+      rowsByDomain[identity] = rows
+      directMatches[identity] = rows.filter { $0.client == forClientIP }
+    }
+    let needsNameLookup = identities.filter { directMatches[$0]?.isEmpty == true }
+
+    // One client-name lookup serves every domain that matched only by client name.
+    let fallbackRows = needsNameLookup.flatMap { rowsByDomain[$0] ?? [] }
+    let fallbackNames = Self.clientNames(in: fallbackRows)
+    var clients: [V5ClientName] = []
+    if !fallbackNames.isEmpty {
+      do {
+        let namesResponse: V5ClientNamesResponse = try await send(
+          params: ["getClientNames": nil], context: "Client names", decodingErrorPrefix: "Client names")
+        try Task.checkCancellation()
+        clients = namesResponse.clients
+      } catch {
+        if error.isTaskCancellation { throw CancellationError() }
+        // The lookup only resolves name-only rows; direct IP evidence still stands.
+        clients = []
+      }
+    }
+
+    var histories: [String: DomainQueryHistory] = [:]
+    for (domain, identity) in zip(domains, identities) {
+      let rows = rowsByDomain[identity] ?? []
+      let matches: [V5DomainQueryRow]
+      if let direct = directMatches[identity], !direct.isEmpty {
+        matches = direct
+      } else {
+        guard
+          let resolved = verifiedClientNames(in: rows, forClientIP: forClientIP, clients: clients)
+        else {
+          // An unverifiable name is inconclusive for this domain only; other domains keep their evidence.
+          histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
+          continue
+        }
+        matches = rows.filter { !$0.client.isIPAddress && resolved.contains(Self.clientNameIdentity($0.client)) }
+      }
+      histories[domain] = DomainQueryHistory(entries: matches.map { $0.entry(clientIP: forClientIP) }, isComplete: true)
+    }
+    try Task.checkCancellation()
+    return histories
+  }
+
+  /// Client names in `rows` that are not IP addresses, in the identity form `/api.php?getClientNames` uses.
+  private static func clientNames(in rows: [V5DomainQueryRow]) -> Set<String> {
+    Set(rows.filter { !$0.client.isIPAddress }.map { clientNameIdentity($0.client) })
+  }
+
+  /// Returns the verified client-name identities that belong to `forClientIP`, or `nil`
+  /// when the rows' names cannot be verified for that address.
+  /// Empty when the rows carry no usable name, so no lookup is needed.
+  private func verifiedClientNames(
+    in rows: [V5DomainQueryRow], forClientIP: String, clients: [V5ClientName]
+  ) -> Set<String>? {
+    let names = Self.clientNames(in: rows)
+    guard !names.isEmpty else { return [] }
+    let clientNames = Set(
+      clients.filter { $0.ip == forClientIP }.map { Self.clientNameIdentity($0.name) })
+    guard !clientNames.isEmpty, clientNames.allSatisfy({ !$0.isEmpty && $0 != "hidden" }) else {
+      return nil
+    }
+    let matches = names.intersection(clientNames)
+    guard
+      !clients.contains(where: {
+        matches.contains(Self.clientNameIdentity($0.name)) && $0.ip != forClientIP
+      })
+    else {
+      return nil
+    }
+    return matches
+  }
+
+  private static func clientNameIdentity(_ value: String) -> String {
+    (value.hasSuffix(".") ? String(value.dropLast()) : value).lowercased()
+  }
+
   /// Adds an exact entry, reading the list first to skip existing entries and classifying the add response message.
-  public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
+  func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
     let identity = try PiholeDomain.validatedIdentity(domain)
     await acquireDomainMutation()
     defer { releaseDomainMutation() }
@@ -227,7 +326,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     }
   }
 
-  public func deleteDomain(_ domain: String, from list: DomainListType) async throws {
+  func deleteDomain(_ domain: String, from list: DomainListType) async throws {
     let identity = try PiholeDomain.validatedIdentity(domain)
     await acquireDomainMutation()
     defer { releaseDomainMutation() }
@@ -244,26 +343,26 @@ public final class PiholeV5Service: PiholeAPIProviding {
     _ data: Data, _ httpResponse: HTTPURLResponse
   ) throws -> V5DomainMutationResponse {
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
     try throwIfAuthenticationRejected(data)
 
     guard let response = try? Self.decoder.decode(V5DomainMutationResponse.self, from: data) else {
-      throw PiholeError.decoding("Domain operation: expected a success flag and optional message")
+      throw ServerError.decoding("Domain operation: expected a success flag and optional message")
     }
 
     // v5 reports operation errors in JSON without changing the HTTP 200 status.
     guard response.success else {
-      throw PiholeError.server(httpResponse.statusCode, response.message)
+      throw ServerError.server(httpResponse.statusCode, response.message)
     }
     return response
   }
 
-  public func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
+  func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
     try await fetchDomainList(listType: listName(for: list))
   }
 
-  public func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
+  func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
     // Foundation converts Unicode DNS names to their ASCII (punycode) identity.
     let identity = try PiholeDomain.validatedIdentity(domain)
     let entries = try await getDomains(from: list)
@@ -319,7 +418,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
   private func throwIfAuthenticationRejected(_ data: Data) throws {
     let body = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     if body == "[]" || body == "Not authorized!" {
-      throw PiholeError.unauthorized
+      throw ServerError.unauthorized
     }
   }
 
@@ -327,7 +426,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     data: Data, response: HTTPURLResponse, context: String, decodingErrorPrefix: String? = nil
   ) throws -> Response {
     guard response.isSuccess else {
-      throw PiholeError.server(response.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(response.statusCode, String(data: data, encoding: .utf8))
     }
     try throwIfAuthenticationRejected(data)
     do {
@@ -340,7 +439,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
         """
       )
       let prefix = decodingErrorPrefix.map { "\($0): " } ?? ""
-      throw PiholeError.decoding("\(prefix)\(error.localizedDescription)")
+      throw ServerError.decoding("\(prefix)\(error.localizedDescription)")
     }
   }
 
@@ -363,7 +462,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
     components?.queryItems = queryItems
 
     guard let url = components?.url else {
-      throw PiholeError.unknown("Invalid URL for path: \(path)")
+      throw ServerError.unknown("Invalid URL for path: \(path)")
     }
 
     var request = URLRequest(url: url)
@@ -373,7 +472,7 @@ public final class PiholeV5Service: PiholeAPIProviding {
       // api.php forwards domain/type to groups.php, which reads the comment from $_POST.
       let allowed = CharacterSet.alphanumerics
       guard let encoded = (comment ?? "").addingPercentEncoding(withAllowedCharacters: allowed) else {
-        throw PiholeError.unknown("Invalid domain comment")
+        throw ServerError.unknown("Invalid domain comment")
       }
       request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
       request.httpBody = Data("comment=\(encoded)".utf8)
@@ -383,12 +482,68 @@ public final class PiholeV5Service: PiholeAPIProviding {
     do {
       (data, response) = try await session.data(for: request)
     } catch {
-      throw PiholeError.network(error.localizedDescription)
+      throw ServerError.transport(error)
     }
 
     guard let httpResponse = response as? HTTPURLResponse else {
-      throw PiholeError.unknown("Invalid response for \(path)")
+      throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
+  }
+}
+
+// MARK: - Disable timer
+
+/// The optional remaining time behind a v5 disabled status.
+extension PiholeV5Service {
+  /// v5 re-enables a few seconds after the deadline; inside this window report 0 instead of indefinite.
+  nonisolated static let disableTimerExpiryGrace: TimeInterval = 15
+  /// The timer file only adds detail to `?status`, so its read must not stall the poll.
+  nonisolated static let disableTimerTimeout: TimeInterval = 3
+
+  /// Reads the static timer file that `api.php?disable=N` writes. Best effort
+  /// except for task cancellation, which propagates: `?status` stays the source
+  /// of truth, and `nil` means an indefinite disable.
+  private func disableTimerRemainingSeconds() async throws -> TimeInterval? {
+    var request = URLRequest(url: baseURL.appendingPathComponent("custom_disable_timer"))
+    request.httpMethod = HTTPMethod.get.rawValue
+    request.timeoutInterval = Self.disableTimerTimeout
+    // The deadline changes on every disable; a cached copy or its Date header would give a wrong countdown.
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+
+    let data: Data
+    let response: URLResponse
+    do {
+      (data, response) = try await session.data(for: request)
+    } catch {
+      if error.isTaskCancellation { throw CancellationError() }
+      // A missing or unreachable file is not an error: the countdown is optional.
+      logger.debug(
+        "Disable timer read failed: \(String(describing: error), privacy: .private)"
+      )
+      return nil
+    }
+
+    guard let httpResponse = response as? HTTPURLResponse, httpResponse.isSuccess else {
+      return nil
+    }
+    let body = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    // Pi-hole writes integer epoch milliseconds; Int64 rejects `inf` and PHP's float overflow forms.
+    guard let deadline = Int64(body), deadline > 0 else {
+      return nil
+    }
+
+    let serverNow = httpResponse.serverDate ?? Date()
+    return Self.remainingSeconds(deadlineMilliseconds: Double(deadline), serverNow: serverNow)
+  }
+
+  /// Seconds left until a timed disable expires; `nil` means the deadline is stale.
+  nonisolated static func remainingSeconds(
+    deadlineMilliseconds: Double, serverNow: Date
+  ) -> TimeInterval? {
+    let remaining = deadlineMilliseconds / 1000 - serverNow.timeIntervalSince1970
+    if remaining > 0 { return remaining }
+    if remaining > -disableTimerExpiryGrace { return 0 }
+    return nil
   }
 }

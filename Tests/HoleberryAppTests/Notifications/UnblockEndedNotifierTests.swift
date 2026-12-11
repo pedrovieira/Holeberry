@@ -19,9 +19,9 @@ struct UnblockEndedNotifierTests {
     ServerConfig(id: id, label: label, url: "http://\(label.lowercased()).local", version: .v6)
   }
 
-  private func makePoller(manager: MockPiholeServerManager) -> ServerStatusPoller {
+  private func makePoller(serverOperator: MockServerOperator) -> ServerStatusPoller {
     ServerStatusPoller(
-      manager: manager,
+      serverOperator: serverOperator,
       networkInterface: MockLocalIPAddressResolver(),
       pollingInterval: 3600,
       defaultsSuite: TestDefaults.makeSuite(),
@@ -33,14 +33,14 @@ struct UnblockEndedNotifierTests {
 
   private func makeNotifier(
     poller: ServerStatusPoller,
-    manager: MockPiholeServerManager,
+    serverOperator: MockServerOperator,
     coordinator: NotificationCoordinator,
     notificationCenter: NotificationCenter = NotificationCenter(),
     now: @escaping () -> Date
   ) -> UnblockEndedNotifier {
     UnblockEndedNotifier(
       statusMonitor: poller,
-      serverManager: manager,
+      serverCatalog: serverOperator,
       notificationCoordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -57,15 +57,15 @@ struct UnblockEndedNotifierTests {
 
   @Test("init installs the blocking-restored callback")
   func initInstallsCallback() {
-    let manager = MockPiholeServerManager()
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -78,16 +78,16 @@ struct UnblockEndedNotifierTests {
   @Test("a single server posts the generic copy")
   func singleServerUnblockEnded() {
     let home = UUID()
-    let manager = MockPiholeServerManager()
-    manager.servers = [server(home, label: "Home")]
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [server(home, label: "Home")]
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -104,16 +104,16 @@ struct UnblockEndedNotifierTests {
   func twoServersUnblockEnded() {
     let home = UUID()
     let office = UUID()
-    let manager = MockPiholeServerManager()
-    manager.servers = [server(home, label: "Home"), server(office, label: "Office")]
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [server(home, label: "Home"), server(office, label: "Office")]
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -128,15 +128,15 @@ struct UnblockEndedNotifierTests {
 
   @Test("a domain expiry posts its own notification")
   func domainUnblockExpired() async {
-    let manager = MockPiholeServerManager()
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -151,15 +151,15 @@ struct UnblockEndedNotifierTests {
 
   @Test("a domain expiry without a string domain posts nothing")
   func malformedDomainExpiry() async {
-    let manager = MockPiholeServerManager()
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -179,8 +179,8 @@ struct UnblockEndedNotifierTests {
 
   @Test("the same domain notifies again after the dedupe window")
   func dedupeWiring() async {
-    let manager = MockPiholeServerManager()
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
@@ -188,7 +188,7 @@ struct UnblockEndedNotifierTests {
     let now: () -> Date = { clock.now }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -207,15 +207,15 @@ struct UnblockEndedNotifierTests {
   func gatedEventStartsWindow() async {
     let suite = TestDefaults.makeSuite()
     Defaults[.notifyWhenDomainUnblockEnds(suite: suite)] = false
-    let manager = MockPiholeServerManager()
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center, defaultsSuite: suite)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
@@ -235,16 +235,16 @@ struct UnblockEndedNotifierTests {
   @Test("released notifier ignores later events")
   func releasedNotifierIgnoresEvents() async {
     let home = UUID()
-    let manager = MockPiholeServerManager()
-    manager.servers = [server(home, label: "Home")]
-    let poller = makePoller(manager: manager)
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [server(home, label: "Home")]
+    let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
     let now: () -> Date = { self.t0 }
     var notifier: UnblockEndedNotifier? = makeNotifier(
       poller: poller,
-      manager: manager,
+      serverOperator: serverOperator,
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now

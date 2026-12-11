@@ -99,6 +99,39 @@ struct ServerConfigTests {
     #expect(ServerConfig(url: "http://pihole.local", version: .v6).connectionRevision == nil)
   }
 
+  @Test func trustDefaultsToNil() {
+    #expect(ServerConfig(url: "https://pihole.local", version: .v6).trust == nil)
+  }
+
+  @Test func connectionComparisonIncludesTrust() {
+    let id = UUID()
+    let unprobed = ServerConfig(id: id, url: "https://pihole.local", version: .v6)
+    let systemTrusted = ServerConfig(
+      id: id,
+      url: "https://pihole.local",
+      version: .v6,
+      trust: .system
+    )
+    let pinned = ServerConfig(
+      id: id,
+      url: "https://pihole.local",
+      version: .v6,
+      trust: .pinned(sha256: "abc")
+    )
+    let otherPin = ServerConfig(
+      id: id,
+      url: "https://pihole.local",
+      version: .v6,
+      trust: .pinned(sha256: "def")
+    )
+
+    #expect(!unprobed.hasSameConnection(as: systemTrusted))
+    #expect(!systemTrusted.hasSameConnection(as: unprobed))
+    #expect(!systemTrusted.hasSameConnection(as: pinned))
+    #expect(!pinned.hasSameConnection(as: otherPin))
+    #expect(pinned.hasSameConnection(as: pinned))
+  }
+
   @Test(
     "Validated URL accepts http and https servers",
     arguments: [
@@ -185,6 +218,34 @@ struct ServerConfigTests {
     let decoded = try TestJSON.decoder.decode(ServerConfig.self, from: data)
 
     #expect(decoded.connectionRevision == revision)
+    #expect(server.hasSameConnection(as: decoded))
+  }
+
+  @Test func legacyJSONWithoutTrustDecodes() throws {
+    let id = UUID()
+    let json = """
+      {"id":"\(id.uuidString)","label":"Home","url":"https://pihole.local","version":"v6"}
+      """
+    let decoded = try TestJSON.decoder.decode(ServerConfig.self, from: Data(json.utf8))
+
+    #expect(decoded.id == id)
+    #expect(decoded.trust == nil)
+    #expect(
+      decoded.hasSameConnection(
+        as: ServerConfig(id: id, url: "https://pihole.local", version: .v6)))
+  }
+
+  @Test func codablePreservesTrust() throws {
+    let server = ServerConfig(
+      label: "Home",
+      url: "https://pihole.local",
+      version: .v6,
+      trust: .pinned(sha256: "abc123")
+    )
+    let data = try TestJSON.encoder.encode(server)
+    let decoded = try TestJSON.decoder.decode(ServerConfig.self, from: data)
+
+    #expect(decoded.trust == .pinned(sha256: "abc123"))
     #expect(server.hasSameConnection(as: decoded))
   }
 }

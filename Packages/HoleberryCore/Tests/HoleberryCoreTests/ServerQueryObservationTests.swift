@@ -325,7 +325,7 @@ struct ServerQueryObservationAggregationTests {
 
   private func makeObservations(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     checkedAt: Date? = Date(timeIntervalSince1970: 1_000)
   ) -> [ServerQueryObservation] {
     ServerQueryObservation.make(servers: servers, results: results, checkedAt: checkedAt)
@@ -338,8 +338,8 @@ struct ServerQueryObservationAvailabilityTests {
   @Test func successAndFailureMappingCountsDistinctServers() {
     let first = makeServer(url: "http://first.local")
     let second = makeServer(url: "http://second.local")
-    let success = Result<QuerySummary, PiholeError>.success(QuerySummary(totalQueries: 10, totalBlocked: 2))
-    let failure = Result<QuerySummary, PiholeError>.failure(.network("offline"))
+    let success = Result<QuerySummary, ServerError>.success(QuerySummary(totalQueries: 10, totalBlocked: 2))
+    let failure = Result<QuerySummary, ServerError>.failure(.network("offline"))
 
     let all = makeObservations(servers: [first, second], results: [first.id: success, second.id: success])
     #expect(ServerQueryObservation.availability(in: all) == .allAvailable)
@@ -474,7 +474,7 @@ struct ServerQueryObservationAvailabilityTests {
 
   private func makeObservations(
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, PiholeError>],
+    results: [UUID: Result<QuerySummary, ServerError>],
     checkedAt: Date? = Date(timeIntervalSince1970: 1_000)
   ) -> [ServerQueryObservation] {
     ServerQueryObservation.make(servers: servers, results: results, checkedAt: checkedAt)

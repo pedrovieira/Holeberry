@@ -26,7 +26,7 @@ private func makeHTTPResponse(statusCode: Int = 200) -> HTTPURLResponse? {
 /// Build an HTTPURLResponse or fail the test with a readable error.
 private func requireHTTPResponse(statusCode: Int = 200) throws -> HTTPURLResponse {
   guard let response = makeHTTPResponse(statusCode: statusCode) else {
-    throw PiholeError.unknown("Failed to create test response")
+    throw ServerError.unknown("Failed to create test response")
   }
   return response
 }
@@ -45,7 +45,7 @@ final class AuthV6SessionProviderTests {
   /// Operation that always succeeds with 200 and returns the SID.
   private nonisolated static let alwaysSucceed: @Sendable (String) async throws -> (String, HTTPURLResponse) = { sid in
     guard let response = makeHTTPResponse() else {
-      throw PiholeError.unknown("Failed to create test response")
+      throw ServerError.unknown("Failed to create test response")
     }
     return (sid, response)
   }
@@ -61,13 +61,26 @@ final class AuthV6SessionProviderTests {
       }
       let (data, response) = try await mockSession.data(for: request)
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response")
+        throw ServerError.unknown("Invalid response")
       }
       return (String(data: data, encoding: .utf8) ?? "", httpResponse)
     }
   }
 
   // MARK: - Happy path
+
+  @Test("Login maps a TLS transport failure to tlsUntrusted")
+  func loginTLSUntrusted() async {
+    mockSession.handlers = [
+      { _ in
+        throw URLError(.serverCertificateUntrusted)
+      }
+    ]
+
+    await #expect(throws: ServerError.tlsUntrusted) {
+      _ = try await makeSession().authorizedRequest(Self.alwaysSucceed)
+    }
+  }
 
   @Test("Logs in once and reuses SID")
   func happyPathLogsInOnceAndReusesSid() async throws {
@@ -76,7 +89,7 @@ final class AuthV6SessionProviderTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/auth")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(), response)
       }
@@ -103,14 +116,14 @@ final class AuthV6SessionProviderTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/auth")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(sid: "sid-1"), response)
       },
       // First API call — 401
       { _ in
         guard let response = makeHTTPResponse(statusCode: 401) else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data("Unauthorized".utf8), response)
       },
@@ -119,14 +132,14 @@ final class AuthV6SessionProviderTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/auth")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(sid: "sid-2"), response)
       },
       // Second API call — OK
       { _ in
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data("OK".utf8), response)
       }
@@ -136,7 +149,7 @@ final class AuthV6SessionProviderTests {
       let request = URLRequest(url: URL(string: "http://192.168.1.100/api/test")!)
       let (data, response) = try await mockSession.data(for: request)
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response")
+        throw ServerError.unknown("Invalid response")
       }
       return (String(data: data, encoding: .utf8) ?? "", httpResponse)
     }
@@ -172,7 +185,7 @@ final class AuthV6SessionProviderTests {
       case "sid-3":
         return (Data("second-retry".utf8), try requireHTTPResponse())
       default:
-        throw PiholeError.unknown("Unexpected SID in refresh cycle test")
+        throw ServerError.unknown("Unexpected SID in refresh cycle test")
       }
     }
 
@@ -198,28 +211,28 @@ final class AuthV6SessionProviderTests {
       // Login
       { _ in
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(), response)
       },
       // API call — 401 (triggers relogin)
       { _ in
         guard let response = makeHTTPResponse(statusCode: 401) else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data("Unauthorized".utf8), response)
       },
       // Re-login
       { _ in
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(), response)
       },
       // Retry — 401 again
       { _ in
         guard let response = makeHTTPResponse(statusCode: 401) else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data("Unauthorized".utf8), response)
       }
@@ -231,12 +244,12 @@ final class AuthV6SessionProviderTests {
       let request = URLRequest(url: URL(string: "http://192.168.1.100/api/test")!)
       let (data, response) = try await mockSession.data(for: request)
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response")
+        throw ServerError.unknown("Invalid response")
       }
       return (String(data: data, encoding: .utf8) ?? "", httpResponse)
     }
 
-    await #expect(throws: PiholeError.reauthenticationFailed) {
+    await #expect(throws: ServerError.reauthenticationFailed) {
       try await session.authorizedRequest(operation)
     }
   }
@@ -248,14 +261,14 @@ final class AuthV6SessionProviderTests {
     mockSession.handlers = [
       { _ in
         guard let response = makeHTTPResponse(statusCode: 401) else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data(), response)
       }
     ]
 
     let session = makeSession()
-    await #expect(throws: PiholeError.invalidCredentials) {
+    await #expect(throws: ServerError.invalidCredentials) {
       try await session.authorizedRequest(Self.alwaysSucceed)
     }
   }
@@ -267,21 +280,21 @@ final class AuthV6SessionProviderTests {
     mockSession.handlers = [
       { _ in
         guard let response = makeHTTPResponse(statusCode: 429) else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data(), response)
       }
     ]
 
     let session = makeSession()
-    await #expect(throws: PiholeError.rateLimited) {
+    await #expect(throws: ServerError.rateLimited) {
       try await session.authorizedRequest(Self.alwaysSucceed)
     }
   }
 
   @Test("Session limit maps to sessionLimitReached")
   func sessionLimitMapsToSessionLimitReached() async throws {
-    let cases: [(body: String, expected: PiholeError)] = [
+    let cases: [(body: String, expected: ServerError)] = [
       (
         #"{"error":{"key":"api_seats_exceeded","message":"API seats exceeded","hint":"increase webserver.api.max_sessions"},"took":0.003}"#,
         .sessionLimitReached
@@ -319,7 +332,7 @@ final class AuthV6SessionProviderTests {
         let body = request.httpBody.flatMap { String(data: $0, encoding: .utf8) }
         #expect(body == #"{"password":""}"#)
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         let emptypassBody = #"{"session":{"valid":true,"sid":null,"validity":-1,"message":"no password set"}}"#
         return (Data(emptypassBody.utf8), response)
@@ -330,7 +343,7 @@ final class AuthV6SessionProviderTests {
     let result = try await session.authorizedRequest { sid in
       #expect(sid.isEmpty, "operation must receive an empty SID for password-less servers")
       guard let response = makeHTTPResponse() else {
-        throw PiholeError.unknown("Failed to create response")
+        throw ServerError.unknown("Failed to create response")
       }
       return (sid, response)
     }
@@ -350,7 +363,7 @@ final class AuthV6SessionProviderTests {
         let body = request.httpBody.flatMap { String(data: $0, encoding: .utf8) }
         #expect(body == #"{"password":"junk"}"#)
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         // FTL accepts the request but reports NO_PASSWORD_SET: 200, sid null.
         let emptypassBody = #"{"session":{"valid":true,"sid":null,"validity":-1,"message":"password incorrect"}}"#
@@ -362,7 +375,7 @@ final class AuthV6SessionProviderTests {
     let result = try await session.authorizedRequest { sid in
       #expect(sid.isEmpty)
       guard let response = makeHTTPResponse() else {
-        throw PiholeError.unknown("Failed to create response")
+        throw ServerError.unknown("Failed to create response")
       }
       return (sid, response)
     }
@@ -378,14 +391,14 @@ final class AuthV6SessionProviderTests {
     mockSession.handlers = [
       { _ in
         guard let response = makeHTTPResponse(statusCode: 401) else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (Data(), response)
       }
     ]
 
     let session = makeSession(credential: "")
-    await #expect(throws: PiholeError.invalidCredentials) {
+    await #expect(throws: ServerError.invalidCredentials) {
       try await session.authorizedRequest(Self.alwaysSucceed)
     }
   }
@@ -401,7 +414,7 @@ final class AuthV6SessionProviderTests {
       if request.httpMethod == "DELETE" {
         return (Data(), try requireHTTPResponse(statusCode: 204))
       }
-      throw PiholeError.unknown("Unexpected request in close test")
+      throw ServerError.unknown("Unexpected request in close test")
     }
 
     let session = makeSession()
@@ -432,7 +445,7 @@ final class AuthV6SessionProviderTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/auth")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(), response)
       }
@@ -466,11 +479,11 @@ final class AuthV6SessionProviderTests {
 
     let session = makeSession()
 
-    let loginError = await #expect(throws: PiholeError.self) {
+    let loginError = await #expect(throws: ServerError.self) {
       try await session.authorizedRequest(Self.alwaysSucceed)
     }
     guard let loginError, case .network = loginError else {
-      Issue.record("expected PiholeError.network, got \(String(describing: loginError))")
+      Issue.record("expected ServerError.network, got \(String(describing: loginError))")
       return
     }
 
@@ -514,7 +527,7 @@ final class AuthV6SessionProviderTests {
       case "sid-2":
         return (Data("OK".utf8), try requireHTTPResponse())
       default:
-        throw PiholeError.unknown("Unexpected SID in concurrent 401 test")
+        throw ServerError.unknown("Unexpected SID in concurrent 401 test")
       }
     }
 
@@ -640,7 +653,7 @@ final class AuthV6SessionProviderTests {
       case "sid-3":
         return (Data("sid-3".utf8), try requireHTTPResponse())
       default:
-        throw PiholeError.unknown("Unexpected SID in late 401 join test")
+        throw ServerError.unknown("Unexpected SID in late 401 join test")
       }
     }
 
@@ -648,14 +661,14 @@ final class AuthV6SessionProviderTests {
     let operation = Self.makeOperation(session: mockSession)
 
     // A holds SID-1 while B's 401 refreshes the session to SID-2.
-    let a = Task { try await session.authorizedRequest(operation) }
+    let firstRequest = Task { try await session.authorizedRequest(operation) }
     await waitUntil { firstOperationGate.waitingCount == 1 }
-    let b = Task { try await session.authorizedRequest(operation) }
-    let bResult = try await b.value
-    #expect(bResult == "sid-2")
+    let secondRequest = Task { try await session.authorizedRequest(operation) }
+    let secondResult = try await secondRequest.value
+    #expect(secondResult == "sid-2")
 
     // C's 401 on SID-2 starts a second refresh, which stays in flight.
-    let c = Task { try await session.authorizedRequest(operation) }
+    let thirdRequest = Task { try await session.authorizedRequest(operation) }
     await waitUntil { refreshGate.waitingCount == 1 }
 
     // A's 401 arrives while that refresh is still in flight.
@@ -669,10 +682,10 @@ final class AuthV6SessionProviderTests {
       "joining an in-flight refresh must not start another login")
 
     refreshGate.releaseAll()
-    let aResult = try await a.value
-    let cResult = try await c.value
-    #expect(aResult == "sid-3", "A must retry with the SID from the joined refresh")
-    #expect(cResult == "sid-3")
+    let firstResult = try await firstRequest.value
+    let thirdResult = try await thirdRequest.value
+    #expect(firstResult == "sid-3", "A must retry with the SID from the joined refresh")
+    #expect(thirdResult == "sid-3")
     #expect(
       mockSession.requests.filter { $0.value(forHTTPHeaderField: "X-FTL-SID") == "sid-3" }.count == 2,
       "both retries must carry the newest SID")
@@ -694,7 +707,7 @@ final class AuthV6SessionProviderTests {
       if request.httpMethod == "DELETE" {
         return (Data(), try requireHTTPResponse(statusCode: 204))
       }
-      throw PiholeError.unknown("Unexpected request during in-flight login")
+      throw ServerError.unknown("Unexpected request during in-flight login")
     }
 
     let session = makeSession()
@@ -748,7 +761,7 @@ final class AuthV6SessionProviderTests {
       case "sid-1":
         return (Data(), try requireHTTPResponse(statusCode: 401))
       default:
-        throw PiholeError.unknown("Unexpected SID in close-during-relogin test")
+        throw ServerError.unknown("Unexpected SID in close-during-relogin test")
       }
     }
 
@@ -793,7 +806,7 @@ final class AuthV6SessionProviderTests {
       if request.httpMethod == "DELETE" {
         return (Data(), try requireHTTPResponse(statusCode: 204))
       }
-      throw PiholeError.unknown("Unexpected request in close transport test")
+      throw ServerError.unknown("Unexpected request in close transport test")
     }
 
     let session = makeSession()
@@ -828,7 +841,7 @@ final class AuthV6SessionProviderTests {
         await deleteGate.wait()
         return (Data(), try requireHTTPResponse(statusCode: 204))
       }
-      throw PiholeError.unknown("Unexpected request in late login close test")
+      throw ServerError.unknown("Unexpected request in late login close test")
     }
 
     let session = makeSession()
@@ -1025,7 +1038,7 @@ final class AuthV6SessionProviderTests {
         await retryGate.wait()
         return (Data(), try requireHTTPResponse(statusCode: 401))
       default:
-        throw PiholeError.unknown("Unexpected SID in retry-after-close test")
+        throw ServerError.unknown("Unexpected SID in retry-after-close test")
       }
     }
 
@@ -1107,7 +1120,7 @@ final class AuthV6SessionProviderTests {
     let session = makeSession()
     let operation: @Sendable (String) async throws -> (String, HTTPURLResponse) = { sid in
       guard let response = makeHTTPResponse() else {
-        throw PiholeError.unknown("Failed to create test response")
+        throw ServerError.unknown("Failed to create test response")
       }
       return (sid, response)
     }
@@ -1252,7 +1265,7 @@ final class AuthV6SessionProviderTests {
     }
 
     let session = makeSession(credential: "")
-    await #expect(throws: PiholeError.reauthenticationFailed) {
+    await #expect(throws: ServerError.reauthenticationFailed) {
       try await session.authorizedRequest(Self.makeOperation(session: mockSession))
     }
     #expect(mockSession.requests.filter { $0.httpMethod == "POST" }.count == 2)
@@ -1270,13 +1283,13 @@ final class AuthV6SessionProviderTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/auth")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create test response")
+          throw ServerError.unknown("Failed to create test response")
         }
         return (makeAuthResponse(), response)
       },
       { _ in
         guard let response = makeHTTPResponse(statusCode: statusCode) else {
-          throw PiholeError.unknown("Failed to create test response")
+          throw ServerError.unknown("Failed to create test response")
         }
         return (Data("body-\(statusCode)".utf8), response)
       }
@@ -1288,7 +1301,7 @@ final class AuthV6SessionProviderTests {
       let request = URLRequest(url: URL(string: "http://192.168.1.100/api/test")!)
       let (data, response) = try await mockSession.data(for: request)
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response")
+        throw ServerError.unknown("Invalid response")
       }
       return (String(data: data, encoding: .utf8) ?? "", httpResponse)
     }
@@ -1306,13 +1319,13 @@ final class AuthV6SessionProviderTests {
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path == "/api/auth")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create test response")
+          throw ServerError.unknown("Failed to create test response")
         }
         return (makeAuthResponse(), response)
       },
       { _ in
         guard let response = makeHTTPResponse(statusCode: statusCode) else {
-          throw PiholeError.unknown("Failed to create test response")
+          throw ServerError.unknown("Failed to create test response")
         }
         return (Data("body-\(statusCode)".utf8), response)
       }
@@ -1324,7 +1337,7 @@ final class AuthV6SessionProviderTests {
       let request = URLRequest(url: URL(string: "http://192.168.1.100/api/test")!)
       let (data, response) = try await mockSession.data(for: request)
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response")
+        throw ServerError.unknown("Invalid response")
       }
       return (String(data: data, encoding: .utf8) ?? "", httpResponse)
     }
@@ -1340,7 +1353,7 @@ final class AuthV6SessionProviderTests {
     mockSession.handlers = [
       { _ in
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create test response")
+          throw ServerError.unknown("Failed to create test response")
         }
         return (makeAuthResponse(totp: true), response)
       }
@@ -1348,7 +1361,7 @@ final class AuthV6SessionProviderTests {
 
     let session = makeSession()
 
-    await #expect(throws: PiholeError.totpRequired) {
+    await #expect(throws: ServerError.totpRequired) {
       try await session.authorizedRequest(Self.alwaysSucceed)
     }
 
@@ -1364,7 +1377,7 @@ final class AuthV6SessionProviderTests {
         #expect(request.url?.path == "/api/auth")
         #expect(request.httpMethod == "POST")
         guard let response = makeHTTPResponse() else {
-          throw PiholeError.unknown("Failed to create response")
+          throw ServerError.unknown("Failed to create response")
         }
         return (makeAuthResponse(), response)
       }
@@ -1374,10 +1387,10 @@ final class AuthV6SessionProviderTests {
 
     async let first = session.authorizedRequest(Self.alwaysSucceed)
     async let second = session.authorizedRequest(Self.alwaysSucceed)
-    let (a, b) = try await (first, second)
+    let (firstResult, secondResult) = try await (first, second)
 
-    #expect(a == "test-sid")
-    #expect(b == "test-sid")
+    #expect(firstResult == "test-sid")
+    #expect(secondResult == "test-sid")
     #expect(mockSession.requests.count == 1, "Both callers should share a single login request")
   }
 }

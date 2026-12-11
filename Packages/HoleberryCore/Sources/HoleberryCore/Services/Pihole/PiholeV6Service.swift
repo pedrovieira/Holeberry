@@ -2,20 +2,16 @@ import Foundation
 import OSLog
 
 /// Pi-hole v6 API implementation using session-based auth (X-FTL-SID) and JSON REST endpoints.
-public final class PiholeV6Service: PiholeAPIProviding {
+final class PiholeV6Service: DNSControlClient {
   private static let blockedStatus = "GRAVITY"
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
   private static let queryLimit = 5000
-
-  // MARK: - Identity & Config
-  public let id: UUID
-  public var label: String?
-  public var url: String
-  public var version: ServerVersion
-  public var isPasswordless: Bool {
-    get async { await authSession.isPasswordless }
-  }
+  /// Rows per history page. One page covers one domain and one client for 15 minutes.
+  private static let historyPageSize = 50
+  /// Upper bound on history pages per hostname. Reading stops earlier on a short page, when
+  /// `recordsFiltered` is covered, or when there is no cursor; past the cap the history is incomplete.
+  private static let historyMaxPages = 3
 
   // MARK: - API
   private var baseURL: URL
@@ -27,41 +23,40 @@ public final class PiholeV6Service: PiholeAPIProviding {
   private static let encoder = JSONEncoder()
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "v6-service")
 
+  // MARK: - Capabilities
+
+  /// What a v6 server can do; read through `ServerConfig.capabilities`, never from a live client.
+  nonisolated static let capabilities = ServerCapabilities(blocklistRefresh: .available, kindLabel: "v6")
+
   /// Creates a v6 service.
   ///
   /// `urlSession` must be the same transport `authSession` uses: the auth
   /// session releases it on `close()`.  The production factory shares one
   /// session between both.
-  public init(
-    id: UUID,
-    label: String?,
-    url: String,
-    version: ServerVersion,
+  init(
     baseURL: URL,
     urlSession: any HTTPRequestable,
     authSession: any AuthSessionProviding
   ) {
-    self.id = id
-    self.label = label
-    self.url = url
-    self.version = version
     self.baseURL = baseURL
     self.urlSession = urlSession
     self.authSession = authSession
   }
 
-  public func close() async {
+  func close() async {
     guard !isClosed else { return }
     isClosed = true
     // The v6 auth session owns transport release, including any late-login DELETE.
     await authSession.close()
   }
 
-  public func verifyCredential() async throws {
+  @discardableResult
+  func verifyCredential() async throws -> Bool {
     _ = try await checkStatus()
+    return await authSession.isPasswordless
   }
 
-  public func checkStatus() async throws -> BlockingStatus {
+  func checkStatus() async throws -> BlockingStatus {
     let status: V6BlockingResponse = try await send(
       url: baseURL.appendingPathComponent("/api/dns/blocking"), context: "Blocking status")
 
@@ -71,21 +66,21 @@ public final class PiholeV6Service: PiholeAPIProviding {
     return .disabled(remainingSeconds: status.timer)
   }
 
-  public func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
+  func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
     let body = V6SetBlockingBody(blocking: enabled, timer: enabled ? nil : duration)
     let (data, httpResponse) = try await authenticatedRequest(
       path: "/api/dns/blocking", method: .post, body: body
     )
 
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
   }
 
-  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
+  func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     let queriesURL = baseURL.appendingPathComponent("/api/queries")
     guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
-      throw PiholeError.unknown("Invalid base URL")
+      throw ServerError.unknown("Invalid base URL")
     }
     var queryItems: [URLQueryItem] = [
       URLQueryItem(name: "status", value: Self.blockedStatus),
@@ -98,7 +93,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
     components.queryItems = queryItems
     guard let url = components.url else {
-      throw PiholeError.unknown("Invalid URL for /api/queries")
+      throw ServerError.unknown("Invalid URL for /api/queries")
     }
 
     let result: V6QueriesResponse = try await send(
@@ -113,9 +108,100 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
   }
 
+  // MARK: - Query history
+
+  func getDomainQueryHistory(
+    domains: [String], forClientIP: String, interval: DateInterval
+  ) async throws -> [String: DomainQueryHistory] {
+    var histories: [String: DomainQueryHistory] = [:]
+    var firstError: (any Error)?
+    var failures = 0
+    for domain in domains {
+      do {
+        histories[domain] = try await domainQueryHistory(
+          domain: domain, forClientIP: forClientIP, interval: interval)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if Task.isCancelled { throw CancellationError() }
+        failures += 1
+        if firstError == nil { firstError = error }
+        // One hostname's failure must not discard another hostname's evidence.
+        histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
+      }
+    }
+    // A server-wide failure (auth, network) still surfaces instead of looking like no history.
+    if failures == domains.count, let firstError { throw firstError }
+    return histories
+  }
+
+  private func domainQueryHistory(
+    domain: String, forClientIP: String, interval: DateInterval
+  ) async throws -> DomainQueryHistory {
+    let identity = try PiholeDomain.validatedIdentity(domain)
+    var entries: [DomainQueryEntry] = []
+    var cursor: Int?
+    for page in 0..<Self.historyMaxPages {
+      try Task.checkCancellation()
+      let response: V6DomainQueryHistoryResponse
+      do {
+        let pageStart = page * Self.historyPageSize
+        response = try await queryHistoryPage(
+          domain: identity, clientIP: forClientIP, interval: interval, start: pageStart, cursor: cursor)
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        if error.isTaskCancellation { throw CancellationError() }
+        // A first-page failure still fails the hostname; a later page keeps the rows read so far.
+        guard page > 0 else { throw error }
+        return DomainQueryHistory(entries: entries, isComplete: false)
+      }
+      try Task.checkCancellation()
+      entries += response.queries.compactMap { row in
+        guard row.domain == identity, row.client.ip == forClientIP,
+          row.time >= interval.start.timeIntervalSince1970, row.time < interval.end.timeIntervalSince1970
+        else { return nil }
+        return row.entry
+      }
+      // A null cursor is the explicit privacy-hidden response, not an empty log.
+      if response.cursorWasNull { return DomainQueryHistory(entries: entries, isComplete: false) }
+      let isLastPage =
+        response.queries.count < Self.historyPageSize
+        || response.recordsFiltered.map { $0 <= (page + 1) * Self.historyPageSize } == true
+      if isLastPage { return DomainQueryHistory(entries: entries, isComplete: true) }
+      if page == 0 { cursor = response.cursor }
+      // An older response without a cursor cannot support stable pagination.
+      if cursor == nil { break }
+    }
+    return DomainQueryHistory(entries: entries, isComplete: false)
+  }
+
+  private func queryHistoryPage(
+    domain: String, clientIP: String, interval: DateInterval, start: Int, cursor: Int?
+  ) async throws -> V6DomainQueryHistoryResponse {
+    let queriesURL = baseURL.appendingPathComponent("/api/queries")
+    guard var components = URLComponents(url: queriesURL, resolvingAgainstBaseURL: false) else {
+      throw ServerError.unknown("Invalid base URL")
+    }
+    components.queryItems = [
+      URLQueryItem(name: "domain", value: domain),
+      URLQueryItem(name: "client_ip", value: clientIP),
+      URLQueryItem(name: "from", value: String(interval.start.timeIntervalSince1970)),
+      URLQueryItem(name: "until", value: String(interval.end.timeIntervalSince1970)),
+      URLQueryItem(name: "length", value: String(Self.historyPageSize)),
+      URLQueryItem(name: "start", value: String(start))
+    ]
+    if let cursor { components.queryItems?.append(URLQueryItem(name: "cursor", value: String(cursor))) }
+    guard let requestURL = components.url else { throw ServerError.unknown("Invalid domain history URL") }
+    return try await send(
+      url: requestURL,
+      context: "Domain query history",
+      decodingErrorPrefix: "Domain query history")
+  }
+
   // MARK: - Summary
 
-  public func getQuerySummary() async throws -> QuerySummary {
+  func getQuerySummary() async throws -> QuerySummary {
     let response: V6SummaryResponse = try await send(
       url: baseURL.appendingPathComponent("/api/stats/summary"),
       context: "Query summary",
@@ -128,7 +214,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     )
   }
 
-  public func updateGravity() async throws {
+  func refreshBlocklists() async throws {
     // The response body streams `pihole -g` output and only completes when
     // the gravity process exits, so this request can legitimately run for
     // minutes. 900s covers the longest realistic run.
@@ -137,12 +223,12 @@ public final class PiholeV6Service: PiholeAPIProviding {
     )
 
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
   }
 
   /// Adds an exact entry, classifying insert outcomes from the HTTP status and JSON response.
-  public func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
+  func addDomain(_ domain: String, to list: DomainListType, comment: String?) async throws -> DomainAddOutcome {
     let body = V6AddDomainBody(domain: try PiholeDomain.validatedIdentity(domain), comment: comment)
     let path = "/api/domains/\(listTypeName(for: list))/exact"
     let (data, httpResponse) = try await authenticatedRequest(
@@ -163,14 +249,14 @@ public final class PiholeV6Service: PiholeAPIProviding {
     }
 
     guard httpResponse.isSuccess else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
 
     let response: V6DomainAddResponse
     do {
       response = try Self.decoder.decode(V6DomainAddResponse.self, from: data)
     } catch {
-      throw PiholeError.decoding("Domain add: \(error.localizedDescription)")
+      throw ServerError.decoding("Domain add: \(error.localizedDescription)")
     }
 
     // FTL v6.0 returns 201 even when the insert failed. Only processed.success
@@ -179,39 +265,39 @@ public final class PiholeV6Service: PiholeAPIProviding {
       if V6DomainAddResponse.isDuplicateError(failure.error) {
         return .alreadyPresent
       }
-      throw PiholeError.server(httpResponse.statusCode, failure.error)
+      throw ServerError.server(httpResponse.statusCode, failure.error)
     }
     guard response.processed.success.count == 1 else {
-      throw PiholeError.decoding("Domain add did not confirm a created entry")
+      throw ServerError.decoding("Domain add did not confirm a created entry")
     }
     return .added
   }
 
-  public func deleteDomain(_ domain: String, from list: DomainListType) async throws {
+  func deleteDomain(_ domain: String, from list: DomainListType) async throws {
     let url = try domainURL(domain, from: list)
     let (data, httpResponse) = try await authenticatedRequest(url: url, method: .delete)
 
     // 404 is "Item not found": the entry is already gone, which is the state the
     // caller asked for. Anything else is a real failure.
     guard httpResponse.isSuccess || httpResponse.statusCode == 404 else {
-      throw PiholeError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(httpResponse.statusCode, String(data: data, encoding: .utf8))
     }
   }
 
-  public func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
+  func getDomains(from list: DomainListType) async throws -> [DomainEntry] {
     // Server-side filter. `/exact` (not the read-only `/allow` and `/deny`
     // forms) lines up with v5's `?list=white|black`, which is exact-only too.
     let url = baseURL.appendingPathComponent("/api/domains/\(listTypeName(for: list))/exact")
     return try await getDomains(url: url)
   }
 
-  public func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
+  func getDomain(_ domain: String, from list: DomainListType) async throws -> DomainEntry? {
     // Foundation converts Unicode DNS names to their ASCII (punycode) identity.
     let identity = try PiholeDomain.validatedIdentity(domain)
     let entries: [DomainEntry]
     do {
       entries = try await getDomains(url: domainURL(identity, from: list))
-    } catch PiholeError.server(let code, _) where code == 404 {
+    } catch ServerError.server(let code, _) where code == 404 {
       // 404 is "Item not found": no such entry, so `nil` is the honest answer.
       // Same status `deleteDomain` treats as already done.
       return nil
@@ -248,7 +334,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
     let (data, response) = try await authenticatedRequest(
       url: url, method: method, body: body, timeoutInterval: timeoutInterval)
     guard response.isSuccess else {
-      throw PiholeError.server(response.statusCode, String(data: data, encoding: .utf8))
+      throw ServerError.server(response.statusCode, String(data: data, encoding: .utf8))
     }
     do {
       return try Self.decoder.decode(Response.self, from: data)
@@ -260,7 +346,7 @@ public final class PiholeV6Service: PiholeAPIProviding {
         """
       )
       let prefix = decodingErrorPrefix.map { "\($0): " } ?? ""
-      throw PiholeError.decoding("\(prefix)\(error.localizedDescription)")
+      throw ServerError.decoding("\(prefix)\(error.localizedDescription)")
     }
   }
 
@@ -300,11 +386,11 @@ public final class PiholeV6Service: PiholeAPIProviding {
       do {
         (data, response) = try await urlSession.data(for: request)
       } catch {
-        throw PiholeError.network(error.localizedDescription)
+        throw ServerError.transport(error)
       }
 
       guard let httpResponse = response as? HTTPURLResponse else {
-        throw PiholeError.unknown("Invalid response for \(url.absoluteString)")
+        throw ServerError.unknown("Invalid response for \(url.absoluteString)")
       }
 
       return ((data, httpResponse), httpResponse)
