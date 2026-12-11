@@ -12,28 +12,41 @@ import HoleberryCore
 /// categories — lives in `NotificationCoordinator`.
 @MainActor
 final class UnblockEndedNotifier {
-  /// A domain unblock is applied to every server; each server's expiry task
-  /// posts separately. Events for the same domain inside this window are the
-  /// same unblock episode, so only the first one becomes a notification.
-  private static let domainDedupeWindow: TimeInterval = 60
+  /// Server names shown in the "unblock ended" copy. A single instance needs no
+  /// name; with several, only the restored ones are named, in server order, and
+  /// an unknown label is dropped rather than replaced.
+  nonisolated static func serverNames(
+    servers: [ServerConfig],
+    restoredIDs: Set<UUID>,
+    labelFor: (UUID) -> String?
+  ) -> [String] {
+    guard servers.count > 1 else { return [] }
+    return
+      servers
+      .filter { restoredIDs.contains($0.id) }
+      .compactMap { labelFor($0.id) }
+  }
 
   private let statusMonitor: ServerStatusPoller
   private let serverCatalog: any ServerCatalog
   private let notificationCoordinator: NotificationCoordinator
   private let notificationCenter: NotificationCenter
+  private let now: () -> Date
 
-  private var lastDomainNotification: (domain: String, date: Date)?
+  private var domainDedupe = DomainUnblockNotificationDedupe()
 
   init(
     statusMonitor: ServerStatusPoller,
     serverCatalog: any ServerCatalog,
     notificationCoordinator: NotificationCoordinator,
-    notificationCenter: NotificationCenter = .default
+    notificationCenter: NotificationCenter = .default,
+    now: @escaping () -> Date
   ) {
     self.statusMonitor = statusMonitor
     self.serverCatalog = serverCatalog
     self.notificationCoordinator = notificationCoordinator
     self.notificationCenter = notificationCenter
+    self.now = now
 
     statusMonitor.onBlockingRestoredAutomatically = { [weak self] serverIDs in
       self?.notifyUnblockEnded(serverIDs: serverIDs)
@@ -53,24 +66,16 @@ final class UnblockEndedNotifier {
   }
 
   private func notifyUnblockEnded(serverIDs: Set<UUID>) {
-    // A single instance needs no name in the notification.
-    let names =
-      serverCatalog.servers.count > 1
-      ? serverCatalog.servers
-        .filter { serverIDs.contains($0.id) }
-        .compactMap { serverCatalog.displayLabel(for: $0.id) }
-      : []
+    let names = Self.serverNames(
+      servers: serverCatalog.servers,
+      restoredIDs: serverIDs,
+      labelFor: serverCatalog.displayLabel(for:)
+    )
     notificationCoordinator.schedule(.unblockEnded(serverNames: names))
   }
 
   private func notifyDomainUnblockEnded(domain: String) {
-    if let last = lastDomainNotification,
-      last.domain == domain,
-      Date().timeIntervalSince(last.date) < Self.domainDedupeWindow
-    {
-      return
-    }
-    lastDomainNotification = (domain, Date())
+    guard domainDedupe.shouldNotify(domain: domain, now: now()) else { return }
     notificationCoordinator.schedule(.domainUnblockEnded(domain: domain))
   }
 }

@@ -1,0 +1,66 @@
+import Foundation
+import HoleberryCoreTestSupport
+import UserNotifications
+
+/// Records what `NotificationCoordinator` asks the notification center to do,
+/// without touching `UNUserNotificationCenter.current()`.
+@MainActor
+final class MockUserNotificationCenter: UserNotificationCenterProtocol {
+  weak var delegate: (any UNUserNotificationCenterDelegate)?
+
+  private(set) var addedRequests: [UNNotificationRequest] = []
+  private(set) var removedDeliveredIdentifiers: [[String]] = []
+  private(set) var removedPendingIdentifiers: [[String]] = []
+
+  var addError: (any Error)?
+  var authorizationStatusStub: UNAuthorizationStatus = .authorized
+  private(set) var requestAuthorizationCallCount = 0
+  private(set) var requestAuthorizationOptions: UNAuthorizationOptions = []
+  var requestAuthorizationError: (any Error)?
+
+  var addCallCount: Int { addedRequests.count }
+
+  func add(
+    _ request: UNNotificationRequest,
+    completion: @escaping @Sendable ((any Error)?) -> Void
+  ) {
+    addedRequests.append(request)
+    completion(addError)
+  }
+
+  func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
+    removedDeliveredIdentifiers.append(identifiers)
+  }
+
+  func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+    removedPendingIdentifiers.append(identifiers)
+  }
+
+  func authorizationStatus() async -> UNAuthorizationStatus {
+    authorizationStatusStub
+  }
+
+  func requestAuthorization(
+    options: UNAuthorizationOptions,
+    completion: @escaping @Sendable (Bool, (any Error)?) -> Void
+  ) {
+    requestAuthorizationCallCount += 1
+    requestAuthorizationOptions = options
+    completion(requestAuthorizationError == nil, requestAuthorizationError)
+  }
+}
+
+/// Builds a coordinator wired to `center` and an isolated defaults suite.
+@MainActor
+func makeNotificationCoordinator(
+  center: MockUserNotificationCenter,
+  defaultsSuite: UserDefaults = TestDefaults.makeSuite()
+) -> NotificationCoordinator {
+  let noop: () -> Void = {}
+  return NotificationCoordinator(
+    defaultsSuite: defaultsSuite,
+    center: center,
+    openSettings: noop,
+    openUpdateAlert: noop
+  )
+}

@@ -1,4 +1,3 @@
-import Defaults
 import HoleberryCore
 import OSLog
 import UserNotifications
@@ -19,32 +18,25 @@ enum NotificationPermissionStatus: Equatable {
 /// `UserNotifications` at all.
 @MainActor
 final class NotificationCoordinator: NSObject {
-  private static let shortcutErrorCategory = "SHORTCUT_ERROR"
-  private static let unblockEndedCategory = "UNBLOCK_ENDED"
-  private static let domainUnblockEndedCategory = "DOMAIN_UNBLOCK_ENDED"
-  private static let gravityErrorCategory = "GRAVITY_ERROR"
-  private static let gravityCompletedCategory = "GRAVITY_COMPLETED"
-  private static let unblockFailureCategory = "UNBLOCK_FAILURE"
-  private static let domainUnblockNoOpCategory = "DOMAIN_UNBLOCK_NO_OP"
-  private static let updateAvailableCategory = "UPDATE_AVAILABLE"
-  private static let updateAvailableIdentifier = "update-available"
-
   private let defaultsSuite: UserDefaults
+  private let center: any UserNotificationCenterProtocol
   private let openSettings: () -> Void
   private let openUpdateAlert: () -> Void
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "notifications")
 
   init(
     defaultsSuite: UserDefaults = .standard,
+    center: any UserNotificationCenterProtocol,
     openSettings: @escaping () -> Void,
     openUpdateAlert: @escaping () -> Void
   ) {
     self.defaultsSuite = defaultsSuite
+    self.center = center
     self.openSettings = openSettings
     self.openUpdateAlert = openUpdateAlert
     super.init()
     // This coordinator is the app's only UNUserNotificationCenterDelegate.
-    UNUserNotificationCenter.current().delegate = self
+    center.delegate = self
   }
 
   // MARK: - Scheduling
@@ -53,74 +45,39 @@ final class NotificationCoordinator: NSObject {
   /// toggle is off. Safe to call when authorization is missing — the system
   /// silently drops the request and nothing crashes.
   func schedule(_ kind: UserNotificationKind) {
-    guard isEnabled(kind) else { return }
+    guard kind.isEnabled(in: defaultsSuite) else { return }
 
+    let copy = UserNotificationContent(kind: kind)
     let content = UNMutableNotificationContent()
-    content.title = "Holeberry"
-    content.categoryIdentifier = Self.category(for: kind)
-    switch kind {
-    case .shortcutError(let action, let error):
-      content.body = "Failed to \(action) blocking: \(error)"
-      content.sound = .default
-    case .unblockEnded(let serverNames):
-      content.body =
-        serverNames.isEmpty
-        ? "Blocking is active again."
-        : "Blocking is active again on \(serverNames.joined(separator: ", "))."
-    case .domainUnblockEnded(let domain):
-      content.body = "\(domain) is blocked again."
-    case .gravityUpdateCompleted:
-      content.body = "Gravity updated."
-    case .gravityUpdatePartiallyCompleted(let failure):
-      content.body = "Gravity partially updated."
-      content.subtitle = "Server \(failure.serverName) failed with \(failure.category)"
-    case .gravityUpdateFailedAll:
-      content.body = "Gravity failed to update for all servers."
-      content.subtitle = "Check your servers' connectivity."
-    case .unblockFailed, .domainAlreadyAllowlisted:
-      Self.configureDomainUnblockContent(content, for: kind)
-    case .updateAvailable(let version):
-      content.body = "Version \(version) is available."
+    content.title = copy.title
+    if let subtitle = copy.subtitle {
+      content.subtitle = subtitle
     }
+    content.body = copy.body
+    if copy.playsSound {
+      content.sound = .default
+    }
+    content.categoryIdentifier = UserNotificationCategory(kind: kind).rawValue
 
     let request = UNNotificationRequest(
-      identifier: Self.identifier(for: kind),
+      identifier: UserNotificationCategory(kind: kind).requestIdentifier(),
       content: content,
       trigger: nil
     )
-    UNUserNotificationCenter.current().add(request) { error in
+    let logger = self.logger
+    center.add(request) { error in
       if let error {
-        self.logger.warning(
+        logger.warning(
           "Failed to deliver notification: \(error.localizedDescription, privacy: .public)"
         )
       }
     }
   }
 
-  private static func configureDomainUnblockContent(
-    _ content: UNMutableNotificationContent, for kind: UserNotificationKind
-  ) {
-    switch kind {
-    case .unblockFailed(let domain, let error):
-      content.body = "Failed to unblock \(domain): \(error)"
-    case .domainAlreadyAllowlisted(let domain, let serverName, let enabled):
-      if enabled == false {
-        content.body = "The allowlist entry for \(domain) on \(serverName) is disabled. Enable it in Pi-hole."
-        content.subtitle = "No new unblock was applied."
-      } else {
-        content.body = "\(domain) is already allowlisted on \(serverName)."
-        content.subtitle = "No new unblock was applied."
-      }
-    default:
-      break
-    }
-  }
-
   /// Removes a delivered or pending update reminder, e.g. once the update
   /// got the person's attention through another path (menu check, install).
   func withdrawUpdateReminder() {
-    let center = UNUserNotificationCenter.current()
-    let identifiers = [Self.updateAvailableIdentifier]
+    let identifiers = [UserNotificationCategory.updateAvailableIdentifier]
     center.removeDeliveredNotifications(withIdentifiers: identifiers)
     center.removePendingNotificationRequests(withIdentifiers: identifiers)
   }
@@ -133,10 +90,8 @@ final class NotificationCoordinator: NSObject {
     domain: String,
     labelFor: (UUID) -> String?
   ) {
-    for (id, outcome) in outcomes {
-      if case .alreadyPresent(let enabled) = outcome {
-        schedule(.domainAlreadyAllowlisted(domain: domain, serverName: labelFor(id) ?? "Pi-hole", enabled: enabled))
-      }
+    for kind in UserNotificationKind.domainNoOps(outcomes, domain: domain, labelFor: labelFor) {
+      schedule(kind)
     }
   }
 
@@ -149,32 +104,8 @@ final class NotificationCoordinator: NSObject {
     _ outcomes: [UUID: GravityUpdateOutcome],
     labelFor: (UUID) -> String?
   ) {
-    guard !outcomes.isEmpty else { return }
-
-    let succeededCount = outcomes.values.filter { $0 == .succeeded }.count
-    if succeededCount == outcomes.count {
-      schedule(.gravityUpdateCompleted)
-      return
-    }
-    guard succeededCount > 0 else {
-      schedule(.gravityUpdateFailedAll)
-      return
-    }
-
-    // With the 2-server cap, a partial run has exactly one non-succeeded server.
-    let failure = outcomes.compactMap { id, outcome -> (serverName: String, category: String)? in
-      switch outcome {
-      case .succeeded:
-        return nil
-      case .noChange:
-        return (labelFor(id) ?? "Pi-hole", "no change detected")
-      case .failed(let error):
-        return (labelFor(id) ?? "Pi-hole", error.gravityErrorCategory)
-      }
-    }.first
-    if let failure {
-      schedule(.gravityUpdatePartiallyCompleted(failure: failure))
-    }
+    guard let kind = UserNotificationKind.gravityOutcome(outcomes, labelFor: labelFor) else { return }
+    schedule(kind)
   }
 
   // MARK: - Authorization
@@ -182,11 +113,13 @@ final class NotificationCoordinator: NSObject {
   /// Asks for permission once, while the status is still undetermined.
   /// Callers decide when asking is appropriate (e.g. once a server exists).
   func requestAuthorizationIfNeeded() {
-    UNUserNotificationCenter.current().getNotificationSettings { settings in
-      guard settings.authorizationStatus == .notDetermined else { return }
-      UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, error in
+    let center = self.center
+    let logger = self.logger
+    Task {
+      guard await center.authorizationStatus() == .notDetermined else { return }
+      center.requestAuthorization(options: [.alert, .sound]) { _, error in
         if let error {
-          self.logger.warning(
+          logger.warning(
             "Notification authorization failed: \(error.localizedDescription, privacy: .public)"
           )
         }
@@ -195,65 +128,9 @@ final class NotificationCoordinator: NSObject {
   }
 
   func notificationPermissionStatus() async -> NotificationPermissionStatus {
-    switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
+    switch await center.authorizationStatus() {
     case .authorized: return .authorized
     default: return .notAllowed
-    }
-  }
-
-  // MARK: - Kind mapping
-
-  private func isEnabled(_ kind: UserNotificationKind) -> Bool {
-    switch kind {
-    case .shortcutError:
-      // Always on — failures should never go unnoticed. A settings toggle
-      // can be added later if desired.
-      return true
-    case .unblockEnded:
-      return Defaults[.notifyWhenUnblockEnds(suite: defaultsSuite)]
-    case .domainUnblockEnded:
-      return Defaults[.notifyWhenDomainUnblockEnds(suite: defaultsSuite)]
-    case .gravityUpdatePartiallyCompleted, .gravityUpdateFailedAll:
-      // Always on — failures should never go unnoticed.
-      return true
-    case .gravityUpdateCompleted:
-      return Defaults[.notifyGravityUpdateCompleted(suite: defaultsSuite)]
-    case .unblockFailed, .domainAlreadyAllowlisted:
-      // Always on — explain when a user's request did not add an entry.
-      return true
-    case .updateAvailable:
-      // No dedicated toggle; the reminder only fires while the person keeps
-      // automatic update checks on (gated in GentleUpdateReminderDelegate).
-      return true
-    }
-  }
-
-  private static func category(for kind: UserNotificationKind) -> String {
-    switch kind {
-    case .shortcutError: return shortcutErrorCategory
-    case .unblockEnded: return unblockEndedCategory
-    case .domainUnblockEnded: return domainUnblockEndedCategory
-    case .gravityUpdatePartiallyCompleted, .gravityUpdateFailedAll: return gravityErrorCategory
-    case .gravityUpdateCompleted: return gravityCompletedCategory
-    case .unblockFailed: return unblockFailureCategory
-    case .domainAlreadyAllowlisted: return domainUnblockNoOpCategory
-    case .updateAvailable: return updateAvailableCategory
-    }
-  }
-
-  private static func identifier(for kind: UserNotificationKind) -> String {
-    let id = UUID().uuidString
-    switch kind {
-    case .shortcutError: return "shortcut-error-\(id)"
-    case .unblockEnded: return "unblock-ended-\(id)"
-    case .domainUnblockEnded: return "domain-unblock-ended-\(id)"
-    case .gravityUpdatePartiallyCompleted, .gravityUpdateFailedAll: return "gravity-error-\(id)"
-    case .gravityUpdateCompleted: return "gravity-completed-\(id)"
-    case .unblockFailed: return "unblock-failed-\(id)"
-    case .domainAlreadyAllowlisted: return "domain-unblock-no-op-\(id)"
-    // Stable across reminders so a newer one replaces a stale banner
-    // instead of stacking; `withdrawUpdateReminder()` reuses this id.
-    case .updateAvailable: return updateAvailableIdentifier
     }
   }
 }
@@ -266,12 +143,13 @@ extension NotificationCoordinator: @preconcurrency UNUserNotificationCenterDeleg
     willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
-    switch notification.request.content.categoryIdentifier {
-    case Self.shortcutErrorCategory, Self.gravityErrorCategory, Self.unblockFailureCategory:
-      // An action the user triggered failed — alert them.
+    let decision = NotificationForegroundPresentation(
+      categoryIdentifier: notification.request.content.categoryIdentifier
+    )
+    switch decision {
+    case .bannerAndSound:
       completionHandler([.banner, .sound])
-    default:
-      // Informational: unblock-ended banners don't need a sound.
+    case .bannerOnly:
       completionHandler([.banner])
     }
   }
@@ -281,16 +159,16 @@ extension NotificationCoordinator: @preconcurrency UNUserNotificationCenterDeleg
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    switch response.notification.request.content.categoryIdentifier {
-    case Self.shortcutErrorCategory:
+    let action = NotificationClickAction(
+      categoryIdentifier: response.notification.request.content.categoryIdentifier,
+      isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier
+    )
+    switch action {
+    case .openSettings:
       openSettings()
-    case Self.updateAvailableCategory:
-      // A click on the banner (the default action) opens the update alert;
-      // plain dismissal never reaches this callback.
-      if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-        openUpdateAlert()
-      }
-    default:
+    case .openUpdateAlert:
+      openUpdateAlert()
+    case .none:
       break
     }
     completionHandler()
