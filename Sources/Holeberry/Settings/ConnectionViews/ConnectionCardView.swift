@@ -397,7 +397,8 @@ extension ConnectionCardView {
     model: Model,
     retryFailed: Bool
   ) -> String {
-    "\(name), \(subtitle), button: \(fixButtonTitle(for: model, retryFailed: retryFailed))"
+    guard let action = fixButtonTitle(for: model, retryFailed: retryFailed) else { return name }
+    return "\(name), \(subtitle), button: \(action)"
   }
 
   private static func certificateIssue(for model: Model) -> CertificateIssue? {
