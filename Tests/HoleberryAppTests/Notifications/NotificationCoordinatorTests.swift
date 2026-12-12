@@ -90,7 +90,7 @@ struct NotificationCoordinatorTests {
 
   @Test("a delivery error does not crash or retry")
   func deliveryErrorDoesNotRetry() {
-    center.addError = NotificationTestError()
+    center.addStub = .failure(NotificationTestError())
     let coordinator = makeCoordinator()
     coordinator.schedule(.domainUnblockEnded(domain: "ads.example"))
 

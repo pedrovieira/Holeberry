@@ -12,7 +12,7 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
   private(set) var removedDeliveredIdentifiers: [[String]] = []
   private(set) var removedPendingIdentifiers: [[String]] = []
 
-  var addError: (any Error)?
+  var addStub: Result<Void, any Error> = .success(())
   var authorizationStatusStub: UNAuthorizationStatus = .authorized
   private(set) var authorizationStatusCallCount = 0
   var requestAuthorizationStub: Result<Bool, any Error> = .success(true)
@@ -26,7 +26,12 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
     completion: @escaping @Sendable ((any Error)?) -> Void
   ) {
     addedRequests.append(request)
-    completion(addError)
+    switch addStub {
+    case .success:
+      completion(nil)
+    case .failure(let error):
+      completion(error)
+    }
   }
 
   func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {
