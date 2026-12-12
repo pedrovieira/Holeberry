@@ -550,7 +550,11 @@ struct PiholeIntegrationTests {
   private func assertRecentBlockedTime(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       let queriedAt = Date()
-      _ = try await context.dig("gravity.holeberry.test")
+      let answer = try await context.dig("gravity.holeberry.test")
+      #expect(
+        answer.contains("0.0.0.0"),
+        "the fixture adlist must be active; run just integration-up from the repository root"
+      )
 
       // Five seconds of slack: FTL stores whole seconds and the container
       // clock can differ slightly from the host.

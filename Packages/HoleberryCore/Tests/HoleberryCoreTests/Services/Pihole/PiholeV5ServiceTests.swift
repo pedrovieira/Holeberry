@@ -408,18 +408,50 @@ final class PiholeV5ServiceTests {
     let now = Date()
     let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
     let timestamp = Int(now.addingTimeInterval(-1800).timeIntervalSince1970)
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone.current
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    let dateString = formatter.string(from: now.addingTimeInterval(-1800))
 
     mockSession.handlers = [
       { _ in
         let response = try #require(v5Response())
+        // The date-string row is inside the window, so only the timestamp parse can drop it.
         let json =
-          "{\"data\":[[\"2025-01-01 10:00:00\",\"A\",\"stale.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          "{\"data\":[[\"\(dateString)\",\"A\",\"stale.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
           + "[\"\(timestamp)\",\"A\",\"blocked.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"]]}"
         return (Data(json.utf8), response)
       }
     ]
     let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
     #expect(blocked.map(\.domain) == ["blocked.com"])
+  }
+
+  @Test("getRecentBlocked drops Unix rows outside the interval")
+  func getRecentBlockedDropsUnixRowsOutsideInterval() async throws {
+    let now = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let startSecs = Int(interval.start.timeIntervalSince1970)
+    let endSecs = Int(now.timeIntervalSince1970)
+    let beforeStartSecs = startSecs - 1
+    let afterEndSecs = endSecs + 1
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(beforeStartSecs)\",\"A\",\"before-start.com\",\"192.168.1.5\","
+          + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(startSecs)\",\"A\",\"at-start.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(endSecs)\",\"A\",\"at-end.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(afterEndSecs)\",\"A\",\"after-end.com\",\"192.168.1.5\","
+          + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ["at-start.com", "at-end.com"])
   }
 
   @Test("getRecentBlocked reads a numeric Unix timestamp")
