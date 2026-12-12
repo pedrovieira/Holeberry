@@ -510,25 +510,23 @@ struct PiholeIntegrationTests {
         }
       }
 
-      // v5's API ignores the client filter and the production service does not
-      // post-filter, so matching and excluded client checks only run on v6.
-      if target.version == .v6 {
-        // dig queries the container's loopback DNS server, so its client is 127.0.0.1.
-        try await pollUntil(description: "gravity domain for the matching client") {
-          let matching = try await context.service.getRecentBlocked(
-            forClientIp: "127.0.0.1", interval: interval
-          )
-          return matching.contains {
-            $0.domain.caseInsensitiveCompare("gravity.holeberry.test") == .orderedSame
-              && $0.fromClientIp == "127.0.0.1"
-          }
-        }
-
-        let excluded = try await context.service.getRecentBlocked(
-          forClientIp: "192.0.2.254", interval: interval
+      // The service filters by client locally, so both client checks run on every
+      // version. dig queries the container's loopback DNS server, so its client is
+      // 127.0.0.1; v5 reports the resolved name "localhost" instead of the IP.
+      try await pollUntil(description: "gravity domain for the matching client") {
+        let matching = try await context.service.getRecentBlocked(
+          forClientIp: "127.0.0.1", interval: interval
         )
-        #expect(excluded.isEmpty)
+        return matching.contains {
+          $0.domain.caseInsensitiveCompare("gravity.holeberry.test") == .orderedSame
+            && (target.version != .v6 || $0.fromClientIp == "127.0.0.1")
+        }
       }
+
+      let excluded = try await context.service.getRecentBlocked(
+        forClientIp: "192.0.2.254", interval: interval
+      )
+      #expect(excluded.isEmpty)
 
       switch target.version {
       case .v5:

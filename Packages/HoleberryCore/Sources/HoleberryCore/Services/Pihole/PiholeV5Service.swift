@@ -140,7 +140,8 @@ final class PiholeV5Service: DNSControlClient {
   }
 
   func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
-    // Pass server-side filtering params; silently ignored on FTL < v5.2
+    // Web v5 ignores `client` and `status` when `from`/`until` are set, so the
+    // service filters status, time and client locally.
     var params: [String: String?] = [
       "getAllQueries": String(Self.queryLimit),
       "from": String(Int(interval.start.timeIntervalSince1970)),
@@ -161,13 +162,50 @@ final class PiholeV5Service: DNSControlClient {
 
     let fromTime = interval.start.timeIntervalSince1970
     let untilTime = interval.end.timeIntervalSince1970
+    let inRange = response.rows.filter { row in
+      V5QueryStatus.blocked.contains(row.status)
+        && row.timestamp.timeIntervalSince1970 >= fromTime
+        && row.timestamp.timeIntervalSince1970 <= untilTime
+    }
 
-    return response.rows.compactMap { row -> BlockedDomain? in
-      guard V5QueryStatus.blocked.contains(row.status) else { return nil }
-      // Client-side time range filter as fallback for FTL < v5.2
-      let timestampSecs = row.timestamp.timeIntervalSince1970
-      guard timestampSecs >= fromTime && timestampSecs <= untilTime else { return nil }
-      return BlockedDomain(domain: row.domain, timestamp: row.timestamp, fromClientIp: row.client)
+    guard let forClientIp else { return inRange.map(blockedDomain(from:)) }
+
+    // FTL writes either the client's hostname or its IP, so match both forms.
+    let directMatches = inRange.filter { $0.client == forClientIp }
+    let candidates = Set(inRange.filter { !$0.client.isIPAddress }.map { Self.clientNameIdentity($0.client) })
+    guard !candidates.isEmpty else { return directMatches.map(blockedDomain(from:)) }
+
+    let clients = try await recentBlockedClientNames()
+    guard
+      let resolved = Self.verifiedClientNames(
+        candidates, forClientIP: forClientIp, clients: clients)
+    else {
+      return directMatches.map(blockedDomain(from:))
+    }
+    let matching = inRange.filter { row in
+      row.client == forClientIp || Self.matchesVerifiedClientName(row.client, resolved: resolved)
+    }
+    return matching.map(blockedDomain(from:))
+  }
+
+  private func blockedDomain(from row: V5RecentQueryRow) -> BlockedDomain {
+    BlockedDomain(domain: row.domain, timestamp: row.timestamp, fromClientIp: row.client)
+  }
+
+  /// `getClientNames` entries for the recent-blocked display, or none when the
+  /// lookup fails; direct IP evidence still stands.
+  private func recentBlockedClientNames() async throws -> [V5ClientName] {
+    do {
+      let response: V5ClientNamesResponse = try await send(
+        params: ["getClientNames": nil], context: "Client names", decodingErrorPrefix: "Client names")
+      try Task.checkCancellation()
+      return response.clients
+    } catch {
+      if error.isTaskCancellation { throw CancellationError() }
+      logger.warning(
+        "Recent blocked client-name lookup failed, matching by IP only: \(error.localizedDescription, privacy: .public)"
+      )
+      return []
     }
   }
 
@@ -227,51 +265,19 @@ final class PiholeV5Service: DNSControlClient {
         matches = direct
       } else {
         guard
-          let resolved = verifiedClientNames(in: rows, forClientIP: forClientIP, clients: clients)
+          let resolved = Self.verifiedClientNames(
+            Self.clientNames(in: rows), forClientIP: forClientIP, clients: clients)
         else {
           // An unverifiable name is inconclusive for this domain only; other domains keep their evidence.
           histories[domain] = DomainQueryHistory(entries: [], isComplete: false)
           continue
         }
-        matches = rows.filter { !$0.client.isIPAddress && resolved.contains(Self.clientNameIdentity($0.client)) }
+        matches = rows.filter { Self.matchesVerifiedClientName($0.client, resolved: resolved) }
       }
       histories[domain] = DomainQueryHistory(entries: matches.map { $0.entry(clientIP: forClientIP) }, isComplete: true)
     }
     try Task.checkCancellation()
     return histories
-  }
-
-  /// Client names in `rows` that are not IP addresses, in the identity form `/api.php?getClientNames` uses.
-  private static func clientNames(in rows: [V5DomainQueryRow]) -> Set<String> {
-    Set(rows.filter { !$0.client.isIPAddress }.map { clientNameIdentity($0.client) })
-  }
-
-  /// Returns the verified client-name identities that belong to `forClientIP`, or `nil`
-  /// when the rows' names cannot be verified for that address.
-  /// Empty when the rows carry no usable name, so no lookup is needed.
-  private func verifiedClientNames(
-    in rows: [V5DomainQueryRow], forClientIP: String, clients: [V5ClientName]
-  ) -> Set<String>? {
-    let names = Self.clientNames(in: rows)
-    guard !names.isEmpty else { return [] }
-    let clientNames = Set(
-      clients.filter { $0.ip == forClientIP }.map { Self.clientNameIdentity($0.name) })
-    guard !clientNames.isEmpty, clientNames.allSatisfy({ !$0.isEmpty && $0 != "hidden" }) else {
-      return nil
-    }
-    let matches = names.intersection(clientNames)
-    guard
-      !clients.contains(where: {
-        matches.contains(Self.clientNameIdentity($0.name)) && $0.ip != forClientIP
-      })
-    else {
-      return nil
-    }
-    return matches
-  }
-
-  private static func clientNameIdentity(_ value: String) -> String {
-    (value.hasSuffix(".") ? String(value.dropLast()) : value).lowercased()
   }
 
   /// Adds an exact entry, reading the list first to skip existing entries and classifying the add response message.
@@ -478,6 +484,47 @@ final class PiholeV5Service: DNSControlClient {
       throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
+  }
+}
+
+// MARK: - Client matching
+
+extension PiholeV5Service {
+  /// Client names in `rows` that are not IP addresses, in the identity form `/api.php?getClientNames` uses.
+  private static func clientNames(in rows: [V5DomainQueryRow]) -> Set<String> {
+    Set(rows.filter { !$0.client.isIPAddress }.map { clientNameIdentity($0.client) })
+  }
+
+  /// Returns the verified client-name identities that belong to `forClientIP`, or `nil`
+  /// when the candidate names cannot be verified for that address.
+  /// Empty when there are no candidate names, so no lookup is needed.
+  private static func verifiedClientNames(
+    _ names: Set<String>, forClientIP: String, clients: [V5ClientName]
+  ) -> Set<String>? {
+    guard !names.isEmpty else { return [] }
+    let clientNames = Set(
+      clients.filter { $0.ip == forClientIP }.map { Self.clientNameIdentity($0.name) })
+    guard !clientNames.isEmpty, clientNames.allSatisfy({ !$0.isEmpty && $0 != "hidden" }) else {
+      return nil
+    }
+    let matches = names.intersection(clientNames)
+    guard
+      !clients.contains(where: {
+        matches.contains(Self.clientNameIdentity($0.name)) && $0.ip != forClientIP
+      })
+    else {
+      return nil
+    }
+    return matches
+  }
+
+  /// Whether a row's client is a hostname that belongs to the requested client.
+  private static func matchesVerifiedClientName(_ client: String, resolved: Set<String>) -> Bool {
+    !client.isIPAddress && resolved.contains(Self.clientNameIdentity(client))
+  }
+
+  private static func clientNameIdentity(_ value: String) -> String {
+    (value.hasSuffix(".") ? String(value.dropLast()) : value).lowercased()
   }
 }
 
