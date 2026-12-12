@@ -458,6 +458,35 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 0)
   }
 
+  @Test("cancelling a re-authentication after the timeout saves nothing")
+  func reauthCancelledAfterTimeoutSavesNothing() async {
+    let mock = MockServerLifecycleManaging()
+    let gate = CallGate()
+    let verificationStarted = StartSignal()
+    let timerFired = StartSignal()
+    mock.verifyCredentialHandler = { _, _ in
+      await verificationStarted.signal()
+      await gate.wait()
+      return false
+    }
+    let sleep: @Sendable (TimeInterval) async throws -> Void = { _ in
+      await verificationStarted.wait()
+      await timerFired.signal()
+    }
+    let submitter = makeSubmitter(mock, sleep: sleep)
+
+    let task = Task {
+      await submit(submitter, mode: .reauthenticate(server), credential: "typed")
+    }
+    await timerFired.wait()
+    task.cancel()
+    gate.releaseAll()
+
+    #expect(isCancelled(await task.value))
+    #expect(mock.verifyCredentialCallCount == 1)
+    #expect(mock.updateServerCallCount == 0)
+  }
+
   @Test("a deleted server fails the re-auth")
   func reauthDeletedServer() async {
     let mock = MockServerLifecycleManaging()
@@ -608,6 +637,24 @@ private actor SleepRecorder {
   func record(_ seconds: TimeInterval) -> Int {
     values.append(seconds)
     return values.count - 1
+  }
+}
+
+private actor StartSignal {
+  private var started = false
+  private var waiter: CheckedContinuation<Void, Never>?
+
+  func signal() {
+    started = true
+    waiter?.resume()
+    waiter = nil
+  }
+
+  func wait() async {
+    if started { return }
+    await withCheckedContinuation { continuation in
+      waiter = continuation
+    }
   }
 }
 
