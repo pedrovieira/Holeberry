@@ -243,7 +243,7 @@ integration-up lane="all":
       echo "  just integration-down"
     fi
 
-# Run the 38 opt-in cases against the running containers.
+# Run the 64 opt-in cases against the running containers.
 integration-test lane="all":
     TZ=UTC HOLEBERRY_INTEGRATION=1 HOLEBERRY_INTEGRATION_TARGETS='{{ lane }}' swift test --package-path Packages/HoleberryCore --filter HoleberryCoreIntegrationTests
 
