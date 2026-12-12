@@ -100,7 +100,7 @@ struct ConnectionCardCopyTests {
   }
 
   @Test("the card label names the fix button's action", arguments: [false, true])
-  func accessibilityLabelMatchesFixButton(retryFailed: Bool) {
+  func accessibilityLabelMatchesFixButton(retryFailed: Bool) throws {
     let errors = [
       model(state: .authError(reason: .passwordMayHaveChanged)),
       model(
@@ -113,9 +113,8 @@ struct ConnectionCardCopyTests {
     ]
 
     for error in errors {
-      let expectedAction = ConnectionCardView.fixButtonTitle(
-        for: error,
-        retryFailed: retryFailed
+      let expectedAction = try #require(
+        ConnectionCardView.fixButtonTitle(for: error, retryFailed: retryFailed)
       )
       #expect(
         ConnectionCardView.accessibilityLabel(for: error, retryFailed: retryFailed)
@@ -166,8 +165,9 @@ struct ConnectionCardCopyTests {
     )
     #expect(
       ConnectionCardView.fixButtonTitle(for: model(state: .healthy), retryFailed: false)
-        == "Re-authenticate"
+        == nil
     )
+    #expect(ConnectionCardView.fixButtonTitle(for: model(state: nil), retryFailed: false) == nil)
   }
 
   @Test("the certificate fix button uses the issue action")

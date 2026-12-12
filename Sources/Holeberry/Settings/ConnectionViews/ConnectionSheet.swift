@@ -43,9 +43,15 @@ enum SheetMode: Identifiable, Equatable {
   }
 
   var existingIcon: String? {
-    if case .edit(let config, _) = self { return config.icon }
-    return nil
+    switch self {
+    case .edit(let config, _): return config.icon
+    case .reauthenticate(let config): return config.icon
+    case .add: return nil
+    }
   }
+
+  /// The icon field's starting value: the saved icon, or empty.
+  var initialIconName: String { existingIcon ?? "" }
 
   /// Whether the form treats the server as having a stored credential.
   ///
@@ -100,7 +106,7 @@ struct ConnectionSheet: View {
     self.serverLifecycle = serverLifecycle
     submitter = ConnectionSubmitter(serverLifecycle: serverLifecycle)
     _label = State(initialValue: mode.existingLabel ?? "")
-    _iconName = State(initialValue: mode.existingIcon ?? "")
+    _iconName = State(initialValue: mode.initialIconName)
     hasStoredCredential = mode.hasStoredCredential { id in
       serverLifecycle.hasStoredCredential(id: id)
     }
