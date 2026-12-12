@@ -473,6 +473,11 @@ struct PiholeIntegrationTests {
     try await assertQueryAndGravity(target)
   }
 
+  @Test("recent blocked reports the query time", arguments: IntegrationEnvironment.selectedTargets)
+  func recentBlockedReportsQueryTime(_ target: IntegrationTarget) async throws {
+    try await assertRecentBlockedTime(target)
+  }
+
   private func assertQueryAndGravity(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       // Prerequisite: the fixture adlist must already block this domain.
@@ -490,8 +495,7 @@ struct PiholeIntegrationTests {
         return summary.totalQueries > 0 && summary.totalBlocked > 0
       }
 
-      // A wide window keeps the v5 string-timestamp parsing independent of the
-      // host time zone; the assertions are about the domain, not the interval.
+      // A wide window: the assertions are about the domain, not the interval.
       let interval = DateInterval(
         start: Date(timeIntervalSinceNow: -86_400),
         end: Date(timeIntervalSinceNow: 3_600)
@@ -539,6 +543,31 @@ struct PiholeIntegrationTests {
         }
       case .v6:
         try await assertGravityRebuild(context)
+      }
+    }
+  }
+
+  private func assertRecentBlockedTime(_ target: IntegrationTarget) async throws {
+    try await withContext(target) { context in
+      let queriedAt = Date()
+      _ = try await context.dig("gravity.holeberry.test")
+
+      // Five seconds of slack: FTL stores whole seconds and the container
+      // clock can differ slightly from the host.
+      let clockSlack: TimeInterval = 5
+
+      try await pollUntil(timeout: .seconds(30), description: "gravity domain at its query time") {
+        // Mirrors ServerStatusPoller: the window ends at request time, so a row
+        // whose timestamp is not the query time falls outside it.
+        let interval = DateInterval(start: Date(timeIntervalSinceNow: -3_600), end: Date())
+        let entries = try await context.service.getRecentBlocked(
+          forClientIp: nil, interval: interval
+        )
+        return entries.contains {
+          $0.domain.caseInsensitiveCompare("gravity.holeberry.test") == .orderedSame
+            && $0.timestamp >= queriedAt.addingTimeInterval(-clockSlack)
+            && $0.timestamp <= interval.end
+        }
       }
     }
   }

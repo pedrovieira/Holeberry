@@ -158,28 +158,17 @@ final class PiholeV5Service: DNSControlClient {
     } catch ServerError.decoding {
       return []
     }
-    let rows = response.data
-
-    let dateFormatter = DateFormatter()
-    dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
 
     let fromTime = interval.start.timeIntervalSince1970
     let untilTime = interval.end.timeIntervalSince1970
 
-    let blocked = rows.compactMap { row -> BlockedDomain? in
-      guard row.count >= 5 else { return nil }
-      let status = row[4].stringValue
-      guard V5QueryStatus.blocked.contains(status) else { return nil }
-      let domain = row[2].stringValue
-      let client = row[3].stringValue
-      let timestampStr = row[0].stringValue
-      let timestamp = dateFormatter.date(from: timestampStr) ?? Date()
+    return response.rows.compactMap { row -> BlockedDomain? in
+      guard V5QueryStatus.blocked.contains(row.status) else { return nil }
       // Client-side time range filter as fallback for FTL < v5.2
-      let timestampSecs = timestamp.timeIntervalSince1970
+      let timestampSecs = row.timestamp.timeIntervalSince1970
       guard timestampSecs >= fromTime && timestampSecs <= untilTime else { return nil }
-      return BlockedDomain(domain: domain, timestamp: timestamp, fromClientIp: client)
+      return BlockedDomain(domain: row.domain, timestamp: row.timestamp, fromClientIp: row.client)
     }
-    return blocked
   }
 
   func getDomainQueryHistory(
