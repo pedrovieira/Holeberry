@@ -377,6 +377,9 @@ final class PiholeV5ServiceTests {
   func getRecentBlocked() async throws {
     let now = Date()
     let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp1 = Int(now.addingTimeInterval(-1800).timeIntervalSince1970)
+    let timestamp2 = Int(now.addingTimeInterval(-900).timeIntervalSince1970)
+    let timestamp3 = Int(now.addingTimeInterval(-300).timeIntervalSince1970)
 
     mockSession.handlers = [
       { request in
@@ -386,25 +389,87 @@ final class PiholeV5ServiceTests {
         let until = Int(now.timeIntervalSince1970)
         #expect(urlStr.contains("from=\(from)") || urlStr.contains("until=\(until)"))
         let response = try #require(v5Response())
-        let timestamp1 = now.addingTimeInterval(-1800).timeIntervalSince1970
-        let timestamp2 = now.addingTimeInterval(-900).timeIntervalSince1970
-        let timestamp3 = now.addingTimeInterval(-300).timeIntervalSince1970
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let ts1 = dateFormatter.string(from: Date(timeIntervalSince1970: timestamp1))
-        let ts2 = dateFormatter.string(from: Date(timeIntervalSince1970: timestamp2))
-        let ts3 = dateFormatter.string(from: Date(timeIntervalSince1970: timestamp3))
         let json =
-          "{\"data\":[[\"\(ts1)\",\"A\",\"blocked.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
-          + "[\"\(ts2)\",\"A\",\"allowed.com\",\"192.168.1.5\"," + "\"2\",\"OK\",\"0\"],"
-          + "[\"\(ts3)\",\"A\",\"tracker.net\",\"192.168.1.10\"," + "\"1\",\"Blocked\",\"0\"]]}"
+          "{\"data\":[[\"\(timestamp1)\",\"A\",\"blocked.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp2)\",\"A\",\"allowed.com\",\"192.168.1.5\"," + "\"2\",\"OK\",\"0\"],"
+          + "[\"\(timestamp3)\",\"A\",\"tracker.net\",\"192.168.1.10\"," + "\"1\",\"Blocked\",\"0\"]]}"
         return (Data(json.utf8), response)
       }
     ]
     let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
     #expect(blocked.count == 2)
     #expect(blocked[0].domain == "blocked.com")
+    #expect(blocked[0].timestamp == Date(timeIntervalSince1970: TimeInterval(timestamp1)))
     #expect(blocked[1].domain == "tracker.net")
+  }
+
+  @Test("getRecentBlocked drops rows with a non-Unix timestamp")
+  func getRecentBlockedDropsNonUnixTimestamp() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-1800).timeIntervalSince1970)
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone.current
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+    let dateString = formatter.string(from: now.addingTimeInterval(-1800))
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        // The date-string row is inside the window, so only the timestamp parse can drop it.
+        let json =
+          "{\"data\":[[\"\(dateString)\",\"A\",\"stale.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp)\",\"A\",\"blocked.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ["blocked.com"])
+  }
+
+  @Test("getRecentBlocked drops Unix rows outside the interval")
+  func getRecentBlockedDropsUnixRowsOutsideInterval() async throws {
+    let now = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970))
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let startSecs = Int(interval.start.timeIntervalSince1970)
+    let endSecs = Int(now.timeIntervalSince1970)
+    let beforeStartSecs = startSecs - 1
+    let afterEndSecs = endSecs + 1
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(beforeStartSecs)\",\"A\",\"before-start.com\",\"192.168.1.5\","
+          + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(startSecs)\",\"A\",\"at-start.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(endSecs)\",\"A\",\"at-end.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(afterEndSecs)\",\"A\",\"after-end.com\",\"192.168.1.5\","
+          + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ["at-start.com", "at-end.com"])
+  }
+
+  @Test("getRecentBlocked reads a numeric Unix timestamp")
+  func getRecentBlockedNumericTimestamp() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-1800).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json = "{\"data\":[[\(timestamp),\"A\",\"blocked.com\",\"192.168.1.5\",\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.count == 1)
+    #expect(blocked.first?.timestamp == Date(timeIntervalSince1970: TimeInterval(timestamp)))
   }
 
   // MARK: - addDomain / deleteDomain
@@ -825,6 +890,120 @@ final class PiholeV5ServiceTests {
       interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
     )
     #expect(blocked.isEmpty)
+  }
+
+  @Test("getRecentBlocked keeps only the requested client by IP")
+  func getRecentBlockedFiltersClientByIP() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"mine.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp)\",\"A\",\"theirs.com\",\"192.168.1.10\"," + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: "192.168.1.5", interval: interval)
+    #expect(blocked.map(\.domain) == ["mine.com"])
+    #expect(mockSession.requests.count == 1, "IP clients need no name lookup")
+    #expect(mockSession.requests.allSatisfy { $0.url?.query?.contains("getClientNames") != true })
+  }
+
+  @Test("getRecentBlocked matches the requested client by hostname")
+  func getRecentBlockedFiltersClientByHostname() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"from-mac.com\",\"MacBook.lan.\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp)\",\"A\",\"from-phone.com\",\"phone.lan\"," + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      },
+      { request in
+        #expect(request.url?.query?.contains("getClientNames") == true)
+        let json = #"{"clients":[{"name":"macbook.lan","ip":"192.168.1.5"}]}"#
+        return (Data(json.utf8), try #require(v5Response()))
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: "192.168.1.5", interval: interval)
+    #expect(blocked.map(\.domain) == ["from-mac.com"])
+    #expect(mockSession.requests.count == 2)
+  }
+
+  @Test("getRecentBlocked returns all clients without a client filter")
+  func getRecentBlockedWithoutClientFilter() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"from-mac.com\",\"MacBook.lan.\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp)\",\"A\",\"from-phone.com\",\"phone.lan\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp)\",\"A\",\"mine.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ["from-mac.com", "from-phone.com", "mine.com"])
+    #expect(mockSession.requests.count == 1, "No client filter means no name lookup")
+  }
+
+  @Test("getRecentBlocked matches by IP only when the name lookup fails")
+  func getRecentBlockedNameLookupFailureKeepsIPRows() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"mine.com\",\"192.168.1.5\"," + "\"1\",\"Blocked\",\"0\"],"
+          + "[\"\(timestamp)\",\"A\",\"from-mac.com\",\"macbook.lan\"," + "\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      },
+      { _ in
+        throw URLError(.notConnectedToInternet)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: "192.168.1.5", interval: interval)
+    #expect(blocked.map(\.domain) == ["mine.com"])
+    #expect(mockSession.requests.count == 2)
+  }
+
+  @Test("getRecentBlocked rethrows cancellation during the client-name lookup")
+  func getRecentBlockedNameLookupCancellationPropagates() async {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json = "{\"data\":[[\"\(timestamp)\",\"A\",\"from-mac.com\",\"macbook.lan\",\"1\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      },
+      { _ in
+        withUnsafeCurrentTask { $0?.cancel() }
+        throw URLError(.cancelled)
+      }
+    ]
+    let service = makeService()
+    let task = Task {
+      try await service.getRecentBlocked(forClientIp: "192.168.1.5", interval: interval)
+    }
+    await #expect(throws: CancellationError.self) { try await task.value }
   }
 
   @Test("addDomain throws on server error")
