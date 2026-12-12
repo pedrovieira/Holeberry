@@ -1,8 +1,6 @@
 import Testing
 
-// Inventory rows 46-50: delegate decisions extracted from UN types.
 @Suite("Notification delegate decisions")
-@MainActor
 struct NotificationDelegateDecisionTests {
   @Test("failure categories show a banner and play a sound")
   func foregroundFailureCategories() {

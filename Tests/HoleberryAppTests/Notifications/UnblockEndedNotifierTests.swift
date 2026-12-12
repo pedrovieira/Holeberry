@@ -4,7 +4,6 @@ import HoleberryCore
 import HoleberryCoreTestSupport
 import Testing
 
-// Inventory rows 65-72: UnblockEndedNotifier wiring and dedupe.
 @Suite("Unblock ended notifier")
 @MainActor
 struct UnblockEndedNotifierTests {
@@ -12,7 +11,13 @@ struct UnblockEndedNotifierTests {
 
   private final class MutableClock {
     var now: Date
+    private(set) var readCount = 0
     init(_ now: Date) { self.now = now }
+
+    func read() -> Date {
+      readCount += 1
+      return now
+    }
   }
 
   private func server(_ id: UUID, label: String) -> ServerConfig {
@@ -76,7 +81,7 @@ struct UnblockEndedNotifierTests {
   }
 
   @Test("a single server posts the generic copy")
-  func singleServerUnblockEnded() {
+  func singleServerUnblockEnded() throws {
     let home = UUID()
     let serverOperator = MockServerOperator()
     serverOperator.servers = [server(home, label: "Home")]
@@ -96,12 +101,13 @@ struct UnblockEndedNotifierTests {
     poller.onBlockingRestoredAutomatically?([home])
 
     #expect(center.addCallCount == 1)
-    #expect(center.addedRequests[0].content.body == "Blocking is active again.")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.body == "Blocking is active again.")
     withExtendedLifetime(notifier) {}
   }
 
   @Test("two servers name both restored instances")
-  func twoServersUnblockEnded() {
+  func twoServersUnblockEnded() throws {
     let home = UUID()
     let office = UUID()
     let serverOperator = MockServerOperator()
@@ -122,12 +128,13 @@ struct UnblockEndedNotifierTests {
     poller.onBlockingRestoredAutomatically?([home, office])
 
     #expect(center.addCallCount == 1)
-    #expect(center.addedRequests[0].content.body == "Blocking is active again on Home, Office.")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.body == "Blocking is active again on Home, Office.")
     withExtendedLifetime(notifier) {}
   }
 
   @Test("a domain expiry posts its own notification")
-  func domainUnblockExpired() async {
+  func domainUnblockExpired() async throws {
     let serverOperator = MockServerOperator()
     let poller = makePoller(serverOperator: serverOperator)
     let center = MockUserNotificationCenter()
@@ -145,7 +152,8 @@ struct UnblockEndedNotifierTests {
     postDomain("a.com", on: notificationCenter)
     await waitUntil { center.addCallCount == 1 }
 
-    #expect(center.addedRequests[0].content.body == "a.com is blocked again.")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.body == "a.com is blocked again.")
     withExtendedLifetime(notifier) {}
   }
 
@@ -204,7 +212,7 @@ struct UnblockEndedNotifierTests {
   }
 
   @Test("a gated domain event still starts the dedupe window")
-  func gatedEventStartsWindow() async {
+  func gatedEventStartsWindow() async throws {
     let suite = TestDefaults.makeSuite()
     Defaults[.notifyWhenDomainUnblockEnds(suite: suite)] = false
     let serverOperator = MockServerOperator()
@@ -212,7 +220,8 @@ struct UnblockEndedNotifierTests {
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center, defaultsSuite: suite)
     let notificationCenter = NotificationCenter()
-    let now: () -> Date = { self.t0 }
+    let clock = MutableClock(t0)
+    let now: () -> Date = { clock.read() }
     let notifier = makeNotifier(
       poller: poller,
       serverOperator: serverOperator,
@@ -222,17 +231,18 @@ struct UnblockEndedNotifierTests {
     )
 
     postDomain("a.com", on: notificationCenter)
-    await settle()
+    await waitUntil { clock.readCount == 1 }
     #expect(center.addCallCount == 0)
 
     Defaults[.notifyWhenDomainUnblockEnds(suite: suite)] = true
     postDomain("a.com", on: notificationCenter)
-    await settle()
+    await waitUntil { clock.readCount == 2 }
     #expect(center.addCallCount == 0)
 
     postDomain("b.com", on: notificationCenter)
     await waitUntil { center.addCallCount == 1 }
-    #expect(center.addedRequests[0].content.body == "b.com is blocked again.")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.body == "b.com is blocked again.")
     withExtendedLifetime(notifier) {}
   }
 

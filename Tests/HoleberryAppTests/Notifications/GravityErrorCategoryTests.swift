@@ -2,9 +2,7 @@ import Foundation
 import HoleberryCore
 import Testing
 
-// Inventory rows 29-30: ServerError to notification subtext category.
 @Suite("Gravity error category")
-@MainActor
 struct GravityErrorCategoryTests {
   @Test("every error maps to its short category")
   func everyCase() {

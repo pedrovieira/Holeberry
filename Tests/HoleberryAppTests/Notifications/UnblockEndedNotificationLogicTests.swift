@@ -2,9 +2,7 @@ import Foundation
 import HoleberryCore
 import Testing
 
-// Inventory rows 34-45: server-name selection and domain dedupe.
 @Suite("Unblock ended notification logic")
-@MainActor
 struct UnblockEndedNotificationLogicTests {
   private let home = UUID()
   private let office = UUID()

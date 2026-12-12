@@ -14,9 +14,10 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
 
   var addError: (any Error)?
   var authorizationStatusStub: UNAuthorizationStatus = .authorized
+  private(set) var authorizationStatusCallCount = 0
+  var requestAuthorizationStub: Result<Bool, any Error> = .success(true)
   private(set) var requestAuthorizationCallCount = 0
-  private(set) var requestAuthorizationOptions: UNAuthorizationOptions = []
-  var requestAuthorizationError: (any Error)?
+  private(set) var requestAuthorizationLastArgs: UNAuthorizationOptions?
 
   var addCallCount: Int { addedRequests.count }
 
@@ -37,7 +38,8 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
   }
 
   func authorizationStatus() async -> UNAuthorizationStatus {
-    authorizationStatusStub
+    authorizationStatusCallCount += 1
+    return authorizationStatusStub
   }
 
   func requestAuthorization(
@@ -45,8 +47,13 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
     completion: @escaping @Sendable (Bool, (any Error)?) -> Void
   ) {
     requestAuthorizationCallCount += 1
-    requestAuthorizationOptions = options
-    completion(requestAuthorizationError == nil, requestAuthorizationError)
+    requestAuthorizationLastArgs = options
+    switch requestAuthorizationStub {
+    case .success(let granted):
+      completion(granted, nil)
+    case .failure(let error):
+      completion(false, error)
+    }
   }
 }
 

@@ -4,9 +4,7 @@ import HoleberryCore
 import HoleberryCoreTestSupport
 import Testing
 
-// Inventory rows 17-22: settings gating.
 @Suite("Notification settings gating")
-@MainActor
 struct NotificationSettingsGatingTests {
   private let suite = TestDefaults.makeSuite()
 

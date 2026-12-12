@@ -2,9 +2,7 @@ import Foundation
 import HoleberryCore
 import Testing
 
-// Inventory rows 14-16: category and identifier mapping.
 @Suite("Notification category and identifier")
-@MainActor
 struct NotificationCategoryIdentifierTests {
   @Test("category per kind")
   func categoryPerKind() {

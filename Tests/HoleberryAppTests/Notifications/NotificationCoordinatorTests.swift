@@ -5,7 +5,6 @@ import HoleberryCoreTestSupport
 import Testing
 import UserNotifications
 
-// Inventory rows 51-64: NotificationCoordinator glue through a mock center.
 @Suite("Notification coordinator")
 @MainActor
 struct NotificationCoordinatorTests {
@@ -33,12 +32,12 @@ struct NotificationCoordinatorTests {
   }
 
   @Test("schedule posts one request with the expected id, category and copy")
-  func schedulePostsRequest() {
+  func schedulePostsRequest() throws {
     let coordinator = makeCoordinator()
     coordinator.schedule(.domainUnblockEnded(domain: "ads.example"))
 
     #expect(center.addCallCount == 1)
-    let request = center.addedRequests[0]
+    let request = try #require(center.addedRequests.first)
     #expect(request.identifier.hasPrefix("domain-unblock-ended-"))
     #expect(UUID(uuidString: String(request.identifier.dropFirst("domain-unblock-ended-".count))) != nil)
     #expect(request.content.categoryIdentifier == "DOMAIN_UNBLOCK_ENDED")
@@ -48,20 +47,24 @@ struct NotificationCoordinatorTests {
   }
 
   @Test("a shortcut error plays a sound while a quiet kind stays silent")
-  func shortcutErrorPlaysSoundQuietKindDoesNot() {
+  func shortcutErrorPlaysSoundQuietKindDoesNot() throws {
     let coordinator = makeCoordinator()
     coordinator.schedule(.shortcutError(action: "enable", error: "boom"))
     coordinator.schedule(.domainUnblockEnded(domain: "a.com"))
 
     #expect(center.addCallCount == 2)
-    let shortcut = center.addedRequests.first {
-      $0.content.categoryIdentifier == "SHORTCUT_ERROR"
-    }
-    let quiet = center.addedRequests.first {
-      $0.content.categoryIdentifier == "DOMAIN_UNBLOCK_ENDED"
-    }
-    #expect(shortcut?.content.sound != nil)
-    #expect(quiet?.content.sound == nil)
+    let shortcut = try #require(
+      center.addedRequests.first {
+        $0.content.categoryIdentifier == "SHORTCUT_ERROR"
+      }
+    )
+    let quiet = try #require(
+      center.addedRequests.first {
+        $0.content.categoryIdentifier == "DOMAIN_UNBLOCK_ENDED"
+      }
+    )
+    #expect(shortcut.content.sound != nil)
+    #expect(quiet.content.sound == nil)
   }
 
   @Test("a disabled toggle suppresses the request")
@@ -122,7 +125,7 @@ struct NotificationCoordinatorTests {
   }
 
   @Test("a partial gravity run posts one notification naming the failure")
-  func partialGravityRunPostsOne() {
+  func partialGravityRunPostsOne() throws {
     let coordinator = makeCoordinator()
     let home = UUID()
     let office = UUID()
@@ -131,20 +134,22 @@ struct NotificationCoordinatorTests {
     }
 
     #expect(center.addCallCount == 1)
-    #expect(center.addedRequests[0].content.body == "Gravity partially updated.")
-    #expect(center.addedRequests[0].content.subtitle == "Server Office failed with network")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.body == "Gravity partially updated.")
+    #expect(request.content.subtitle == "Server Office failed with network")
   }
 
   @Test("an enabled gravity-completed toggle posts one completion request")
-  func gravityCompletionPostsOneRequest() {
+  func gravityCompletionPostsOneRequest() throws {
     setGravityCompletedEnabled(true)
     let coordinator = makeCoordinator()
     let home = UUID()
     coordinator.scheduleGravityOutcomeNotifications([home: .succeeded]) { _ in "Home" }
 
     #expect(center.addCallCount == 1)
-    #expect(center.addedRequests[0].content.categoryIdentifier == "GRAVITY_COMPLETED")
-    #expect(center.addedRequests[0].content.body == "Gravity updated.")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.categoryIdentifier == "GRAVITY_COMPLETED")
+    #expect(request.content.body == "Gravity updated.")
   }
 
   @Test("a disabled gravity-completed toggle suppresses success but not failure")
@@ -193,7 +198,7 @@ struct NotificationCoordinatorTests {
     coordinator.requestAuthorizationIfNeeded()
 
     await waitUntil { self.center.requestAuthorizationCallCount == 1 }
-    #expect(center.requestAuthorizationOptions == [.alert, .sound])
+    #expect(center.requestAuthorizationLastArgs == [.alert, .sound])
   }
 
   @Test("resolved authorization statuses do not ask again")
@@ -203,7 +208,7 @@ struct NotificationCoordinatorTests {
       localCenter.authorizationStatusStub = status
       let coordinator = makeNotificationCoordinator(center: localCenter, defaultsSuite: suite)
       coordinator.requestAuthorizationIfNeeded()
-      await settle()
+      await waitUntil { localCenter.authorizationStatusCallCount == 1 }
       #expect(localCenter.requestAuthorizationCallCount == 0)
     }
   }
@@ -211,7 +216,7 @@ struct NotificationCoordinatorTests {
   @Test("an authorization request error does not crash")
   func authorizationErrorDoesNotCrash() async {
     center.authorizationStatusStub = .notDetermined
-    center.requestAuthorizationError = NotificationTestError()
+    center.requestAuthorizationStub = .failure(NotificationTestError())
     let coordinator = makeCoordinator()
     coordinator.requestAuthorizationIfNeeded()
 

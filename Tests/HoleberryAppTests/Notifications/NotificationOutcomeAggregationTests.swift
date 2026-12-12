@@ -2,9 +2,7 @@ import Foundation
 import HoleberryCore
 import Testing
 
-// Inventory rows 23-28 and 31-33: gravity aggregation and domain no-op fan-out.
 @Suite("Notification outcome aggregation")
-@MainActor
 struct NotificationOutcomeAggregationTests {
   private let home = UUID()
   private let office = UUID()
@@ -113,7 +111,7 @@ struct NotificationOutcomeAggregationTests {
   }
 
   @Test("an unknown allowlist state survives aggregation and copy")
-  func noOpKeepsUnknownEnabledState() {
+  func noOpKeepsUnknownEnabledState() throws {
     let kinds = UserNotificationKind.domainNoOps(
       [home: .alreadyPresent(enabled: nil)],
       domain: "ads.example"
@@ -121,7 +119,8 @@ struct NotificationOutcomeAggregationTests {
 
     #expect(kinds.count == 1)
     #expect(noOpSummary(kinds) == ["ads.example|Home|nil"])
-    #expect(UserNotificationContent(kind: kinds[0]).body == "ads.example is already allowlisted on Home.")
+    let kind = try #require(kinds.first)
+    #expect(UserNotificationContent(kind: kind).body == "ads.example is already allowlisted on Home.")
   }
 
   @Test("missing label falls back to Pi-hole")

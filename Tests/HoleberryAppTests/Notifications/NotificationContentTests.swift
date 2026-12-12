@@ -2,9 +2,7 @@ import Foundation
 import HoleberryCore
 import Testing
 
-// Inventory rows 1-13: notification copy and sound.
 @Suite("Notification content")
-@MainActor
 struct NotificationContentTests {
   @Test("shortcut error names the action and error")
   func shortcutError() {

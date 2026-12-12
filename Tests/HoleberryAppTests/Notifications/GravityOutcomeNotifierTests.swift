@@ -3,8 +3,6 @@ import HoleberryCore
 import HoleberryCoreTestSupport
 import Testing
 
-// Inventory rows 73-74: GravityOutcomeNotifier label lookup through the
-// coordinator.
 @Suite("Gravity outcome notifier")
 @MainActor
 struct GravityOutcomeNotifierTests {
@@ -13,7 +11,7 @@ struct GravityOutcomeNotifierTests {
   }
 
   @Test("a failed server is named with its error category")
-  func namesFailedServer() {
+  func namesFailedServer() throws {
     let home = UUID()
     let office = UUID()
     let serverOperator = MockServerOperator()
@@ -28,11 +26,12 @@ struct GravityOutcomeNotifierTests {
     notifier.notify([home: .succeeded, office: .failed(.unauthorized)])
 
     #expect(center.addCallCount == 1)
-    #expect(center.addedRequests[0].content.subtitle == "Server Office failed with authentication")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.subtitle == "Server Office failed with authentication")
   }
 
   @Test("an unknown server falls back to Pi-hole")
-  func unknownServerFallsBack() {
+  func unknownServerFallsBack() throws {
     let home = UUID()
     let unknown = UUID()
     let serverOperator = MockServerOperator()
@@ -47,6 +46,7 @@ struct GravityOutcomeNotifierTests {
     notifier.notify([home: .succeeded, unknown: .failed(.network("x"))])
 
     #expect(center.addCallCount == 1)
-    #expect(center.addedRequests[0].content.subtitle == "Server Pi-hole failed with network")
+    let request = try #require(center.addedRequests.first)
+    #expect(request.content.subtitle == "Server Pi-hole failed with network")
   }
 }
