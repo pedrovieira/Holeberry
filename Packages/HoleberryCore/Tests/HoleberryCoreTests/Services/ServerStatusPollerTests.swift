@@ -696,6 +696,51 @@ struct ServerStatusPollerTests {
     }
   }
 
+  @Test("a stalled unblock re-check ends at the deadline")
+  func stalledUnblockRecheckEndsAtDeadline() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    let deadlineGate = CallGate()
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(
+      timer,
+      sleep: { _ in },
+      pollDeadlineSleep: { _ in
+        _ = try? await deadlineGate.waitCancellable()
+      }
+    )
+    await poller.applyBlockingChange(enabled: false, duration: 0)
+
+    // The countdown end starts the re-check; its first status read stalls.
+    let statusGate = CallGate()
+    serverOperator.getBlockingStatusGate = {
+      try? await statusGate.waitCancellable()
+    }
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("cancelled"))]
+    timer.countdownTick()
+    await waitUntil { deadlineGate.waitingCount == 1 && statusGate.waitingCount == 1 }
+
+    deadlineGate.releaseAll()
+    await settle()
+
+    // The stalled read wrote nothing, and the re-check stopped before the summary fetch.
+    #expect(poller.connectionStates[id] == .healthy)
+    #expect(poller.blockingStatuses[id] == .disabled(remainingSeconds: 0))
+    #expect(serverOperator.getQuerySummaryCallCount == 0)
+
+    // The poll slot is free again: a menu refresh runs a whole new poll.
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    poller.pollNow()
+    #expect(scheduler.startCount == 1, "the stalled re-check no longer owns the poll slot")
+    await scheduler.fireTick()
+
+    #expect(serverOperator.getBlockingStatusCallCount == 2, "the re-check then a fresh poll")
+    #expect(serverOperator.getQuerySummaryCallCount == 1)
+    #expect(poller.blockingStatuses[id] == .enabled)
+  }
+
   @Test("pollNow during the unblock re-check repolls afterwards")
   func pollNowDuringUnblockRecheckRepollsAfterwards() async {
     let id = UUID()
@@ -1316,6 +1361,9 @@ struct ServerStatusPollerTests {
     _ timer: TimerManager,
     sleep: @escaping (TimeInterval) async throws -> Void = {
       try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
+    },
+    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = {
+      try await sleepForSeconds($0)
     }
   ) -> ServerStatusPoller {
     ServerStatusPoller(
@@ -1326,7 +1374,8 @@ struct ServerStatusPollerTests {
       scheduler: scheduler,
       timerManager: timer,
       gravityUpdater: MockGravityUpdater(),
-      sleep: sleep
+      sleep: sleep,
+      pollDeadlineSleep: pollDeadlineSleep
     )
   }
 

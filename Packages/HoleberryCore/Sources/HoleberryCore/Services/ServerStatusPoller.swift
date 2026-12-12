@@ -46,9 +46,9 @@ public final class ServerStatusPoller: ObservableObject {
   private let scheduler: any PollScheduler
   private let pollingInterval: TimeInterval
   private let sleep: (TimeInterval) async throws -> Void
-  /// Upper bound for one whole poll. On the deadline the poll is cancelled and
-  /// its results are discarded; the poll slot frees when the cancelled requests
-  /// end, which URLSession does promptly.
+  /// Upper bound for one whole poll or one unblock re-check. On the deadline the
+  /// operation is cancelled and its results are discarded; the poll slot frees
+  /// when the cancelled requests end, which URLSession does promptly.
   private let pollTimeout: TimeInterval
   private let pollDeadlineSleep: (TimeInterval) async throws -> Void
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "status-monitor")
@@ -266,7 +266,7 @@ public final class ServerStatusPoller: ObservableObject {
   private func performPoll() async {
     guard !isPolling else { return }
     isPolling = true
-    await pollWithDeadline()
+    await runWithPollDeadline { await self.pollOnce() }
     // The task group awaits every child, so the poll has really stopped here.
     isPolling = false
     guard pendingRepoll else { return }
@@ -274,11 +274,12 @@ public final class ServerStatusPoller: ObservableObject {
     await performPoll()
   }
 
-  /// Runs `pollOnce()` against the whole-poll deadline. A deadline win cancels
-  /// the poll, whose discarded results are stopped by the cancellation guards.
-  private func pollWithDeadline() async {
+  /// Runs a poll-slot operation — a normal poll or the unblock re-check —
+  /// against the whole-poll deadline. A deadline win cancels the operation,
+  /// whose discarded results are stopped by its cancellation guards.
+  private func runWithPollDeadline(_ operation: @escaping @MainActor () async -> Void) async {
     await withTaskGroup(of: Void.self) { group in
-      group.addTask { await self.pollOnce() }
+      group.addTask { await operation() }
       group.addTask { await self.sleepForPollDeadline() }
       _ = await group.next()
       group.cancelAll()
@@ -286,7 +287,7 @@ public final class ServerStatusPoller: ObservableObject {
   }
 
   /// Keeps the non-Sendable `pollDeadlineSleep` out of the `@Sendable` child.
-  /// Cancellation is the expected end when the poll finishes first.
+  /// Cancellation is the expected end when the operation finishes first.
   private func sleepForPollDeadline() async {
     do {
       try await pollDeadlineSleep(pollTimeout)
@@ -348,14 +349,15 @@ public final class ServerStatusPoller: ObservableObject {
     }
   }
 
-  /// Re-checks blocking status on countdown end; skips while a poll is in
-  /// flight to avoid double-firing `onBlockingRestoredAutomatically`. The server's own
-  /// timer can outlive the local countdown by a few seconds (timer resets,
-  /// tick latency), so re-check briefly until it actually re-enables.
+  /// Re-checks blocking status on countdown end, under the same whole-poll
+  /// deadline as a normal poll; skips while a poll is in flight to avoid
+  /// double-firing `onBlockingRestoredAutomatically`. The server's own timer can
+  /// outlive the local countdown by a few seconds (timer resets, tick latency),
+  /// so re-check briefly until it actually re-enables.
   private func refreshBlockingStatusesIfIdle() async {
     guard !isPolling else { return }
     isPolling = true
-    await runUnblockRecheck()
+    await runWithPollDeadline { await self.runUnblockRecheck() }
     isPolling = false
     // A menu open during the re-check queued a poll it could not start.
     guard pendingRepoll else { return }
@@ -363,12 +365,14 @@ public final class ServerStatusPoller: ObservableObject {
     await performPoll()
   }
 
-  /// Re-checks until the server re-enables or the attempts run out. Split out so
-  /// the caller consumes a repoll queued while the re-check held the poll slot.
+  /// Re-checks until the server re-enables or the attempts run out, stopping as
+  /// soon as the deadline cancels it. Split out so the caller consumes a repoll
+  /// queued while the re-check held the poll slot.
   private func runUnblockRecheck() async {
     logger.debug("Unblock countdown ended — re-checking blocking status")
     for attempt in 0..<Self.unblockRecheckAttempts {
       await fetchBlockingStatuses()
+      guard !Task.isCancelled else { return }
       if !hasDisabledServers() { return }
       if attempt < Self.unblockRecheckAttempts - 1 {
         try? await sleep(Self.unblockRecheckInterval)
