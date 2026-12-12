@@ -87,12 +87,41 @@ struct ConnectionCardCopyTests {
       ConnectionCardView.accessibilityLabel(
         for: model(state: .unreachable(lastSeen: nil)),
         retryFailed: true
-      ) == "Home, unreachable, button: Edit connection"
+      ) == "Home, unreachable, button: Fix"
     )
     #expect(
       ConnectionCardView.accessibilityLabel(for: model(state: .healthy), retryFailed: false)
         == "Home"
     )
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: model(state: .healthy), retryFailed: true)
+        == "Home"
+    )
+  }
+
+  @Test("the card label names the fix button's action", arguments: [false, true])
+  func accessibilityLabelMatchesFixButton(retryFailed: Bool) {
+    let errors = [
+      model(state: .authError(reason: .passwordMayHaveChanged)),
+      model(
+        url: "https://pi.hole",
+        trust: .pinned(sha256: "AB"),
+        state: .certificateRejected(lastSeen: nil)
+      ),
+      model(url: "https://pi.hole", state: .certificateRejected(lastSeen: nil)),
+      model(state: .unreachable(lastSeen: nil))
+    ]
+
+    for error in errors {
+      let expectedAction = ConnectionCardView.fixButtonTitle(
+        for: error,
+        retryFailed: retryFailed
+      )
+      #expect(
+        ConnectionCardView.accessibilityLabel(for: error, retryFailed: retryFailed)
+          .hasSuffix("button: \(expectedAction)")
+      )
+    }
   }
 
   @Test("the certificate card label uses the issue copy")
