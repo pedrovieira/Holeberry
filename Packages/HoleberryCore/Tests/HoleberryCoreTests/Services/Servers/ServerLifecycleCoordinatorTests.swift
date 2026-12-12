@@ -73,15 +73,15 @@ struct ServerLifecycleCoordinatorTests {
     #expect(storage.servers.first?.label == nil)
   }
 
-  @Test("updateServer stores a whitespace-only label as nil")
-  func updateServerStoresWhitespaceLabelAsNil() {
+  @Test("updateServer clears a saved label when given a blank label", arguments: ["", "  "])
+  func updateServerClearsLabelWhenBlank(label: String) throws {
     let server = ServerConfig(label: "Home", url: "http://test.com", version: .v6)
     storage.servers = [server]
     let stack = makeStack()
 
-    #expect(stack.lifecycle.updateServer(id: server.id, label: "  ", url: "http://test.com", credential: nil))
-    #expect(stack.registry.servers.first?.label == nil)
-    #expect(storage.servers.first?.label == nil)
+    #expect(stack.lifecycle.updateServer(id: server.id, label: label, url: "http://test.com", credential: nil))
+    #expect(try #require(stack.registry.servers.first).label == nil)
+    #expect(try #require(storage.servers.first).label == nil)
   }
 
   @Test("updateServer keeps the current label when the label is nil")
