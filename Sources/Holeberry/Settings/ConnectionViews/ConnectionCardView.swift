@@ -75,12 +75,12 @@ struct ConnectionCardView: View {
     }
     .accessibilityElement(children: .combine)
     .accessibilityLabel(Self.accessibilityLabel(for: model, retryFailed: manualRetryFailed))
-    .accessibilityActions {
-      // The combined element announces the fix button; make it activatable.
-      if let title = Self.fixButtonTitle(for: model, retryFailed: manualRetryFailed) {
-        Button(title, action: performFixAction)
-      }
-    }
+    .modifier(
+      FixAccessibilityAction(
+        isAvailable: model.fixAction(retryFailed: manualRetryFailed) != nil,
+        perform: performFixAction
+      )
+    )
   }
 
   /// The action behind the fix button — shared by the button and the
@@ -186,6 +186,23 @@ struct ConnectionCardView: View {
     // the spinner is narrower than every label, so the swap never reflows.
     .layoutPriority(2)
     .accessibilityLabel(Self.fixButtonAccessibilityLabel(title: title, name: model.displayName))
+  }
+}
+
+/// The card's default accessibility action, added only when the card has a fix.
+///
+/// The combined element announces the fix button; this makes it activatable.
+/// A healthy or unknown card gets no action.
+private struct FixAccessibilityAction: ViewModifier {
+  let isAvailable: Bool
+  let perform: () -> Void
+
+  func body(content: Content) -> some View {
+    if isAvailable {
+      content.accessibilityAction { perform() }
+    } else {
+      content
+    }
   }
 }
 
