@@ -2,7 +2,7 @@ import HoleberryCore
 import SwiftUI
 import SymbolPicker
 
-// swiftlint:disable file_length type_body_length
+// swiftlint:disable file_length
 
 // MARK: - Sheet Mode
 
@@ -43,8 +43,23 @@ enum SheetMode: Identifiable, Equatable {
   }
 
   var existingIcon: String? {
-    if case .edit(let config, _) = self { return config.icon }
-    return nil
+    switch self {
+    case .edit(let config, _): return config.icon
+    case .reauthenticate(let config): return config.icon
+    case .add: return nil
+    }
+  }
+
+  /// The icon field's starting value: the saved icon, or empty.
+  var initialIconName: String { existingIcon ?? "" }
+
+  /// Whether the form treats the server as having a stored credential.
+  ///
+  /// Add and re-auth always enable the field. Edit asks `read` for the edited
+  /// server, and a missing credential means the server is password-less.
+  func hasStoredCredential(using read: (UUID) -> Bool) -> Bool {
+    guard let editingServer else { return true }
+    return read(editingServer.id)
   }
 }
 
@@ -75,6 +90,7 @@ struct ConnectionSheet: View {
   let onCancel: () -> Void
 
   let serverLifecycle: any ServerLifecycleManaging
+  private let submitter: ConnectionSubmitter
 
   init(
     mode: SheetMode,
@@ -88,13 +104,11 @@ struct ConnectionSheet: View {
     self.onDismiss = onDismiss
     self.onCancel = onCancel
     self.serverLifecycle = serverLifecycle
+    submitter = ConnectionSubmitter(serverLifecycle: serverLifecycle)
     _label = State(initialValue: mode.existingLabel ?? "")
-    _iconName = State(initialValue: mode.existingIcon ?? "")
-    if case .edit(let config, _) = mode {
-      // No stored credential = password-less.
-      hasStoredCredential = serverLifecycle.hasStoredCredential(id: config.id)
-    } else {
-      hasStoredCredential = true
+    _iconName = State(initialValue: mode.initialIconName)
+    hasStoredCredential = mode.hasStoredCredential { id in
+      serverLifecycle.hasStoredCredential(id: id)
     }
   }
 
@@ -122,42 +136,24 @@ struct ConnectionSheet: View {
     case edit(server: ServerConfig, label: String, url: String, fingerprint: String)
   }
 
-  private enum CertificateProbeResult {
-    case trust(ServerTrust?)
-    case pinned(String)
-    case failed
-  }
-
-  /// Hard cap for the instance label; enforced live by `LimitedTextField` and
-  /// defensively at save time.
-  private static let labelMaxLength = 20
-
   private var hasURLError: Bool {
-    !isCreating && !url.isEmpty && !isValidURL
-  }
-
-  private var isValidURL: Bool {
-    ServerConfig.validatedURL(ServerConfig.normalizedURL(url)) != nil
+    Self.hasURLError(url: url, isCreating: isCreating)
   }
 
   private var canCreate: Bool {
-    let trimmedURL = url.trimmingCharacters(in: .whitespaces)
-    let baseValid = !trimmedURL.isEmpty && isValidURL && !isCreating
-    if isReauthenticate || isAdd {
-      // Empty credential = password-less; validated on connect.
-      return baseValid
-    }
-    // Edit mode: require some change.
-    let labelChanged = label != (mode.existingLabel ?? "")
-    let iconChanged = iconName != (mode.existingIcon ?? "")
-    let savedURL = mode.editingServer?.url ?? mode.prefillURL
-    let urlChanged = url.trimmingCharacters(in: .whitespacesAndNewlines) != savedURL
-    return baseValid && (labelChanged || iconChanged || urlChanged || !credential.isEmpty)
+    Self.canSubmit(
+      mode: mode,
+      url: url,
+      credential: credential,
+      label: label,
+      icon: iconName,
+      isCreating: isCreating
+    )
   }
 
   var body: some View {
     VStack(spacing: 12) {
-      Text(isAdd ? "New Connection" : (isReauthenticate ? "Re-authenticate" : "Edit Connection"))
+      Text(Self.sheetTitle(for: mode))
         .font(.headline)
 
       Divider()
@@ -253,22 +249,21 @@ struct ConnectionSheet: View {
       HStack(spacing: 8) {
         if isTotpError {
           Spacer()
-          Button("Open Pi-hole Web UI") {
-            let webURL = ServerConfig.normalizedURL(url)
-            if let nsURL = URL(string: webURL + "/admin") {
+          Button(Self.openWebUIButtonTitle) {
+            if let nsURL = URL(string: Self.webUIURL(url)) {
               NSWorkspace.shared.open(nsURL)
             }
           }
-          Button("Cancel", action: handleCancel)
+          Button(Self.cancelButtonTitle, action: handleCancel)
             .font(.system(size: 12))
         } else {
           Spacer()
-          Button("Cancel", action: handleCancel)
+          Button(Self.cancelButtonTitle, action: handleCancel)
             .font(.system(size: 12))
           Button {
             startSubmit()
           } label: {
-            Text(isReauthenticate ? "Re-authenticate" : (isAdd ? "Create" : "Update"))
+            Text(Self.submitTitle(for: mode))
               .opacity(isCreating ? 0 : 1)
               .overlay {
                 if isCreating {
@@ -403,212 +398,82 @@ struct ConnectionSheet: View {
     onCancel()
   }
 
-  private func submitReauthentication(server: ServerConfig, serverURL: String) async {
-    let serverID = server.id
-    do {
-      let isPasswordless = try await withThrowingTimeout(seconds: 10) {
-        try await serverLifecycle.verifyCredential(id: serverID, credential: credential)
-      }
-      let serverLabel =
-        label.isEmpty
-        ? server.label.map { String($0.prefix(Self.labelMaxLength)) }
-        : String(label.prefix(Self.labelMaxLength))
-      let updated = serverLifecycle.updateServer(
-        id: server.id,
-        label: serverLabel,
-        icon: iconName.isEmpty ? nil : iconName,
-        url: serverURL,
-        // Password-less server discards any typed credential.
-        credential: isPasswordless ? "" : credential
-      )
-      finishUpdate(updated)
-    } catch is CancellationError {
-      isCreating = false
-    } catch _ as TimeoutError {
-      createError = "Re-authentication failed. Timed out (10s)"
-      triggerShake()
-      isCreating = false
-    } catch ServerError.totpRequired {
-      createError = "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
-      isTotpError = true
-      triggerShake()
-      isCreating = false
-    } catch {
-      createError = "Re-authentication failed: \(error.localizedDescription)"
-      triggerShake()
-      isCreating = false
-    }
-  }
-
   private func submit() async {
     isCreating = true
     createError = nil
-
-    // Core normalizes add and changed-update URLs; pass the field verbatim so an
-    // untouched legacy URL is preserved.
-    let serverURL = url
-    let isLabelEmpty = label.trimmingCharacters(in: .whitespaces).isEmpty
-    let trimmedLabel = String((isLabelEmpty ? generatedLabel : label).prefix(Self.labelMaxLength))
-
-    if isReauthenticate {
-      guard case .reauthenticate(let server) = mode else { return }
-      await submitReauthentication(server: server, serverURL: serverURL)
-      return
-    }
-
-    if isAdd {
-      await submitAdd(label: trimmedLabel, serverURL: serverURL)
-      return
-    }
-
-    guard case .edit(let server, _) = mode else { return }
-    if ServerURLUtils.editChangesURL(serverURL, current: server.url) {
-      await submitEditWithProbe(server: server, label: trimmedLabel, serverURL: serverURL)
-    } else {
-      await performEdit(server: server, label: trimmedLabel, url: serverURL, trust: nil)
-    }
-  }
-
-  // MARK: - Add
-
-  private func submitAdd(label: String, serverURL: String) async {
-    let result = await probeCertificate(for: serverURL, failurePrefix: "Creation failed")
-    guard !Task.isCancelled else {
-      isCreating = false
-      return
-    }
-    switch result {
-    case .failed:
-      return
-    case .trust(let trust):
-      await performAdd(label: label, url: serverURL, trust: trust)
-    case .pinned(let sha256):
-      pendingConfirmation = .add(label: label, url: serverURL, fingerprint: sha256)
-      isShowingTrustPrompt = true
-    }
-  }
-
-  private func performAdd(label: String, url: String, trust: ServerTrust?) async {
-    guard !Task.isCancelled else {
-      isCreating = false
-      return
-    }
-    do {
-      try await withThrowingTimeout(seconds: 10) {
-        _ = try await serverLifecycle.addServer(
-          label: label,
-          icon: iconName.isEmpty ? nil : iconName,
-          url: url,
-          credential: credential,
-          trust: trust
-        )
-      }
-      onDismiss()
-    } catch is CancellationError {
-      isCreating = false
-    } catch _ as TimeoutError {
-      createError = "Creation failed. Timed out (10s)"
-      triggerShake()
-      isCreating = false
-    } catch ServerError.tlsUntrusted {
-      if ServerConfig.validatedURL(ServerConfig.normalizedURL(url))?.scheme?.lowercased() == "http" {
-        createError =
-          "This server redirects to HTTPS, and macOS does not trust its certificate. "
-          + "Use the server's https:// address instead."
-      } else {
-        createError = "The server certificate changed while adding. Try again."
-      }
-      triggerShake()
-      isCreating = false
-    } catch ServerError.totpRequired {
-      createError = "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
-      isTotpError = true
-      triggerShake()
-      isCreating = false
-    } catch {
-      createError = "Creation failed: \(error.localizedDescription)"
-      triggerShake()
-      isCreating = false
-    }
-  }
-
-  // MARK: - Edit
-
-  private func submitEditWithProbe(server: ServerConfig, label: String, serverURL: String) async {
-    let result = await probeCertificate(for: serverURL, failurePrefix: "Update failed")
-    guard !Task.isCancelled else {
-      isCreating = false
-      return
-    }
-    switch result {
-    case .failed:
-      return
-    case .trust(let trust):
-      await performEdit(server: server, label: label, url: serverURL, trust: trust)
-    case .pinned(let sha256):
-      pendingConfirmation = .edit(
-        server: server,
-        label: label,
-        url: serverURL,
-        fingerprint: sha256
-      )
-      isShowingTrustPrompt = true
-    }
-  }
-
-  private func performEdit(server: ServerConfig, label: String, url: String, trust: ServerTrust?) async {
-    guard !Task.isCancelled else {
-      isCreating = false
-      return
-    }
-    let updated = serverLifecycle.updateServer(
-      id: server.id,
-      label: label,
-      icon: iconName.isEmpty ? nil : iconName,
-      url: url,
-      // nil = keep stored credential; a typed value replaces it.
-      credential: credential.isEmpty ? nil : credential,
-      version: nil,
-      trust: trust
+    let submittedLabel = Self.submittedLabel(
+      typed: label,
+      generated: generatedLabel
     )
-    finishUpdate(updated)
+    let outcome = await submitter.submit(
+      mode: mode,
+      url: url,
+      credential: credential,
+      label: label,
+      generatedLabel: generatedLabel,
+      icon: iconName
+    )
+    handle(outcome, submittedLabel: submittedLabel)
   }
 
-  // MARK: - Certificate confirmation
-
-  private func probeCertificate(for url: String, failurePrefix: String) async -> CertificateProbeResult {
-    do {
-      let trust = try await withThrowingTimeout(seconds: 8) {
-        try await serverLifecycle.checkCertificate(url: url)
-      }
-      if case .pinned(let sha256) = trust {
-        return .pinned(sha256)
-      }
-      return .trust(trust)
-    } catch is CancellationError {
+  private func handle(_ outcome: ConnectionSubmitOutcome, submittedLabel: String) {
+    switch outcome {
+    case .success:
+      onDismiss()
+    case .cancelled:
       isCreating = false
-      return .failed
-    } catch _ as TimeoutError {
-      createError = "Timed out checking the server certificate (8s)."
+    case .failure:
+      createError = Self.failureMessage(for: outcome, mode: mode, url: url)
+      if Self.isTOTP(outcome) {
+        isTotpError = true
+      }
       triggerShake()
       isCreating = false
-      return .failed
-    } catch {
-      createError = "\(failurePrefix): \(error.localizedDescription)"
-      triggerShake()
-      isCreating = false
-      return .failed
+    case .needsCertificateTrust(let fingerprint):
+      switch mode {
+      case .add:
+        pendingConfirmation = .add(label: submittedLabel, url: url, fingerprint: fingerprint)
+      case .edit(let server, _):
+        pendingConfirmation = .edit(
+          server: server,
+          label: submittedLabel,
+          url: url,
+          fingerprint: fingerprint
+        )
+      case .reauthenticate:
+        isCreating = false
+        return
+      }
+      isShowingTrustPrompt = true
     }
   }
 
   private func confirm(_ pending: PendingConfirmation) async {
     pendingConfirmation = nil
+    let label: String
+    let outcome: ConnectionSubmitOutcome
     switch pending {
-    case .add(let label, let url, let fingerprint):
-      await performAdd(label: label, url: url, trust: .pinned(sha256: fingerprint))
-    case .edit(let server, let label, let url, let fingerprint):
-      await performEdit(server: server, label: label, url: url, trust: .pinned(sha256: fingerprint))
+    case .add(let pendingLabel, let url, let fingerprint):
+      label = pendingLabel
+      outcome = await submitter.finishAdd(
+        label: pendingLabel,
+        url: url,
+        credential: credential,
+        icon: iconName,
+        fingerprint: fingerprint
+      )
+    case .edit(let server, let pendingLabel, let url, let fingerprint):
+      label = pendingLabel
+      outcome = await submitter.finishEdit(
+        server: server,
+        label: pendingLabel,
+        url: url,
+        credential: credential,
+        icon: iconName,
+        fingerprint: fingerprint
+      )
     }
+    handle(outcome, submittedLabel: label)
   }
 
   private func trustPromptMessage(for pending: PendingConfirmation) -> String {
@@ -619,41 +484,188 @@ struct ConnectionSheet: View {
     }
     return ServerTrust.firstTrustPromptMessage(fingerprint: fingerprint)
   }
+}
 
-  private func finishUpdate(_ succeeded: Bool) {
-    if succeeded {
-      onDismiss()
-    } else {
-      createError = "Update failed. Could not save the server changes. Try again."
-      triggerShake()
-      isCreating = false
+// MARK: - Form Rules
+
+extension ConnectionSheet {
+  /// Hard cap for the instance label.
+  nonisolated static let labelMaxLength = 20
+
+  nonisolated static func isValidURL(_ string: String) -> Bool {
+    ServerConfig.validatedURL(ServerConfig.normalizedURL(string)) != nil
+  }
+
+  nonisolated static func hasURLError(url: String, isCreating: Bool) -> Bool {
+    !isCreating && !url.isEmpty && !isValidURL(url)
+  }
+
+  // swiftlint:disable:next function_parameter_count
+  nonisolated static func canSubmit(
+    mode: SheetMode,
+    url: String,
+    credential: String,
+    label: String,
+    icon: String,
+    isCreating: Bool
+  ) -> Bool {
+    let trimmedURL = url.trimmingCharacters(in: .whitespaces)
+    let baseValid = !trimmedURL.isEmpty && isValidURL(url) && !isCreating
+
+    switch mode {
+    case .add, .reauthenticate:
+      // Empty credential = password-less; validated on connect.
+      return baseValid
+    case .edit:
+      let labelChanged = label != (mode.existingLabel ?? "")
+      let iconChanged = icon != (mode.existingIcon ?? "")
+      let savedURL = mode.editingServer?.url ?? mode.prefillURL
+      let urlChanged = url.trimmingCharacters(in: .whitespacesAndNewlines) != savedURL
+      return baseValid && (labelChanged || iconChanged || urlChanged || !credential.isEmpty)
+    }
+  }
+
+  /// The label sent on add or edit: a blank field uses the generated label.
+  nonisolated static func submittedLabel(typed: String, generated: String) -> String {
+    let isLabelEmpty = typed.trimmingCharacters(in: .whitespaces).isEmpty
+    return String((isLabelEmpty ? generated : typed).prefix(labelMaxLength))
+  }
+
+  /// The label sent on re-auth. A nil existing label stays nil.
+  nonisolated static func reauthLabel(typed: String, existing: String?) -> String? {
+    if typed.isEmpty {
+      return existing.map { String($0.prefix(labelMaxLength)) }
+    }
+    return String(typed.prefix(labelMaxLength))
+  }
+
+  /// The icon name to save; an empty field means no icon.
+  nonisolated static func icon(_ name: String) -> String? {
+    name.isEmpty ? nil : name
+  }
+
+  /// The Pi-hole web UI URL for a server base URL.
+  nonisolated static func webUIURL(_ url: String) -> String {
+    ServerConfig.normalizedURL(url) + "/admin"
+  }
+}
+
+// MARK: - Copy
+
+extension ConnectionSheet {
+  static func sheetTitle(for mode: SheetMode) -> String {
+    switch mode {
+    case .add: return String(localized: "New Connection")
+    case .edit: return String(localized: "Edit Connection")
+    case .reauthenticate: return String(localized: "Re-authenticate")
+    }
+  }
+
+  static func submitTitle(for mode: SheetMode) -> String {
+    switch mode {
+    case .add: return String(localized: "Create")
+    case .edit: return String(localized: "Update")
+    case .reauthenticate: return String(localized: "Re-authenticate")
+    }
+  }
+
+  static let openWebUIButtonTitle = String(localized: "Open Pi-hole Web UI")
+  static let cancelButtonTitle = String(localized: "Cancel")
+
+  static func failureMessage(
+    for outcome: ConnectionSubmitOutcome,
+    mode: SheetMode,
+    url: String
+  ) -> String? {
+    guard case .failure(let failure) = outcome else { return nil }
+    switch failure {
+    case .timedOut:
+      return timeoutMessage(for: mode)
+    case .probeTimedOut:
+      return "Timed out checking the server certificate (8s)."
+    case .totpRequired:
+      return "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
+    case .tlsUntrusted:
+      return tlsMessage(for: url)
+    case .updateFailed:
+      return "Update failed. Could not save the server changes. Try again."
+    case .failed(let error):
+      return failedMessage(for: mode, error: error)
+    }
+  }
+
+  static func isTOTP(_ outcome: ConnectionSubmitOutcome) -> Bool {
+    if case .failure(.totpRequired) = outcome { return true }
+    return false
+  }
+
+  private static func timeoutMessage(for mode: SheetMode) -> String? {
+    switch mode {
+    case .add: return "Creation failed. Timed out (10s)"
+    case .edit: return nil
+    case .reauthenticate: return "Re-authentication failed. Timed out (10s)"
+    }
+  }
+
+  private static func tlsMessage(for url: String) -> String {
+    if ServerConfig.validatedURL(ServerConfig.normalizedURL(url))?.scheme?.lowercased() == "http" {
+      return "This server redirects to HTTPS, and macOS does not trust its certificate. "
+        + "Use the server's https:// address instead."
+    }
+    return "The server certificate changed while adding. Try again."
+  }
+
+  private static func failedMessage(for mode: SheetMode, error: any Error) -> String {
+    switch mode {
+    case .add: return "Creation failed: \(error.localizedDescription)"
+    case .edit: return "Update failed: \(error.localizedDescription)"
+    case .reauthenticate: return "Re-authentication failed: \(error.localizedDescription)"
     }
   }
 }
 
-// MARK: - Helpers (moved from ConnectionFormView)
+// MARK: - Helpers
 
 struct TimeoutError: Error, LocalizedError {
   var errorDescription: String? { "Timed out" }
 }
 
+private enum TimeoutOutcome<T: Sendable>: Sendable {
+  case value(T)
+  case timedOut
+}
+
+/// Runs `operation` with a deadline. A late success wins over the timeout, so an operation that
+/// finishes after its deadline (for example a server that is already saved) is not reported as a failure.
+/// A caller that is cancelled before the late result arrives gets `CancellationError`, not a late value.
 func withThrowingTimeout<T: Sendable>(
   seconds: TimeInterval,
+  sleep: @escaping @Sendable (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
   operation: @escaping @MainActor @Sendable () async throws -> T
 ) async throws -> T {
-  try await withThrowingTaskGroup(of: T.self) { group in
+  try await withThrowingTaskGroup(of: TimeoutOutcome<T>.self) { group in
     group.addTask {
-      try await operation()
+      .value(try await operation())
     }
     group.addTask {
-      try await sleepForSeconds(seconds)
+      try await sleep(seconds)
+      return .timedOut
+    }
+    guard let first = try await group.next() else {
       throw TimeoutError()
     }
-    guard let result = try await group.next() else {
-      throw TimeoutError()
+    switch first {
+    case .value(let result):
+      group.cancelAll()
+      return result
+    case .timedOut:
+      group.cancelAll()
+      guard let late = try? await group.next(), case .value(let result) = late else {
+        throw TimeoutError()
+      }
+      try Task.checkCancellation()
+      return result
     }
-    group.cancelAll()
-    return result
   }
 }
 
