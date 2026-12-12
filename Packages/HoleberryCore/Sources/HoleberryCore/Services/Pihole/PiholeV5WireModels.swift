@@ -90,6 +90,28 @@ struct V5PresentJSONValue: Decodable {
 /// (heterogeneous arrays of strings/numbers) in a `data` object.
 struct V5RecentQueriesResponse: Decodable {
   let data: [[V5QueryCell]]
+
+  /// Rows with a missing or non-Unix timestamp are dropped.
+  var rows: [V5RecentQueryRow] {
+    data.compactMap(V5RecentQueryRow.init(cells:))
+  }
+}
+
+/// A `getAllQueries` row decoded for the recent-blocked list.
+struct V5RecentQueryRow {
+  let timestamp: Date
+  let domain: String
+  let client: String
+  let status: String
+
+  /// `nil` when the row is too short or its time is not Unix seconds.
+  init?(cells: [V5QueryCell]) {
+    guard cells.count >= 5, let timestamp = cells[0].unixDate else { return nil }
+    self.timestamp = timestamp
+    domain = cells[2].stringValue
+    client = cells[3].stringValue
+    status = cells[4].stringValue
+  }
 }
 
 /// A single cell of v5's `getAllQueries` rows, which mix strings and numbers.
@@ -121,6 +143,12 @@ enum V5QueryCell: Decodable {
     case .bool(let value): return value ? "true" : "false"
     case .null: return ""
     }
+  }
+
+  /// v5 FTL sends query times as Unix seconds, as a string or a number.
+  var unixDate: Date? {
+    guard let seconds = Double(stringValue), seconds.isFinite else { return nil }
+    return Date(timeIntervalSince1970: seconds)
   }
 }
 
@@ -181,11 +209,11 @@ struct V5DomainQueryRow: Decodable {
 
   init(from decoder: any Decoder) throws {
     var row = try decoder.unkeyedContainer()
-    let time = try row.decode(V5QueryCell.self).stringValue
-    guard let seconds = Double(time), seconds.isFinite else {
+    let time = try row.decode(V5QueryCell.self)
+    guard let decodedTimestamp = time.unixDate else {
       throw ServerError.decoding("Domain query history has an invalid Unix timestamp")
     }
-    timestamp = Date(timeIntervalSince1970: seconds)
+    timestamp = decodedTimestamp
     queryType = try row.decode(String.self).uppercased()
     let hostname = try row.decode(String.self)
     // Query logs also contain the DNS root and names unsuitable as browser hosts.
