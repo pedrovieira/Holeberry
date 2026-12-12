@@ -17,6 +17,11 @@ struct LimitedTextField: NSViewRepresentable {
   var isEnabled: Bool = true
   var onCommit: (() -> Void)?
 
+  /// The caret range at the end of `text`; `NSRange` counts UTF-16 units, not characters.
+  static func caretRangeAtEnd(of text: String) -> NSRange {
+    NSRange(location: text.utf16.count, length: 0)
+  }
+
   func makeCoordinator() -> Coordinator {
     Coordinator(self)
   }
@@ -59,10 +64,7 @@ struct LimitedTextField: NSViewRepresentable {
       guard let field = obj.object as? NSTextField else { return }
       if field.stringValue.count > parent.maxLength {
         field.stringValue = String(field.stringValue.prefix(parent.maxLength))
-        field.currentEditor()?.selectedRange = NSRange(
-          location: field.stringValue.count,
-          length: 0
-        )
+        field.currentEditor()?.selectedRange = LimitedTextField.caretRangeAtEnd(of: field.stringValue)
       }
       parent.text = field.stringValue
     }

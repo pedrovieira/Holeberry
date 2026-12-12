@@ -240,11 +240,11 @@ extension ConnectionCardView {
       self.state = state
     }
 
-    /// The saved label, or the host when the label is nil.
+    /// The saved label, or the host when the label is nil or blank.
     ///
-    /// An empty label wins: the card shows it as-is (row 49).
+    /// Older builds could save a blank label.
     var displayName: String {
-      config.label ?? hostname
+      config.displayName
     }
 
     /// The host of the saved URL; the raw URL when it has no parsable host.
@@ -356,26 +356,48 @@ extension ConnectionCardView {
     issue?.cardSubtitle ?? String(localized: "Certificate not trusted")
   }
 
-  /// The combined accessibility label for the whole card (rows 63-64).
+  /// The combined accessibility label for the whole card.
   static func accessibilityLabel(for model: Model, retryFailed: Bool) -> String {
     let name = model.displayName
     switch model.subtitle {
     case .authFailure(let reason):
-      return "\(name), \(reason.subtitleText), button: Re-authenticate"
+      return cardAccessibilityLabel(
+        name: name,
+        subtitle: reason.subtitleText,
+        model: model,
+        retryFailed: retryFailed
+      )
     case .certificate(let issue):
-      let subtitle = certificateSubtitleText(issue)
-      let action = issue?.cardActionTitle ?? String(localized: "Fix")
-      return "\(name), \(subtitle), button: \(action)"
+      return cardAccessibilityLabel(
+        name: name,
+        subtitle: certificateSubtitleText(issue),
+        model: model,
+        retryFailed: retryFailed
+      )
     case .unreachable:
-      return "\(name), unreachable, button: \(retryFailed ? "Edit connection" : "Retry")"
+      return cardAccessibilityLabel(
+        name: name,
+        subtitle: "unreachable",
+        model: model,
+        retryFailed: retryFailed
+      )
     case .link:
       return name
     }
   }
 
-  /// The fix button's accessibility label (row 65).
+  /// The fix button's accessibility label.
   static func fixButtonAccessibilityLabel(title: String, name: String) -> String {
     "\(title) \(name)"
+  }
+
+  private static func cardAccessibilityLabel(
+    name: String,
+    subtitle: String,
+    model: Model,
+    retryFailed: Bool
+  ) -> String {
+    "\(name), \(subtitle), button: \(fixButtonTitle(for: model, retryFailed: retryFailed))"
   }
 
   private static func certificateIssue(for model: Model) -> CertificateIssue? {

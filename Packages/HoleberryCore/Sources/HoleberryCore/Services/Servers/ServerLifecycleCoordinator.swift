@@ -167,6 +167,12 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     registry.replaceAll(configs, handles: handles)
   }
 
+  /// A blank label is stored as nil so the UI falls back to the host.
+  private static func normalizedLabel(_ label: String?) -> String? {
+    guard let label, !label.allSatisfy(\.isWhitespace) else { return nil }
+    return label
+  }
+
   // MARK: - Server CRUD
 
   public func addServer(
@@ -177,12 +183,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     trust: ServerTrust? = nil
   ) async throws {
     start()
-    guard !isClosing else {
-      throw HoleberryError.storageUnavailable
-    }
-    guard allowsServerChanges else {
-      throw HoleberryError.storageUnavailable
-    }
+    guard !isClosing else { throw HoleberryError.storageUnavailable }
+    guard allowsServerChanges else { throw HoleberryError.storageUnavailable }
 
     guard registry.servers.count + reservedSlots < maxServers else {
       throw HoleberryError.maxServersReached(max: maxServers)
@@ -202,12 +204,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     let resolvedTrust = try await resolveAddTrust(for: validatedURL, confirmed: trust)
     let version = try await detectVersion(url: normalizedURL, pin: resolvedTrust?.pinnedCertificateSHA256)
 
-    guard !isClosing else {
-      throw HoleberryError.storageUnavailable
-    }
+    guard !isClosing else { throw HoleberryError.storageUnavailable }
 
     let config = ServerConfig(
-      label: label,
+      label: Self.normalizedLabel(label),
       icon: icon,
       url: normalizedURL,
       version: version,
@@ -301,7 +301,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
 
     let updated = ServerConfig(
       id: current.id,
-      label: label ?? current.label,
+      label: label == nil ? current.label : Self.normalizedLabel(label),
       icon: icon,
       url: resolvedURL,
       version: version ?? current.version,

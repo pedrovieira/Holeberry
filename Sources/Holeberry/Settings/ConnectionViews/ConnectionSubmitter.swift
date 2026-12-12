@@ -227,6 +227,8 @@ struct ConnectionSubmitter {
       return .failure(.failed(error))
     }
 
+    guard !Task.isCancelled else { return .cancelled }
+
     let serverLabel = ConnectionSheet.reauthLabel(typed: label, existing: server.label)
     let updated = serverLifecycle.updateServer(
       id: server.id,
