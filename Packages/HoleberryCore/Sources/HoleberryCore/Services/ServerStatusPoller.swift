@@ -46,8 +46,9 @@ public final class ServerStatusPoller: ObservableObject {
   private let scheduler: any PollScheduler
   private let pollingInterval: TimeInterval
   private let sleep: (TimeInterval) async throws -> Void
-  /// Upper bound for one whole poll, so a request that ignores cancellation
-  /// cannot hold the poll slot forever.
+  /// Upper bound for one whole poll. On the deadline the poll is cancelled and
+  /// its results are discarded; the poll slot frees when the cancelled requests
+  /// end, which URLSession does promptly.
   private let pollTimeout: TimeInterval
   private let pollDeadlineSleep: (TimeInterval) async throws -> Void
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "status-monitor")
@@ -311,6 +312,7 @@ public final class ServerStatusPoller: ObservableObject {
 
     logger.debug("Polling all servers...")
     await fetchBlockingStatuses()
+    guard !Task.isCancelled else { return }
 
     // Get query summaries from all servers in parallel. Same staleness rule as
     // the blocking fetch: a changed connection's old summary must not reappear.

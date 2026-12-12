@@ -716,8 +716,10 @@ struct ServerStatusPollerTests {
 
     gate.releaseAll()
     await waitUntil { serverOperator.getBlockingStatusCallCount == 2 }
+    await waitUntil { serverOperator.getQuerySummaryCallCount == 1 }
 
     #expect(serverOperator.getBlockingStatusCallCount == 2, "the re-check then one queued poll")
+    #expect(serverOperator.getQuerySummaryCallCount == 1, "the queued poll is a full poll")
     #expect(poller.connectionStates[id] == .healthy)
   }
 
