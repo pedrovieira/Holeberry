@@ -92,6 +92,28 @@ struct LimitedTextFieldCoordinatorTests {
     #expect(box.value == String(repeating: "e\u{301}", count: 20))
   }
 
+  @Test("cutting emoji past the limit puts the caret at the end of the text")
+  func truncatingEmojiMovesCaretToEnd() throws {
+    let box = TextBox()
+    let coordinator = makeCoordinator(box: box)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 200, height: 40),
+      styleMask: [.titled],
+      backing: .buffered,
+      defer: false
+    )
+    let field = NSTextField()
+    window.contentView?.addSubview(field)
+    _ = window.makeFirstResponder(field)
+    _ = try #require(field.currentEditor())
+    let typed = String(repeating: "😀", count: 25)
+
+    coordinator.controlTextDidChange(change(typed, in: field))
+
+    #expect(field.stringValue == String(repeating: "😀", count: 20))
+    #expect(field.currentEditor()?.selectedRange == NSRange(location: 40, length: 0))
+  }
+
   @Test("ending editing syncs the binding")
   func endEditingSyncsBinding() {
     let box = TextBox()
