@@ -19,7 +19,9 @@ struct ServerStatusPollerTests {
   /// the `$servers` sink: the subscription drops the initial emission, so
   /// pre-seeding servers prevents an unexpected sink-triggered poll.
   private func makePoller(
-    gravityUpdater: any GravityUpdating = MockGravityUpdater()
+    gravityUpdater: any GravityUpdating = MockGravityUpdater(),
+    pollTimeout: TimeInterval = 60,
+    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
   ) -> ServerStatusPoller {
     ServerStatusPoller(
       serverOperator: serverOperator,
@@ -28,7 +30,9 @@ struct ServerStatusPollerTests {
       defaultsSuite: testSuite,
       scheduler: scheduler,
       timerManager: TimerManager(),
-      gravityUpdater: gravityUpdater
+      gravityUpdater: gravityUpdater,
+      pollTimeout: pollTimeout,
+      pollDeadlineSleep: pollDeadlineSleep
     )
   }
 
@@ -600,6 +604,121 @@ struct ServerStatusPollerTests {
 
     await scheduler.fireTick()
     #expect(serverOperator.getBlockingStatusCallCount == 2)
+  }
+
+  // MARK: - Polls In Flight
+
+  @Test("pollNow during a poll queues a repoll instead of restarting")
+  func pollNowDuringPollQueuesRepoll() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let gate = CallGate()
+    serverOperator.getBlockingStatusGate = { await gate.wait() }
+    let poller = makePoller()
+    poller.startPolling()
+    #expect(scheduler.startCount == 1)
+
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    poller.pollNow()
+    #expect(scheduler.startCount == 1, "pollNow must not restart the running scheduler")
+
+    gate.releaseAll()
+    await tickTask.value
+
+    #expect(serverOperator.getBlockingStatusCallCount == 2, "the queued poll runs after the in-flight one")
+    #expect(poller.connectionStates[id] == .healthy)
+  }
+
+  @Test("a cancelled poll does not flip rows")
+  func cancelledPollDoesNotFlipRows() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .healthy)
+
+    // The next fetch reports the cancellation as a network failure, exactly like
+    // a cancelled request does.
+    let gate = CallGate()
+    serverOperator.getBlockingStatusGate = {
+      try? await gate.waitCancellable()
+    }
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("cancelled"))]
+    let pollTask = Task { await scheduler.fireTick() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    pollTask.cancel()
+    await pollTask.value
+
+    #expect(poller.connectionStates[id] == .healthy)
+    #expect(poller.blockingStatuses[id] == .enabled)
+  }
+
+  @Test("a poll that exceeds the deadline ends and writes nothing")
+  func pollDeadlineEndsPollWithoutWriting() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let deadlineGate = CallGate()
+    let poller = makePoller(pollDeadlineSleep: { _ in
+      _ = try? await deadlineGate.waitCancellable()
+    })
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(poller.connectionStates[id] == .healthy)
+
+    let statusGate = CallGate()
+    serverOperator.getBlockingStatusGate = {
+      try? await statusGate.waitCancellable()
+    }
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("cancelled"))]
+    let pollTask = Task { await scheduler.fireTick() }
+    await waitUntil { deadlineGate.waitingCount == 1 && statusGate.waitingCount == 1 }
+
+    deadlineGate.releaseAll()
+    await pollTask.value
+
+    #expect(poller.connectionStates[id] == .healthy)
+    #expect(poller.blockingStatuses[id] == .enabled)
+
+    // The poll slot is free again: the next tick runs a whole new poll.
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("down"))]
+    await scheduler.fireTick()
+    #expect(serverOperator.getBlockingStatusCallCount == 3)
+    guard case .unreachable? = poller.connectionStates[id] else {
+      Issue.record("the poll after the deadline must be a full poll")
+      return
+    }
+  }
+
+  @Test("pollNow during the unblock re-check repolls afterwards")
+  func pollNowDuringUnblockRecheckRepollsAfterwards() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer) { _ in }
+    await poller.applyBlockingChange(enabled: false, duration: 0)
+
+    let gate = CallGate()
+    serverOperator.getBlockingStatusGate = { await gate.wait() }
+    timer.countdownTick()
+    await waitUntil { gate.waitingCount == 1 }
+
+    poller.pollNow()
+    #expect(scheduler.startCount == 0, "the re-check owns the poll slot")
+
+    gate.releaseAll()
+    await waitUntil { serverOperator.getBlockingStatusCallCount == 2 }
+
+    #expect(serverOperator.getBlockingStatusCallCount == 2, "the re-check then one queued poll")
+    #expect(poller.connectionStates[id] == .healthy)
   }
 
   // MARK: - Status Aggregation

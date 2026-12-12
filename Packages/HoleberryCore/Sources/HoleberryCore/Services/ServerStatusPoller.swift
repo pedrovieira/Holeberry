@@ -3,6 +3,8 @@ import Defaults
 import Foundation
 import OSLog
 
+// swiftlint:disable file_length
+
 @MainActor
 public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
@@ -44,6 +46,10 @@ public final class ServerStatusPoller: ObservableObject {
   private let scheduler: any PollScheduler
   private let pollingInterval: TimeInterval
   private let sleep: (TimeInterval) async throws -> Void
+  /// Upper bound for one whole poll, so a request that ignores cancellation
+  /// cannot hold the poll slot forever.
+  private let pollTimeout: TimeInterval
+  private let pollDeadlineSleep: (TimeInterval) async throws -> Void
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "status-monitor")
 
   // MARK: - Private state
@@ -71,7 +77,9 @@ public final class ServerStatusPoller: ObservableObject {
     scheduler: any PollScheduler,
     timerManager: TimerManager,
     gravityUpdater: any GravityUpdating,
-    sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
+    sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
+    pollTimeout: TimeInterval = 60,
+    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
   ) {
     self.serverOperator = serverOperator
     self.networkInterface = networkInterface
@@ -80,6 +88,8 @@ public final class ServerStatusPoller: ObservableObject {
     self.scheduler = scheduler
     self.timerManager = timerManager
     self.sleep = sleep
+    self.pollTimeout = pollTimeout
+    self.pollDeadlineSleep = pollDeadlineSleep
     self.gravityUpdater = gravityUpdater
     self.servers = serverOperator.servers
     self.lastSuccessfulCheck = Dictionary(
@@ -130,7 +140,14 @@ public final class ServerStatusPoller: ObservableObject {
     scheduler.stop()
   }
 
+  /// Refreshes the menu now. A poll already in flight owns the poll slot, so
+  /// this queues one follow-up poll instead of restarting the scheduler, which
+  /// would cancel the in-flight requests and misreport a healthy server.
   public func pollNow() {
+    guard !isPolling else {
+      pendingRepoll = true
+      return
+    }
     startTicking()
   }
 
@@ -248,11 +265,34 @@ public final class ServerStatusPoller: ObservableObject {
   private func performPoll() async {
     guard !isPolling else { return }
     isPolling = true
-    await pollOnce()
+    await pollWithDeadline()
+    // The task group awaits every child, so the poll has really stopped here.
     isPolling = false
     guard pendingRepoll else { return }
     pendingRepoll = false
     await performPoll()
+  }
+
+  /// Runs `pollOnce()` against the whole-poll deadline. A deadline win cancels
+  /// the poll, whose discarded results are stopped by the cancellation guards.
+  private func pollWithDeadline() async {
+    await withTaskGroup(of: Void.self) { group in
+      group.addTask { await self.pollOnce() }
+      group.addTask { await self.sleepForPollDeadline() }
+      _ = await group.next()
+      group.cancelAll()
+    }
+  }
+
+  /// Keeps the non-Sendable `pollDeadlineSleep` out of the `@Sendable` child.
+  /// Cancellation is the expected end when the poll finishes first.
+  private func sleepForPollDeadline() async {
+    do {
+      try await pollDeadlineSleep(pollTimeout)
+    } catch {
+      return
+    }
+    logger.warning("Poll timed out after \(self.pollTimeout) s; results discarded")
   }
 
   private func pollOnce() async {
@@ -276,6 +316,9 @@ public final class ServerStatusPoller: ObservableObject {
     // the blocking fetch: a changed connection's old summary must not reappear.
     let summarySnapshot = servers
     let summaryResults = await serverOperator.getQuerySummary(scope: .all)
+    // A cancelled request reports as a network failure; its results must not
+    // clear summaries that still describe the server.
+    guard !Task.isCancelled else { return }
     let unchangedSummaryIDs = Self.unchangedIDs(from: summarySnapshot, current: servers)
     for (id, result) in summaryResults where unchangedSummaryIDs.contains(id) {
       if case .success(let summary) = result {
@@ -288,6 +331,7 @@ public final class ServerStatusPoller: ObservableObject {
     servers = serverOperator.servers
 
     // Fetch recent blocked domains across all servers
+    guard !Task.isCancelled else { return }
     do {
       let clientIP = networkInterface.localIPAddress()
       let showAll = Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)]
@@ -309,7 +353,17 @@ public final class ServerStatusPoller: ObservableObject {
   private func refreshBlockingStatusesIfIdle() async {
     guard !isPolling else { return }
     isPolling = true
-    defer { isPolling = false }
+    await runUnblockRecheck()
+    isPolling = false
+    // A menu open during the re-check queued a poll it could not start.
+    guard pendingRepoll else { return }
+    pendingRepoll = false
+    await performPoll()
+  }
+
+  /// Re-checks until the server re-enables or the attempts run out. Split out so
+  /// the caller consumes a repoll queued while the re-check held the poll slot.
+  private func runUnblockRecheck() async {
     logger.debug("Unblock countdown ended — re-checking blocking status")
     for attempt in 0..<Self.unblockRecheckAttempts {
       await fetchBlockingStatuses()
@@ -334,45 +388,53 @@ public final class ServerStatusPoller: ObservableObject {
         return nil
       })
     let blockingResults = await serverOperator.getBlockingStatus(scope: .all)
+    // A cancelled request reports as a network failure; its results must not
+    // flip a healthy row to unreachable.
+    guard !Task.isCancelled else { return }
     // A manual toggle landed mid-fetch: its local reflection is authoritative,
     // and applying the stale results could misreport a manual re-enable as an
     // automatic one.
     guard generation == blockingChangeGeneration else { return }
     let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: servers)
     for (id, result) in blockingResults where unchangedIDs.contains(id) {
-      switch result {
-      case .success(let status):
-        lastSuccessfulCheck[id] = Date()
-        connectionStates[id] = .healthy
-        blockingStatuses[id] = status
-      case .failure(let error):
-        // First failure flips the row immediately with its classification.
-        // Keep the stronger signal: never downgrade a confirmed authError or
-        // certificateRejected row to unreachable over transient network
-        // failures — the re-auth or trust affordance must not silently
-        // disappear. A success resets the row.
-        let keepsStrongerSignal = connectionStates[id]?.isActionable == true
-        if keepsStrongerSignal, ServerCheckFailure.classify(error) == .unreachable {
-          continue
-        }
-        switch ServerCheckFailure.classify(error) {
-        case .auth(let reason):
-          connectionStates[id] = .authError(reason: reason)
-        case .unreachable:
-          connectionStates[id] = .unreachable(lastSeen: lastSuccessfulCheck[id])
-        case .certificateRejected:
-          connectionStates[id] = .certificateRejected(lastSeen: lastSuccessfulCheck[id])
-        case .unsupported:
-          // Server responded but can't do the operation — not a connectivity
-          // or auth failure, so leave the row as-is.
-          continue
-        }
-        blockingStatuses.removeValue(forKey: id)
-      }
+      applyBlockingResult(result, for: id)
     }
     syncConnectionStatusesFromStates()
     notifyIfAutoReenabled(previousDisabledIDs: previouslyDisabledIDs)
     syncCountdownWithServerRemaining()
+  }
+
+  /// Applies one status result to its row.
+  private func applyBlockingResult(_ result: Result<BlockingStatus, ServerError>, for id: UUID) {
+    switch result {
+    case .success(let status):
+      lastSuccessfulCheck[id] = Date()
+      connectionStates[id] = .healthy
+      blockingStatuses[id] = status
+    case .failure(let error):
+      // First failure flips the row immediately with its classification.
+      // Keep the stronger signal: never downgrade a confirmed authError or
+      // certificateRejected row to unreachable over transient network
+      // failures — the re-auth or trust affordance must not silently
+      // disappear. A success resets the row.
+      let keepsStrongerSignal = connectionStates[id]?.isActionable == true
+      if keepsStrongerSignal, ServerCheckFailure.classify(error) == .unreachable {
+        return
+      }
+      switch ServerCheckFailure.classify(error) {
+      case .auth(let reason):
+        connectionStates[id] = .authError(reason: reason)
+      case .unreachable:
+        connectionStates[id] = .unreachable(lastSeen: lastSuccessfulCheck[id])
+      case .certificateRejected:
+        connectionStates[id] = .certificateRejected(lastSeen: lastSuccessfulCheck[id])
+      case .unsupported:
+        // Server responded but can't do the operation — not a connectivity
+        // or auth failure, so leave the row as-is.
+        return
+      }
+      blockingStatuses.removeValue(forKey: id)
+    }
   }
 
   /// Derives the menu's `connectionStatuses` from the row state. Only touches
