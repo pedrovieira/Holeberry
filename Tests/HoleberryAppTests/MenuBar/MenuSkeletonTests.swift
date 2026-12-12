@@ -14,6 +14,7 @@ struct MenuSkeletonTests {
     case permissionDenied
     case timerDisabled
     case gravityHidden
+    case gravityUpdating
     case gravityNotSupported
     case noServersOffline
   }
@@ -94,7 +95,8 @@ struct MenuSkeletonTests {
       SettingsTailScenario.baseline,
       .browserTab,
       .permissionDenied,
-      .noServers
+      .noServers,
+      .timerDisabled
     ]
   )
   func actionItemsTargetTheSharedActionTarget(scenario: SettingsTailScenario) throws {
@@ -105,18 +107,22 @@ struct MenuSkeletonTests {
     try requireActionTargets(in: menu, expected: expectedTarget)
   }
 
+  @Test("A hidden item still renders with a hidden marker")
+  func hiddenItemRendersWithHiddenMarker() {
+    let menu = NSMenu()
+    let item = NSMenuItem(title: "Check for Updates…", action: nil, keyEquivalent: "")
+    item.isHidden = true
+    menu.addItem(item)
+
+    #expect(MenuRenderer.render(menu) == "Check for Updates…  hidden")
+  }
+
   private func makeFixture(for scenario: SettingsTailScenario) -> MenuFixture {
     switch scenario {
     case .baseline:
       return MenuFixture()
-    case .noServers:
-      var fixture = MenuFixture()
-      fixture.servers = []
-      fixture.connectionStatuses = [:]
-      fixture.connectionStates = [:]
-      fixture.blockingStatuses = [:]
-      fixture.querySummaries = [:]
-      return fixture
+    case .noServers, .noServersOffline:
+      return makeNoServersFixture(isConnected: scenario == .noServers)
     case .offline:
       var fixture = MenuFixture()
       fixture.isConnected = false
@@ -151,20 +157,27 @@ struct MenuSkeletonTests {
       var fixture = MenuFixture()
       fixture.gravityState = .hidden
       return fixture
+    case .gravityUpdating:
+      var fixture = MenuFixture()
+      fixture.gravityState = .updating
+      return fixture
     case .gravityNotSupported:
       var fixture = MenuFixture()
       fixture.gravityState = .noUpdateCapableInstances
       return fixture
-    case .noServersOffline:
-      var fixture = MenuFixture()
-      fixture.isConnected = false
-      fixture.servers = []
-      fixture.connectionStatuses = [:]
-      fixture.connectionStates = [:]
-      fixture.blockingStatuses = [:]
-      fixture.querySummaries = [:]
-      return fixture
     }
+  }
+
+  /// A fixture with no servers; the connected and offline variants share it.
+  private func makeNoServersFixture(isConnected: Bool) -> MenuFixture {
+    var fixture = MenuFixture()
+    fixture.isConnected = isConnected
+    fixture.servers = []
+    fixture.connectionStatuses = [:]
+    fixture.connectionStates = [:]
+    fixture.blockingStatuses = [:]
+    fixture.querySummaries = [:]
+    return fixture
   }
 
   /// Fails when a menu starts or ends with a separator, or has two in a row.

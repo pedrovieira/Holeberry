@@ -90,8 +90,8 @@ struct MenuGravityTests {
     #expect(MenuRenderer.renderRow(item) == "Gravity last updated moments ago  disabled")
   }
 
-  @Test("An update in flight shows the spinner row")
-  func updatingShowsSpinnerRow() throws {
+  @Test("An update in flight shows the spinner row where the gravity row sits, between separators")
+  func updatingShowsSpinnerRowInGravityPosition() throws {
     var fixture = MenuFixture()
     fixture.gravityState = .updating
     let menu = fixture.buildMenu()
@@ -99,7 +99,31 @@ struct MenuGravityTests {
     let view = try #require(item.view)
 
     try #require(containsSpinningProgressIndicator(in: view))
-    #expect(MenuRenderer.renderRow(item) == "[view: Updating Gravity…]  disabled")
+    #expect(
+      MenuRenderer.render(menu) == """
+        ◉ Blocking Active  disabled
+        1K queries / 250 blocked · 25%  disabled
+        ---
+        INSTANCES  disabled
+        ◉ Home  disabled
+        ---
+        Disable Blocking  ▸
+          10 seconds  rep=10.0  action=toggleDisableBlocking:
+          30 seconds  rep=30.0  action=toggleDisableBlocking:
+          5 minutes  rep=300.0  action=toggleDisableBlocking:
+          ---
+          Indefinitely  action=toggleDisableBlocking:
+          Custom...  action=disableCustomDuration:
+        ---
+        Recently Blocked...  ▸
+        ---
+        [view: Updating Gravity…]  disabled
+        ---
+        Settings…  ⌘,  action=openAppSettings:
+        Check for Updates…  action=checkForUpdates:
+        Quit  ⌘Q  action=terminate:
+        """
+    )
   }
 
   @Test("A ready v6 server without a timestamp shows a one-line Update Gravity")

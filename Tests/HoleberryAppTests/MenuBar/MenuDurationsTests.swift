@@ -110,6 +110,28 @@ struct MenuDurationsTests {
     }
   }
 
+  @Test("Configured durations reach the browser tab unblock submenu")
+  func configuredDurationsReachBrowserTabSubmenu() throws {
+    var fixture = MenuFixture()
+    fixture.browserTabStatus = .url(.safari, "example.com")
+    fixture.durations = [3_600, 90].map { UnblockDurationEntry(seconds: TimeInterval($0)) }
+    let menu = fixture.buildMenu()
+    let submenu = try #require(menu.item(withTitle: "Unblock example.com")?.submenu)
+
+    try withExtendedLifetime(fixture) {
+      _ = try openSubmenu(submenu)
+      #expect(
+        MenuRenderer.render(submenu) == """
+          1 hour  ⌘1  rep={domain="example.com", duration=3600.0, source=browserTab}  action=disableURLDurationAction:
+          1 minute 30 seconds  ⌘2  rep={domain="example.com", duration=90.0, source=browserTab}  action=disableURLDurationAction:
+          ---
+          Add to allowlist  ⇧⌘A  rep={domain="example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
+          Custom...  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+          """
+      )
+    }
+  }
+
   @Test("Opening a second submenu clears the first, and closing clears the second")
   func openingSecondSubmenuClearsTheFirst() throws {
     var fixture = MenuFixture()

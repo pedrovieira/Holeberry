@@ -61,6 +61,37 @@ struct MenuRecentlyBlockedTests {
     }
   }
 
+  @Test("Configured durations reach a recently blocked domain submenu")
+  func configuredDurationsReachRecentlyBlockedDomainSubmenu() throws {
+    var fixture = MenuFixture()
+    fixture.recentBlocked = [
+      BlockedDomain(
+        domain: "ads.example.com",
+        timestamp: MenuFixture.twoHoursAgo,
+        fromClientIp: "192.168.1.10"
+      )
+    ]
+    fixture.durations = [3_600, 90].map { UnblockDurationEntry(seconds: TimeInterval($0)) }
+    let submenu = try recentlyBlockedSubmenu(in: fixture.buildMenu())
+
+    try withExtendedLifetime(fixture) {
+      try updateRecentlyBlockedMenu(submenu)
+      try #require(submenu.items.count == 1)
+      let domainSubmenu = try #require(submenu.items[0].submenu)
+      let scoper = try #require(domainSubmenu.delegate as? DurationShortcutScoper)
+      scoper.menuWillOpen(domainSubmenu)
+      #expect(
+        MenuRenderer.render(domainSubmenu) == """
+          1 hour  ⌘1  rep={domain="ads.example.com", duration=3600.0, source=recentlyBlocked}  action=disableURLDurationAction:
+          1 minute 30 seconds  ⌘2  rep={domain="ads.example.com", duration=90.0, source=recentlyBlocked}  action=disableURLDurationAction:
+          ---
+          Add to allowlist  ⇧⌘A  rep={domain="ads.example.com", duration=nil, source=recentlyBlocked}  action=addToAllowlistAction:
+          Custom...  ⇧⌘C  rep={domain="ads.example.com", duration=nil, source=recentlyBlocked}  action=disableURLWithCustomTime:
+          """
+      )
+    }
+  }
+
   @Test("Only the entry from this Mac carries the client marker")
   func onlyLocalClientEntryCarriesMarker() throws {
     var fixture = MenuFixture()

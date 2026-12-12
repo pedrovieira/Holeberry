@@ -46,6 +46,7 @@ enum MenuRenderer {
 
   private static func appendDetailFields(of item: NSMenuItem, to fields: inout [String]) {
     if !item.keyEquivalent.isEmpty { fields.append(keyEquivalent(for: item)) }
+    if item.isHidden { fields.append("hidden") }
     if !item.isEnabled { fields.append("disabled") }
     appendState(of: item, to: &fields)
     if let representedObject = item.representedObject {
