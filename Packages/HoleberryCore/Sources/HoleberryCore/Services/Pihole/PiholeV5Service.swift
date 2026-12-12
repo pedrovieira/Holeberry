@@ -523,6 +523,8 @@ extension PiholeV5Service {
     !client.isIPAddress && resolved.contains(Self.clientNameIdentity(client))
   }
 
+  /// Normalizes a client hostname so query-log names and `getClientNames` names compare equal:
+  /// drops one trailing root dot and lowercases. Example: `"MacBook.lan."` → `"macbook.lan"`.
   private static func clientNameIdentity(_ value: String) -> String {
     (value.hasSuffix(".") ? String(value.dropLast()) : value).lowercased()
   }
