@@ -28,11 +28,12 @@ struct ConnectionCardLogicTests {
 
   // MARK: - Identity
 
-  @Test("the display name prefers the label, then the host, or stays empty")
+  @Test("the display name prefers the label, then the host for a nil or blank label")
   func displayName() {
     #expect(model(label: "Home", state: .healthy).displayName == "Home")
     #expect(model(label: nil, state: .healthy).displayName == "pi.hole")
-    #expect(model(label: "", state: .healthy).displayName.isEmpty)
+    #expect(model(label: "", state: .healthy).displayName == "pi.hole")
+    #expect(model(label: "  ", state: .healthy).displayName == "pi.hole")
   }
 
   @Test("the host drops the port and keeps IPv6 brackets")
