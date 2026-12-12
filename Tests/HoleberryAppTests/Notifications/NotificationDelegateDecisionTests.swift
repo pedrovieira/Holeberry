@@ -1,4 +1,5 @@
 import Testing
+import UserNotifications
 
 @Suite("Notification delegate decisions")
 struct NotificationDelegateDecisionTests {
@@ -6,6 +7,10 @@ struct NotificationDelegateDecisionTests {
   func foregroundFailureCategories() {
     for category in ["SHORTCUT_ERROR", "GRAVITY_ERROR", "UNBLOCK_FAILURE"] {
       #expect(NotificationForegroundPresentation(categoryIdentifier: category) == .bannerAndSound)
+      #expect(
+        NotificationForegroundPresentation(categoryIdentifier: category).presentationOptions
+          == [.banner, .sound]
+      )
     }
   }
 
@@ -21,6 +26,10 @@ struct NotificationDelegateDecisionTests {
     ]
     for category in categories {
       #expect(NotificationForegroundPresentation(categoryIdentifier: category) == .bannerOnly)
+      #expect(
+        NotificationForegroundPresentation(categoryIdentifier: category).presentationOptions
+          == [.banner]
+      )
     }
   }
 

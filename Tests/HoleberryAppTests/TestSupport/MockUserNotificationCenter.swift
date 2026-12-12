@@ -13,7 +13,7 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
   private(set) var removedPendingIdentifiers: [[String]] = []
 
   var addStub: Result<Void, any Error> = .success(())
-  var authorizationStatusStub: UNAuthorizationStatus = .authorized
+  var configuredAuthorizationStatus: UNAuthorizationStatus = .authorized
   private(set) var authorizationStatusCallCount = 0
   var requestAuthorizationStub: Result<Bool, any Error> = .success(true)
   private(set) var requestAuthorizationCallCount = 0
@@ -44,7 +44,7 @@ final class MockUserNotificationCenter: UserNotificationCenterProtocol {
 
   func authorizationStatus() async -> UNAuthorizationStatus {
     authorizationStatusCallCount += 1
-    return authorizationStatusStub
+    return configuredAuthorizationStatus
   }
 
   func requestAuthorization(

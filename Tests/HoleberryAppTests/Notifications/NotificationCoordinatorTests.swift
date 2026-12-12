@@ -193,11 +193,11 @@ struct NotificationCoordinatorTests {
 
   @Test("authorization is requested only while undetermined")
   func requestsAuthorizationWhileUndetermined() async {
-    center.authorizationStatusStub = .notDetermined
+    center.configuredAuthorizationStatus = .notDetermined
     let coordinator = makeCoordinator()
-    coordinator.requestAuthorizationIfNeeded()
+    await coordinator.requestAuthorizationIfNeeded().value
 
-    await waitUntil { self.center.requestAuthorizationCallCount == 1 }
+    #expect(center.requestAuthorizationCallCount == 1)
     #expect(center.requestAuthorizationLastArgs == [.alert, .sound])
   }
 
@@ -205,31 +205,31 @@ struct NotificationCoordinatorTests {
   func resolvedStatusesDoNotAsk() async {
     for status in [UNAuthorizationStatus.authorized, .denied, .provisional] {
       let localCenter = MockUserNotificationCenter()
-      localCenter.authorizationStatusStub = status
+      localCenter.configuredAuthorizationStatus = status
       let coordinator = makeNotificationCoordinator(center: localCenter, defaultsSuite: suite)
-      coordinator.requestAuthorizationIfNeeded()
-      await waitUntil { localCenter.authorizationStatusCallCount == 1 }
+      await coordinator.requestAuthorizationIfNeeded().value
+      #expect(localCenter.authorizationStatusCallCount == 1)
       #expect(localCenter.requestAuthorizationCallCount == 0)
     }
   }
 
   @Test("an authorization request error does not crash")
   func authorizationErrorDoesNotCrash() async {
-    center.authorizationStatusStub = .notDetermined
+    center.configuredAuthorizationStatus = .notDetermined
     center.requestAuthorizationStub = .failure(NotificationTestError())
     let coordinator = makeCoordinator()
-    coordinator.requestAuthorizationIfNeeded()
+    await coordinator.requestAuthorizationIfNeeded().value
 
-    await waitUntil { self.center.requestAuthorizationCallCount == 1 }
+    #expect(center.requestAuthorizationCallCount == 1)
   }
 
   @Test("permission status maps authorized to authorized and everything else to notAllowed")
   func permissionStatusMapping() async {
-    center.authorizationStatusStub = .authorized
+    center.configuredAuthorizationStatus = .authorized
     #expect(await makeCoordinator().notificationPermissionStatus() == .authorized)
 
     for status in [UNAuthorizationStatus.denied, .notDetermined, .provisional] {
-      center.authorizationStatusStub = status
+      center.configuredAuthorizationStatus = status
       #expect(await makeCoordinator().notificationPermissionStatus() == .notAllowed)
     }
   }

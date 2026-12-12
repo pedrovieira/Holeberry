@@ -112,10 +112,11 @@ final class NotificationCoordinator: NSObject {
 
   /// Asks for permission once, while the status is still undetermined.
   /// Callers decide when asking is appropriate (e.g. once a server exists).
-  func requestAuthorizationIfNeeded() {
+  @discardableResult
+  func requestAuthorizationIfNeeded() -> Task<Void, Never> {
     let center = self.center
     let logger = self.logger
-    Task {
+    return Task {
       guard await center.authorizationStatus() == .notDetermined else { return }
       center.requestAuthorization(options: [.alert, .sound]) { _, error in
         if let error {
@@ -146,12 +147,7 @@ extension NotificationCoordinator: @preconcurrency UNUserNotificationCenterDeleg
     let decision = NotificationForegroundPresentation(
       categoryIdentifier: notification.request.content.categoryIdentifier
     )
-    switch decision {
-    case .bannerAndSound:
-      completionHandler([.banner, .sound])
-    case .bannerOnly:
-      completionHandler([.banner])
-    }
+    completionHandler(decision.presentationOptions)
   }
 
   func userNotificationCenter(
