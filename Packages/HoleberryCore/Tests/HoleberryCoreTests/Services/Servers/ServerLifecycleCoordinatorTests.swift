@@ -62,6 +62,41 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers[0].url == "http://new.com")
   }
 
+  @Test("updateServer stores an empty label as nil")
+  func updateServerStoresEmptyLabelAsNil() async throws {
+    let stack = makeStack()
+    try await stack.lifecycle.addServer(label: nil, url: "http://test.com", credential: "secret")
+    let id = try #require(stack.registry.servers.first?.id)
+
+    #expect(stack.lifecycle.updateServer(id: id, label: "", url: "http://test.com", credential: nil))
+    #expect(stack.registry.servers.first?.label == nil)
+    #expect(storage.servers.first?.label == nil)
+  }
+
+  @Test("updateServer clears a saved label when given a blank label", arguments: ["", "  "])
+  func updateServerClearsLabelWhenBlank(label: String) throws {
+    let server = ServerConfig(label: "Home", url: "http://test.com", version: .v6)
+    storage.servers = [server]
+    let stack = makeStack()
+
+    #expect(stack.lifecycle.updateServer(id: server.id, label: label, url: "http://test.com", credential: nil))
+    #expect(try #require(stack.registry.servers.first).label == nil)
+    #expect(try #require(storage.servers.first).label == nil)
+  }
+
+  @Test("updateServer keeps the current label when the label is nil")
+  func updateServerKeepsLabelWhenNil() {
+    let stack = makeLoadedStack()
+    guard let id = stack.registry.servers.first?.id else {
+      Issue.record("No server")
+      return
+    }
+
+    #expect(stack.lifecycle.updateServer(id: id, label: nil, url: "http://test.com", credential: nil))
+    #expect(stack.registry.servers.first?.label == "Test")
+    #expect(storage.servers.first?.label == "Test")
+  }
+
   @Test("update server with credential saves to keychain")
   func updateServerWithCredential() {
     let server = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
@@ -312,6 +347,18 @@ struct ServerLifecycleCoordinatorTests {
     #expect(stack.registry.servers[0].version == .v6)
     #expect(storage.credentials[stack.registry.servers[0].id] == "secret")
     #expect(clientFactory.buildClientCallCount == 1)
+  }
+
+  @Test("addServer stores a blank label as nil", arguments: ["", "  "])
+  func addServerStoresBlankLabelAsNil(label: String) async throws {
+    let stack = makeStack()
+
+    try await stack.lifecycle.addServer(label: label, url: "http://test.com", credential: "secret")
+
+    let registered = try #require(stack.registry.servers.first)
+    let stored = try #require(storage.servers.first)
+    #expect(registered.label == nil)
+    #expect(stored.label == nil)
   }
 
   @Test("addServer normalizes a pasted admin URL before detection and storage")

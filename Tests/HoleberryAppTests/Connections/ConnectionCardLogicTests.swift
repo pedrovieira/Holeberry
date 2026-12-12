@@ -28,11 +28,12 @@ struct ConnectionCardLogicTests {
 
   // MARK: - Identity
 
-  @Test("the display name prefers the label, then the host, or stays empty")
+  @Test("the display name prefers the label, then the host for a nil or blank label")
   func displayName() {
     #expect(model(label: "Home", state: .healthy).displayName == "Home")
     #expect(model(label: nil, state: .healthy).displayName == "pi.hole")
-    #expect(model(label: "", state: .healthy).displayName.isEmpty)
+    #expect(model(label: "", state: .healthy).displayName == "pi.hole")
+    #expect(model(label: "  ", state: .healthy).displayName == "pi.hole")
   }
 
   @Test("the host drops the port and keeps IPv6 brackets")
@@ -92,10 +93,10 @@ struct ConnectionCardLogicTests {
     #expect(rejected.fixAction(retryFailed: true) == .certificate)
   }
 
-  @Test("healthy and unknown servers fall through to re-auth")
-  func fixActionFallthrough() {
-    #expect(model(state: .healthy).fixAction(retryFailed: false) == .reauthenticate)
-    #expect(model(state: nil).fixAction(retryFailed: false) == .reauthenticate)
+  @Test("healthy and unknown servers have no fix action")
+  func fixActionNone() {
+    #expect(model(state: .healthy).fixAction(retryFailed: false) == nil)
+    #expect(model(state: nil).fixAction(retryFailed: false) == nil)
   }
 
   @Test("retry failure sticks unless the retry succeeds")

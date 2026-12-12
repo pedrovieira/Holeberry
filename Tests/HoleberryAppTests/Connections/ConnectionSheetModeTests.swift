@@ -29,14 +29,17 @@ struct SheetModeTests {
     let add = SheetMode.add(prefillURL: nil)
     #expect(add.existingLabel == nil)
     #expect(add.existingIcon == nil)
+    #expect(add.initialIconName.isEmpty)
 
     let edit = SheetMode.edit(config())
     #expect(edit.existingLabel == "Home")
     #expect(edit.existingIcon == "star.fill")
+    #expect(edit.initialIconName == "star.fill")
 
     let reauthenticate = SheetMode.reauthenticate(config())
     #expect(reauthenticate.existingLabel == "Home")
-    #expect(reauthenticate.existingIcon == nil)
+    #expect(reauthenticate.existingIcon == "star.fill")
+    #expect(reauthenticate.initialIconName == "star.fill")
   }
 
   @Test("edit mode exposes its saved server")
