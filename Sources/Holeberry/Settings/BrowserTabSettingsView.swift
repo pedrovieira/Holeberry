@@ -59,6 +59,7 @@ struct BrowserTabSettingsView: View {
       VStack(alignment: .leading) {
         HStack(spacing: 6) {
           Text("Warn when Pi-hole isn't blocking the site")
+            .foregroundStyle(isEnabled ? .primary : .tertiary)
 
           Spacer()
 
@@ -68,13 +69,14 @@ struct BrowserTabSettingsView: View {
         }
 
         Text(
-          "Before unblocking a browser tab, Holeberry checks the last 15 minutes of Pi-hole queries "
-            + "from this Mac. If Pi-hole allowed the site, you'll see a warning instead of a new allowlist entry."
+          "Before unblocking a browser tab, Holeberry checks the last 15 minutes of queries "
+            + "from this Mac. If Pi-hole allowed the site, you'll see a warning instead."
         )
         .font(.callout)
-        .foregroundColor(.secondary)
+        .foregroundStyle(isEnabled ? .secondary : .tertiary)
         .fixedSize(horizontal: false, vertical: true)
       }
+      .disabled(!isEnabled)
     }
   }
 }

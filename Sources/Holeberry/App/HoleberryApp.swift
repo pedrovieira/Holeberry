@@ -125,7 +125,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       serverCatalog: serverOperator,
       unblockConfirmation: AllowedSiteAlert.confirmUnblockAnyway
     ) {
-      Defaults[.checkQueryHistoryBeforeUnblock(suite: .standard)]
+      BrowserUnblockSettings.isQueryHistoryCheckActive()
     }
     let gravityOutcomeNotifier = GravityOutcomeNotifier(
       notificationCoordinator: notificationCoordinator,
