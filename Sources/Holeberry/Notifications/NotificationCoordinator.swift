@@ -82,6 +82,30 @@ final class NotificationCoordinator: NSObject {
     center.removePendingNotificationRequests(withIdentifiers: identifiers)
   }
 
+  // MARK: - Notification clicks
+
+  /// Routes a notification click to the matching app action, then always runs
+  /// `completion` so the system releases the response.
+  func handleNotificationResponse(
+    categoryIdentifier: String,
+    actionIdentifier: String,
+    completion: () -> Void
+  ) {
+    let action = NotificationClickAction(
+      categoryIdentifier: categoryIdentifier,
+      isDefaultAction: actionIdentifier == UNNotificationDefaultActionIdentifier
+    )
+    switch action {
+    case .openSettings:
+      openSettings()
+    case .openUpdateAlert:
+      openUpdateAlert()
+    case .none:
+      break
+    }
+    completion()
+  }
+
   // MARK: - Domain outcomes
 
   /// Reports no-ops separately for each server, including partial multi-server runs.
@@ -155,19 +179,11 @@ extension NotificationCoordinator: @preconcurrency UNUserNotificationCenterDeleg
     didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
-    let action = NotificationClickAction(
+    handleNotificationResponse(
       categoryIdentifier: response.notification.request.content.categoryIdentifier,
-      isDefaultAction: response.actionIdentifier == UNNotificationDefaultActionIdentifier
+      actionIdentifier: response.actionIdentifier,
+      completion: completionHandler
     )
-    switch action {
-    case .openSettings:
-      openSettings()
-    case .openUpdateAlert:
-      openUpdateAlert()
-    case .none:
-      break
-    }
-    completionHandler()
   }
 }
 

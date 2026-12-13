@@ -31,6 +31,84 @@ struct NotificationCoordinatorTests {
     #expect((center.delegate as? NotificationCoordinator) === coordinator)
   }
 
+  @Test("a settings click opens settings exactly once")
+  func settingsClickOpensSettings() {
+    var settingsCalls = 0
+    var updateCalls = 0
+    var completions = 0
+    let coordinator = NotificationCoordinator(
+      defaultsSuite: suite,
+      center: center,
+      openSettings: { settingsCalls += 1 },
+      openUpdateAlert: { updateCalls += 1 }
+    )
+
+    coordinator.handleNotificationResponse(
+      categoryIdentifier: UserNotificationCategory.shortcutError.rawValue,
+      actionIdentifier: UNNotificationDefaultActionIdentifier
+    ) {
+      completions += 1
+    }
+
+    #expect(settingsCalls == 1)
+    #expect(updateCalls == 0)
+    #expect(completions == 1)
+  }
+
+  @Test("an update click opens the update alert exactly once")
+  func updateClickOpensUpdateAlert() {
+    var settingsCalls = 0
+    var updateCalls = 0
+    var completions = 0
+    let coordinator = NotificationCoordinator(
+      defaultsSuite: suite,
+      center: center,
+      openSettings: { settingsCalls += 1 },
+      openUpdateAlert: { updateCalls += 1 }
+    )
+
+    coordinator.handleNotificationResponse(
+      categoryIdentifier: UserNotificationCategory.updateAvailable.rawValue,
+      actionIdentifier: UNNotificationDefaultActionIdentifier
+    ) {
+      completions += 1
+    }
+
+    #expect(settingsCalls == 0)
+    #expect(updateCalls == 1)
+    #expect(completions == 1)
+  }
+
+  @Test("other actions and unknown categories run nothing")
+  func unmatchedClicksRunNothing() {
+    var settingsCalls = 0
+    var updateCalls = 0
+    var completions = 0
+    let coordinator = NotificationCoordinator(
+      defaultsSuite: suite,
+      center: center,
+      openSettings: { settingsCalls += 1 },
+      openUpdateAlert: { updateCalls += 1 }
+    )
+
+    coordinator.handleNotificationResponse(
+      categoryIdentifier: UserNotificationCategory.updateAvailable.rawValue,
+      actionIdentifier: "SOME_ACTION"
+    ) {
+      completions += 1
+    }
+    coordinator.handleNotificationResponse(
+      categoryIdentifier: "UNKNOWN_CATEGORY",
+      actionIdentifier: UNNotificationDefaultActionIdentifier
+    ) {
+      completions += 1
+    }
+
+    #expect(settingsCalls == 0)
+    #expect(updateCalls == 0)
+    #expect(completions == 2)
+  }
+
   @Test("schedule posts one request with the expected id, category and copy")
   func schedulePostsRequest() throws {
     let coordinator = makeCoordinator()
@@ -46,13 +124,15 @@ struct NotificationCoordinatorTests {
     #expect(request.trigger == nil)
   }
 
-  @Test("a shortcut error plays a sound while a quiet kind stays silent")
-  func shortcutErrorPlaysSoundQuietKindDoesNot() throws {
+  @Test("a shortcut error plays a sound while failure kinds stay silent")
+  func shortcutErrorPlaysSoundFailureKindsDoNot() throws {
     let coordinator = makeCoordinator()
     coordinator.schedule(.shortcutError(action: "enable", error: "boom"))
     coordinator.schedule(.domainUnblockEnded(domain: "a.com"))
+    coordinator.schedule(.gravityUpdateFailedAll)
+    coordinator.schedule(.unblockFailed(domain: "b.com", error: "timeout"))
 
-    #expect(center.addCallCount == 2)
+    #expect(center.addCallCount == 4)
     let shortcut = try #require(
       center.addedRequests.first {
         $0.content.categoryIdentifier == "SHORTCUT_ERROR"
@@ -63,8 +143,20 @@ struct NotificationCoordinatorTests {
         $0.content.categoryIdentifier == "DOMAIN_UNBLOCK_ENDED"
       }
     )
+    let gravityError = try #require(
+      center.addedRequests.first {
+        $0.content.categoryIdentifier == "GRAVITY_ERROR"
+      }
+    )
+    let unblockFailure = try #require(
+      center.addedRequests.first {
+        $0.content.categoryIdentifier == "UNBLOCK_FAILURE"
+      }
+    )
     #expect(shortcut.content.sound != nil)
     #expect(quiet.content.sound == nil)
+    #expect(gravityError.content.sound == nil)
+    #expect(unblockFailure.content.sound == nil)
   }
 
   @Test("a disabled toggle suppresses the request")
@@ -180,6 +272,7 @@ struct NotificationCoordinatorTests {
     ) { $0 == home ? "Home" : "Office" }
 
     #expect(center.addCallCount == 2)
+    #expect(Set(center.addedRequests.map(\.identifier)).count == 2)
     #expect(
       center.addedRequests.allSatisfy { $0.content.categoryIdentifier == "DOMAIN_UNBLOCK_NO_OP" }
     )

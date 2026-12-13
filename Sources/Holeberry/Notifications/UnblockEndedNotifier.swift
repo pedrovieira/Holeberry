@@ -35,12 +35,17 @@ final class UnblockEndedNotifier {
 
   private var domainDedupe = DomainUnblockNotificationDedupe()
 
+  /// `onDomainEventHandled` fires after each posted domain-expiry event is
+  /// processed, including events with no usable domain. Tests use it to wait
+  /// for processing instead of guessing at main-actor turns; production leaves
+  /// it nil. The observer keeps it alive after the notifier is released.
   init(
     statusMonitor: ServerStatusPoller,
     serverCatalog: any ServerCatalog,
     notificationCoordinator: NotificationCoordinator,
     notificationCenter: NotificationCenter = .default,
-    now: @escaping () -> Date
+    now: @escaping () -> Date,
+    onDomainEventHandled: (@MainActor @Sendable () -> Void)? = nil
   ) {
     self.statusMonitor = statusMonitor
     self.serverCatalog = serverCatalog
@@ -57,10 +62,12 @@ final class UnblockEndedNotifier {
       object: nil,
       queue: .main
     ) { [weak self] notification in
-      guard let domain = notification.userInfo?[AppNotificationUserInfoKey.domain] as? String
-      else { return }
+      let domain = notification.userInfo?[AppNotificationUserInfoKey.domain] as? String
       Task { @MainActor in
-        self?.notifyDomainUnblockEnded(domain: domain)
+        if let domain {
+          self?.notifyDomainUnblockEnded(domain: domain)
+        }
+        onDomainEventHandled?()
       }
     }
   }

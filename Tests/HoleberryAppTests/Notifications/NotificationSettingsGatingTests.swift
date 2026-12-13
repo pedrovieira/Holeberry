@@ -75,11 +75,28 @@ struct NotificationSettingsGatingTests {
     }
   }
 
-  @Test("toggles are independent")
-  func togglesAreIndependent() {
-    setToggles(unblock: false, domain: true, gravity: true)
-    #expect(!UserNotificationKind.unblockEnded(serverNames: []).isEnabled(in: suite))
-    #expect(UserNotificationKind.domainUnblockEnded(domain: "ads.example").isEnabled(in: suite))
-    #expect(UserNotificationKind.gravityUpdateCompleted.isEnabled(in: suite))
+  struct ToggleState: Sendable {
+    let unblock: Bool
+    let domain: Bool
+    let gravity: Bool
+  }
+
+  @Test(
+    "each toggle gates only its own kind",
+    arguments: [
+      ToggleState(unblock: false, domain: true, gravity: true),
+      ToggleState(unblock: true, domain: false, gravity: true),
+      ToggleState(unblock: true, domain: true, gravity: false)
+    ]
+  )
+  func togglesAreIndependent(_ toggles: ToggleState) {
+    setToggles(unblock: toggles.unblock, domain: toggles.domain, gravity: toggles.gravity)
+
+    #expect(UserNotificationKind.unblockEnded(serverNames: []).isEnabled(in: suite) == toggles.unblock)
+    #expect(
+      UserNotificationKind.domainUnblockEnded(domain: "ads.example").isEnabled(in: suite)
+        == toggles.domain
+    )
+    #expect(UserNotificationKind.gravityUpdateCompleted.isEnabled(in: suite) == toggles.gravity)
   }
 }

@@ -20,6 +20,11 @@ struct UnblockEndedNotifierTests {
     }
   }
 
+  @MainActor
+  private final class DomainEventCounter {
+    var count = 0
+  }
+
   private func server(_ id: UUID, label: String) -> ServerConfig {
     ServerConfig(id: id, label: label, url: "http://\(label.lowercased()).local", version: .v6)
   }
@@ -41,14 +46,16 @@ struct UnblockEndedNotifierTests {
     serverOperator: MockServerOperator,
     coordinator: NotificationCoordinator,
     notificationCenter: NotificationCenter = NotificationCenter(),
-    now: @escaping () -> Date
+    now: @escaping () -> Date,
+    onDomainEventHandled: (@MainActor @Sendable () -> Void)? = nil
   ) -> UnblockEndedNotifier {
     UnblockEndedNotifier(
       statusMonitor: poller,
       serverCatalog: serverOperator,
       notificationCoordinator: coordinator,
       notificationCenter: notificationCenter,
-      now: now
+      now: now,
+      onDomainEventHandled: onDomainEventHandled
     )
   }
 
@@ -164,6 +171,7 @@ struct UnblockEndedNotifierTests {
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
+    let handled = DomainEventCounter()
     let now: () -> Date = { self.t0 }
     let notifier = makeNotifier(
       poller: poller,
@@ -171,7 +179,7 @@ struct UnblockEndedNotifierTests {
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
-    )
+    ) { handled.count += 1 }
 
     notificationCenter.post(name: .domainUnblockExpired, object: nil)
     notificationCenter.post(
@@ -179,7 +187,7 @@ struct UnblockEndedNotifierTests {
       object: nil,
       userInfo: [AppNotificationUserInfoKey.domain: 42]
     )
-    await settle()
+    await waitUntil { handled.count == 2 }
 
     #expect(center.addCallCount == 0)
     withExtendedLifetime(notifier) {}
@@ -208,6 +216,41 @@ struct UnblockEndedNotifierTests {
     clock.now = t0.addingTimeInterval(60)
     postDomain("a.com", on: notificationCenter)
     await waitUntil { center.addCallCount == 2 }
+    withExtendedLifetime(notifier) {}
+  }
+
+  @Test("repeated events inside the window post once, then post again at the window")
+  func repeatedEventInsideWindowPostsOnce() async {
+    let suite = TestDefaults.makeSuite()
+    Defaults[.notifyWhenDomainUnblockEnds(suite: suite)] = true
+    let serverOperator = MockServerOperator()
+    let poller = makePoller(serverOperator: serverOperator)
+    let center = MockUserNotificationCenter()
+    let coordinator = makeNotificationCoordinator(center: center, defaultsSuite: suite)
+    let notificationCenter = NotificationCenter()
+    let clock = MutableClock(t0)
+    let handled = DomainEventCounter()
+    let now: () -> Date = { clock.now }
+    let notifier = makeNotifier(
+      poller: poller,
+      serverOperator: serverOperator,
+      coordinator: coordinator,
+      notificationCenter: notificationCenter,
+      now: now
+    ) { handled.count += 1 }
+
+    postDomain("a.com", on: notificationCenter)
+    await waitUntil { handled.count == 1 }
+    #expect(center.addCallCount == 1)
+
+    postDomain("a.com", on: notificationCenter)
+    await waitUntil { handled.count == 2 }
+    #expect(center.addCallCount == 1)
+
+    clock.now = t0.addingTimeInterval(60)
+    postDomain("a.com", on: notificationCenter)
+    await waitUntil { handled.count == 3 }
+    #expect(center.addCallCount == 2)
     withExtendedLifetime(notifier) {}
   }
 
@@ -255,6 +298,7 @@ struct UnblockEndedNotifierTests {
     let center = MockUserNotificationCenter()
     let coordinator = makeNotificationCoordinator(center: center)
     let notificationCenter = NotificationCenter()
+    let handled = DomainEventCounter()
     let now: () -> Date = { self.t0 }
     var notifier: UnblockEndedNotifier? = makeNotifier(
       poller: poller,
@@ -262,7 +306,7 @@ struct UnblockEndedNotifierTests {
       coordinator: coordinator,
       notificationCenter: notificationCenter,
       now: now
-    )
+    ) { handled.count += 1 }
     weak var weakNotifier = notifier
 
     notifier = nil
@@ -270,7 +314,7 @@ struct UnblockEndedNotifierTests {
 
     poller.onBlockingRestoredAutomatically?([home])
     postDomain("a.com", on: notificationCenter)
-    await settle()
+    await waitUntil { handled.count == 1 }
     #expect(center.addCallCount == 0)
   }
 }
