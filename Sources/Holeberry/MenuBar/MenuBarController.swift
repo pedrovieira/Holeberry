@@ -280,27 +280,35 @@ final class MenuBarController: NSObject {
           await browserUnblockPresenter.run(domain: domain, duration: duration, direct: direct)
         },
         directUnblock: {
-          if let duration {
-            self.performTempUnblock(domain: domain, duration: duration)
-          } else {
-            self.addToAllowlist(domain: domain)
+          switch source {
+          case .recentlyBlocked:
+            self.unblockRecentlyBlocked(domain: domain, duration: duration)
+          case .browserTab:
+            self.unblockBrowserHost(domain: domain, duration: duration)
           }
         })
     }
   }
 
-  private func performTempUnblock(domain: String, duration: TimeInterval) {
+  private func unblockRecentlyBlocked(domain: String, duration: TimeInterval?) {
     Task {
-      do {
-        let failureOrder = serverOperator.servers.map(\.id)
-        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
-        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
-        notificationCoordinator.scheduleDomainUnblockNoOps(
-          outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
-        )
-      } catch {
-        notificationCoordinator.schedule(.unblockFailed(domain: domain, error: error.localizedDescription))
-      }
+      let failureOrder = serverOperator.servers.map(\.id)
+      await domainUnblocker.unblockReportedDomain(
+        domain,
+        duration: duration,
+        notifier: notificationCoordinator,
+        failureOrder: failureOrder,
+        labelFor: serverOperator.displayLabel(for:))
+    }
+  }
+
+  private func unblockBrowserHost(domain: String, duration: TimeInterval?) {
+    Task {
+      let failureOrder = serverOperator.servers.map(\.id)
+      let result = await domainUnblocker.unblock(browserHost: domain, duration: duration)
+      notificationCoordinator.presentDirectBrowserUnblock(
+        result, failureOrder: failureOrder, labelFor: serverOperator.displayLabel(for:)
+      )
     }
   }
 
@@ -308,19 +316,6 @@ final class MenuBarController: NSObject {
 
   private func handleGravityOutcomes(_ outcomes: [UUID: GravityUpdateOutcome]) {
     gravityOutcomeNotifier.notify(outcomes)
-  }
-
-  // MARK: - Add to Allowlist
-
-  private func addToAllowlist(domain: String) {
-    Task {
-      let failureOrder = serverOperator.servers.map(\.id)
-      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
-      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
-      notificationCoordinator.scheduleDomainUnblockNoOps(
-        outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
-      )
-    }
   }
 
   // MARK: - Browser Icon

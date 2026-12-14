@@ -14,6 +14,46 @@ protocol BrowserUnblockNotifying {
 
 extension NotificationCoordinator: BrowserUnblockNotifying {}
 
+extension BrowserUnblockNotifying {
+  /// Feedback for a browser-tab unblock without the history check: "already allowlisted" only where every
+  /// spelling already was, and one failure naming the spellings no server accepted.
+  func presentDirectBrowserUnblock(
+    _ result: BrowserHostUnblockResult, failureOrder: [UUID], labelFor: (UUID) -> String?
+  ) {
+    for (hostname, outcomes) in result.alreadyAllowlistedNotices.sorted(by: { $0.key < $1.key }) {
+      scheduleDomainUnblockNoOps(outcomes, domain: hostname, labelFor: labelFor)
+    }
+    if let failure = result.failure(failureOrder: failureOrder) {
+      schedule(.unblockFailed(domain: failure.domains.joined(separator: " and "), error: failure.message))
+    }
+  }
+}
+
+extension DomainUnblocking {
+  /// Unblocks a Recently Blocked domain exactly as Pi-hole reported it. A timed unblock that no server
+  /// accepted shows a failure; a permanent one stays quiet.
+  func unblockReportedDomain(
+    _ domain: String,
+    duration: TimeInterval?,
+    notifier: any BrowserUnblockNotifying,
+    failureOrder: [UUID],
+    labelFor: (UUID) -> String?
+  ) async {
+    let results = await unblock(domain: domain, duration: duration)
+    if duration != nil {
+      do {
+        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
+        notifier.scheduleDomainUnblockNoOps(outcomes, domain: domain, labelFor: labelFor)
+      } catch {
+        notifier.schedule(.unblockFailed(domain: domain, error: error.localizedDescription))
+      }
+    } else {
+      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
+      notifier.scheduleDomainUnblockNoOps(outcomes, domain: domain, labelFor: labelFor)
+    }
+  }
+}
+
 /// Runs the shared browser-tab unblock workflow and shows its feedback.
 ///
 /// When the history check is off, this calls the caller's direct path, so the
