@@ -302,6 +302,94 @@ struct DomainActionRoutingTests {
     #expect(browserCalls == 0)
     #expect(directCalls == 1)
   }
+
+  @Test("A timed Recently Blocked unblock writes the reported host exactly")
+  func timedRecentlyBlockedUnblockWritesReportedHost() async {
+    let serverID = UUID()
+    let unblocker = MockDomainUnblocking()
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+
+    await unblocker.unblockReportedDomain(
+      "www.example.com",
+      duration: 300,
+      notifier: notifier,
+      failureOrder: [serverID]
+    ) { _ in "Server A" }
+
+    #expect(unblocker.unblockCalls == [UnblockCall(domain: "www.example.com", duration: 300)])
+  }
+
+  @Test("A permanent Recently Blocked unblock writes the reported host exactly")
+  func permanentRecentlyBlockedUnblockWritesReportedHost() async {
+    let serverID = UUID()
+    let unblocker = MockDomainUnblocking()
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+
+    await unblocker.unblockReportedDomain(
+      "www.example.com",
+      duration: nil,
+      notifier: notifier,
+      failureOrder: [serverID]
+    ) { _ in "Server A" }
+
+    #expect(unblocker.unblockCalls == [UnblockCall(domain: "www.example.com", duration: nil)])
+  }
+
+  @Test("A timed Recently Blocked unblock no server accepted schedules a failure")
+  func timedRecentlyBlockedFailureSchedulesFailure() async {
+    let serverID = UUID()
+    let unblocker = MockDomainUnblocking()
+    unblocker.unblockStub = [serverID: .failure(.unknown("down"))]
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+
+    await unblocker.unblockReportedDomain(
+      "www.example.com",
+      duration: 300,
+      notifier: notifier,
+      failureOrder: [serverID]
+    ) { _ in "Server A" }
+
+    #expect(notifier.scheduledKinds.count == 1)
+    let notification = notifier.scheduledKinds.first ?? ""
+    #expect(notification.contains("unblockFailed"))
+    #expect(notification.contains("www.example.com"))
+  }
+
+  @Test("A permanent Recently Blocked unblock no server accepted schedules nothing")
+  func permanentRecentlyBlockedFailureSchedulesNothing() async {
+    let serverID = UUID()
+    let unblocker = MockDomainUnblocking()
+    unblocker.unblockStub = [serverID: .failure(.unknown("down"))]
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+
+    await unblocker.unblockReportedDomain(
+      "www.example.com",
+      duration: nil,
+      notifier: notifier,
+      failureOrder: [serverID]
+    ) { _ in "Server A" }
+
+    #expect(notifier.scheduledKinds.isEmpty)
+  }
+
+  @Test("An already present Recently Blocked unblock schedules one no-op notice")
+  func alreadyPresentRecentlyBlockedUnblockSchedulesNoOp() async {
+    let serverID = UUID()
+    let unblocker = MockDomainUnblocking()
+    unblocker.unblockStub = [serverID: .success(.alreadyPresent(enabled: true))]
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+
+    await unblocker.unblockReportedDomain(
+      "www.example.com",
+      duration: 300,
+      notifier: notifier,
+      failureOrder: [serverID]
+    ) { _ in "Server A" }
+
+    #expect(notifier.noOpCalls.count == 1)
+    #expect(notifier.noOpCalls.first?.domain == "www.example.com")
+    #expect(notifier.noOpCalls.first?.outcomes == [serverID: .alreadyPresent(enabled: true)])
+  }
 }
 
 @MainActor
@@ -336,6 +424,22 @@ struct DirectBrowserUnblockFeedbackTests {
     notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
 
     #expect(notifier.noOpCalls.isEmpty)
+    #expect(notifier.scheduledKinds.isEmpty)
+  }
+
+  @Test("A disabled spelling warns even when its sibling was added")
+  func disabledSpellingWarnsWhenSiblingWasAdded() {
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+    let result = makeResult(results: [
+      "example.com": [serverID: .success(.alreadyPresent(enabled: false))],
+      "www.example.com": [serverID: .success(.added)]
+    ])
+
+    notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
+
+    #expect(notifier.noOpCalls.count == 1)
+    #expect(notifier.noOpCalls.first?.domain == "example.com")
+    #expect(notifier.noOpCalls.first?.outcomes == [serverID: .alreadyPresent(enabled: false)])
     #expect(notifier.scheduledKinds.isEmpty)
   }
 

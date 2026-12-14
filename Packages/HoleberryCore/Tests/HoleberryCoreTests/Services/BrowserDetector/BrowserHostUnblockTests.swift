@@ -182,8 +182,8 @@ struct BrowserHostUnblockTests {
     #expect(failed.alreadyAllowlistedNotices.isEmpty)
   }
 
-  @Test("A disabled spelling names the first disabled one")
-  func disabledSpellingNamesFirstDisabled() {
+  @Test("A disabled www spelling warns without a requested-host notice")
+  func disabledSpellingWarns() {
     let result = makeResult(results: [
       "example.com": [primaryServer: .success(.alreadyPresent(enabled: true))],
       "www.example.com": [primaryServer: .success(.alreadyPresent(enabled: false))]
@@ -192,6 +192,46 @@ struct BrowserHostUnblockTests {
     #expect(
       result.alreadyAllowlistedNotices
         == ["www.example.com": [primaryServer: .alreadyPresent(enabled: false)]])
+  }
+
+  @Test(
+    "A disabled spelling warns whatever its sibling did",
+    arguments: [
+      Result<DomainUnblockOutcome, ServerError>?.some(.success(.added)),
+      .some(.success(.renewed)),
+      .some(.success(.promoted)),
+      .some(.success(.inProgress)),
+      .some(.failure(.unauthorized)),
+      .none
+    ])
+  func disabledSpellingWarnsWhateverSiblingDid(
+    sibling: Result<DomainUnblockOutcome, ServerError>?
+  ) {
+    var results: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]] = [
+      "example.com": [primaryServer: .success(.alreadyPresent(enabled: false))]
+    ]
+    results["www.example.com"] = sibling.map { [primaryServer: $0] }
+
+    let result = makeResult(results: results)
+
+    #expect(
+      result.alreadyAllowlistedNotices
+        == ["example.com": [primaryServer: .alreadyPresent(enabled: false)]])
+  }
+
+  @Test("Both disabled spellings each get a warning")
+  func bothDisabledSpellingsEachWarn() {
+    let result = makeResult(results: [
+      "example.com": [primaryServer: .success(.alreadyPresent(enabled: false))],
+      "www.example.com": [primaryServer: .success(.alreadyPresent(enabled: false))]
+    ])
+
+    #expect(
+      result.alreadyAllowlistedNotices
+        == [
+          "example.com": [primaryServer: .alreadyPresent(enabled: false)],
+          "www.example.com": [primaryServer: .alreadyPresent(enabled: false)]
+        ])
   }
 
   @Test("An unknown enabled state names the requested host")

@@ -50,34 +50,49 @@ public struct BrowserHostUnblockResult: Sendable {
     return (domains, message)
   }
 
-  /// Servers where every spelling was already present, keyed by the spelling the notice names: the first
-  /// disabled one, else `requestedHost`.
+  /// Every disabled spelling gets its own warning keyed by that spelling, whatever its sibling's result.
+  /// Otherwise one `requestedHost` notice appears only when every spelling was already present and enabled.
   public var alreadyAllowlistedNotices: [String: [UUID: DomainUnblockOutcome]] {
     var notices: [String: [UUID: DomainUnblockOutcome]] = [:]
     for serverID in Set(results.values.flatMap(\.keys)) {
-      guard
-        let notice = Self.alreadyPresentNotice(
-          serverID: serverID, requestedHost: requestedHost, candidates: candidates, results: results)
-      else { continue }
-      notices[notice.hostname, default: [:]][serverID] = notice.outcome
+      for notice in Self.alreadyPresentNotices(
+        serverID: serverID, requestedHost: requestedHost, candidates: candidates, results: results)
+      {
+        notices[notice.hostname, default: [:]][serverID] = notice.outcome
+      }
     }
     return notices
   }
 
-  private static func alreadyPresentNotice(
+  private static func alreadyPresentNotices(
     serverID: UUID,
     requestedHost: String,
     candidates: [String],
     results: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]]
+  ) -> [(hostname: String, outcome: DomainUnblockOutcome)] {
+    let serverResults = results.compactMapValues { $0[serverID] }
+    let disabled = candidates.compactMap { candidate -> (hostname: String, outcome: DomainUnblockOutcome)? in
+      guard case .success(.alreadyPresent(enabled: false))? = serverResults[candidate] else { return nil }
+      return (hostname: candidate, outcome: .alreadyPresent(enabled: false))
+    }
+    guard
+      let ordinary = ordinaryNotice(
+        requestedHost: requestedHost, candidates: candidates, results: serverResults)
+    else { return disabled }
+    return disabled + [ordinary]
+  }
+
+  private static func ordinaryNotice(
+    requestedHost: String,
+    candidates: [String],
+    results: [String: Result<DomainUnblockOutcome, ServerError>]
   ) -> (hostname: String, outcome: DomainUnblockOutcome)? {
-    var firstDisabled: String?
     var allEnabled = true
     for candidate in candidates {
-      guard case .success(.alreadyPresent(let enabled))? = results[candidate]?[serverID] else { return nil }
+      guard case .success(.alreadyPresent(let enabled))? = results[candidate] else { return nil }
+      guard enabled != false else { return nil }
       if enabled != true { allEnabled = false }
-      if enabled == false, firstDisabled == nil { firstDisabled = candidate }
     }
-    if let firstDisabled { return (firstDisabled, .alreadyPresent(enabled: false)) }
-    return (requestedHost, .alreadyPresent(enabled: allEnabled ? true : nil))
+    return (hostname: requestedHost, outcome: .alreadyPresent(enabled: allEnabled ? true : nil))
   }
 }
