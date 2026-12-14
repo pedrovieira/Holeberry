@@ -280,10 +280,15 @@ final class MenuBarController: NSObject {
           await browserUnblockPresenter.run(domain: domain, duration: duration, direct: direct)
         },
         directUnblock: {
-          if let duration {
-            self.performTempUnblock(domain: domain, duration: duration)
-          } else {
-            self.addToAllowlist(domain: domain)
+          switch source {
+          case .recentlyBlocked:
+            if let duration {
+              self.performTempUnblock(domain: domain, duration: duration)
+            } else {
+              self.addToAllowlist(domain: domain)
+            }
+          case .browserTab:
+            self.unblockBrowserHost(domain: domain, duration: duration)
           }
         })
     }
@@ -293,7 +298,7 @@ final class MenuBarController: NSObject {
     Task {
       do {
         let failureOrder = serverOperator.servers.map(\.id)
-        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
+        let results = await domainUnblocker.unblock(domain: domain, duration: duration)
         let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
         notificationCoordinator.scheduleDomainUnblockNoOps(
           outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)
@@ -301,6 +306,16 @@ final class MenuBarController: NSObject {
       } catch {
         notificationCoordinator.schedule(.unblockFailed(domain: domain, error: error.localizedDescription))
       }
+    }
+  }
+
+  private func unblockBrowserHost(domain: String, duration: TimeInterval?) {
+    Task {
+      let failureOrder = serverOperator.servers.map(\.id)
+      let result = await domainUnblocker.unblock(browserHost: domain, duration: duration)
+      notificationCoordinator.presentDirectBrowserUnblock(
+        result, failureOrder: failureOrder, labelFor: serverOperator.displayLabel(for:)
+      )
     }
   }
 
@@ -315,7 +330,7 @@ final class MenuBarController: NSObject {
   private func addToAllowlist(domain: String) {
     Task {
       let failureOrder = serverOperator.servers.map(\.id)
-      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
+      let results = await domainUnblocker.unblock(domain: domain, duration: nil)
       let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
       notificationCoordinator.scheduleDomainUnblockNoOps(
         outcomes, domain: domain, labelFor: serverOperator.displayLabel(for:)

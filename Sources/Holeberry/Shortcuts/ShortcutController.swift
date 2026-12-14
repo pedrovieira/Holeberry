@@ -183,34 +183,19 @@ final class ShortcutController {
     }
   }
 
-  /// The pre-history-check shortcut path: temp unblock, or the permanent
-  /// allowlist add for an indefinite selection, with the same notifications.
+  /// Writes both spellings of a browser host. Shows the same feedback as the
+  /// menu's direct browser path.
   private func directUnblock(domain: String, duration: TimeInterval?) async {
-    if let duration {
-      do {
-        let failureOrder = serverCatalog.servers.map(\.id)
-        let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: duration)
-        let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)
-        notificationCoordinator.scheduleDomainUnblockNoOps(
-          outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
-        )
-      } catch {
-        logger.warning(
-          """
-          Shortcut unblock failed: \
-          \(error.localizedDescription, privacy: .public)
-          """
-        )
-        postErrorNotification(action: "unblock", error: error.localizedDescription)
-      }
-    } else {
-      // Indefinite: the same non-expiring unblock the menu's "Add to
-      // allowlist" action performs (allowlist add, no record, no expiry task).
-      let failureOrder = serverCatalog.servers.map(\.id)
-      let results = await domainUnblocker.unblock(domain: domain.withoutWWW, duration: nil)
-      let outcomes = (try? results.successfulOutcomes(failureOrder: failureOrder)) ?? [:]
-      notificationCoordinator.scheduleDomainUnblockNoOps(
-        outcomes, domain: domain, labelFor: serverCatalog.displayLabel(for:)
+    let failureOrder = serverCatalog.servers.map(\.id)
+    let result = await domainUnblocker.unblock(browserHost: domain, duration: duration)
+    notificationCoordinator.presentDirectBrowserUnblock(
+      result, failureOrder: failureOrder, labelFor: serverCatalog.displayLabel(for:))
+    if let failure = result.failure(failureOrder: failureOrder) {
+      logger.warning(
+        """
+        Shortcut unblock failed: \
+        \(failure.message, privacy: .public)
+        """
       )
     }
   }

@@ -14,6 +14,21 @@ protocol BrowserUnblockNotifying {
 
 extension NotificationCoordinator: BrowserUnblockNotifying {}
 
+extension BrowserUnblockNotifying {
+  /// Feedback for a browser-tab unblock without the history check: "already allowlisted" only where every
+  /// spelling already was, and one failure naming the spellings no server accepted.
+  func presentDirectBrowserUnblock(
+    _ result: BrowserHostUnblockResult, failureOrder: [UUID], labelFor: (UUID) -> String?
+  ) {
+    for (hostname, outcomes) in result.alreadyAllowlistedNotices.sorted(by: { $0.key < $1.key }) {
+      scheduleDomainUnblockNoOps(outcomes, domain: hostname, labelFor: labelFor)
+    }
+    if let failure = result.failure(failureOrder: failureOrder) {
+      schedule(.unblockFailed(domain: failure.domains.joined(separator: " and "), error: failure.message))
+    }
+  }
+}
+
 /// Runs the shared browser-tab unblock workflow and shows its feedback.
 ///
 /// When the history check is off, this calls the caller's direct path, so the

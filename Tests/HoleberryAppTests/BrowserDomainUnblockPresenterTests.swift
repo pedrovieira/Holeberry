@@ -303,3 +303,96 @@ struct DomainActionRoutingTests {
     #expect(directCalls == 1)
   }
 }
+
+@MainActor
+@Suite("Direct browser unblock feedback")
+struct DirectBrowserUnblockFeedbackTests {
+  private let serverID = UUID(uuidString: "33333333-3333-3333-3333-333333333333")!
+
+  @Test("Both spellings already present schedule one no-op notice for the requested host")
+  func bothSpellingsPresentScheduleOneNotice() {
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+    let result = makeResult(results: [
+      "example.com": [serverID: .success(.alreadyPresent(enabled: true))],
+      "www.example.com": [serverID: .success(.alreadyPresent(enabled: true))]
+    ])
+
+    notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
+
+    #expect(notifier.noOpCalls.count == 1)
+    #expect(notifier.noOpCalls.first?.domain == "www.example.com")
+    #expect(notifier.noOpCalls.first?.outcomes == [serverID: .alreadyPresent(enabled: true)])
+    #expect(notifier.scheduledKinds.isEmpty)
+  }
+
+  @Test("A spelling that was added schedules nothing")
+  func addedSpellingSchedulesNothing() {
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+    let result = makeResult(results: [
+      "example.com": [serverID: .success(.alreadyPresent(enabled: true))],
+      "www.example.com": [serverID: .success(.added)]
+    ])
+
+    notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
+
+    #expect(notifier.noOpCalls.isEmpty)
+    #expect(notifier.scheduledKinds.isEmpty)
+  }
+
+  @Test("A failed spelling schedules one failure and no no-op notice")
+  func failedSpellingSchedulesFailure() {
+    let error = ServerError.network("offline")
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+    let result = makeResult(results: [
+      "example.com": [serverID: .success(.added)],
+      "www.example.com": [serverID: .failure(error)]
+    ])
+
+    notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
+
+    #expect(notifier.noOpCalls.isEmpty)
+    #expect(notifier.scheduledKinds.count == 1)
+    let notification = notifier.scheduledKinds.first ?? ""
+    #expect(notification.contains("unblockFailed"))
+    #expect(notification.contains("www.example.com"))
+    #expect(notification.contains(error.localizedDescription))
+  }
+
+  @Test("Both failed spellings are named in one failure")
+  func bothFailedSpellingsAreNamed() {
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+    let result = makeResult(results: [
+      "example.com": [serverID: .failure(.network("offline"))],
+      "www.example.com": [serverID: .failure(.network("offline"))]
+    ])
+
+    notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
+
+    #expect(notifier.scheduledKinds.count == 1)
+    let notification = notifier.scheduledKinds.first ?? ""
+    #expect(notification.contains("example.com and www.example.com"))
+  }
+
+  @Test("Every spelling added schedules nothing")
+  func everySpellingAddedSchedulesNothing() {
+    let notifier = FakeBrowserUnblockNotifier(log: FakeEventLog())
+    let result = makeResult(results: [
+      "example.com": [serverID: .success(.added)],
+      "www.example.com": [serverID: .success(.renewed)]
+    ])
+
+    notifier.presentDirectBrowserUnblock(result, failureOrder: [serverID]) { _ in "Server A" }
+
+    #expect(notifier.noOpCalls.isEmpty)
+    #expect(notifier.scheduledKinds.isEmpty)
+  }
+
+  private func makeResult(
+    results: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]]
+  ) -> BrowserHostUnblockResult {
+    BrowserHostUnblockResult(
+      requestedHost: "www.example.com",
+      candidates: ["example.com", "www.example.com"],
+      results: results)
+  }
+}
