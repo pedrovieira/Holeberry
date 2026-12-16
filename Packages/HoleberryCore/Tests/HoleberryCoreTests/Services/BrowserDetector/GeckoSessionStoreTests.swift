@@ -217,6 +217,14 @@ struct GeckoSessionStoreTests {
     #expect(url == nil)
   }
 
+  @Test("a mozLz4 header with a huge declared size returns nil")
+  func hugeDeclaredSizeReturnsNil() {
+    var data = Data("mozLz40\0".utf8)
+    data.append(contentsOf: [0xff, 0xff, 0xff, 0xff, 0x01, 0x02, 0x03])
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == nil)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.decodeSessionStore(data) == nil)
+  }
+
   @Test("extractURL returns nil for invalid magic bytes")
   func extractURLInvalidMagic() {
     var data = Data(repeating: 0, count: 13)
@@ -280,5 +288,76 @@ struct GeckoSessionStoreTests {
   @Test("data that is neither mozLz4 nor JSON returns nil")
   func extractURLRejectsNonJSON() {
     #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: Data("not a session".utf8)) == nil)
+  }
+
+  // MARK: - zIndex window selection
+
+  @Test("zIndex 1 picks the most recently used window")
+  func extractURLZIndexPicksTopWindow() {
+    let windows = [
+      GeckoSessionFixtures.window(urls: ["https://older.example/"], selected: 1, zIndex: 2),
+      GeckoSessionFixtures.window(
+        urls: ["https://top-a.example/", "https://top-b.example/"], selected: 2, zIndex: 1),
+      GeckoSessionFixtures.window(urls: ["https://oldest.example/"], selected: 1, zIndex: 3)
+    ]
+    let data = GeckoSessionFixtures.session(windows: windows, selectedWindow: 1)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == "https://top-b.example/")
+  }
+
+  @Test("a removed private top window leaves no active window")
+  func extractURLNoTopWindowAfterPrivateWindowRemoved() {
+    let windows = [
+      GeckoSessionFixtures.window(urls: ["https://second.example/"], selected: 1, zIndex: 2),
+      GeckoSessionFixtures.window(urls: ["https://third.example/"], selected: 1, zIndex: 3)
+    ]
+    let data = GeckoSessionFixtures.session(windows: windows, selectedWindow: 1)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == nil)
+  }
+
+  @Test("zIndex wins over a zero selectedWindow")
+  func extractURLZIndexWithSelectedWindowZero() {
+    let windows = [
+      GeckoSessionFixtures.window(urls: ["https://old.example/"], selected: 1, zIndex: 2),
+      GeckoSessionFixtures.window(urls: ["https://top.example/"], selected: 1, zIndex: 1)
+    ]
+    let data = GeckoSessionFixtures.session(windows: windows, selectedWindow: 0)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == "https://top.example/")
+  }
+
+  @Test("without zIndex the selectedWindow picks the window")
+  func extractURLWithoutZIndexUsesSelectedWindow() {
+    let windows = [
+      GeckoSessionFixtures.window(urls: ["https://first.example/"], selected: 1),
+      GeckoSessionFixtures.window(urls: ["https://second-a.example/", "https://second-b.example/"], selected: 2),
+      GeckoSessionFixtures.window(urls: ["https://third.example/"], selected: 1)
+    ]
+    let data = GeckoSessionFixtures.session(windows: windows, selectedWindow: 2)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == "https://second-b.example/")
+  }
+
+  @Test("a tab with no history entries returns nil")
+  func extractURLTabWithoutEntries() {
+    let tab: [String: Any] = ["selected": 1, "index": 1, "entries": []]
+    let window: [String: Any] = ["tabs": [tab], "selected": 1]
+    let data = GeckoSessionFixtures.session(windows: [window], selectedWindow: 1)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.sessionDocument(from: data) != nil)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == nil)
+  }
+
+  // MARK: - Encrypted session files
+
+  @Test("an encrypted session file returns nil")
+  func extractURLEncryptedFile() {
+    var data = GeckoSessionFixtures.encryptedMagic
+    data.append(contentsOf: [0x01, 0x02, 0x03])
+    #expect(GeckoSessionStoreUrlFetchingStrategy.extractURL(from: data) == nil)
+    #expect(GeckoSessionStoreUrlFetchingStrategy.isEncrypted(data))
+  }
+
+  @Test("isEncrypted rejects a mozLz4 session file")
+  func isEncryptedRejectsMozLz4() {
+    let json = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://plain.example/"], selectedWindow: 1)
+    let data = GeckoSessionFixtures.mozLz4(json)
+    #expect(!GeckoSessionStoreUrlFetchingStrategy.isEncrypted(data))
   }
 }

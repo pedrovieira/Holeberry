@@ -63,11 +63,11 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 ## How tab detection works
 
 - **WebKit (Safari, Orion) and Chromium-based browsers** — Holeberry uses AppleScript to ask the browser for its active tab URL. macOS asks for Automation permission on first use (System Settings → Privacy & Security → Automation); without it, tab detection is unavailable for that browser.
-- **Firefox, Zen Browser, Waterfox, Floorp, LibreWolf, Pale Moon, and SeaMonkey** — Holeberry reads the browser's saved session file directly (`sessionstore.jsonlz4`; `sessionstore.js` for Pale Moon; `sessionstore.json` for SeaMonkey), so no Automation permission is needed. This method is **experimental and not fully tested** and may break with future browser versions.
+- **Firefox, Zen Browser, Waterfox, Floorp, LibreWolf, Pale Moon, and SeaMonkey** — Holeberry reads the browser's last saved session file directly (`sessionstore-backups/recovery.jsonlz4`, then `recovery.baklz4`; `sessionstore.js` for Pale Moon; `sessionstore.json` for SeaMonkey), so no Automation permission is needed. Holeberry reads the profile of the exact browser process that was last activated, found from the profile lock file that process holds open, so separate profiles and Firefox's profile manager work. This method is **experimental and not fully tested** and may break with future browser versions.
 
   > **Note:** On macOS 27 and later, access to those files needs a one-time toggle under System Settings → Privacy & Security → Files & Folders (Holeberry → your browser); Holeberry links to that setting when access is blocked.
 
-  > **Note:** It may take a few seconds for the current tab's URL to become available — these browsers write their session store to disk in their own time.
+  > **Note:** The URL is the one in the browser's last session save. Firefox saves at most every 15 seconds (Zen 60 seconds) and only when tab content changes, so a plain tab switch or window focus can stay unreported for minutes. Just after launch, before the first save, there is no URL. There is no URL when the top window was a private window at the last session save. Until the next save, the previous URL can still show. Firefox's "Never remember history" setting gives no URL.
 
 ## Missing a browser?
 

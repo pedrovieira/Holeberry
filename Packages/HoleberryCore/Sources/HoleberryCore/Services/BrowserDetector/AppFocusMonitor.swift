@@ -3,30 +3,31 @@ import Combine
 import Foundation
 import OSLog
 
-/// Observes NSWorkspace notifications to track the last-seen browser.
-/// The cache persists until a different browser is detected, the browser
-/// is quit, or this object is deallocated.
+/// Observes NSWorkspace notifications to track the last-seen browser process.
+/// The cache persists until a different browser process is detected, that
+/// process is quit, or this object is deallocated.
 public protocol AppFocusMonitoring: AnyObject, Sendable {
-  @MainActor var lastSeenBrowser: Browser? { get }
+  @MainActor var lastSeenProcess: BrowserProcess? { get }
 }
 
 public final class AppFocusMonitor: ObservableObject, AppFocusMonitoring, @unchecked Sendable {
-  @MainActor @Published public private(set) var lastSeenBrowser: Browser?
+  @MainActor @Published public private(set) var lastSeenProcess: BrowserProcess?
 
   private var activationObserver: (any NSObjectProtocol)?
   private var terminationObserver: (any NSObjectProtocol)?
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "app-focus")
 
   private let notificationCenter: NotificationCenter
-  private let bundleIDExtractor: (Notification) -> String?
+  private let applicationExtractor: (Notification) -> RunningApplicationInfo?
 
   public init(
     notificationCenter: NotificationCenter,
-    bundleIDExtractor: @escaping (Notification) -> String?
+    applicationExtractor: @escaping (Notification) -> RunningApplicationInfo?
   ) {
     self.notificationCenter = notificationCenter
-    self.bundleIDExtractor = bundleIDExtractor
+    self.applicationExtractor = applicationExtractor
 
+    // The observers run on the main queue, so state is updated before the notification returns.
     activationObserver = notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification,
       object: nil,
@@ -34,12 +35,17 @@ public final class AppFocusMonitor: ObservableObject, AppFocusMonitoring, @unche
     ) { [weak self] notification in
       guard
         let self,
-        let bundleID = self.bundleIDExtractor(notification),
-        let browser = Browser(rawValue: bundleID)
+        let info = self.applicationExtractor(notification),
+        let process = BrowserProcess(application: info)
       else { return }
-      Task { @MainActor [weak self] in
-        self?.lastSeenBrowser = browser
-        self?.logger.debug("Browser detected: \(browser.appName) (\(bundleID, privacy: .public))")
+      let browser = process.browser
+      let bundleIdentifier = info.bundleIdentifier
+      let processIdentifier = Int(info.processIdentifier)
+      MainActor.assumeIsolated {
+        self.lastSeenProcess = process
+        self.logger.debug(
+          "Browser detected: \(browser.appName) (\(bundleIdentifier, privacy: .public)) pid \(processIdentifier)"
+        )
       }
     }
 
@@ -50,14 +56,20 @@ public final class AppFocusMonitor: ObservableObject, AppFocusMonitoring, @unche
     ) { [weak self] notification in
       guard
         let self,
-        let bundleID = self.bundleIDExtractor(notification)
+        let info = self.applicationExtractor(notification)
       else { return }
-      Task { @MainActor [weak self] in
-        guard let self else { return }
-        if self.lastSeenBrowser?.bundleID == bundleID {
-          self.lastSeenBrowser = nil
-          self.logger.debug("Browser terminated: \(bundleID)")
-        }
+      let processIdentifier = Int(info.processIdentifier)
+      MainActor.assumeIsolated {
+        // A profile manager runs every profile as its own process of the same
+        // app, so the pid tells the terminated profile from the tracked one.
+        guard let tracked = self.lastSeenProcess,
+          tracked.application.processIdentifier == info.processIdentifier,
+          tracked.application.bundleIdentifier == info.bundleIdentifier
+        else { return }
+        self.lastSeenProcess = nil
+        self.logger.debug(
+          "Browser terminated: \(info.bundleIdentifier, privacy: .public) pid \(processIdentifier)"
+        )
       }
     }
   }

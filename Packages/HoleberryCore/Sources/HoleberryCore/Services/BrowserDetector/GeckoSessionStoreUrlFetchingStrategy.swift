@@ -1,4 +1,3 @@
-import Compression
 import Foundation
 import OSLog
 
@@ -13,11 +12,19 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
   let browser: Browser
   private let logger: Logger
   private let supportDir: URL
+  private let homeDirectory: URL
   private let listDirectory: DirectoryListing
   private let sessionStoreFiles: [String]
+  private let process: BrowserProcess?
+  private let openFileLister: any ProcessOpenFileListing
 
-  /// Session files in priority order, relative to the profile directory.
-  static let firefoxSessionStoreFiles: [String] = ["sessionstore.jsonlz4", "sessionstore-backups/recovery.jsonlz4"]
+  /// Session files in priority order, relative to the profile directory: the live file
+  /// first, then the backup kept while the live file is replaced.
+  /// `sessionstore.jsonlz4` is not listed: Firefox writes it only at clean shutdown.
+  static let firefoxSessionStoreFiles: [String] = [
+    "sessionstore-backups/recovery.jsonlz4",
+    "sessionstore-backups/recovery.baklz4"
+  ]
 
   /// Directory listing, injected so tests can drive the probe with synthetic errors.
   typealias DirectoryListing = (String) throws -> [String]
@@ -28,41 +35,87 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
     category: String,
     sessionStoreFiles: [String] = GeckoSessionStoreUrlFetchingStrategy.firefoxSessionStoreFiles,
     homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+    process: BrowserProcess?,
+    openFileLister: any ProcessOpenFileListing,
     listDirectory: @escaping DirectoryListing = { try FileManager.default.contentsOfDirectory(atPath: $0) }
   ) {
     self.browser = browser
     self.supportDir = homeDirectory.appendingPathComponent("Library/Application Support/\(supportDirName)")
+    self.homeDirectory = homeDirectory
     self.logger = Logger(subsystem: Logger.appSubsystem, category: category)
     self.listDirectory = listDirectory
     self.sessionStoreFiles = sessionStoreFiles
+    self.process = process
+    self.openFileLister = openFileLister
   }
 
   func getCurrentURL() -> URL? {
-    let profilesINI = supportDir.appendingPathComponent("profiles.ini")
-    guard let profilePath = resolveDefaultProfilePath(from: profilesINI) else {
-      logger.warning("Could not resolve default profile from profiles.ini")
+    guard let profilePath = resolveProfilePath() else {
+      logger.warning("Could not resolve the browser profile")
       return nil
     }
 
-    // Read the first session file that exists, in the browser's own priority order.
+    // Read the first session file that yields a session document, in the browser's
+    // own priority order. A file that parses but has no active tab URL is final:
+    // an older file would only report an older URL.
     for relativePath in sessionStoreFiles {
       let fileURL = profilePath.appendingPathComponent(relativePath)
-      if let data = try? Data(contentsOf: fileURL) {
-        return extractURL(from: data)
+      if let launchDate = process?.launchDate {
+        guard let modificationDate = Self.modificationDate(of: fileURL) else {
+          logger.notice("Session file \(relativePath, privacy: .public) has no readable modification date")
+          continue
+        }
+        if modificationDate < launchDate {
+          logger.notice("Session file \(relativePath, privacy: .public) predates the browser launch")
+          continue
+        }
       }
+      guard let data = try? Data(contentsOf: fileURL) else { continue }
+      if Self.isEncrypted(data) {
+        logger.notice("Encrypted session file \(relativePath, privacy: .public)")
+        return nil
+      }
+      guard let session = Self.sessionDocument(from: data) else {
+        logger.notice("Could not decode session file \(relativePath, privacy: .public)")
+        continue
+      }
+      guard let urlString = Self.activeTabURL(inSession: session),
+        let url = URL(string: urlString)
+      else {
+        logger.notice("Session file \(relativePath, privacy: .public) has no active tab URL")
+        return nil
+      }
+      return url
     }
 
-    // Retry the primary file once after 100ms in case file was being written
-    if let firstPath = sessionStoreFiles.first {
-      Thread.sleep(forTimeInterval: 0.1)
-      let fileURL = profilePath.appendingPathComponent(firstPath)
-      if let data = try? Data(contentsOf: fileURL) {
-        return extractURL(from: data)
-      }
-    }
-
-    logger.warning("Sessionstore not found at \(profilePath.path)")
+    logger.warning("No usable session file in \(profilePath.path)")
     return nil
+  }
+
+  /// The profile of the tracked process, or the `profiles.ini` default when the
+  /// process holds no profile lock.
+  private func resolveProfilePath() -> URL? {
+    if let process, process.processIdentifier > 0 {
+      let processIdentifier = Int(process.processIdentifier)
+      do {
+        let paths = try openFileLister.openFilePaths(processIdentifier: process.processIdentifier)
+        if let locked = Self.profileFromLockPaths(
+          paths,
+          supportDir: supportDir,
+          homeDirectory: homeDirectory
+        ) {
+          logger.debug("Profile from process lock: \(locked.path)")
+          return locked
+        }
+        logger.notice("No profile lock in the open files of pid \(processIdentifier)")
+      } catch {
+        logger.notice(
+          "Could not read the open files of pid \(processIdentifier): \(error.localizedDescription, privacy: .public)"
+        )
+      }
+    }
+
+    return resolveDefaultProfilePath(from: supportDir.appendingPathComponent("profiles.ini"))
   }
 
   // MARK: - Permission
@@ -225,97 +278,50 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
     return components.reduce(base) { $0.appendingPathComponent($1) }
   }
 
-  // MARK: - Session store parsing
+  // MARK: - Profile lock lookup
 
-  /// Extracts the active tab's URL from a Gecko sessionstore file (mozLZ4 or plain JSON).
-  /// - Parameter data: Raw file data.
-  /// - Returns: The URL string of the active tab, or `nil` if parsing fails.
-  static func extractURL(from data: Data) -> String? {
-    decodeSessionStore(data).flatMap(activeTabURL(inSessionJSON:))
+  /// Picks the profile whose lock file the tracked process holds open.
+  ///
+  /// A Gecko process holds `<profile>/.parentlock` open for its whole life (older
+  /// builds use `parent.lock`), and also holds an updater lock outside the profile.
+  /// Only paths named after a lock count, the updater lock is dropped, and a lock
+  /// counts only when its directory holds a `prefs.js` file.
+  /// - Parameters:
+  ///   - paths: The open file paths of one process.
+  ///   - supportDir: The browser's support directory, whose profiles are preferred.
+  ///   - homeDirectory: The user's home directory, which locates the updater lock.
+  /// - Returns: The locked profile, or `nil` when no open path is a profile lock.
+  static func profileFromLockPaths(_ paths: [String], supportDir: URL, homeDirectory: URL) -> URL? {
+    let updaterRoot =
+      homeDirectory
+      .appendingPathComponent("Library/Caches/Mozilla/updates")
+      .standardizedFileURL
+      .path
+    let profileRoot = supportDir.standardizedFileURL.path
+
+    var candidates: [URL] = []
+    for path in paths {
+      let name = (path as NSString).lastPathComponent
+      guard name == ".parentlock" || name == "parent.lock" else { continue }
+      let lockURL = URL(fileURLWithPath: path, isDirectory: false)
+      guard !isUnder(lockURL.standardizedFileURL.path, root: updaterRoot) else { continue }
+
+      let directory = lockURL.deletingLastPathComponent().standardizedFileURL
+      let prefsURL = directory.appendingPathComponent("prefs.js")
+      guard FileManager.default.fileExists(atPath: prefsURL.path) else { continue }
+      candidates.append(directory)
+    }
+
+    return candidates.first { isUnder($0.path, root: profileRoot) } ?? candidates.first
   }
 
-  /// Decodes a Gecko sessionstore file: a mozLz4 container or plain JSON.
-  /// - Parameter data: Raw file data.
-  /// - Returns: The JSON bytes, or `nil` if a mozLz4 container is malformed.
-  static func decodeSessionStore(_ data: Data) -> Data? {
-    // mozLZ4 header: 8 bytes magic "mozLz40\0" + 4 bytes uint32 LE uncompressed size = 12 bytes total
-    let magic = Data("mozLz40\0".utf8)
-    guard data.starts(with: magic) else {
-      // Plain JSON session file (Pale Moon, SeaMonkey).
-      return data
-    }
-    guard data.count > 12 else {
-      return nil
-    }
-
-    let uncompressedSize = data.subdata(in: 8..<12).withUnsafeBytes { $0.load(as: UInt32.self) }
-    let compressedPayload = data.dropFirst(12)
-
-    // Decompress using Apple's Compression framework (LZ4 raw block format)
-    let destinationBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: Int(uncompressedSize))
-    defer { destinationBuffer.deallocate() }
-
-    let actualSize = compressedPayload.withUnsafeBytes { (src: UnsafeRawBufferPointer) -> Int in
-      guard let srcBase = src.baseAddress else { return 0 }
-      return compression_decode_buffer(
-        destinationBuffer,
-        Int(uncompressedSize),
-        srcBase,
-        compressedPayload.count,
-        nil,
-        COMPRESSION_LZ4_RAW
-      )
-    }
-
-    guard actualSize > 0, actualSize == Int(uncompressedSize) else {
-      return nil
-    }
-
-    return Data(bytes: destinationBuffer, count: actualSize)
+  /// Whether a standardized path is strictly inside a root directory.
+  private static func isUnder(_ path: String, root: String) -> Bool {
+    path.hasPrefix(root + "/")
   }
 
-  /// Extracts the active tab's URL from a Gecko sessionstore JSON document.
-  /// - Parameter json: Decoded sessionstore JSON.
-  /// - Returns: The URL string of the active tab, or `nil` if parsing fails.
-  static func activeTabURL(inSessionJSON json: Data) -> String? {
-    // Parse JSON (1-based indexing for selectedWindow and tab selected)
-    guard let parsed = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-      let windows = parsed["windows"] as? [[String: Any]],
-      let selectedIndex = parsed["selectedWindow"] as? Int
-    else {
-      return nil
-    }
-
-    // SeaMonkey writes 0 when no window was active at save time; use the first window.
-    let windowIndex = selectedIndex == 0 ? 1 : selectedIndex
-    guard windowIndex > 0, windowIndex <= windows.count else {
-      return nil
-    }
-
-    let window = windows[windowIndex - 1]
-    guard let tabs = window["tabs"] as? [[String: Any]],
-      let selectedTabIndex = window["selected"] as? Int,
-      selectedTabIndex > 0,
-      selectedTabIndex <= tabs.count
-    else {
-      return nil
-    }
-
-    let tab = tabs[selectedTabIndex - 1]
-    guard let entries = tab["entries"] as? [[String: Any]] else {
-      return nil
-    }
-    let activeIndex = (tab["index"] as? Int) ?? 1
-    guard activeIndex > 0, activeIndex <= entries.count else {
-      return nil
-    }
-
-    let entry = entries[activeIndex - 1]
-    return entry["url"] as? String
-  }
-
-  /// Instance wrapper around the static `extractURL(from:)`, parsed into a URL.
-  private func extractURL(from data: Data) -> URL? {
-    Self.extractURL(from: data).flatMap { URL(string: $0) }
+  private static func modificationDate(of fileURL: URL) -> Date? {
+    let attributes = try? FileManager.default.attributesOfItem(atPath: fileURL.path)
+    return attributes?[.modificationDate] as? Date
   }
 }

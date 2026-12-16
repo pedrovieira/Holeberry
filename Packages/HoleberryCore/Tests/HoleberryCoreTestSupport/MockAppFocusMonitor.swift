@@ -1,10 +1,10 @@
 import Foundation
 import HoleberryCore
 
-/// Configurable mock for `AppFocusMonitoring` that allows setting `lastSeenBrowser` directly.
+/// Configurable mock for `AppFocusMonitoring` that allows setting `lastSeenProcess` directly.
 @MainActor
 public final class MockAppFocusMonitor: AppFocusMonitoring {
-  public var lastSeenBrowser: Browser?
+  public var lastSeenProcess: BrowserProcess?
 
   public init() {}
 }
