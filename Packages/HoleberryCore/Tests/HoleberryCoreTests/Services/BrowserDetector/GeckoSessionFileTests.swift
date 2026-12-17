@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -15,7 +16,9 @@ struct GeckoSessionFileTests {
       supportDirName: "Pale Moon",
       category: "test",
       sessionStoreFiles: ["sessionstore.js"],
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.getCurrentURL() == URL(string: "https://pale.example/x"))
   }
@@ -31,7 +34,9 @@ struct GeckoSessionFileTests {
       supportDirName: "Firefox",
       category: "test",
       sessionStoreFiles: ["a.json", "b.json"],
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.getCurrentURL() == URL(string: "https://a.example/"))
   }
@@ -46,7 +51,9 @@ struct GeckoSessionFileTests {
       supportDirName: "Firefox",
       category: "test",
       sessionStoreFiles: ["a.json", "b.json"],
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.getCurrentURL() == URL(string: "https://b.example/"))
   }
@@ -63,7 +70,9 @@ struct GeckoSessionFileTests {
       browser: .firefox,
       supportDirName: "Firefox",
       category: "test",
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.getCurrentURL() == URL(string: "https://fx.example/"))
   }
@@ -77,7 +86,144 @@ struct GeckoSessionFileTests {
       supportDirName: "Firefox",
       category: "test",
       sessionStoreFiles: ["sessionstore.json"],
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    #expect(strategy.getCurrentURL() == nil)
+  }
+
+  @Test("an undecodable recovery file falls through to recovery.baklz4")
+  func undecodableRecoveryFallsThroughToBackup() throws {
+    let json = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://backup.example/"], selectedWindow: 1)
+    let home = try makeProfile(
+      supportDirName: "Firefox",
+      files: [
+        "sessionstore-backups/recovery.jsonlz4": Data("garbage".utf8),
+        "sessionstore-backups/recovery.baklz4": GeckoSessionFixtures.mozLz4(json)
+      ]
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let strategy = GeckoSessionStoreUrlFetchingStrategy(
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    #expect(strategy.getCurrentURL() == URL(string: "https://backup.example/"))
+  }
+
+  @Test("a huge declared size in recovery.jsonlz4 falls through to recovery.baklz4")
+  func hugeDeclaredSizeFallsThroughToBackup() throws {
+    let json = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://backup.example/"], selectedWindow: 1)
+    var hugeHeader = Data("mozLz40\0".utf8)
+    hugeHeader.append(contentsOf: [0xff, 0xff, 0xff, 0xff, 0x01, 0x02, 0x03])
+    let home = try makeProfile(
+      supportDirName: "Firefox",
+      files: [
+        "sessionstore-backups/recovery.jsonlz4": hugeHeader,
+        "sessionstore-backups/recovery.baklz4": GeckoSessionFixtures.mozLz4(json)
+      ]
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let strategy = GeckoSessionStoreUrlFetchingStrategy(
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    #expect(strategy.getCurrentURL() == URL(string: "https://backup.example/"))
+  }
+
+  @Test("recovery.baklz4 is read when the live file is absent")
+  func backupFileReadWhenLiveFileAbsent() throws {
+    let json = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://backup.example/"], selectedWindow: 1)
+    let home = try makeProfile(
+      supportDirName: "Firefox",
+      files: ["sessionstore-backups/recovery.baklz4": GeckoSessionFixtures.mozLz4(json)]
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let strategy = GeckoSessionStoreUrlFetchingStrategy(
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    #expect(strategy.getCurrentURL() == URL(string: "https://backup.example/"))
+  }
+
+  @Test("a session with no top window does not fall through to the backup")
+  func sessionWithoutTopWindowDoesNotFallThrough() throws {
+    let windows = [
+      GeckoSessionFixtures.window(urls: ["https://second.example/"], selected: 1, zIndex: 2),
+      GeckoSessionFixtures.window(urls: ["https://third.example/"], selected: 1, zIndex: 3)
+    ]
+    let live = GeckoSessionFixtures.session(windows: windows, selectedWindow: 1)
+    let backup = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://backup.example/"], selectedWindow: 1)
+    let home = try makeProfile(
+      supportDirName: "Firefox",
+      files: [
+        "sessionstore-backups/recovery.jsonlz4": GeckoSessionFixtures.mozLz4(live),
+        "sessionstore-backups/recovery.baklz4": GeckoSessionFixtures.mozLz4(backup)
+      ]
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let strategy = GeckoSessionStoreUrlFetchingStrategy(
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    #expect(strategy.getCurrentURL() == nil)
+  }
+
+  @Test("an encrypted live file does not fall through to the backup")
+  func encryptedLiveFileDoesNotFallThrough() throws {
+    var encrypted = GeckoSessionFixtures.encryptedMagic
+    encrypted.append(contentsOf: [0x9f, 0x2a, 0x11])
+    let backup = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://backup.example/"], selectedWindow: 1)
+    let home = try makeProfile(
+      supportDirName: "Firefox",
+      files: [
+        "sessionstore-backups/recovery.jsonlz4": encrypted,
+        "sessionstore-backups/recovery.baklz4": GeckoSessionFixtures.mozLz4(backup)
+      ]
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let strategy = GeckoSessionStoreUrlFetchingStrategy(
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    #expect(strategy.getCurrentURL() == nil)
+  }
+
+  @Test("sessionstore.jsonlz4 is not in the Firefox list")
+  func sessionstoreFileIsNotRead() throws {
+    let json = GeckoSessionFixtures.sessionJSON(windowURLs: ["https://shutdown.example/"], selectedWindow: 1)
+    let home = try makeProfile(
+      supportDirName: "Firefox",
+      files: ["sessionstore.jsonlz4": GeckoSessionFixtures.mozLz4(json)]
+    )
+    defer { try? FileManager.default.removeItem(at: home) }
+    let strategy = GeckoSessionStoreUrlFetchingStrategy(
+      browser: .firefox,
+      supportDirName: "Firefox",
+      category: "test",
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.getCurrentURL() == nil)
   }

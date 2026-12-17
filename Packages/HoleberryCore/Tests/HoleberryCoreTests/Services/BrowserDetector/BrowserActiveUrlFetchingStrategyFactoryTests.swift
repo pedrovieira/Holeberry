@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -8,13 +9,14 @@ import Testing
 struct BrowserActiveUrlFetchingStrategyFactoryTests {
   private let factory = BrowserActiveUrlFetchingStrategyFactory(
     permissionChecker: AutomationPermissionChecker(),
-    scriptExecutor: LiveAppleScriptExecutor()
+    scriptExecutor: LiveAppleScriptExecutor(),
+    openFileLister: MockProcessOpenFileLister()
   )
 
   @Test("WebKit browsers use WebKitUrlFetchingStrategy")
   func webKitStrategy() {
     for browser in [Browser.safari, .safariTechnologyPreview, .orion, .orionRC] {
-      let strategy = factory.strategy(for: browser)
+      let strategy = factory.strategy(for: .fixture(browser))
       #expect(strategy is WebKitUrlFetchingStrategy)
     }
   }
@@ -22,32 +24,32 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
   @Test("Chrome, Chromium, and Ungoogled Chromium use ChromiumUrlFetchingStrategy")
   func chromeStrategy() {
     for browser in [Browser.chrome, .chromium] {
-      let strategy = factory.strategy(for: browser)
+      let strategy = factory.strategy(for: .fixture(browser))
       #expect(strategy is ChromiumUrlFetchingStrategy)
     }
   }
 
   @Test("Firefox uses GeckoSessionStoreUrlFetchingStrategy")
   func firefoxStrategy() {
-    let strategy = factory.strategy(for: .firefox)
+    let strategy = factory.strategy(for: .fixture(.firefox))
     #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
   }
 
   @Test("Zen uses GeckoSessionStoreUrlFetchingStrategy")
   func zenStrategy() {
-    let strategy = factory.strategy(for: .zen)
+    let strategy = factory.strategy(for: .fixture(.zen))
     #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
   }
 
   @Test("Waterfox uses GeckoSessionStoreUrlFetchingStrategy")
   func waterfoxStrategy() {
-    let strategy = factory.strategy(for: .waterfox)
+    let strategy = factory.strategy(for: .fixture(.waterfox))
     #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
   }
 
   @Test("Floorp uses GeckoSessionStoreUrlFetchingStrategy")
   func floorpStrategy() {
-    let strategy = factory.strategy(for: .floorp)
+    let strategy = factory.strategy(for: .fixture(.floorp))
     #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
     #expect(strategy.browser == .floorp)
   }
@@ -55,40 +57,40 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
   @Test("Every browser is paired with a strategy built for that browser")
   func strategyIsBuiltForItsBrowser() {
     for browser in Browser.allCases {
-      #expect(factory.strategy(for: browser).browser == browser)
+      #expect(factory.strategy(for: .fixture(browser)).browser == browser)
     }
   }
 
   @Test("New Chromium browsers use ChromiumUrlFetchingStrategy")
   func newChromiumBrowsersStrategy() {
     for browser in [Browser.dia, .comet, .yandex, .ecosia, .operaGX, .operaNeon, .operaAir, .yab, .yabDev] {
-      let strategy = factory.strategy(for: browser)
+      let strategy = factory.strategy(for: .fixture(browser))
       #expect(strategy is ChromiumUrlFetchingStrategy)
     }
   }
 
   @Test("Helium uses ChromiumUrlFetchingStrategy")
   func heliumStrategy() {
-    let strategy = factory.strategy(for: .helium)
+    let strategy = factory.strategy(for: .fixture(.helium))
     #expect(strategy is ChromiumUrlFetchingStrategy)
   }
 
   @Test("Dew uses ChromiumUrlFetchingStrategy")
   func dewStrategy() {
-    let strategy = factory.strategy(for: .dew)
+    let strategy = factory.strategy(for: .fixture(.dew))
     #expect(strategy is ChromiumUrlFetchingStrategy)
     #expect(strategy.browser == .dew)
   }
 
   @Test("Arc uses ChromiumUrlFetchingStrategy")
   func arcStrategy() {
-    let strategy = factory.strategy(for: .arc)
+    let strategy = factory.strategy(for: .fixture(.arc))
     #expect(strategy is ChromiumUrlFetchingStrategy)
   }
 
   @Test("Ardia uses ChromiumUrlFetchingStrategy")
   func ardiaStrategy() {
-    let strategy = factory.strategy(for: .ardia)
+    let strategy = factory.strategy(for: .fixture(.ardia))
     #expect(strategy is ChromiumUrlFetchingStrategy)
     #expect(strategy.browser == .ardia)
   }
@@ -96,7 +98,7 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
   @Test("LibreWolf, Pale Moon, and SeaMonkey use GeckoSessionStoreUrlFetchingStrategy")
   func newGeckoBrowsersStrategy() {
     for browser in [Browser.librewolf, .paleMoon, .seamonkey] {
-      let strategy = factory.strategy(for: browser)
+      let strategy = factory.strategy(for: .fixture(browser))
       #expect(strategy is GeckoSessionStoreUrlFetchingStrategy)
       #expect(strategy.browser == browser)
     }
@@ -105,7 +107,7 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
   @Test("Factory supports every browser case without crashing")
   func allBrowsersSupported() {
     for browser in Browser.allCases {
-      let strategy = factory.strategy(for: browser)
+      let strategy = factory.strategy(for: .fixture(browser))
       #expect(
         strategy is WebKitUrlFetchingStrategy
           || strategy is GeckoSessionStoreUrlFetchingStrategy

@@ -83,13 +83,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var appFocusMonitor = AppFocusMonitor(
     notificationCenter: NSWorkspace.shared.notificationCenter
   ) { notification in
-    (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+    guard
+      let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+      let bundleIdentifier = application.bundleIdentifier
+    else { return nil }
+    return RunningApplicationInfo(
+      bundleIdentifier: bundleIdentifier,
+      processIdentifier: application.processIdentifier,
+      bundleURL: application.bundleURL,
+      launchDate: application.launchDate
+    )
   }
   private lazy var permissionChecker = AutomationPermissionChecker()
   private lazy var scriptExecutor = LiveAppleScriptExecutor()
+  private lazy var openFileLister = LiveProcessOpenFileLister()
   private lazy var urlFetchingStrategyFactory = BrowserActiveUrlFetchingStrategyFactory(
     permissionChecker: permissionChecker,
-    scriptExecutor: scriptExecutor
+    scriptExecutor: scriptExecutor,
+    openFileLister: openFileLister
   )
   private lazy var browserTabCoordinator = BrowserTabCoordinator(
     monitor: appFocusMonitor,

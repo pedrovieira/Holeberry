@@ -90,6 +90,26 @@ struct BrowserTabCoordinatorTests {
     #expect(coordinator.lastSeenBrowser == .safari, "Should return .safari when that browser is focused")
   }
 
+  // MARK: - Tracked process
+
+  @Test("resolve passes the tracked process to the strategy factory")
+  func resolvePassesTrackedProcess() {
+    let suite = testDefaults()
+    let factory = MockUrlStrategyFactory()
+    let monitor = MockAppFocusMonitor()
+    monitor.lastSeenProcess = BrowserProcess.fixture(.firefox, pid: 200)
+    let coordinator = BrowserTabCoordinator(
+      monitor: monitor,
+      strategyFactory: factory,
+      defaultsSuite: suite
+    )
+
+    _ = coordinator.resolve()
+
+    #expect(factory.strategyLastArgs?.browser == .firefox)
+    #expect(factory.strategyLastArgs?.processIdentifier == 200)
+  }
+
   // MARK: - requestPermissionIfNeededAndResolve
 
   @Test("requestPermissionIfNeededAndResolve returns .disabled when feature is off")
@@ -181,7 +201,7 @@ struct BrowserTabCoordinatorTests {
     suite: UserDefaults
   ) -> BrowserTabCoordinator {
     let monitor = MockAppFocusMonitor()
-    monitor.lastSeenBrowser = browser
+    monitor.lastSeenProcess = browser.map { BrowserProcess.fixture($0) }
     let factory = MockUrlStrategyFactory(mockStrategy: strategy)
     return BrowserTabCoordinator(
       monitor: monitor,

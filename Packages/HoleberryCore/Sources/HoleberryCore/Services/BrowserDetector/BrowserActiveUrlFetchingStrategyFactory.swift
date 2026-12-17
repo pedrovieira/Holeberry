@@ -1,28 +1,35 @@
 import Foundation
 
 public protocol UrlFetchingStrategyFactory {
-  func strategy(for browser: Browser) -> any BrowserActiveUrlFetchingStrategy
+  func strategy(for process: BrowserProcess) -> any BrowserActiveUrlFetchingStrategy
 }
 
 public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactory {
   public let permissionChecker: any PermissionChecker
   public let scriptExecutor: any AppleScriptExecutor
+  private let openFileLister: any ProcessOpenFileListing
 
   public init(
     permissionChecker: any PermissionChecker,
-    scriptExecutor: any AppleScriptExecutor
+    scriptExecutor: any AppleScriptExecutor,
+    openFileLister: any ProcessOpenFileListing
   ) {
     self.permissionChecker = permissionChecker
     self.scriptExecutor = scriptExecutor
+    self.openFileLister = openFileLister
   }
 
-  public func strategy(for browser: Browser) -> any BrowserActiveUrlFetchingStrategy {
+  public func strategy(for process: BrowserProcess) -> any BrowserActiveUrlFetchingStrategy {
+    let browser = process.browser
+
     if let layout = GeckoProfileLayout(browser: browser) {
       return GeckoSessionStoreUrlFetchingStrategy(
         browser: browser,
         supportDirName: layout.supportDirName,
         category: layout.category,
-        sessionStoreFiles: layout.sessionStoreFiles
+        sessionStoreFiles: layout.sessionStoreFiles,
+        process: process,
+        openFileLister: openFileLister
       )
     }
 

@@ -3,16 +3,33 @@ import Foundation
 
 /// Builds Gecko sessionstore payloads for tests.
 enum GeckoSessionFixtures {
-  /// A sessionstore document with one tab per window.
-  static func sessionJSON(windowURLs: [String], selectedWindow: Int) -> Data {
-    let windows: [[String: Any]] = windowURLs.map { url in
-      [
-        "tabs": [["selected": 1, "index": 1, "entries": [["url": url]]]],
-        "selected": 1
-      ]
+  /// The 8-byte magic that starts an encrypted session file.
+  static let encryptedMagic = Data("mozEnc0\0".utf8)
+
+  /// One window with one tab per URL. Every tab sits on its only history entry.
+  static func window(urls: [String], selected: Int, zIndex: Int? = nil) -> [String: Any] {
+    let tabs: [[String: Any]] = urls.map { url in
+      ["selected": 1, "index": 1, "entries": [["url": url]]]
     }
+    var window: [String: Any] = ["tabs": tabs, "selected": selected]
+    if let zIndex {
+      window["zIndex"] = zIndex
+    }
+    return window
+  }
+
+  /// A plain JSON sessionstore document with the given windows.
+  static func session(windows: [[String: Any]], selectedWindow: Int) -> Data {
     let root: [String: Any] = ["windows": windows, "selectedWindow": selectedWindow]
     return (try? JSONSerialization.data(withJSONObject: root)) ?? Data()
+  }
+
+  /// A sessionstore document with one tab per window.
+  static func sessionJSON(windowURLs: [String], selectedWindow: Int) -> Data {
+    let windows = windowURLs.map { url in
+      window(urls: [url], selected: 1)
+    }
+    return session(windows: windows, selectedWindow: selectedWindow)
   }
 
   /// Wraps JSON in the mozLz4 container: magic, little-endian size, LZ4 raw block.

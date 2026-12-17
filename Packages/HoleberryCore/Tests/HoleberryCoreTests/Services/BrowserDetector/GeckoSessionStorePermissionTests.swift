@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -59,7 +60,9 @@ struct GeckoSessionStorePermissionTests {
       browser: .firefox,
       supportDirName: "Firefox",
       category: "test",
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.accessState() == .allowed)
   }
@@ -73,7 +76,9 @@ struct GeckoSessionStorePermissionTests {
       browser: .firefox,
       supportDirName: "Firefox",
       category: "test",
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.accessState() == .allowed)
   }
@@ -97,7 +102,9 @@ struct GeckoSessionStorePermissionTests {
       browser: .firefox,
       supportDirName: "Firefox",
       category: "test",
-      homeDirectory: home
+      homeDirectory: home,
+      process: nil,
+      openFileLister: MockProcessOpenFileLister()
     )
     #expect(strategy.accessState() == .denied(.filesAndFolders))
   }
@@ -110,6 +117,8 @@ struct GeckoSessionStorePermissionTests {
       browser: .firefox,
       supportDirName: "Firefox",
       category: "test",
+      process: nil,
+      openFileLister: MockProcessOpenFileLister(),
       listDirectory: { _ in throw error }
     )
   }
