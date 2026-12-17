@@ -24,6 +24,10 @@ struct DurationsSettingsView: View {
     _durations = .init(.unblockDurations(suite: defaultsSuite))
   }
 
+  static func shortcutBadge(at index: Int) -> String {
+    DurationMenuShortcut.duration(at: index)?.displayString ?? ""
+  }
+
   var body: some View {
     Section("Unblock Durations") {
       VStack(alignment: .leading, spacing: 10) {
@@ -59,7 +63,7 @@ struct DurationsSettingsView: View {
           Spacer()
           Button("Add Duration", action: addDuration)
             .buttonStyle(.borderedProminent)
-            .disabled(durations.count >= UnblockDurationEntry.maxCount)
+            .disabled(!DurationListRules.canAdd(durations))
         }
 
         if durations.count >= UnblockDurationEntry.maxCount {
@@ -96,20 +100,19 @@ struct DurationsSettingsView: View {
   }
 
   private var deleteTitle: String {
-    guard let entryPendingDeletion else { return "" }
-    return "Delete \(UnblockDurationFormatter.string(from: entryPendingDeletion.seconds))?"
+    DurationListRules.deleteTitle(for: entryPendingDeletion)
   }
 
   /// True when the list is exactly the default entries (same values, same
   /// order, same stable ids) — Reset would be a no-op.
   private var isAtDefaults: Bool {
-    durations == UnblockDurationEntry.defaultEntries
+    DurationListRules.isAtDefaults(durations)
   }
 
   // MARK: - Actions
 
   private func addDuration() {
-    guard durations.count < UnblockDurationEntry.maxCount else { return }
+    guard DurationListRules.canAdd(durations) else { return }
     let alert = DurationPickerAlert(
       title: "Add Duration",
       message: "Choose how long to unblock.",
@@ -117,14 +120,17 @@ struct DurationsSettingsView: View {
       defaultDuration: 5 * 60
     )
     guard let seconds = alert.runDurationPicker() else { return }
-    // Ignore values already covered by an existing entry — no duplicates.
-    let isDuplicate = durations.contains { $0.seconds == seconds }
-    guard !isDuplicate else { return }
-    durations.append(UnblockDurationEntry(seconds: seconds))
+    let updated = DurationListRules.adding(seconds: seconds, to: durations)
+    updateDurations(updated)
   }
 
   private func resetToDefaults() {
-    durations = UnblockDurationEntry.defaultEntries
+    durations = DurationListRules.resetToDefaults()
+  }
+
+  private func updateDurations(_ updated: [UnblockDurationEntry]) {
+    guard updated != durations else { return }
+    durations = updated
   }
 
   // MARK: - Fake menu
@@ -176,7 +182,7 @@ struct DurationsSettingsView: View {
   private func menuRow(_ entry: UnblockDurationEntry, index: Int) -> some View {
     let isHovered = hoveredEntryID == entry.id
     let isDragging = draggedEntryID == entry.id
-    let shortcutBadge = DurationMenuShortcut.duration(at: index)?.displayString ?? ""
+    let shortcutBadge = Self.shortcutBadge(at: index)
     return HStack(spacing: 6) {
       Image(systemName: "line.3.horizontal")
         .font(.system(size: 11, weight: .medium))
@@ -251,9 +257,7 @@ struct DurationsSettingsView: View {
 
   @ViewBuilder
   private var reAddChipsRow: some View {
-    let missingDefaults = UnblockDurationEntry.defaultEntries.filter { defaultEntry in
-      !durations.contains { $0.seconds == defaultEntry.seconds }
-    }
+    let missingDefaults = DurationListRules.missingDefaults(in: durations)
     if !missingDefaults.isEmpty {
       HStack(spacing: 8) {
         Text("Re-add:")
@@ -261,8 +265,8 @@ struct DurationsSettingsView: View {
           .foregroundColor(.secondary)
         ForEach(missingDefaults) { defaultEntry in
           Button {
-            guard durations.count < UnblockDurationEntry.maxCount else { return }
-            durations.append(UnblockDurationEntry(seconds: defaultEntry.seconds))
+            let updated = DurationListRules.reAdding(defaultEntry, to: durations)
+            updateDurations(updated)
           } label: {
             Text("+ \(UnblockDurationFormatter.string(from: defaultEntry.seconds))")
               .font(.caption.weight(.medium))
@@ -283,12 +287,8 @@ struct DurationsSettingsView: View {
   // MARK: - Reordering
 
   private func moveDuration(from draggedID: UUID, to targetID: UUID) {
-    guard
-      let fromIdx = durations.firstIndex(where: { $0.id == draggedID }),
-      let toIdx = durations.firstIndex(where: { $0.id == targetID }),
-      fromIdx != toIdx
-    else { return }
-    durations.move(fromOffsets: IndexSet(integer: fromIdx), toOffset: toIdx > fromIdx ? toIdx + 1 : toIdx)
+    let updated = DurationListRules.moving(from: draggedID, to: targetID, in: durations)
+    updateDurations(updated)
   }
 
   private struct MenuRowDropDelegate: DropDelegate {
