@@ -43,7 +43,8 @@ struct LaunchAtLoginRulesTests {
 
   @Test func toggleOffUnregistersAndReadsApprovalFromStatus() {
     let service = MockLoginItemService()
-    service.statusStub = .requiresApproval
+    service.statusStub = .notRegistered
+    service.statusAfterUnregister = .requiresApproval
     service.unregisterStub = .success(())
     let result = LaunchAtLoginRules.toggle(on: false, service: service)
     #expect(result.state == LaunchAtLoginState(isOn: false, requiresApproval: true))
@@ -54,7 +55,8 @@ struct LaunchAtLoginRulesTests {
 
   @Test func registerFailureRollsToggleBackOffAndReadsApproval() {
     let service = MockLoginItemService()
-    service.statusStub = .requiresApproval
+    service.statusStub = .notRegistered
+    service.statusAfterRegister = .requiresApproval
     service.registerStub = .failure(LoginItemTestError.registerFailed)
     let result = LaunchAtLoginRules.toggle(on: true, service: service)
     #expect(result.state == LaunchAtLoginState(isOn: false, requiresApproval: true))
@@ -66,9 +68,10 @@ struct LaunchAtLoginRulesTests {
   @Test func unregisterFailureRollsToggleBackOnWithoutLoginItem() {
     let service = MockLoginItemService()
     service.statusStub = .notRegistered
+    service.statusAfterUnregister = .requiresApproval
     service.unregisterStub = .failure(LoginItemTestError.unregisterFailed)
     let result = LaunchAtLoginRules.toggle(on: false, service: service)
-    #expect(result.state == LaunchAtLoginState(isOn: true, requiresApproval: false))
+    #expect(result.state == LaunchAtLoginState(isOn: true, requiresApproval: true))
     #expect(result.error as? LoginItemTestError == .unregisterFailed)
     #expect(service.unregisterCallCount == 1)
     #expect(service.registerCallCount == 0)

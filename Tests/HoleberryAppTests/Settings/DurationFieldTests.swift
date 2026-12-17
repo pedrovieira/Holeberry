@@ -67,4 +67,18 @@ struct DurationFieldTests {
     #expect(field.duration == 300)
     #expect(changes == [300])
   }
+
+  @Test func typingDigitAfterLongPauseStartsNewMinuteBuffer() throws {
+    var current = Date(timeIntervalSinceReferenceDate: 0)
+    let field = DurationField(initialDuration: 0) { current }
+    var changes: [TimeInterval] = []
+    field.onChange = { changes.append($0) }
+
+    field.keyDown(with: try keyEvent(characters: "1", keyCode: 18))
+    current = Date(timeIntervalSinceReferenceDate: 1.2001)
+    field.keyDown(with: try keyEvent(characters: "5", keyCode: 23))
+
+    #expect(field.duration == 300)
+    #expect(changes == [60, 300])
+  }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Configurable mock implementing `LoginItemServicing` for unit tests.
-final class MockLoginItemService: LoginItemServicing, @unchecked Sendable {
+final class MockLoginItemService: LoginItemServicing {
   /// Current status returned by `status`.
   var statusStub: LoginItemStatus = .notRegistered
   var registerStub: Result<Void, any Error> = .success(())
