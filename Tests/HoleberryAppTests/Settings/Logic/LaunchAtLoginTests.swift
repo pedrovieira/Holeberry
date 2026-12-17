@@ -78,12 +78,12 @@ struct LaunchAtLoginRulesTests {
   }
 }
 
-@Suite("SMAppService login item service")
-struct SMAppServiceLoginItemServiceTests {
+@Suite("LiveLoginItemService")
+struct LiveLoginItemServiceTests {
   @Test func mapsEachKnownStatus() {
-    #expect(SMAppServiceLoginItemService.loginItemStatus(.notRegistered) == .notRegistered)
-    #expect(SMAppServiceLoginItemService.loginItemStatus(.enabled) == .enabled)
-    #expect(SMAppServiceLoginItemService.loginItemStatus(.requiresApproval) == .requiresApproval)
-    #expect(SMAppServiceLoginItemService.loginItemStatus(.notFound) == .notFound)
+    #expect(LiveLoginItemService.loginItemStatus(.notRegistered) == .notRegistered)
+    #expect(LiveLoginItemService.loginItemStatus(.enabled) == .enabled)
+    #expect(LiveLoginItemService.loginItemStatus(.requiresApproval) == .requiresApproval)
+    #expect(LiveLoginItemService.loginItemStatus(.notFound) == .notFound)
   }
 }

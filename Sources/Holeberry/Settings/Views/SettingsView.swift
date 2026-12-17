@@ -65,7 +65,7 @@ struct SettingsView: View {
     discoveryService: PiholeDiscoveryService,
     statusPoller: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator,
-    loginItemService: any LoginItemServicing = SMAppServiceLoginItemService()
+    loginItemService: any LoginItemServicing = LiveLoginItemService()
   ) {
     self.serverLifecycle = serverLifecycle
     self.startupStatus = startupStatus

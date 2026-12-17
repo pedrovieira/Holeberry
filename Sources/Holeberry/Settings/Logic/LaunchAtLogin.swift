@@ -19,10 +19,10 @@ protocol LoginItemServicing {
   func unregister() throws
 }
 
-// MARK: - SMAppServiceLoginItemService
+// MARK: - LiveLoginItemService
 
 /// Live login-item service backed by `SMAppService.mainApp`.
-struct SMAppServiceLoginItemService: LoginItemServicing {
+struct LiveLoginItemService: LoginItemServicing {
   var status: LoginItemStatus {
     Self.loginItemStatus(SMAppService.mainApp.status)
   }
