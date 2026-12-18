@@ -63,7 +63,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 
 ## Conventions
 
-- Swift 6 language mode, strict concurrency. `ExistentialAny` is enabled in app and package: ALWAYS write `any Protocol` — bare existentials are compile errors.
+- Xcode 27 or later (Swift 6.4 or later, macOS 27 SDK); Swift 6 language mode, strict concurrency. `ExistentialAny` is enabled in app and package: ALWAYS write `any Protocol` — bare existentials are compile errors.
 - Protocol-driven: every dependency sits behind a protocol; concrete types are named `ConcreteXxx` / `LiveXxx`. Manual constructor injection, no DI framework. Add a protocol + mock when adding a service.
 - Access: protocols that `HoleberryCoreTestSupport` mocks conform to (`DNSControlClient`, `DNSClientFactory`, `AuthSessionFactory`, `AuthSessionProviding`) are `package`, because TestSupport is a separate module with a plain `import HoleberryCore`; concrete types stay `internal` (core tests use `@testable import`). A `public` mock member that exposes a `package` type must itself be `package`.
 - Errors: typed `ServerError` (`LocalizedError` + `Equatable`). Network calls: `RetryPolicy.destructive` / `withRetry` (3 attempts, 1s/2s/4s backoff).
@@ -89,7 +89,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 
 ### Integration tests
 
-Run from the repository root with macOS 14+, Swift 6, `just`, and a running Docker-compatible runtime with the Docker CLI and Compose available:
+Run from the repository root with macOS 14+, Swift 6.4 or later, `just`, and a running Docker-compatible runtime with the Docker CLI and Compose available:
 
 1. Run `just integration-up` to start the disposable Pi-hole v5, v5-legacy (pre-v5.18 Web), v6, and password-less v6 containers, wait for HTTP readiness, and seed the gravity fixture.
 2. Run `just integration-test` to execute the integration suite. The recipe sets `HOLEBERRY_INTEGRATION=1` to opt in and `TZ=UTC` for v5 timestamps; plain `swift test` skips these tests.

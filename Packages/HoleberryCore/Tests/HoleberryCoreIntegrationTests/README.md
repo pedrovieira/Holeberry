@@ -8,7 +8,7 @@ still run without Docker.
 
 ## Prerequisites
 
-- macOS 14+ with a Swift 6 toolchain.
+- macOS 14+ with a Swift 6.4 or later toolchain (Xcode 27 or later).
 - Docker or a Docker-compatible container runtime, with the Docker CLI and
   Docker Compose installed and configured to connect to it.
 - [just](https://just.systems/), installed with `brew install just`.
