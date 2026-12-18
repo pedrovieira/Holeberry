@@ -18,7 +18,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white&style=flat-square" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Swift-6.0-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.0" />
+  <img src="https://img.shields.io/badge/Swift-6.2%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.2+" />
   <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/github/v/release/pedrovieira/Holeberry?style=flat-square" alt="Latest release" />
   <img src="https://img.shields.io/badge/Pi--hole-v5%20%26%20v6-96C93C.svg?style=flat-square" alt="Pi-hole v5 & v6" />
@@ -138,6 +138,7 @@ Select the **Holeberry** scheme and hit Run (⌘R).
 
 Notes for contributors:
 
+- Building the app needs Xcode 27 or later (it uses the macOS 27 SDK). The `HoleberryCore` package alone needs a Swift 6.2 or later toolchain.
 - The project uses [XcodeGen](https://github.com/yonaskolb/XcodeGen) — if you change `project.yml`, regenerate with `xcodegen generate`.
 - The app target has pre-build scripts running [SwiftLint](https://github.com/realm/SwiftLint) and `swift-format` in strict mode; install them or the build will warn.
 - Core logic lives in the `HoleberryCore` Swift package with its own test suite — `cd Packages/HoleberryCore && swift test`.
