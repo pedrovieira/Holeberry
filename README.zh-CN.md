@@ -18,7 +18,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white&style=flat-square" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Swift-6.4%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.4+" />
+  <img src="https://img.shields.io/badge/Swift-6.2%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.2+" />
   <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/github/v/release/pedrovieira/Holeberry?style=flat-square" alt="Latest release" />
   <img src="https://img.shields.io/badge/Pi--hole-v5%20%26%20v6-96C93C.svg?style=flat-square" alt="Pi-hole v5 & v6" />
@@ -135,7 +135,7 @@ open Holeberry.xcodeproj
 
 给贡献者的注意事项：
 
-- 构建需要 Xcode 27 或更高版本（Swift 6.4 或更高版本，以及 macOS 27 SDK）。
+- 构建应用需要 Xcode 27 或更高版本（需使用 macOS 27 SDK）。单独构建 `HoleberryCore` 包只需 Swift 6.2 或更高版本的工具链。
 - 项目使用 [XcodeGen](https://github.com/yonaskolb/XcodeGen) —— 如果修改了 `project.yml`，请用 `xcodegen generate` 重新生成。
 - 应用 target 带有预构建脚本，以严格模式运行 [SwiftLint](https://github.com/realm/SwiftLint) 和 `swift-format`；请先安装它们，否则构建会发出警告。
 - 核心逻辑位于 `HoleberryCore` Swift 包中，自带测试套件 —— `cd Packages/HoleberryCore && swift test`。

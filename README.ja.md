@@ -18,7 +18,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white&style=flat-square" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Swift-6.4%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.4+" />
+  <img src="https://img.shields.io/badge/Swift-6.2%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.2+" />
   <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/github/v/release/pedrovieira/Holeberry?style=flat-square" alt="Latest release" />
   <img src="https://img.shields.io/badge/Pi--hole-v5%20%26%20v6-96C93C.svg?style=flat-square" alt="Pi-hole v5 & v6" />
@@ -135,7 +135,7 @@ open Holeberry.xcodeproj
 
 コントリビューター向けの注意：
 
-- ビルドには Xcode 27 以降（Swift 6.4 以降と macOS 27 SDK）が必要です。
+- アプリのビルドには Xcode 27 以降が必要です（macOS 27 SDK を使用するため）。`HoleberryCore` パッケージ単体のビルドには Swift 6.2 以降のツールチェーンが必要です。
 - このプロジェクトは [XcodeGen](https://github.com/yonaskolb/XcodeGen) を使用しています——`project.yml` を変更したら `xcodegen generate` で再生成してください。
 - アプリターゲットには [SwiftLint](https://github.com/realm/SwiftLint) と `swift-format` を strict モードで実行するプリビルドスクリプトがあります。インストールしていないとビルドが警告を出します。
 - コアロジックは `HoleberryCore` Swift パッケージにあり、独自のテストスイートがあります——`cd Packages/HoleberryCore && swift test`。
