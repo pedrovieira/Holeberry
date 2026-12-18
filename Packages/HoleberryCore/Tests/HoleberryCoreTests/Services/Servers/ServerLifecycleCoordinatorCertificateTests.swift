@@ -1042,7 +1042,7 @@ struct ServerLifecycleCertificateTests {
       clientFactory: clientFactory,
       versionDetector: versionDetector,
       certificateProbe: MockCertificateProbe(),
-      persistentChangeHandler: { changes.next() }
+      persistentChangeHandler: { _ = changes.next() }
     )
     clientFactory.buildClientError = ServerError.unknown("build failed")
     defer { clientFactory.buildClientError = nil }

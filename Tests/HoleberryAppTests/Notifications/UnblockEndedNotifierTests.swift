@@ -307,7 +307,7 @@ struct UnblockEndedNotifierTests {
       notificationCenter: notificationCenter,
       now: now
     ) { handled.count += 1 }
-    weak var weakNotifier = notifier
+    weak let weakNotifier = notifier
 
     notifier = nil
     #expect(weakNotifier == nil)

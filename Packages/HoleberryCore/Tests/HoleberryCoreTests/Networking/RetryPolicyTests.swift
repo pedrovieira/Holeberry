@@ -45,7 +45,7 @@ struct RetryPolicyTests {
   @Test("destructive policy retries network errors")
   func destructiveRetriesNetworkError() async throws {
     let callCount = CallCount()
-    try await withRetry(.destructive, sleep: noSleep) {
+    _ = try await withRetry(.destructive, sleep: noSleep) {
       callCount.value += 1
       if callCount.value < 2 { throw testNetworkError }
       return "done"
@@ -56,7 +56,7 @@ struct RetryPolicyTests {
   @Test("destructive policy retries 5xx server errors")
   func destructiveRetriesServerError() async throws {
     let callCount = CallCount()
-    try await withRetry(.destructive, sleep: noSleep) {
+    _ = try await withRetry(.destructive, sleep: noSleep) {
       callCount.value += 1
       if callCount.value < 2 { throw testServerError }
       return "done"

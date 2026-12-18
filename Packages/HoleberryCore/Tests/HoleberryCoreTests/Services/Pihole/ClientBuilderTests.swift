@@ -33,7 +33,7 @@ struct ClientBuilderTests {
     let builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     let factory = MockDNSClientFactory()
 
-    let client = try builder.buildClient(using: factory, config: config, credential: "x")
+    _ = try builder.buildClient(using: factory, config: config, credential: "x")
 
     #expect(factory.buildClientLastConfig?.id == config.id)
     #expect(factory.buildClientLastSession as? MockURLSession === session)

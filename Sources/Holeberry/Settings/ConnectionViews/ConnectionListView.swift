@@ -100,7 +100,7 @@ struct ConnectionListView: View {
         switch trust {
         case .pinned(let sha256):
           if case .pinned(let saved) = server.trust, saved == sha256 {
-            await statusPoller.refreshServer(id: server.id)
+            _ = await statusPoller.refreshServer(id: server.id)
           } else {
             certificateAlert = .changed(
               server: server,
@@ -111,7 +111,7 @@ struct ConnectionListView: View {
         case .system:
           certificateAlert = .system(server: server)
         case nil:
-          await statusPoller.refreshServer(id: server.id)
+          _ = await statusPoller.refreshServer(id: server.id)
         }
       } catch is CancellationError {
         // The view went away; nothing to report.
@@ -140,7 +140,7 @@ struct ConnectionListView: View {
       certificateAlert = .error(String(localized: "Could not save the certificate. Try again."))
       return
     }
-    await statusPoller.refreshServer(id: server.id)
+    _ = await statusPoller.refreshServer(id: server.id)
   }
 
   private var certificateAlertPresented: Binding<Bool> {

@@ -58,7 +58,7 @@ struct GravityCadenceSchedulerTests {
     LiveGravityCadenceScheduler(
       defaultsSuite: suite,
       now: { [clock] in clock.now },
-      sleep: { try? await sleep($0) },
+      sleep: { await sleep($0) },
       triggerUpdate: { await trigger.call() },
       onOutcomes: { outcomes($0) }
     )
