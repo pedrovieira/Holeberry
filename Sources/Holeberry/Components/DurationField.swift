@@ -4,14 +4,33 @@ import AppKit
 /// clickable h/min/s segments with unit captions, keyboard-adjustable.
 /// Designed for use as an NSAlert.accessoryView.
 final class DurationField: NSView {
+  /// Actions produced by duration-field key handling.
+  enum KeyEvent: Equatable, Sendable {
+    case confirm
+    case cancel
+    case arrowLeft
+    case arrowRight
+    case arrowDown
+    case arrowUp
+    case digit(Int)
+    case passthrough
+  }
+
   // MARK: - Public API
 
   /// The currently selected duration in seconds.
   var duration: TimeInterval {
-    get { TimeInterval(values[0] * 3600 + values[1] * 60 + values[2]) }
+    get {
+      DurationSegments(
+        hours: state.values[0],
+        minutes: state.values[1],
+        seconds: state.values[2]
+      ).totalSeconds
+    }
     set {
-      let total = max(0, Int(newValue))
-      values = [total / 3600, (total / 60) % 60, total % 60]
+      state.setSeconds(newValue)
+      syncSegmentValues()
+      onChange?(duration)
     }
   }
 
@@ -21,40 +40,22 @@ final class DurationField: NSView {
   // MARK: - Constants
 
   private static let digitFontSize: CGFloat = 32
-  static let unit: [(label: String, range: ClosedRange<Int>)] = [
-    ("h", 0...23),
-    ("min", 0...59),
-    ("s", 0...59)
-  ]
+  static let unit: [String] = ["h", "min", "s"]
 
   // MARK: - Private state
 
-  private var values: [Int] = [0, 15, 0] {
-    didSet {
-      for i in segments.indices { segments[i].value = values[i] }
-      onChange?(duration)
-    }
-  }
-
-  private var activeIndex = 1 {
-    didSet {
-      for i in segments.indices {
-        segments[i].isActive = (i == activeIndex)
-      }
-    }
-  }
-
+  private var state: DurationInputState
+  private let now: () -> Date
   private var segments: [SegmentView] = []
-  private var typedDigits = ""
-  private var lastKeyTime = Date.distantPast
 
   // MARK: - Init
 
-  init(initialDuration: TimeInterval = 5 * 60) {
+  init(initialDuration: TimeInterval = 5 * 60, now: @escaping () -> Date = { Date() }) {
+    self.state = DurationInputState(seconds: initialDuration)
+    self.now = now
     super.init(frame: NSRect(x: 0, y: 0, width: 200, height: 60))
     buildUI()
-    duration = initialDuration
-    activeIndex = 1  // start on minutes
+    syncActiveSegment()
   }
 
   required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -65,7 +66,8 @@ final class DurationField: NSView {
     guard super.becomeFirstResponder() else { return false }
     // Re-activate the default segment so the highlight is drawn reliably
     // when the field gains first responder status.
-    activeIndex = 1
+    state.select(1)
+    syncActiveSegment()
     return true
   }
 
@@ -117,16 +119,17 @@ final class DurationField: NSView {
   private func makeColumn(for index: Int, font: NSFont) -> NSStackView {
     let segment = SegmentView(
       index: index,
-      value: values[index],
+      value: state.values[index],
       font: font
     ) { [weak self] in
       guard let self else { return }
       window?.makeFirstResponder(self)
-      activeIndex = index
+      state.select(index)
+      syncActiveSegment()
     }
     segments.append(segment)
 
-    let caption = NSTextField(labelWithString: Self.unit[index].label)
+    let caption = NSTextField(labelWithString: Self.unit[index])
     caption.font = .systemFont(ofSize: 11, weight: .medium)
     caption.textColor = .secondaryLabelColor
     caption.alignment = .center
@@ -141,56 +144,81 @@ final class DurationField: NSView {
   // MARK: - Keyboard
 
   override func keyDown(with event: NSEvent) {
-    switch event.keyCode {
-    case 36:  // Return — confirm
+    switch Self.keyEvent(
+      keyCode: event.keyCode,
+      characters: event.charactersIgnoringModifiers
+    ) {
+    case .confirm:
       NSApp.stopModal(withCode: .alertFirstButtonReturn)
-    case 53:  // Escape — cancel
+    case .cancel:
       NSApp.stopModal(withCode: .alertSecondButtonReturn)
-    case 123: moveActive(by: -1)  // ←
-    case 124: moveActive(by: 1)  // →
-    case 125: adjust(by: -1)  // ↓
-    case 126: adjust(by: 1)  // ↑
+    case .arrowLeft:
+      moveActive(by: -1)
+    case .arrowRight:
+      moveActive(by: 1)
+    case .arrowDown:
+      adjust(by: -1)
+    case .arrowUp:
+      adjust(by: 1)
+    case .digit(let digit):
+      typeDigit(digit)
+    case .passthrough:
+      super.keyDown(with: event)  // Tab → buttons, etc.
+    }
+  }
+
+  static func keyEvent(keyCode: UInt16, characters: String?) -> KeyEvent {
+    switch keyCode {
+    case 36:
+      return .confirm
+    case 53:
+      return .cancel
+    case 123:
+      return .arrowLeft
+    case 124:
+      return .arrowRight
+    case 125:
+      return .arrowDown
+    case 126:
+      return .arrowUp
     default:
-      if let chars = event.charactersIgnoringModifiers,
-        let digit = Int(chars),
+      if let characters,
+        let digit = Int(characters),
         (0...9).contains(digit)
       {
-        typeDigit(digit)
-      } else {
-        super.keyDown(with: event)  // Tab → buttons, etc.
+        return .digit(digit)
       }
+      return .passthrough
     }
   }
 
   private func moveActive(by delta: Int) {
-    let maxIndex = Self.unit.count - 1
-    activeIndex = Swift.min(Swift.max(activeIndex + delta, 0), maxIndex)
-    typedDigits = ""
+    state.moveActive(by: delta)
+    syncActiveSegment()
   }
 
   private func adjust(by delta: Int) {
-    let range = Self.unit[activeIndex].range
-    var newValue = values[activeIndex] + delta
-    if newValue > range.upperBound { newValue = range.lowerBound }
-    if newValue < range.lowerBound { newValue = range.upperBound }
-    values[activeIndex] = newValue
+    state.adjust(by: delta)
+    syncSegmentValues()
+    onChange?(duration)
   }
 
   private func typeDigit(_ digit: Int) {
-    let now = Date()
-    if now.timeIntervalSince(lastKeyTime) > 1.2 { typedDigits = "" }
-    lastKeyTime = now
+    state.typeDigit(digit, now: now())
+    syncSegmentValues()
+    onChange?(duration)
+    syncActiveSegment()
+  }
 
-    typedDigits.append(String(digit))
-    if typedDigits.count > 2 { typedDigits = String(typedDigits.suffix(2)) }
+  private func syncSegmentValues() {
+    for index in segments.indices {
+      segments[index].value = state.values[index]
+    }
+  }
 
-    let range = Self.unit[activeIndex].range
-    let typedValue = Int(typedDigits) ?? digit
-    values[activeIndex] = min(typedValue, range.upperBound)
-
-    if typedDigits.count == 2 || typedValue * 10 > range.upperBound {
-      typedDigits = ""
-      moveActive(by: 1)
+  private func syncActiveSegment() {
+    for index in segments.indices {
+      segments[index].isActive = (index == state.activeIndex)
     }
   }
 
@@ -200,14 +228,11 @@ final class DurationField: NSView {
   override func accessibilityRole() -> NSAccessibility.Role? { .group }
   override func accessibilityLabel() -> String? { "Duration" }
   override func accessibilityValue() -> Any? {
-    let hours = values[0]
-    let minutes = values[1]
-    let seconds = values[2]
-    var parts: [String] = []
-    if hours > 0 { parts.append("\(hours) hours") }
-    if minutes > 0 { parts.append("\(minutes) minutes") }
-    if seconds > 0 || parts.isEmpty { parts.append("\(seconds) seconds") }
-    return parts.joined(separator: " ")
+    DurationSegments(
+      hours: state.values[0],
+      minutes: state.values[1],
+      seconds: state.values[2]
+    ).accessibilityDescription
   }
 }
 
@@ -255,7 +280,7 @@ private final class SegmentView: NSView {
     // Accessibility
     setAccessibilityElement(true)
     setAccessibilityRole(.staticText)
-    setAccessibilityLabel(DurationField.unit[index].label)
+    setAccessibilityLabel(DurationField.unit[index])
     setAccessibilityValue(String(value))
   }
 

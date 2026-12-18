@@ -49,6 +49,7 @@ struct SettingsView: View {
   let discoveryService: PiholeDiscoveryService
   let statusPoller: ServerStatusPoller
   let notificationCoordinator: NotificationCoordinator
+  let loginItemService: any LoginItemServicing
   let startupStatus: AppStorageStartupStatus
 
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "settings")
@@ -63,7 +64,8 @@ struct SettingsView: View {
     defaultsSuite: UserDefaults = .standard,
     discoveryService: PiholeDiscoveryService,
     statusPoller: ServerStatusPoller,
-    notificationCoordinator: NotificationCoordinator
+    notificationCoordinator: NotificationCoordinator,
+    loginItemService: any LoginItemServicing = LiveLoginItemService()
   ) {
     self.serverLifecycle = serverLifecycle
     self.startupStatus = startupStatus
@@ -71,6 +73,7 @@ struct SettingsView: View {
     self.discoveryService = discoveryService
     self.statusPoller = statusPoller
     self.notificationCoordinator = notificationCoordinator
+    self.loginItemService = loginItemService
     self.defaultsSuite = defaultsSuite
     _launchAtLogin = .init(.launchAtLogin(suite: defaultsSuite))
     _browserTabUnblockEnabled = .init(.browserTabUnblockEnabled(suite: defaultsSuite))
@@ -104,14 +107,14 @@ struct SettingsView: View {
       switch selectedTab {
       case .servers:
         Form {
-          if startupStatus != .recovery {
+          if StorageSetupNoticeCopy.showsConnectionList(for: startupStatus) {
             ConnectionListView(
               serverLifecycle: serverLifecycle,
               discoveryService: discoveryService,
               statusPoller: statusPoller
             )
           }
-          if startupStatus != .shared {
+          if StorageSetupNoticeCopy.showsNotice(for: startupStatus) {
             StorageSetupNotice(status: startupStatus)
           }
         }
@@ -165,18 +168,12 @@ struct SettingsView: View {
       guard !isToggling else { return }
       isToggling = true
       defer { isToggling = false }
-      do {
-        if newValue {
-          try SMAppService.mainApp.register()
-        } else {
-          try SMAppService.mainApp.unregister()
-        }
-        requiresApproval = SMAppService.mainApp.status == .requiresApproval
-      } catch {
+      let result = LaunchAtLoginRules.toggle(on: newValue, service: loginItemService)
+      if let error = result.error {
         logger.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
-        launchAtLogin = !newValue
-        requiresApproval = SMAppService.mainApp.status == .requiresApproval
+        launchAtLogin = result.state.isOn
       }
+      requiresApproval = result.state.requiresApproval
     }
   }
 
@@ -435,8 +432,9 @@ struct SettingsView: View {
   /// an older build see that build's notes rather than the latest release's.
   private var releaseNotesButton: some View {
     Button {
-      guard let version = Bundle.main.releaseVersionNumber else { return }
-      openURL("https://github.com/pedrovieira/Holeberry/releases/tag/v\(version)")
+      if let url = SettingsLinks.releaseNotesURL(releaseVersion: Bundle.main.releaseVersionNumber) {
+        NSWorkspace.shared.open(url)
+      }
     } label: {
       Label("Release notes", systemImage: "doc.text")
     }
@@ -468,8 +466,9 @@ struct SettingsView: View {
   }
 
   private func syncLaunchAtLoginFromSystem() {
-    launchAtLogin = SMAppService.mainApp.status == .enabled
-    requiresApproval = SMAppService.mainApp.status == .requiresApproval
+    let state = LaunchAtLoginRules.sync(status: loginItemService.status)
+    launchAtLogin = state.isOn
+    requiresApproval = state.requiresApproval
   }
 }
 
@@ -477,12 +476,7 @@ private struct StorageSetupNotice: View {
   let status: AppStorageStartupStatus
 
   private var message: String {
-    switch status {
-    case .legacy:
-      return "Widgets are unavailable. Quit and reopen Holeberry to retry."
-    case .recovery, .shared:
-      return "Connections could not be loaded. Quit and reopen Holeberry to retry."
-    }
+    StorageSetupNoticeCopy.message(for: status)
   }
 
   var body: some View {

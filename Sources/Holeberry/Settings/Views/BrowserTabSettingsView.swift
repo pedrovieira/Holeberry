@@ -12,13 +12,14 @@ struct BrowserTabSettingsView: View {
   /// The Files & Folders (app-data) part only exists on macOS 27 and later,
   /// so older systems keep the original wording.
   private var permissionRequirementText: String {
-    var prefixText = "May require Automation"
-
     if #available(macOS 27.0, *) {
-      prefixText += " or \"Files and Folders\""
+      return BrowserTabSettingsCopy.permissionRequirementText(
+        filesAndFoldersPermissionApplies: true
+      )
     }
-
-    return prefixText + " permission to read the current browser tab."
+    return BrowserTabSettingsCopy.permissionRequirementText(
+      filesAndFoldersPermissionApplies: false
+    )
   }
 
   var body: some View {
@@ -87,14 +88,10 @@ private struct BrowserTabInfoPopover: View {
   /// Called when the user opens the full browser list so the popover can close.
   let onOpenFullList: () -> Void
 
-  /// URL of the full supported-browsers list on the tag matching this app's
-  /// bundle version (e.g. `v1.0.2`), so users see a list matching the version
-  /// they're running. Falls back to `main` if the version is unavailable.
+  /// URL of the full supported-browsers list matching this app's bundle
+  /// version, so users see a list matching the version they're running.
   private var supportedBrowsersURL: URL? {
-    let ref = Bundle.main.releaseVersionNumber.map { "v\($0)" } ?? "main"
-    return URL(
-      string: "https://github.com/pedrovieira/Holeberry/blob/\(ref)/docs/SUPPORTED-BROWSERS.md"
-    )
+    SettingsLinks.supportedBrowsersURL(releaseVersion: Bundle.main.releaseVersionNumber)
   }
 
   var body: some View {

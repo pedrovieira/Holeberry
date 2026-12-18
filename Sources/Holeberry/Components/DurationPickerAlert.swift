@@ -53,8 +53,9 @@ final class DurationPickerAlert: NSAlert {
     NSApp.activate(ignoringOtherApps: true)
 
     let response = runModal()
-    guard response == .alertFirstButtonReturn else { return nil }
-    let secs = durationField.duration
-    return secs > 0 ? secs : nil
+    return DurationPickerResult.duration(
+      confirmed: response == .alertFirstButtonReturn,
+      seconds: durationField.duration
+    )
   }
 }

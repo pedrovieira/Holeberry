@@ -65,17 +65,9 @@ struct NotificationsSettingsView: View {
     permissionStatus = await notificationCoordinator.notificationPermissionStatus()
   }
 
-  /// Deep-links to this app's row in System Settings > Notifications.
-  /// The `?id=` query is undocumented but is what shipped apps use (e.g. Vienna);
-  /// without a bundle id it falls back to the Notifications pane itself.
   private func openNotificationSettings() {
-    var components = URLComponents()
-    components.scheme = "x-apple.systempreferences"
-    components.path = "com.apple.Notifications-Settings.extension"
-    if let bundleID = Bundle.main.bundleIdentifier {
-      components.queryItems = [URLQueryItem(name: "id", value: bundleID)]
-    }
-    guard let url = components.url else { return }
+    let url = SettingsLinks.notificationSettingsURL(bundleIdentifier: Bundle.main.bundleIdentifier)
+    guard let url else { return }
     NSWorkspace.shared.open(url)
   }
 }
