@@ -19,7 +19,7 @@ public enum PermissionSettingsPane: Equatable {
   case filesAndFolders
 }
 
-public protocol BrowserActiveUrlFetchingStrategy {
+public protocol BrowserActiveUrlFetchingStrategy: Sendable {
   /// The browser this strategy was built for. Fixed at construction by the
   /// factory, so no call site can pair a strategy with another browser.
   var browser: Browser { get }
@@ -32,5 +32,7 @@ public protocol BrowserActiveUrlFetchingStrategy {
 
   /// Asks the OS to show its consent dialog, when this mechanism has one.
   /// The outcome is observable on the next `accessState()` probe.
-  func requestAccess()
+  /// Implementations that may block (for example, while a consent dialog is
+  /// open) must not run on the caller's actor.
+  func requestAccess() async
 }

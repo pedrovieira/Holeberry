@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 
 /// Lists the files a process holds open.
-public protocol ProcessOpenFileListing {
+public protocol ProcessOpenFileListing: Sendable {
   /// Paths of the vnode files the process holds open.
   func openFilePaths(processIdentifier: pid_t) throws -> [String]
 }

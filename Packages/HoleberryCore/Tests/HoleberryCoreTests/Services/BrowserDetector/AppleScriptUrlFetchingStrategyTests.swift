@@ -195,15 +195,29 @@ struct AppleScriptUrlFetchingStrategyTests {
   }
 
   @Test("requestAccess delegates to checker with askUserIfNeeded=true")
-  func requestAccessPassesAskUserIfNeeded() {
+  func requestAccessPassesAskUserIfNeeded() async {
     let mockChecker = MockPermissionChecker()
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
-    strategy.requestAccess()
+    await strategy.requestAccess()
     #expect(mockChecker.lastAskUserIfNeeded == true)
     #expect(mockChecker.checkPermissionCallCount == 1)
     #expect(mockChecker.lastBundleID == Browser.chrome.bundleID)
+  }
+
+  @Test(
+    "requestAccess asks the permission checker off the main thread",
+    arguments: [AppleScriptStrategyCase.webkit(.safari), .chromium(.chrome)])
+  @MainActor
+  private func requestAccessRunsOffMainThread(testCase: AppleScriptStrategyCase) async {
+    let mockChecker = MockPermissionChecker()
+    let strategy = testCase.makeStrategy(
+      permissionChecker: mockChecker,
+      scriptExecutor: MockAppleScriptExecutor())
+    await strategy.requestAccess()
+    #expect(mockChecker.lastAskUserIfNeeded == true)
+    #expect(mockChecker.lastCalledOnMainThread == false)
   }
 }

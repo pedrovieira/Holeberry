@@ -339,9 +339,11 @@ final class MenuBarController: NSObject {
   // MARK: - Enable Browser Permission
 
   private func handleEnableBrowserPermission() {
-    _ = browserTabCoordinator.requestPermissionIfNeededAndResolve()
-    // Reopen the menu so the refreshed permission state is visible.
-    statusItem.button?.performClick(nil)
+    Task {
+      _ = await browserTabCoordinator.requestPermissionIfNeededAndResolve()
+      // Reopen the menu so the refreshed permission state is visible.
+      statusItem.button?.performClick(nil)
+    }
   }
 
   // MARK: - Browser Permission Settings

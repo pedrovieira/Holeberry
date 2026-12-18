@@ -8,7 +8,7 @@ import OSLog
 @MainActor
 public protocol BrowserTabCoordinating {
   func resolve() -> ResolvedBrowserTab
-  func requestPermissionIfNeededAndResolve() -> ResolvedBrowserTab
+  func requestPermissionIfNeededAndResolve() async -> ResolvedBrowserTab
   var lastSeenBrowser: Browser? { get }
 }
 
@@ -20,6 +20,7 @@ public final class BrowserTabCoordinator: BrowserTabCoordinating {
   private let defaultsSuite: UserDefaults
   private let strategyFactory: any UrlFetchingStrategyFactory
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "browser-tab")
+  private var isRequestingAccess = false
 
   public init(
     monitor: any AppFocusMonitoring,
@@ -35,7 +36,7 @@ public final class BrowserTabCoordinator: BrowserTabCoordinating {
 
   /// Resolves the current browser tab state without side effects.
   public func resolve() -> ResolvedBrowserTab {
-    guard Defaults[.browserTabUnblockEnabled(suite: defaultsSuite)] else {
+    guard isEnabled else {
       return .disabled
     }
 
@@ -43,6 +44,14 @@ public final class BrowserTabCoordinator: BrowserTabCoordinating {
       return .noBrowser
     }
 
+    return resolve(process: process)
+  }
+
+  private var isEnabled: Bool {
+    Defaults[.browserTabUnblockEnabled(suite: defaultsSuite)]
+  }
+
+  private func resolve(process: BrowserProcess) -> ResolvedBrowserTab {
     let browser = process.browser
     let strategy = strategyFactory.strategy(for: process)
     switch strategy.accessState() {
@@ -64,13 +73,21 @@ public final class BrowserTabCoordinator: BrowserTabCoordinating {
 
   /// Shows the OS consent dialog when the state allows one, then resolves.
   /// `.notDetermined` is the only promptable state, and the strategy owns the
-  /// mechanism that may fix it — this type never names one directly.
-  public func requestPermissionIfNeededAndResolve() -> ResolvedBrowserTab {
+  /// mechanism that may fix it — this type never names one directly. A request
+  /// that arrives while one is already in flight returns the current resolution
+  /// without asking the strategy again. The result after the dialog describes
+  /// the browser the request was for, even if focus moved meanwhile.
+  public func requestPermissionIfNeededAndResolve() async -> ResolvedBrowserTab {
     let result = resolve()
     guard case .permissionNeeded = result else { return result }
+    guard !isRequestingAccess else { return result }
     guard let process = monitor.lastSeenProcess else { return result }
-    strategyFactory.strategy(for: process).requestAccess()
-    return resolve()
+    let strategy = strategyFactory.strategy(for: process)
+    isRequestingAccess = true
+    defer { isRequestingAccess = false }
+    await strategy.requestAccess()
+    guard isEnabled else { return .disabled }
+    return resolve(process: process)
   }
 
   // MARK: - Browser Icon

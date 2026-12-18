@@ -27,7 +27,7 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
   ]
 
   /// Directory listing, injected so tests can drive the probe with synthetic errors.
-  typealias DirectoryListing = (String) throws -> [String]
+  typealias DirectoryListing = @Sendable (String) throws -> [String]
 
   init(
     browser: Browser,
@@ -136,7 +136,7 @@ final class GeckoSessionStoreUrlFetchingStrategy: BrowserActiveUrlFetchingStrate
   /// Intentionally empty: macOS has no consent dialog for Gecko folder access,
   /// so `accessState()` never reports `.notDetermined` and a denial is only
   /// fixable in System Settings → Files & Folders.
-  func requestAccess() {}
+  func requestAccess() async {}
 
   /// Probes the support directory. macOS 27+ app-data protection fails the read
   /// with `NSFileReadNoPermissionError`.
