@@ -747,7 +747,7 @@ final class PiholeV6ServiceTests {
 
     closeGate.releaseAll()
     await waitUntil { closeReturned.isSet }
-    await closeTask.value
+    if closeReturned.isSet { await closeTask.value }
     #expect(closeReturned.isSet)
     #expect(mockAuth.closeCallCount == 1)
     #expect(mockSession.invalidateAndCancelCallCount == 0)
