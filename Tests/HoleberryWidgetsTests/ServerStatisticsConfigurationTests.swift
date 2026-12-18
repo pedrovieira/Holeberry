@@ -12,12 +12,23 @@ struct ServerStatisticsConfigurationTests {
     #expect(selection == .allServers)
   }
 
-  @Test func absentConfigurationDefaultsToAllServers() {
+  @Test func absentConfigurationDefaultsToAllServers() throws {
     let intent = ServerStatisticsConfigurationIntent()
+    let server = try #require(intent.server)
 
-    #expect(intent.server.id == ServerStatisticsServerEntity.allServersIdentifier)
-    #expect(intent.server.scope == .all)
-    #expect(intent.server.resolution == .aggregate)
+    #expect(server.id == ServerStatisticsServerEntity.allServersIdentifier)
+    #expect(server.scope == .all)
+    #expect(server.resolution == .aggregate)
+  }
+
+  @Test func missingConfigurationResolvesToAllServers() {
+    let intent = ServerStatisticsConfigurationIntent()
+    intent.server = nil
+
+    let selection = QueryStatisticsProvider.selection(for: intent)
+
+    #expect(selection == .allServers)
+    #expect(selection.scope == .all)
   }
 
   @Test func entityResolutionKeepsAnExplicitUnknownIdentifier() async throws {

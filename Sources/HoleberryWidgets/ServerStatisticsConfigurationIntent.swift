@@ -8,7 +8,7 @@ struct ServerStatisticsConfigurationIntent: WidgetConfigurationIntent {
   static var title: LocalizedStringResource { "Query statistics" }
 
   @Parameter(title: "Server")
-  var server: ServerStatisticsServerEntity
+  var server: ServerStatisticsServerEntity?
 
   /// Absent configuration, including widgets installed before this setting
   /// existed, resolves to the aggregate choice.

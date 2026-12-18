@@ -18,15 +18,22 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     .placeholder()
   }
 
+  /// Resolves an absent configuration to the aggregate choice.
+  static func selection(for configuration: Intent) -> ServerStatisticsServerEntity {
+    configuration.server ?? .allServers
+  }
+
   func snapshot(for configuration: Intent, in context: Context) async -> QueryStatisticsEntry {
+    let selection = Self.selection(for: configuration)
     if context.isPreview {
-      return .preview(for: configuration.server)
+      return .preview(for: selection)
     }
-    return await loadEntry(now: Date(), scope: configuration.server.scope)
+    return await loadEntry(now: Date(), scope: selection.scope)
   }
 
   func timeline(for configuration: Intent, in context: Context) async -> Timeline<QueryStatisticsEntry> {
-    let entry = await loadEntry(now: Date(), scope: configuration.server.scope)
+    let selection = Self.selection(for: configuration)
+    let entry = await loadEntry(now: Date(), scope: selection.scope)
     return makeTimeline(from: entry, now: Date())
   }
 
