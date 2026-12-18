@@ -7,9 +7,9 @@ import Testing
 
 @Suite("Browser Unblock Settings")
 struct BrowserUnblockSettingsTests {
-  @Test func inactiveWithDefaults() {
+  @Test func activeWithDefaults() {
     let suite = TestDefaults.makeSuite()
-    #expect(BrowserUnblockSettings.isQueryHistoryCheckActive(suite: suite) == false)
+    #expect(BrowserUnblockSettings.isQueryHistoryCheckActive(suite: suite) == true)
   }
 
   @Test func activeWhenBrowserTabUnblockingOnAndHistoryCheckDefault() {
@@ -27,6 +27,7 @@ struct BrowserUnblockSettingsTests {
 
   @Test func inactiveWhenBrowserTabUnblockingOff() {
     let suite = TestDefaults.makeSuite()
+    Defaults[.browserTabUnblockEnabled(suite: suite)] = false
     Defaults[.checkQueryHistoryBeforeUnblock(suite: suite)] = true
     #expect(BrowserUnblockSettings.isQueryHistoryCheckActive(suite: suite) == false)
   }
