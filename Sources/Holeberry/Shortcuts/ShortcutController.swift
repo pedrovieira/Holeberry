@@ -51,17 +51,17 @@ final class ShortcutController {
       Task { await self?.setBlockingOnAll(enabled: true, duration: nil) }
     }
     KeyboardShortcuts.onKeyDown(for: .unblockCurrentTab) { [weak self] in
-      guard let self else { return }
-      let result = self.browserTabCoordinator.requestPermissionIfNeededAndResolve()
-      if case .permissionDenied(let browser, let pane) = result {
-        self.presentBrowserPermissionAlert(for: browser, pane: pane)
-        return
-      }
-      guard case .url(_, let domain) = result else {
-        logger.debug("Unblock current tab shortcut: no URL available (\(String(describing: result)))")
-        return
-      }
-      Task {
+      Task { [weak self] in
+        guard let self else { return }
+        let result = await self.browserTabCoordinator.requestPermissionIfNeededAndResolve()
+        if case .permissionDenied(let browser, let pane) = result {
+          self.presentBrowserPermissionAlert(for: browser, pane: pane)
+          return
+        }
+        guard case .url(_, let domain) = result else {
+          self.logger.debug("Unblock current tab shortcut: no URL available (\(String(describing: result)))")
+          return
+        }
         let durations = Defaults[.unblockDurations(suite: self.defaultsSuite)]
         let selection = Defaults[.unblockCurrentTabDuration(suite: self.defaultsSuite)]
         // Repair a dangling entry reference (deleted in the Durations tab) so

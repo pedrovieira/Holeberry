@@ -1,7 +1,7 @@
 import Foundation
 
 /// Abstracts `NSAppleScript` execution so it can be mocked in tests.
-public protocol AppleScriptExecutor {
+public protocol AppleScriptExecutor: Sendable {
   /// Compiles and executes the AppleScript source.
   /// - Returns: A tuple of (result descriptor, error dictionary). Both are
   ///   `nil` if the source could not be compiled at all.

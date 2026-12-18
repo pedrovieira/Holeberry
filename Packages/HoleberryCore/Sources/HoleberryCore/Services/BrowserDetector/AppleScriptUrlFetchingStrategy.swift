@@ -66,7 +66,8 @@ extension AppleScriptUrlFetchingStrategy {
     }
   }
 
-  public func requestAccess() {
+  @concurrent
+  public func requestAccess() async {
     _ = permissionChecker.checkPermission(for: browser.bundleID, askUserIfNeeded: true)
   }
 }
