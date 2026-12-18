@@ -62,7 +62,7 @@ struct UnblockEndedNotificationLogicTests {
   @Test("first event for a domain notifies")
   func dedupeFirstEvent() {
     var dedupe = DomainUnblockNotificationDedupe()
-    var notified = dedupe.shouldNotify(domain: "a.com", now: t0)
+    let notified = dedupe.shouldNotify(domain: "a.com", now: t0)
     #expect(notified)
   }
 

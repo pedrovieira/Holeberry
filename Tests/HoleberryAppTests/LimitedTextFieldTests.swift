@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@MainActor
 @Suite("Limited text field caret range")
 struct LimitedTextFieldTests {
   @Test("caret lands at the end of ASCII text")

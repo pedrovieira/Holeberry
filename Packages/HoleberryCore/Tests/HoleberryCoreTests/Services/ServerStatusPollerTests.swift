@@ -460,7 +460,7 @@ struct ServerStatusPollerTests {
     async let first: ServerConnectionState = poller.refreshServer(id: id)
     await waitUntil { poller.checkingServerIDs.contains(id) }
     // Second call while in flight must not start a second check.
-    let second = await poller.refreshServer(id: id)
+    _ = await poller.refreshServer(id: id)
     #expect(serverOperator.checkServerCallCount == 1)
     release?.resume()
     let firstResult = await first
