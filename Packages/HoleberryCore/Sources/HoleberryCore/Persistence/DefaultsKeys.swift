@@ -24,9 +24,9 @@ extension Defaults.Keys {
     Defaults.Key<Bool>("launchAtLogin", default: false, suite: suite)
   }
 
-  /// Whether browser tab URL unblocking is enabled (off by default).
+  /// Whether browser tab URL unblocking is enabled (on by default).
   public static func browserTabUnblockEnabled(suite: UserDefaults = .standard) -> Defaults.Key<Bool> {
-    Defaults.Key<Bool>("browserTabUnblockEnabled", default: false, suite: suite)
+    Defaults.Key<Bool>("browserTabUnblockEnabled", default: true, suite: suite)
   }
 
   /// Whether a browser tab unblock first checks recent Pi-hole queries from this Mac
