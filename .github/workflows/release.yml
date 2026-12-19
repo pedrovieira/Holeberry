@@ -141,6 +141,7 @@ jobs:
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
             DEVELOPMENT_TEAM="$HOLEBERRY_TEAM_ID" \
             CODE_SIGN_IDENTITY="$HOLEBERRY_CODE_SIGN_IDENTITY" \
+            OTHER_CODE_SIGN_FLAGS="--timestamp" \
             HOLEBERRY_APP_PROVISIONING_PROFILE_SPECIFIER="$HOLEBERRY_APP_PROVISIONING_PROFILE_SPECIFIER" \
             HOLEBERRY_WIDGET_PROVISIONING_PROFILE_SPECIFIER="$HOLEBERRY_WIDGET_PROVISIONING_PROFILE_SPECIFIER"
 
@@ -156,20 +157,22 @@ jobs:
           # ad-hoc signed; Xcode re-signs the framework but not its contents.
           # The notary service rejects ad-hoc nested code, so re-sign
           # inside-out with the Developer ID identity, preserving each item's
-          # own entitlements.
+          # own entitlements. `--timestamp` is explicit because `xcodebuild build`
+          # signs with `--timestamp=none`, and notarization requires a secure
+          # timestamp on every binary.
           for item in \
             "$SPARKLE_FW/XPCServices/Downloader.xpc" \
             "$SPARKLE_FW/XPCServices/Installer.xpc" \
             "$SPARKLE_FW/Updater.app" \
             "$SPARKLE_FW/Autoupdate"; do
-            codesign --force --options runtime --preserve-metadata=entitlements,identifier \
+            codesign --force --options runtime --timestamp --preserve-metadata=entitlements,identifier \
               --sign "$HOLEBERRY_CODE_SIGN_IDENTITY" "$item"
           done
-          codesign --force --options runtime --preserve-metadata=entitlements,identifier \
+          codesign --force --options runtime --timestamp --preserve-metadata=entitlements,identifier \
             --sign "$HOLEBERRY_CODE_SIGN_IDENTITY" "$SPARKLE_FW"
-          codesign --force --options runtime --preserve-metadata=entitlements,identifier \
+          codesign --force --options runtime --timestamp --preserve-metadata=entitlements,identifier \
             --sign "$HOLEBERRY_CODE_SIGN_IDENTITY" "$APP_PATH"
-          # Audit: every Mach-O in the bundle must carry our team ID
+          # Audit: every Mach-O in the bundle must carry our team ID and a secure timestamp
           find "$APP_PATH" -type f -exec file {} \; | grep "Mach-O" | grep -v "for architecture" | cut -d: -f1 | while read -r f; do
             # Plain grep (not grep -q): grep -q exits early and SIGPIPEs
             # codesign, which pipefail then reports as a false failure.
@@ -177,8 +180,12 @@ jobs:
               echo "::error::$f is not signed with team $HOLEBERRY_TEAM_ID"
               exit 1
             fi
+            if ! codesign -dvv "$f" 2>&1 | grep "^Timestamp=" >/dev/null; then
+              echo "::error::$f has no secure timestamp"
+              exit 1
+            fi
           done
-          echo "::notice::Nested Sparkle code re-signed and audited"
+          echo "::notice::Nested Sparkle code re-signed; all Mach-O signatures audited for team ID and secure timestamp"
 
       - name: Assert signed app/widget metadata and entitlements
         env:
