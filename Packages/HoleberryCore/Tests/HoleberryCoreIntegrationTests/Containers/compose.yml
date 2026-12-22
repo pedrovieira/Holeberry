@@ -1,5 +1,8 @@
 name: holeberry-integration
 
+# Single source for the Pi-hole v6 image tag shared by all v6 lanes.
+x-pihole-v6-image: &pihole-v6-image pihole/pihole:2026.12.0
+
 services:
   pihole-v5:
     image: pihole/pihole:2024.07.0
@@ -41,7 +44,7 @@ services:
     restart: "no"
 
   pihole-v6:
-    image: pihole/pihole:2026.11.0
+    image: *pihole-v6-image
     environment:
       TZ: UTC
       FTLCONF_webserver_api_password: holeberry-integration
@@ -61,7 +64,7 @@ services:
   # tests can replace it: FTL reads `webserver.tls.cert` at startup, and a
   # rotation test rewrites the active file and restarts this service.
   pihole-v6-tls:
-    image: pihole/pihole:2026.11.0
+    image: *pihole-v6-image
     environment:
       TZ: UTC
       FTLCONF_webserver_api_password: holeberry-integration
@@ -84,7 +87,7 @@ services:
     restart: "no"
 
   pihole-v6-open:
-    image: pihole/pihole:2026.11.0
+    image: *pihole-v6-image
     environment:
       TZ: UTC
       # An empty string (not an omitted key) makes v6 password-less.
