@@ -299,6 +299,79 @@ final class PiholeV6ServiceTests {
     }
   }
 
+  // MARK: - getQueryCountHistory
+
+  @Test("getQueryCountHistory decodes v6 history")
+  func getQueryCountHistory() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/history")
+        #expect(request.httpMethod == "GET")
+        let response = try #require(v6Response())
+        let data = Data(
+          #"{"history":[{"timestamp":1704067500,"total":2134,"cached":525,"blocked":413,"forwarded":1196}],"took":0.003}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+    let slots = try await makeService().getQueryCountHistory()
+    #expect(
+      slots == [
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_067_500), totalQueries: 2134, totalBlocked: 413)
+      ])
+  }
+
+  @Test("getQueryCountHistory sorts v6 slots oldest first")
+  func getQueryCountHistorySorted() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"{"history":[{"timestamp":1704068100,"total":5,"blocked":1},{"timestamp":1704067500,"total":3,"blocked":0}]}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+    let slots = try await makeService().getQueryCountHistory()
+    #expect(
+      slots.map(\.timestamp) == [
+        Date(timeIntervalSince1970: 1_704_067_500),
+        Date(timeIntervalSince1970: 1_704_068_100)
+      ])
+  }
+
+  @Test("getQueryCountHistory returns empty for empty v6 history")
+  func getQueryCountHistoryEmpty() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data(#"{"history":[]}"#.utf8), response)
+      }
+    ]
+    let slots = try await makeService().getQueryCountHistory()
+    #expect(slots.isEmpty)
+  }
+
+  @Test("getQueryCountHistory throws decoding on missing v6 history")
+  func getQueryCountHistoryUnexpected() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data("{}".utf8), response)
+      }
+    ]
+    await #expect {
+      try await makeService().getQueryCountHistory()
+    } throws: { error in
+      guard case ServerError.decoding(let message) = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return message.hasPrefix("Unexpected history format: ")
+    }
+  }
+
   // MARK: - refreshBlocklists
 
   @Test("refreshBlocklists POSTs with a long timeout")

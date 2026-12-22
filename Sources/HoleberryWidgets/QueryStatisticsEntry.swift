@@ -16,6 +16,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
 
   let date: Date
   let base: QueryStatisticsSnapshot
+  var queryIntervals: QueryCountIntervals?
 
   /// Joint counts from the servers that succeeded in this batch.
   var summary: QuerySummary? {
@@ -131,7 +132,8 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     return parts.joined(separator: ". ")
   }
 
-  private var hasHealthyServer: Bool {
+  /// Whether at least one server answered in the latest check.
+  var hasHealthyServer: Bool {
     availability == .allAvailable || availability == .someAvailable
   }
 
@@ -162,7 +164,8 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         scope: scope,
         setupRequired: false,
         observations: observations
-      )
+      ),
+      queryIntervals: Self.placeholderQueryIntervals
     )
   }
 
@@ -190,4 +193,16 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     case .noTarget: return UUID()
     }
   }
+
+  private static let placeholderQueryIntervals = QueryCountIntervals(
+    intervals: zip(
+      [51, 40, 31, 31, 60, 97, 130, 143, 154, 142, 149, 162, 186, 202, 169, 95],
+      [6, 5, 3, 4, 9, 12, 19, 28, 24, 19, 29, 28, 27, 41, 37, 21]
+    ).map { pair in
+      QueryCountIntervals.Interval(
+        totalQueries: pair.0 * 100,
+        totalBlocked: pair.1 * 100
+      )
+    }
+  )
 }

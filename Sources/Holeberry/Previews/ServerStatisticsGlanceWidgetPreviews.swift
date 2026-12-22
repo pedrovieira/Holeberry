@@ -1,81 +1,132 @@
 import Foundation
 import HoleberryCore
 import SwiftUI
+import WidgetKit
 
 // Xcode cannot host previews in a macOS widget extension: it launches the
 // `widgetExtension` process type, which macOS does not support
 // ("No plugin is registered to launch the process type widgetExtension").
 // Keep the view compiled into the app target and preview it here instead.
-// Every preview is sized to the macOS systemSmall widget via
-// `WidgetPreviewSize.systemSmall`.
+// Previews use the macOS systemSmall and systemMedium widget sizes via
+// `WidgetPreviewSize`.
 #Preview("Healthy") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder())
+  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("Healthy · Light") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder())
+  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
     .preferredColorScheme(.light)
 }
 
 #Preview("Healthy · Dark") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder())
+  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
     .preferredColorScheme(.dark)
 }
 
 #Preview("Partial") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.partial())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.partial(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("All offline") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.allOffline())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.allOffline(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("No servers") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.noServers())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.noServers(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("Setup required") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .setupRequired())
+  ServerStatisticsGlanceWidgetEntryView(entry: .setupRequired(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("Zero") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.zero())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.zero(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("Stale") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.stale())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.stale(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("One server") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individual())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individual(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("One server - Long name") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualLongName())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualLongName(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("One server - Unavailable") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualUnavailable())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualUnavailable(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
 #Preview("One server - Server removed") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.removedServer())
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.removedServer(), family: .systemSmall)
     .widgetPreviewFrame(.systemSmall)
 }
 
+#Preview("Medium · Light") {
+  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+    .preferredColorScheme(.light)
+}
+
+#Preview("Medium · Dark") {
+  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+    .preferredColorScheme(.dark)
+}
+
+#Preview("Medium · Partial") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.partial(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
+#Preview("Medium · Chart unavailable") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.chartUnavailable(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
+#Preview("Medium · Zero") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.zero(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
+#Preview("Medium · Stale") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.stale(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
+#Preview("Medium · One server - Long name") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualLongName(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
+#Preview("Medium · All offline") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.allOffline(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
+#Preview("Medium · No servers") {
+  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.noServers(), family: .systemMedium)
+    .widgetPreviewFrame(.systemMedium)
+}
+
 private enum WidgetPreviewData {
+  private static let sampleQueryIntervals = QueryStatisticsEntry.placeholder().queryIntervals
+  private static let zeroQueryIntervals = QueryCountIntervals(intervals: [])
+
   static func partial(now: Date = .now) -> QueryStatisticsEntry {
     let first = ServerConfig(id: UUID(), url: "https://first.example", version: .v6)
     let second = ServerConfig(id: UUID(), url: "https://second.example", version: .v6)
@@ -85,7 +136,8 @@ private enum WidgetPreviewData {
       results: [
         first.id: .success(QuerySummary(totalQueries: 100, totalBlocked: 10)),
         second.id: .failure(.network("preview"))
-      ]
+      ],
+      queryIntervals: sampleQueryIntervals
     )
   }
 
@@ -114,7 +166,8 @@ private enum WidgetPreviewData {
     return entry(
       now: now,
       servers: [server],
-      results: [server.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))]
+      results: [server.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))],
+      queryIntervals: zeroQueryIntervals
     )
   }
 
@@ -124,7 +177,17 @@ private enum WidgetPreviewData {
       now: now,
       checkedAt: now.addingTimeInterval(-2 * 60 * 60),
       servers: [server],
-      results: [server.id: .success(QuerySummary(totalQueries: 50_000, totalBlocked: 5_000))]
+      results: [server.id: .success(QuerySummary(totalQueries: 50_000, totalBlocked: 5_000))],
+      queryIntervals: sampleQueryIntervals
+    )
+  }
+
+  static func chartUnavailable(now: Date = .now) -> QueryStatisticsEntry {
+    let server = ServerConfig(id: UUID(), url: "https://history.example", version: .v6)
+    return entry(
+      now: now,
+      servers: [server],
+      results: [server.id: .success(QuerySummary(totalQueries: 184_200, totalBlocked: 31_200))]
     )
   }
 
@@ -134,7 +197,8 @@ private enum WidgetPreviewData {
       now: now,
       scope: .server(server.id),
       servers: [server],
-      results: [server.id: .success(QuerySummary(totalQueries: 84_000, totalBlocked: 21_000))]
+      results: [server.id: .success(QuerySummary(totalQueries: 84_000, totalBlocked: 21_000))],
+      queryIntervals: sampleQueryIntervals
     )
   }
 
@@ -148,7 +212,8 @@ private enum WidgetPreviewData {
       now: now,
       scope: .server(server.id),
       servers: [server],
-      results: [server.id: .success(QuerySummary(totalQueries: 84_000, totalBlocked: 21_000))]
+      results: [server.id: .success(QuerySummary(totalQueries: 84_000, totalBlocked: 21_000))],
+      queryIntervals: sampleQueryIntervals
     )
   }
 
@@ -174,7 +239,8 @@ private enum WidgetPreviewData {
     checkedAt: Date? = nil,
     scope: ServerScope = .all,
     servers: [ServerConfig],
-    results: [UUID: Result<QuerySummary, ServerError>]
+    results: [UUID: Result<QuerySummary, ServerError>],
+    queryIntervals: QueryCountIntervals? = nil
   ) -> QueryStatisticsEntry {
     QueryStatisticsEntry(
       date: now,
@@ -186,7 +252,8 @@ private enum WidgetPreviewData {
           results: results,
           checkedAt: checkedAt ?? now
         )
-      )
+      ),
+      queryIntervals: queryIntervals
     )
   }
 }

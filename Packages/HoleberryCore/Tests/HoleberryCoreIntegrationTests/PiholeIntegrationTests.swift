@@ -478,6 +478,25 @@ struct PiholeIntegrationTests {
     try await assertRecentBlockedTime(target)
   }
 
+  @Test("query count history", arguments: IntegrationEnvironment.selectedTargets)
+  func queryCountHistory(_ target: IntegrationTarget) async throws {
+    try await withContext(target) { context in
+      _ = try await context.dig("example.com")
+      try await pollUntil(timeout: .seconds(30), description: "query history reports the query") {
+        let history = try await context.service.getQueryCountHistory()
+        return history.reduce(0) { $0 + $1.totalQueries } > 0
+      }
+
+      let history = try await context.service.getQueryCountHistory()
+      let timestamps = history.map(\.timestamp)
+      #expect(!history.isEmpty)
+      #expect(history.count <= 145)
+      #expect(timestamps == timestamps.sorted())
+      #expect(Set(timestamps).count == history.count)
+      #expect(history.allSatisfy { $0.totalBlocked <= $0.totalQueries })
+    }
+  }
+
   private func assertQueryAndGravity(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       // Prerequisite: the fixture adlist must already block this domain.

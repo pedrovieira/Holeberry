@@ -70,6 +70,16 @@ final class PiholeV5Service: DNSControlClient {
     return .disabled(remainingSeconds: try await disableTimerRemainingSeconds())
   }
 
+  // MARK: - Query count history
+
+  func getQueryCountHistory() async throws -> [QueryCountSlot] {
+    let response: V5OverTimeResponse = try await send(
+      params: ["overTimeData10mins": nil],
+      context: "Query history",
+      decodingErrorPrefix: "Unexpected history format")
+    return try Self.queryCountSlots(from: response)
+  }
+
   // MARK: - Summary
 
   func getQuerySummary() async throws -> QuerySummary {
@@ -484,6 +494,31 @@ final class PiholeV5Service: DNSControlClient {
       throw ServerError.unknown("Invalid response for \(path)")
     }
     return (data, httpResponse)
+  }
+}
+
+// MARK: - Query count slots
+
+extension PiholeV5Service {
+  private static func queryCountSlots(from response: V5OverTimeResponse) throws -> [QueryCountSlot] {
+    for key in response.adsOverTime.keys {
+      _ = try timestampSeconds(from: key)
+    }
+    let slots = try response.domainsOverTime.map { key, total in
+      let seconds = try timestampSeconds(from: key)
+      return QueryCountSlot(
+        timestamp: Date(timeIntervalSince1970: seconds),
+        totalQueries: total,
+        totalBlocked: response.adsOverTime[key] ?? 0)
+    }
+    return slots.sorted { $0.timestamp < $1.timestamp }
+  }
+
+  private static func timestampSeconds(from key: String) throws -> Double {
+    guard let seconds = Double(key), seconds.isFinite else {
+      throw ServerError.decoding("Unexpected history format: timestamp key is not a number")
+    }
+    return seconds
   }
 }
 

@@ -4,7 +4,7 @@ import OSLog
 /// Fetches query statistics for a server scope using short-lived bare clients.
 @MainActor
 public protocol QueryStatisticsFetching {
-  func fetchStatistics(scope: ServerScope) async -> QueryStatisticsBatch
+  func fetchStatistics(scope: ServerScope, includesHistory: Bool) async -> QueryStatisticsBatch
 }
 
 /// The servers a statistics fetch covered, its per-server results, and when it
@@ -12,22 +12,44 @@ public protocol QueryStatisticsFetching {
 public struct QueryStatisticsBatch: Sendable, Equatable {
   public let servers: [ServerConfig]
   public let results: [UUID: Result<QuerySummary, ServerError>]
+  public let histories: [UUID: Result<[QueryCountSlot], ServerError>]
   public let observedAt: Date
 
   public init(
     servers: [ServerConfig],
     results: [UUID: Result<QuerySummary, ServerError>],
+    histories: [UUID: Result<[QueryCountSlot], ServerError>] = [:],
     observedAt: Date
   ) {
     self.servers = servers
     self.results = results
+    self.histories = histories
     self.observedAt = observedAt
+  }
+
+  /// Query intervals ending at `observedAt`, or nil unless every server with a
+  /// successful summary also has a successful history.
+  public var queryIntervals: QueryCountIntervals? {
+    var successfulHistories: [[QueryCountSlot]] = []
+    for (id, result) in results {
+      guard case .success = result else { continue }
+      guard case .success(let slots)? = histories[id] else { return nil }
+      successfulHistories.append(slots)
+    }
+    guard !successfulHistories.isEmpty else { return nil }
+    return QueryCountIntervals.make(histories: successfulHistories, endingAt: observedAt)
   }
 }
 
-/// Reads connections, builds bare clients, fetches each server's summary in
-/// parallel, and closes every client before returning. Keeps no state between
-/// calls: each call builds and closes its own clients.
+private struct ServerStatisticsFetchResult: Sendable {
+  let id: UUID
+  let summary: Result<QuerySummary, ServerError>
+  let history: Result<[QueryCountSlot], ServerError>?
+}
+
+/// Reads connections, builds bare clients, fetches each server's summary and
+/// optional history in parallel, and closes every client before returning. Keeps
+/// no state between calls: each call builds and closes its own clients.
 @MainActor
 public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
   private let connections: any ConnectionReading
@@ -57,11 +79,14 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     )
   }
 
-  public func fetchStatistics(scope: ServerScope) async -> QueryStatisticsBatch {
+  public func fetchStatistics(
+    scope: ServerScope,
+    includesHistory: Bool
+  ) async -> QueryStatisticsBatch {
     let allServers = connections.loadServers()
     let servers = scope.select(from: allServers)
     guard !servers.isEmpty else {
-      return QueryStatisticsBatch(servers: [], results: [:], observedAt: now())
+      return QueryStatisticsBatch(servers: [], results: [:], histories: [:], observedAt: now())
     }
 
     let build = buildReadClients(for: servers)
@@ -69,26 +94,9 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     var results: [UUID: Result<QuerySummary, ServerError>] = build.failures.mapValues {
       Result<QuerySummary, ServerError>.failure($0)
     }
-
-    let fetchedResults = await withTaskGroup(
-      of: (UUID, Result<QuerySummary, ServerError>).self
-    ) { group in
-      for (id, client) in builtClients {
-        group.addTask {
-          do {
-            return (id, .success(try await client.getQuerySummary()))
-          } catch {
-            return (id, .failure(error as? ServerError ?? .unknown(error.localizedDescription)))
-          }
-        }
-      }
-      var values: [UUID: Result<QuerySummary, ServerError>] = [:]
-      for await (id, result) in group {
-        values[id] = result
-      }
-      return values
-    }
-    results.merge(fetchedResults) { _, fetched in fetched }
+    let fetched = await fetchServerResults(clients: builtClients, includesHistory: includesHistory)
+    results.merge(fetched.summaries) { _, fetched in fetched }
+    let histories = fetched.histories
 
     let observedAt = now()
     await Task {
@@ -101,7 +109,74 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
       }
     }.value
 
-    return QueryStatisticsBatch(servers: servers, results: results, observedAt: observedAt)
+    return QueryStatisticsBatch(
+      servers: servers,
+      results: results,
+      histories: histories,
+      observedAt: observedAt
+    )
+  }
+
+  private func fetchServerResults(
+    clients: [(id: UUID, client: any DNSReadClient)],
+    includesHistory: Bool
+  ) async -> (
+    summaries: [UUID: Result<QuerySummary, ServerError>],
+    histories: [UUID: Result<[QueryCountSlot], ServerError>]
+  ) {
+    await withTaskGroup(of: ServerStatisticsFetchResult.self) { group in
+      for (id, client) in clients {
+        group.addTask {
+          await Self.fetchServer(id: id, client: client, includesHistory: includesHistory)
+        }
+      }
+      var summaries: [UUID: Result<QuerySummary, ServerError>] = [:]
+      var histories: [UUID: Result<[QueryCountSlot], ServerError>] = [:]
+      for await fetched in group {
+        summaries[fetched.id] = fetched.summary
+        if let history = fetched.history {
+          histories[fetched.id] = history
+        }
+      }
+      return (summaries, histories)
+    }
+  }
+
+  private nonisolated static func fetchServer(
+    id: UUID,
+    client: any DNSReadClient,
+    includesHistory: Bool
+  ) async -> ServerStatisticsFetchResult {
+    do {
+      let summary = try await client.getQuerySummary()
+      guard includesHistory else {
+        return ServerStatisticsFetchResult(id: id, summary: .success(summary), history: nil)
+      }
+      do {
+        let slots = try await client.getQueryCountHistory()
+        return ServerStatisticsFetchResult(
+          id: id,
+          summary: .success(summary),
+          history: .success(slots)
+        )
+      } catch {
+        return ServerStatisticsFetchResult(
+          id: id,
+          summary: .success(summary),
+          history: .failure(Self.serverError(from: error))
+        )
+      }
+    } catch {
+      return ServerStatisticsFetchResult(
+        id: id,
+        summary: .failure(Self.serverError(from: error)),
+        history: nil
+      )
+    }
+  }
+
+  private nonisolated static func serverError(from error: any Error) -> ServerError {
+    error as? ServerError ?? .unknown(error.localizedDescription)
   }
 
   /// Builds one read-only client per server and reports servers whose client

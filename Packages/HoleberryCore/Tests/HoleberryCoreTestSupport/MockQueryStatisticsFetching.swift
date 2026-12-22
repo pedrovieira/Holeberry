@@ -10,16 +10,16 @@ public final class MockQueryStatisticsFetching: QueryStatisticsFetching {
     results: [:],
     observedAt: Date(timeIntervalSince1970: 0)
   )
-  public var fetchStatisticsHandler: ((ServerScope) async -> QueryStatisticsBatch)?
+  public var fetchStatisticsHandler: ((ServerScope, Bool) async -> QueryStatisticsBatch)?
   public private(set) var fetchStatisticsCallCount = 0
-  public private(set) var fetchStatisticsLastArgs: ServerScope?
+  public private(set) var fetchStatisticsLastArgs: (scope: ServerScope, includesHistory: Bool)?
 
   public init() {}
 
-  public func fetchStatistics(scope: ServerScope) async -> QueryStatisticsBatch {
+  public func fetchStatistics(scope: ServerScope, includesHistory: Bool) async -> QueryStatisticsBatch {
     fetchStatisticsCallCount += 1
-    fetchStatisticsLastArgs = scope
-    if let fetchStatisticsHandler { return await fetchStatisticsHandler(scope) }
+    fetchStatisticsLastArgs = (scope, includesHistory)
+    if let fetchStatisticsHandler { return await fetchStatisticsHandler(scope, includesHistory) }
     return fetchStatisticsStub
   }
 }

@@ -23,22 +23,38 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     configuration.server ?? .allServers
   }
 
+  static func includesHistory(for family: WidgetFamily) -> Bool {
+    family == .systemMedium
+  }
+
   func snapshot(for configuration: Intent, in context: Context) async -> QueryStatisticsEntry {
     let selection = Self.selection(for: configuration)
     if context.isPreview {
       return .preview(for: selection)
     }
-    return await loadEntry(now: Date(), scope: selection.scope)
+    return await loadEntry(
+      now: Date(),
+      scope: selection.scope,
+      includesHistory: Self.includesHistory(for: context.family)
+    )
   }
 
   func timeline(for configuration: Intent, in context: Context) async -> Timeline<QueryStatisticsEntry> {
     let selection = Self.selection(for: configuration)
-    let entry = await loadEntry(now: Date(), scope: selection.scope)
+    let entry = await loadEntry(
+      now: Date(),
+      scope: selection.scope,
+      includesHistory: Self.includesHistory(for: context.family)
+    )
     return makeTimeline(from: entry, now: Date())
   }
 
   @MainActor
-  private func loadEntry(now: Date, scope: ServerScope) async -> QueryStatisticsEntry {
+  private func loadEntry(
+    now: Date,
+    scope: ServerScope,
+    includesHistory: Bool
+  ) async -> QueryStatisticsEntry {
     let reader = SharedStorageReader()
     let connections: any ConnectionReading
     do {
@@ -47,9 +63,10 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
     let client = OnDemandQueryStatisticsClient(connections: connections)
-    let batch = await client.fetchStatistics(scope: scope)
+    let batch = await client.fetchStatistics(scope: scope, includesHistory: includesHistory)
     // observedAt is stamped inside the client before it closes the transports.
     logSummaryFailures(batch.results)
+    logHistoryFailures(batch.histories)
 
     // Migration readiness can change during the fetch. Only the saved list is
     // reread, so revalidation never opens the shared credential store again.
@@ -69,6 +86,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     return completedEntry(
       servers: current,
       results: batch.results,
+      queryIntervals: batch.queryIntervals,
       observedAt: batch.observedAt,
       scope: scope
     )
@@ -93,6 +111,17 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   /// Logs the coarse failure categories.
   /// Never logs credentials, response bodies, server URLs, or server UUIDs.
   private func logSummaryFailures(_ results: [UUID: Result<QuerySummary, ServerError>]) {
+    logFailures(results, message: "Summary fetch failed")
+  }
+
+  private func logHistoryFailures(_ results: [UUID: Result<[QueryCountSlot], ServerError>]) {
+    logFailures(results, message: "History fetch failed")
+  }
+
+  private func logFailures<Value>(
+    _ results: [UUID: Result<Value, ServerError>],
+    message: String
+  ) {
     let failures = results.values.compactMap { result -> ServerError? in
       guard case .failure(let error) = result else { return nil }
       return error
@@ -100,8 +129,8 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     guard !failures.isEmpty else { return }
 
     let categories = Set(failures.map(Self.failureCategory)).sorted().joined(separator: ",")
-    let message = "Summary fetch failed: failures=\(failures.count) categories=\(categories)"
-    Self.logger.error("\(message, privacy: .public)")
+    let failureMessage = "\(message): failures=\(failures.count) categories=\(categories)"
+    Self.logger.error("\(failureMessage, privacy: .public)")
   }
 
   private static func failureCategory(_ error: ServerError) -> String {
@@ -144,6 +173,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   private func completedEntry(
     servers: [ServerConfig],
     results: [UUID: Result<QuerySummary, ServerError>],
+    queryIntervals: QueryCountIntervals?,
     observedAt: Date,
     scope: ServerScope
   ) -> QueryStatisticsEntry {
@@ -157,24 +187,29 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
           results: results,
           checkedAt: observedAt
         )
-      )
+      ),
+      queryIntervals: queryIntervals
     )
   }
 
-  private func makeTimeline(
+  func makeTimeline(
     from entry: QueryStatisticsEntry,
     now: Date
   ) -> Timeline<QueryStatisticsEntry> {
     let nextFetch = now.addingTimeInterval(15 * 60)
     // Entries that only advance the footer keep the batch snapshot, so the
     // counts and the footer's update age come from the same fetch.
-    let currentEntry = QueryStatisticsEntry(date: now, base: entry.base)
+    let currentEntry = QueryStatisticsEntry(
+      date: now,
+      base: entry.base,
+      queryIntervals: entry.queryIntervals
+    )
     let footerDates = WidgetFooter.entryDates(
       observedAt: entry.lastCheckedAt,
       now: now
     )
     let footerEntries = footerDates.map { date in
-      QueryStatisticsEntry(date: date, base: entry.base)
+      QueryStatisticsEntry(date: date, base: entry.base, queryIntervals: entry.queryIntervals)
     }
 
     return Timeline(

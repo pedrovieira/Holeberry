@@ -111,6 +111,7 @@ final class PiholeV5ServiceTests {
     case checkStatus
     case verifyCredential
     case getQuerySummary
+    case getQueryCountHistory
     case setBlockingEnabled
     case setBlockingDisabled
     case getRecentBlocked
@@ -123,6 +124,8 @@ final class PiholeV5ServiceTests {
         try await service.verifyCredential()
       case .getQuerySummary:
         _ = try await service.getQuerySummary()
+      case .getQueryCountHistory:
+        _ = try await service.getQueryCountHistory()
       case .setBlockingEnabled:
         try await service.setBlocking(enabled: true, duration: nil)
       case .setBlockingDisabled:
@@ -359,6 +362,69 @@ final class PiholeV5ServiceTests {
     ]
     await #expect(throws: ServerError.decoding("Unexpected summary format: {\"other\":\"data\"}")) {
       try await makeService().getQuerySummary()
+    }
+  }
+
+  // MARK: - getQueryCountHistory
+
+  @Test("getQueryCountHistory parses and sorts v5 slots")
+  func getQueryCountHistory() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/admin/api.php")
+        #expect(request.url?.absoluteString.contains("overTimeData10mins") == true)
+        let response = try #require(v5Response())
+        let data = Data(
+          #"{"domains_over_time":{"1704068100":25,"1704067500":30},"ads_over_time":{"1704067500":5}}"#.utf8)
+        return (data, response)
+      }
+    ]
+    let slots = try await makeService().getQueryCountHistory()
+    #expect(
+      slots == [
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_067_500), totalQueries: 30, totalBlocked: 5),
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_068_100), totalQueries: 25, totalBlocked: 0)
+      ])
+  }
+
+  @Test("getQueryCountHistory returns empty slots for empty v5 maps")
+  func getQueryCountHistoryEmpty() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(#"{"domains_over_time":[],"ads_over_time":[]}"#.utf8), response)
+      }
+    ]
+    let slots = try await makeService().getQueryCountHistory()
+    #expect(slots.isEmpty)
+  }
+
+  @Test("getQueryCountHistory throws decoding on unexpected v5 shapes")
+  func getQueryCountHistoryUnexpected() async throws {
+    let bodies = [
+      "{}",
+      #"{"domains_over_time":{"not-a-number":10},"ads_over_time":{}}"#,
+      #"{"domains_over_time":[1],"ads_over_time":[]}"#
+    ]
+    for body in bodies {
+      mockSession.handlers = [
+        { _ in
+          let response = try #require(v5Response())
+          return (Data(body.utf8), response)
+        }
+      ]
+      await #expect {
+        try await makeService().getQueryCountHistory()
+      } throws: { error in
+        guard case ServerError.decoding(let message) = error else {
+          Issue.record("Expected decoding error, got \(error)")
+          return false
+        }
+        return message.hasPrefix("Unexpected history format: ")
+          && !message.contains("domains_over_time")
+      }
     }
   }
 

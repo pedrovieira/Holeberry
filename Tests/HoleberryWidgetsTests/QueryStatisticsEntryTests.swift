@@ -269,6 +269,30 @@ struct QueryStatisticsEntryTests {
     #expect(setup.base.observations.isEmpty)
   }
 
+  @Test func placeholderHasQueryIntervals() throws {
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt)
+    let intervals = try #require(placeholder.queryIntervals)
+    #expect(intervals.intervals.count == 16)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == 184_200)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalBlocked } == 31_200)
+
+    let scoped = QueryStatisticsEntry.preview(
+      for: ServerStatisticsServerEntity(
+        id: UUID().uuidString,
+        name: "Kitchen",
+        detail: nil,
+        resolution: .saved
+      ),
+      now: checkedAt
+    )
+    #expect(scoped.queryIntervals == intervals)
+  }
+
+  @Test func setupAndEmptyHaveNoQueryIntervals() {
+    #expect(QueryStatisticsEntry.setupRequired(now: checkedAt).queryIntervals == nil)
+    #expect(QueryStatisticsEntry.empty(now: checkedAt).queryIntervals == nil)
+  }
+
   @Test func entryDisplaysItsSnapshot() throws {
     let server = makeServer()
     let base = snapshot(

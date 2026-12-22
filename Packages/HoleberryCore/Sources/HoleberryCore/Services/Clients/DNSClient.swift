@@ -14,6 +14,8 @@ public protocol DNSReadClient: AnyObject, Sendable {
   func verifyCredential() async throws -> Bool
   func checkStatus() async throws -> BlockingStatus
   func getQuerySummary() async throws -> QuerySummary
+  /// Query counts in 10-minute slots for about the last 24 hours, oldest first.
+  func getQueryCountHistory() async throws -> [QueryCountSlot]
   func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain]
   /// Reads recent query history for each domain, keyed by the input strings exactly as passed.
   func getDomainQueryHistory(

@@ -5,6 +5,7 @@ import WidgetKit
 
 struct ServerStatisticsGlanceWidgetEntryView: View {
   let entry: QueryStatisticsEntry
+  let family: WidgetFamily
 
   @Environment(\.colorScheme) private var colorScheme
 
@@ -17,7 +18,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
 
   var body: some View {
     GeometryReader { proxy in
-      let scale = max(proxy.size.width / Self.nominalCardSide, 0.1)
+      let scale = scale(for: proxy.size)
       content(scale: scale)
     }
     .containerBackground(for: .widget) {
@@ -28,20 +29,20 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     .accessibilityLabel(entry.accessibilityText)
   }
 
+  private func scale(for size: CGSize) -> CGFloat {
+    let referenceSide = family == .systemMedium ? size.height : size.width
+    return max(referenceSide / Self.nominalCardSide, 0.1)
+  }
+
   @ViewBuilder
   private func content(scale: CGFloat) -> some View {
     switch entry.content {
     case .statistics:
-      VStack(alignment: .leading, spacing: 0) {
-        header(scale: scale)
-        if let summary = entry.summary {
-          statisticsContent(summary, scale: scale)
-        }
-      }
-      .padding(.horizontal, Self.contentInset * scale)
-      .padding(.top, Self.contentInset * scale)
-      .padding(.bottom, Self.bottomInset * scale)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      statisticsBody(scale: scale)
+        .padding(.horizontal, Self.contentInset * scale)
+        .padding(.top, Self.contentInset * scale)
+        .padding(.bottom, Self.bottomInset * scale)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     case .setupRequired:
       guidance("Open Holeberry to finish setup", scale: scale)
     case .noServers:
@@ -60,7 +61,21 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
-  private func header(scale: CGFloat) -> some View {
+  @ViewBuilder
+  private func statisticsBody(scale: CGFloat) -> some View {
+    if family == .systemMedium {
+      mediumContent(scale: scale)
+    } else {
+      VStack(alignment: .leading, spacing: 0) {
+        header(scale: scale)
+        if let summary = entry.summary {
+          statisticsContent(summary, scale: scale)
+        }
+      }
+    }
+  }
+
+  func header(scale: CGFloat) -> some View {
     HStack(alignment: .center, spacing: 4 * scale) {
       Circle()
         .fill(healthColor)
@@ -73,9 +88,9 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
           .minimumScaleFactor(0.75)
       }
       Spacer(minLength: 4 * scale)
-      if hasHealthyServer {
-        Text("24h")
-          .font(.system(size: 9 * scale, weight: .semibold))
+      if let trailingText = headerTrailingText {
+        Text(verbatim: trailingText)
+          .font(.system(size: 9 * scale, weight: family == .systemMedium ? .medium : .semibold))
           .foregroundStyle(brand(.secondaryText))
           .lineLimit(1)
           .fixedSize()
@@ -86,18 +101,35 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
 
   @ViewBuilder
   private func statisticsContent(_ summary: QuerySummary, scale: CGFloat) -> some View {
-    hero(summary, scale: scale)
-    Text("block rate")
-      .font(.system(size: 10 * scale, weight: .semibold))
-      .foregroundStyle(brand(.secondaryText))
-      .lineLimit(1)
-      .padding(.top, -1 * scale)
-    horizontalSeparator(scale: scale)
-      .padding(.top, Self.dividerSpacing * scale)
-    metrics(summary, scale: scale)
-      .padding(.top, Self.dividerSpacing * scale)
+    statisticsDetails(summary, scale: scale, showsMetricMarkers: false, fillsHeight: false)
     Spacer(minLength: 6 * scale)
     footer(scale: scale)
+  }
+
+  func statisticsDetails(
+    _ summary: QuerySummary,
+    scale: CGFloat,
+    showsMetricMarkers: Bool,
+    fillsHeight: Bool
+  ) -> some View {
+    VStack(alignment: .leading, spacing: 0) {
+      hero(summary, scale: scale)
+      Text("block rate")
+        .font(.system(size: 10 * scale, weight: .semibold))
+        .foregroundStyle(brand(.secondaryText))
+        .lineLimit(1)
+        .padding(.top, -1 * scale)
+      if fillsHeight {
+        Spacer(minLength: 0)
+      }
+      horizontalSeparator(scale: scale)
+        .padding(.top, Self.dividerSpacing * scale)
+      if fillsHeight {
+        Spacer(minLength: 0)
+      }
+      metrics(summary, scale: scale, showsMetricMarkers: showsMetricMarkers)
+        .padding(.top, Self.dividerSpacing * scale)
+    }
   }
 
   private func hero(_ summary: QuerySummary, scale: CGFloat) -> some View {
@@ -114,13 +146,18 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
-  private func metrics(_ summary: QuerySummary, scale: CGFloat) -> some View {
+  private func metrics(
+    _ summary: QuerySummary,
+    scale: CGFloat,
+    showsMetricMarkers: Bool
+  ) -> some View {
     HStack(alignment: .center, spacing: 0) {
       metricColumn(
         value: summary.totalQueries,
         caption: "Queries",
         color: brand(.primaryText),
-        scale: scale
+        scale: scale,
+        marker: showsMetricMarkers ? brand(.totalBar) : nil
       )
       .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -132,7 +169,8 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
         value: summary.totalBlocked,
         caption: "Blocked",
         color: brand(.blocked),
-        scale: scale
+        scale: scale,
+        marker: showsMetricMarkers ? brand(.blocked) : nil
       )
       .padding(.leading, Self.middleGap * scale)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -143,7 +181,8 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     value: Int,
     caption: String,
     color: Color,
-    scale: CGFloat
+    scale: CGFloat,
+    marker: Color? = nil
   ) -> some View {
     VStack(alignment: .leading, spacing: 1 * scale) {
       Text(value, format: .number.notation(.compactName).precision(.fractionLength(0...1)))
@@ -151,11 +190,24 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
         .foregroundStyle(color)
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-      Text(caption)
-        .font(.system(size: 10 * scale, weight: .regular))
-        .foregroundStyle(brand(.secondaryText))
-        .lineLimit(1)
+      if let marker {
+        HStack(alignment: .center, spacing: 3 * scale) {
+          Rectangle()
+            .fill(marker)
+            .frame(width: 6 * scale, height: 6 * scale)
+          metricCaption(caption, scale: scale)
+        }
+      } else {
+        metricCaption(caption, scale: scale)
+      }
     }
+  }
+
+  private func metricCaption(_ caption: String, scale: CGFloat) -> some View {
+    Text(caption)
+      .font(.system(size: 10 * scale, weight: .regular))
+      .foregroundStyle(brand(.secondaryText))
+      .lineLimit(1)
   }
 
   private func horizontalSeparator(scale: CGFloat) -> some View {
@@ -215,8 +267,16 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
   }
 
-  private func brand(_ color: WidgetBrandColor) -> Color {
+  func brand(_ color: WidgetBrandColor) -> Color {
     color.color(for: colorScheme)
+  }
+
+  private var headerTrailingText: String? {
+    if family == .systemMedium {
+      guard let lastCheckedAt = entry.lastCheckedAt else { return nil }
+      return WidgetFooter.text(observedAt: lastCheckedAt, renderedAt: entry.date)
+    }
+    return entry.hasHealthyServer ? "24h" : nil
   }
 
   private var healthColor: Color {
@@ -227,15 +287,20 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     case .notChecked: return ServerStatusColor.inactive.color
     }
   }
-
-  private var hasHealthyServer: Bool {
-    entry.availability == .allAvailable || entry.availability == .someAvailable
-  }
 }
 
 // The app target compiles this file only to preview the view above; Xcode
 // cannot host previews in a macOS widget extension.
 #if !HOLEBERRY_APP_TARGET
+  private struct ServerStatisticsGlanceWidgetRootView: View {
+    let entry: QueryStatisticsEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+      ServerStatisticsGlanceWidgetEntryView(entry: entry, family: family)
+    }
+  }
+
   struct ServerStatisticsGlanceWidget: Widget {
     // The Swift type was renamed; this kind is persisted for widgets that are
     // already installed, so it must not follow the type name.
@@ -246,11 +311,13 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
         kind: kind,
         provider: QueryStatisticsProvider()
       ) { entry in
-        ServerStatisticsGlanceWidgetEntryView(entry: entry)
+        ServerStatisticsGlanceWidgetRootView(entry: entry)
       }
       .configurationDisplayName("Query statistics")
-      .description("Block rate and query totals for all Pi-hole servers or one selected server.")
-      .supportedFamilies([.systemSmall])
+      .description(
+        "Block rate and query totals for the last 24 hours, for all Pi-hole servers or one selected server."
+      )
+      .supportedFamilies([.systemSmall, .systemMedium])
       .contentMarginsDisabled()
     }
   }
