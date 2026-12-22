@@ -18,6 +18,15 @@ test:
 
 # Run the app and widget test bundles, unsigned. Needs Xcode; no signing certificate.
 app-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # The unsigned test app has the same bundle ID as the signed app. If macOS
+    # picks the test app, the widget cannot load its settings and shows sample data.
+    app="$PWD/.build/xcode/Build/Products/Debug/Holeberry.app"
+    lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    trap '"$lsregister" -u "$app" >/dev/null 2>&1 || true' EXIT
+
     xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -derivedDataPath .build/xcode
 
 # Run core unit tests, then the app and widget test bundles.
