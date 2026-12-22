@@ -17,6 +17,7 @@ final class PiholeV5Service: DNSControlClient {
   /// range (`from`/`until`) and status, but we keep a large limit so v5.0–5.1 servers
   /// (which ignore those params) still bound their response.
   private static let queryLimit = 5000
+  private static let queryCountSlotDuration: TimeInterval = 600
 
   /// Shown as the `.unsupported` reason and as the capability's unavailable reason.
   nonisolated static let blocklistRefreshUnsupportedReason = "Gravity updates via API are not supported by Pi-hole v5"
@@ -508,6 +509,7 @@ extension PiholeV5Service {
       let seconds = try timestampSeconds(from: key)
       return QueryCountSlot(
         timestamp: Date(timeIntervalSince1970: seconds),
+        duration: Self.queryCountSlotDuration,
         totalQueries: total,
         totalBlocked: response.adsOverTime[key] ?? 0)
     }

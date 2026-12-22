@@ -296,7 +296,7 @@ struct OnDemandQueryStatisticsClientTests {
     var events: [String] = []
     let slots = [
       QueryCountSlot(
-        timestamp: Date(timeIntervalSince1970: 1_704_153_900), totalQueries: 9, totalBlocked: 2)
+        timestamp: Date(timeIntervalSince1970: 1_704_153_900), duration: 600, totalQueries: 9, totalBlocked: 2)
     ]
     fixture.apiA.getQuerySummaryHandler = {
       events.append("summary")
@@ -351,7 +351,7 @@ struct OnDemandQueryStatisticsClientTests {
     let observed = Date(timeIntervalSince1970: 1_704_153_900)
     let fixture = StatisticsFixture(now: { observed })
     let slots = [
-      QueryCountSlot(timestamp: observed, totalQueries: 7, totalBlocked: 3)
+      QueryCountSlot(timestamp: observed, duration: 600, totalQueries: 7, totalBlocked: 3)
     ]
     fixture.apiA.getQuerySummaryStub = .success(QuerySummary(totalQueries: 1, totalBlocked: 0))
     fixture.apiA.getQueryCountHistoryStub = .failure(ServerError.network("history down"))

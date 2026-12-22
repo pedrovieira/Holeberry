@@ -12,6 +12,7 @@ struct QueryCountIntervalsTests {
     let slots = (0...144).map { offset in
       QueryCountSlot(
         timestamp: end.addingTimeInterval(-600 * Double(offset)),
+        duration: 600,
         totalQueries: 10,
         totalBlocked: 2
       )
@@ -29,7 +30,7 @@ struct QueryCountIntervalsTests {
 
   @Test("The newest slot is in the last interval")
   func newestSlotIsInLastInterval() {
-    let slot = QueryCountSlot(timestamp: end, totalQueries: 7, totalBlocked: 3)
+    let slot = QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)
 
     let counts = QueryCountIntervals.make(histories: [[slot]], endingAt: end)
 
@@ -43,6 +44,7 @@ struct QueryCountIntervalsTests {
     let slots = [8, 9].map { offset in
       QueryCountSlot(
         timestamp: end.addingTimeInterval(-600 * Double(offset)),
+        duration: 600,
         totalQueries: 1,
         totalBlocked: 0
       )
@@ -56,8 +58,8 @@ struct QueryCountIntervalsTests {
 
   @Test("Servers add by slot")
   func serversAddBySlot() {
-    let first = [QueryCountSlot(timestamp: end, totalQueries: 7, totalBlocked: 3)]
-    let second = [QueryCountSlot(timestamp: end, totalQueries: 5, totalBlocked: 1)]
+    let first = [QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)]
+    let second = [QueryCountSlot(timestamp: end, duration: 600, totalQueries: 5, totalBlocked: 1)]
 
     let counts = QueryCountIntervals.make(histories: [first, second], endingAt: end)
 
@@ -67,8 +69,9 @@ struct QueryCountIntervalsTests {
   @Test("Slots outside the window are ignored")
   func slotsOutsideWindowAreIgnored() {
     let slots = [
-      QueryCountSlot(timestamp: end.addingTimeInterval(600), totalQueries: 1, totalBlocked: 1),
-      QueryCountSlot(timestamp: end.addingTimeInterval(-86_400 * 2), totalQueries: 1, totalBlocked: 1)
+      QueryCountSlot(timestamp: end.addingTimeInterval(600), duration: 600, totalQueries: 1, totalBlocked: 1),
+      QueryCountSlot(
+        timestamp: end.addingTimeInterval(-86_400 * 2), duration: 600, totalQueries: 1, totalBlocked: 1)
     ]
 
     let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
@@ -82,6 +85,7 @@ struct QueryCountIntervalsTests {
     let slots = [143, 144].map { offset in
       QueryCountSlot(
         timestamp: end.addingTimeInterval(-600 * Double(offset)),
+        duration: 600,
         totalQueries: 1,
         totalBlocked: 0
       )
@@ -107,8 +111,8 @@ struct QueryCountIntervalsTests {
   @Test("Overflow returns nil")
   func overflowReturnsNil() {
     let slots = [
-      QueryCountSlot(timestamp: end, totalQueries: Int.max, totalBlocked: 0),
-      QueryCountSlot(timestamp: end, totalQueries: 1, totalBlocked: 0)
+      QueryCountSlot(timestamp: end, duration: 600, totalQueries: Int.max, totalBlocked: 0),
+      QueryCountSlot(timestamp: end, duration: 600, totalQueries: 1, totalBlocked: 0)
     ]
 
     #expect(QueryCountIntervals.make(histories: [slots], endingAt: end) == nil)
@@ -136,10 +140,11 @@ struct QueryCountIntervalsTests {
   @Test("Invalid timestamps are ignored")
   func invalidTimestampsAreIgnored() {
     let slots = [
-      QueryCountSlot(timestamp: Date(timeIntervalSince1970: .infinity), totalQueries: 1, totalBlocked: 1),
-      QueryCountSlot(timestamp: Date(timeIntervalSince1970: .nan), totalQueries: 1, totalBlocked: 1),
-      QueryCountSlot(timestamp: Date(timeIntervalSince1970: 1e18), totalQueries: 1, totalBlocked: 1),
-      QueryCountSlot(timestamp: end, totalQueries: 7, totalBlocked: 3)
+      QueryCountSlot(
+        timestamp: Date(timeIntervalSince1970: .infinity), duration: 600, totalQueries: 1, totalBlocked: 1),
+      QueryCountSlot(timestamp: Date(timeIntervalSince1970: .nan), duration: 600, totalQueries: 1, totalBlocked: 1),
+      QueryCountSlot(timestamp: Date(timeIntervalSince1970: 1e18), duration: 600, totalQueries: 1, totalBlocked: 1),
+      QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)
     ]
 
     let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
@@ -147,5 +152,35 @@ struct QueryCountIntervalsTests {
     let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))
     #expect(counts?.intervals.prefix(15).allSatisfy { $0 == zero } == true)
+  }
+
+  @Test("Hourly slots are kept across the day")
+  func hourlySlots() {
+    let slots = (0..<24).map { offset in
+      QueryCountSlot(
+        timestamp: end.addingTimeInterval(-3_600 * Double(offset)),
+        duration: 3_600,
+        totalQueries: offset + 1,
+        totalBlocked: 1
+      )
+    }
+
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+
+    let slotQueries = slots.reduce(0) { $0 + $1.totalQueries }
+    let slotBlocked = slots.reduce(0) { $0 + $1.totalBlocked }
+    #expect(counts?.intervals.reduce(0) { $0 + $1.totalQueries } == slotQueries)
+    #expect(counts?.intervals.reduce(0) { $0 + $1.totalBlocked } == slotBlocked)
+    #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 3, totalBlocked: 2))
+  }
+
+  @Test("Mixed slot durations add up in the last interval")
+  func mixedDurations() {
+    let short = [QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)]
+    let long = [QueryCountSlot(timestamp: end, duration: 3_600, totalQueries: 5, totalBlocked: 1)]
+
+    let counts = QueryCountIntervals.make(histories: [short, long], endingAt: end)
+
+    #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 12, totalBlocked: 4))
   }
 }

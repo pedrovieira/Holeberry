@@ -27,7 +27,7 @@ struct DNSReadOnlyClientTests {
     mock.isPasswordless = true
     mock.checkStatusStub = .success(.disabled(remainingSeconds: 30))
     mock.getQuerySummaryStub = .success(QuerySummary(totalQueries: 12, totalBlocked: 5))
-    let slots = [QueryCountSlot(timestamp: blockedAt, totalQueries: 9, totalBlocked: 2)]
+    let slots = [QueryCountSlot(timestamp: blockedAt, duration: 600, totalQueries: 9, totalBlocked: 2)]
     mock.getQueryCountHistoryStub = .success(slots)
     mock.getRecentBlockedStub = .success([blocked])
     let client = DNSReadOnlyClient(mock)

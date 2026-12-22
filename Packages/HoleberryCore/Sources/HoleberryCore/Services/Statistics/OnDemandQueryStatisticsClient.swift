@@ -142,7 +142,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     }
   }
 
-  private nonisolated static func fetchServer(
+  private static func fetchServer(
     id: UUID,
     client: any DNSReadClient,
     includesHistory: Bool
@@ -175,7 +175,7 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     }
   }
 
-  private nonisolated static func serverError(from error: any Error) -> ServerError {
+  private static func serverError(from error: any Error) -> ServerError {
     error as? ServerError ?? .unknown(error.localizedDescription)
   }
 

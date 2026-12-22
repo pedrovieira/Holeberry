@@ -192,6 +192,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     )
   }
 
+  /// Internal so tests can check the entries: a WidgetKit `Context` cannot be created in a test.
   func makeTimeline(
     from entry: QueryStatisticsEntry,
     now: Date

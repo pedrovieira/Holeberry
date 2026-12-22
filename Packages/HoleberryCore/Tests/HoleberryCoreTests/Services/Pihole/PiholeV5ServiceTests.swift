@@ -383,9 +383,9 @@ final class PiholeV5ServiceTests {
     #expect(
       slots == [
         QueryCountSlot(
-          timestamp: Date(timeIntervalSince1970: 1_704_067_500), totalQueries: 30, totalBlocked: 5),
+          timestamp: Date(timeIntervalSince1970: 1_704_067_500), duration: 600, totalQueries: 30, totalBlocked: 5),
         QueryCountSlot(
-          timestamp: Date(timeIntervalSince1970: 1_704_068_100), totalQueries: 25, totalBlocked: 0)
+          timestamp: Date(timeIntervalSince1970: 1_704_068_100), duration: 600, totalQueries: 25, totalBlocked: 0)
       ])
   }
 
