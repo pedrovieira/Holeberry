@@ -24,7 +24,7 @@ packages:
     path: Packages/HoleberryCore
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
-    from: 2.4.0
+    from: 3.1.0
   SymbolPicker:
     url: https://github.com/SzpakKamil/SymbolPicker
     from: 1.0.0

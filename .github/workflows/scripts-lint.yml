@@ -23,9 +23,5 @@ jobs:
         run: brew install shellcheck
       - name: Run ShellCheck
         run: find scripts/ci -type f -name '*.sh' -exec shellcheck {} +
-      - name: Install Ruff
-        run: |
-          python3 -m venv "$RUNNER_TEMP/ruff"
-          "$RUNNER_TEMP/ruff/bin/python" -m pip install --disable-pip-version-check ruff==0.17.6
       - name: Run Ruff
-        run: '"$RUNNER_TEMP/ruff/bin/ruff" check --no-cache --output-format=github scripts/ci'
+        run: pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci
