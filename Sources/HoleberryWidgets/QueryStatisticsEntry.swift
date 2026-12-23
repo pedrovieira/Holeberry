@@ -132,6 +132,42 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     return parts.joined(separator: ". ")
   }
 
+  /// VoiceOver text for the medium widget: the summary plus a one-line
+  /// description of the chart.
+  var mediumAccessibilityText: String {
+    guard content == .statistics, summary != nil else {
+      return accessibilityText
+    }
+    return accessibilityText + ". " + chartAccessibilityText
+  }
+
+  private var chartAccessibilityText: String {
+    guard let queryIntervals else {
+      return "Chart unavailable"
+    }
+    var busiest: (index: Int, interval: QueryCountIntervals.Interval)?
+    for (index, interval) in queryIntervals.intervals.enumerated() {
+      guard let current = busiest else {
+        busiest = (index, interval)
+        continue
+      }
+      if interval.totalQueries >= current.interval.totalQueries {
+        busiest = (index, interval)
+      }
+    }
+    guard let busiest, busiest.interval.totalQueries > 0 else {
+      return "No queries in the chart"
+    }
+    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let intervalMinutes = Int(intervalHours * 60)
+    let startAgeHours = Double(QueryCountIntervals.intervalCount - busiest.index) * intervalHours
+    let queries = busiest.interval.totalQueries.formatted(.number)
+    let blocked = busiest.interval.totalBlocked.formatted(.number)
+    let startAge = startAgeHours.formatted(.number)
+    return "Busiest \(intervalMinutes) minutes: \(queries) queries, \(blocked) blocked, "
+      + "starting about \(startAge) hours before the last update"
+  }
+
   /// Whether at least one server answered in the latest check.
   var hasHealthyServer: Bool {
     availability == .allAvailable || availability == .someAvailable

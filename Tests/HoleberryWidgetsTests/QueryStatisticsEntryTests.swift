@@ -492,6 +492,116 @@ struct QueryStatisticsEntryTests {
     #expect(entry.accessibilityText.contains("percent block rate"))
   }
 
+  // MARK: - Medium accessibility
+
+  @Test func mediumAccessibilityTextReportsUnavailableChart() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: nil
+    )
+
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". Chart unavailable")
+  }
+
+  @Test func mediumAccessibilityTextReportsNoQueriesInChart() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: QueryCountIntervals(intervals: [])
+    )
+
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". No queries in the chart")
+  }
+
+  @Test func mediumAccessibilityTextDescribesBusiestInterval() {
+    let server = makeServer()
+    let index = 11
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: intervals(overrides: [
+        index: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+      ])
+    )
+    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let minutes = Int(intervalHours * 60)
+    let startAge = (Double(QueryCountIntervals.intervalCount - index) * intervalHours).formatted(.number)
+    let queries = 1_234.formatted(.number)
+    let blocked = 56.formatted(.number)
+    let expected =
+      "Busiest \(minutes) minutes: \(queries) queries, \(blocked) blocked, "
+      + "starting about \(startAge) hours before the last update"
+
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". " + expected)
+  }
+
+  @Test func mediumAccessibilityTextTiePicksNewestInterval() {
+    let server = makeServer()
+    let newest = 12
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: intervals(overrides: [
+        3: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 300),
+        newest: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 40)
+      ])
+    )
+    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let startAge = (Double(QueryCountIntervals.intervalCount - newest) * intervalHours).formatted(.number)
+    let queries = 2_500.formatted(.number)
+    let blocked = 40.formatted(.number)
+
+    #expect(entry.mediumAccessibilityText.contains("\(queries) queries, \(blocked) blocked"))
+    #expect(
+      entry.mediumAccessibilityText.hasSuffix("starting about \(startAge) hours before the last update")
+    )
+  }
+
+  @Test func mediumAccessibilityTextMatchesAccessibilityTextWhenStatisticsFail() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .failure(.network("down"))]
+      ),
+      queryIntervals: intervals(overrides: [
+        11: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+      ])
+    )
+
+    #expect(entry.content == .unavailable)
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText)
+  }
+
+  private func intervals(
+    overrides: [Int: QueryCountIntervals.Interval]
+  ) -> QueryCountIntervals {
+    var values = Array(
+      repeating: QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0),
+      count: QueryCountIntervals.intervalCount
+    )
+    for (index, interval) in overrides {
+      values[index] = interval
+    }
+    return QueryCountIntervals(intervals: values)
+  }
+
   private func makeServer(
     id: UUID = UUID(),
     label: String? = nil,
