@@ -484,6 +484,9 @@ struct PiholeIntegrationTests {
   )
   func queryCountHistory(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
+      let earlierHistory = try await context.service.getQueryCountHistory()
+      let earlierQueries = earlierHistory.reduce(0) { $0 + $1.totalQueries }
+      let earlierBlocked = earlierHistory.reduce(0) { $0 + $1.totalBlocked }
       _ = try await context.dig("example.com")
       let blockedAnswer = try await context.dig("gravity.holeberry.test")
       #expect(
@@ -494,12 +497,12 @@ struct PiholeIntegrationTests {
       // to 5 minutes.
       try await pollUntil(
         timeout: .seconds(30),
-        description: "query history reports queries and blocked queries"
+        description: "query history reports this test's queries and blocked queries"
       ) {
         let history = try await context.service.getQueryCountHistory()
         let totalQueries = history.reduce(0) { $0 + $1.totalQueries }
         let totalBlocked = history.reduce(0) { $0 + $1.totalBlocked }
-        return totalQueries > 0 && totalBlocked > 0
+        return totalQueries >= earlierQueries + 2 && totalBlocked >= earlierBlocked + 1
       }
 
       let history = try await context.service.getQueryCountHistory()
