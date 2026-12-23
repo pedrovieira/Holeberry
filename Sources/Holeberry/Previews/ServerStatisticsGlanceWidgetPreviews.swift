@@ -9,118 +9,118 @@ import WidgetKit
 // Keep the view compiled into the app target and preview it here instead.
 // Previews use the macOS systemSmall and systemMedium widget sizes via
 // `WidgetPreviewSize`.
-#Preview("Healthy") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
+#Preview("Small · All states") {
+  WidgetPreviewGrid(family: .systemSmall)
 }
 
-#Preview("Healthy · Light") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-    .preferredColorScheme(.light)
+#Preview("Medium · All states") {
+  WidgetPreviewGrid(family: .systemMedium)
 }
 
-#Preview("Healthy · Dark") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-    .preferredColorScheme(.dark)
+private struct WidgetPreviewTile: Identifiable, Sendable {
+  let title: String
+  let entry: QueryStatisticsEntry
+  let colorScheme: ColorScheme?
+  let mediumOnly: Bool
+
+  var id: String { title }
+
+  init(
+    _ title: String,
+    entry: QueryStatisticsEntry,
+    colorScheme: ColorScheme? = nil,
+    mediumOnly: Bool = false
+  ) {
+    self.title = title
+    self.entry = entry
+    self.colorScheme = colorScheme
+    self.mediumOnly = mediumOnly
+  }
+
+  static let all: [WidgetPreviewTile] = [
+    WidgetPreviewTile("Healthy · Light", entry: .placeholder(), colorScheme: .light),
+    WidgetPreviewTile("Healthy · Dark", entry: .placeholder(), colorScheme: .dark),
+    WidgetPreviewTile(
+      "Chart unavailable",
+      entry: WidgetPreviewData.chartUnavailable(),
+      mediumOnly: true
+    ),
+    WidgetPreviewTile("Partial", entry: WidgetPreviewData.partial()),
+    WidgetPreviewTile("All offline", entry: WidgetPreviewData.allOffline()),
+    WidgetPreviewTile("No servers", entry: WidgetPreviewData.noServers()),
+    WidgetPreviewTile("Setup required", entry: .setupRequired()),
+    WidgetPreviewTile("Edit widget", entry: WidgetPreviewData.editWidget()),
+    WidgetPreviewTile("Zero", entry: WidgetPreviewData.zero()),
+    WidgetPreviewTile("Stale", entry: WidgetPreviewData.stale()),
+    WidgetPreviewTile("One server", entry: WidgetPreviewData.individual()),
+    WidgetPreviewTile("One server · Long name", entry: WidgetPreviewData.individualLongName()),
+    WidgetPreviewTile("One server · Unavailable", entry: WidgetPreviewData.individualUnavailable()),
+    WidgetPreviewTile("One server · Server removed", entry: WidgetPreviewData.removedServer())
+  ]
 }
 
-#Preview("Partial") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.partial(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
+private struct WidgetPreviewGrid: View {
+  let family: WidgetFamily
+
+  private static let spacing: CGFloat = 24
+  private static let padding: CGFloat = 24
+
+  private var size: WidgetPreviewSize {
+    family == .systemMedium ? .systemMedium : .systemSmall
+  }
+
+  private var columns: [GridItem] {
+    let count = family == .systemMedium ? 3 : 4
+    return Array(repeating: GridItem(.fixed(size.width), spacing: Self.spacing), count: count)
+  }
+
+  private var tiles: [WidgetPreviewTile] {
+    WidgetPreviewTile.all.filter { family == .systemMedium || !$0.mediumOnly }
+  }
+
+  var body: some View {
+    LazyVGrid(columns: columns, alignment: .leading, spacing: Self.spacing) {
+      ForEach(tiles) { tile in
+        WidgetPreviewTileView(tile: tile, family: family)
+      }
+    }
+    .padding(Self.padding)
+  }
 }
 
-#Preview("All offline") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.allOffline(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
+private struct WidgetPreviewTileView: View {
+  let tile: WidgetPreviewTile
+  let family: WidgetFamily
+
+  @Environment(\.colorScheme) private var colorScheme
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(tile.title)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+      WidgetPreviewTileSurface(tile: tile, family: family)
+        .environment(\.colorScheme, tile.colorScheme ?? colorScheme)
+    }
+  }
 }
 
-#Preview("No servers") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.noServers(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
+private struct WidgetPreviewTileSurface: View {
+  let tile: WidgetPreviewTile
+  let family: WidgetFamily
 
-#Preview("Setup required") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .setupRequired(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
+  @Environment(\.colorScheme) private var colorScheme
 
-#Preview("Zero") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.zero(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
+  private var size: WidgetPreviewSize {
+    family == .systemMedium ? .systemMedium : .systemSmall
+  }
 
-#Preview("Stale") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.stale(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
-
-#Preview("One server") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individual(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
-
-#Preview("One server - Long name") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualLongName(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
-
-#Preview("One server - Unavailable") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualUnavailable(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
-
-#Preview("One server - Server removed") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.removedServer(), family: .systemSmall)
-    .widgetPreviewFrame(.systemSmall)
-}
-
-#Preview("Medium · Light") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-    .preferredColorScheme(.light)
-}
-
-#Preview("Medium · Dark") {
-  ServerStatisticsGlanceWidgetEntryView(entry: .placeholder(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-    .preferredColorScheme(.dark)
-}
-
-#Preview("Medium · Partial") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.partial(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-}
-
-#Preview("Medium · Chart unavailable") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.chartUnavailable(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-}
-
-#Preview("Medium · Zero") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.zero(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-}
-
-#Preview("Medium · Stale") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.stale(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-}
-
-#Preview("Medium · One server - Long name") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.individualLongName(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-}
-
-#Preview("Medium · All offline") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.allOffline(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
-}
-
-#Preview("Medium · No servers") {
-  ServerStatisticsGlanceWidgetEntryView(entry: WidgetPreviewData.noServers(), family: .systemMedium)
-    .widgetPreviewFrame(.systemMedium)
+  var body: some View {
+    ServerStatisticsGlanceWidgetEntryView(entry: tile.entry, family: family)
+      .widgetPreviewFrame(size)
+      .background(WidgetBrandColor.tileGradient(for: colorScheme))
+      .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+  }
 }
 
 private enum WidgetPreviewData {
@@ -231,6 +231,13 @@ private enum WidgetPreviewData {
     QueryStatisticsEntry(
       date: now,
       base: QueryStatisticsSnapshot(scope: .server(UUID()), setupRequired: false, observations: [])
+    )
+  }
+
+  static func editWidget(now: Date = .now) -> QueryStatisticsEntry {
+    QueryStatisticsEntry(
+      date: now,
+      base: QueryStatisticsSnapshot(scope: .noTarget, setupRequired: false, observations: [])
     )
   }
 
