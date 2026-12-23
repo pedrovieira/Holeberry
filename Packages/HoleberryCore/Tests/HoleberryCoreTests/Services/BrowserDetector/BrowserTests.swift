@@ -44,6 +44,13 @@ struct BrowserTests {
     #expect(Browser(rawValue: "com.dewbrowser.macos") == .dew)
   }
 
+  @Test("Cra is recognized by its release bundle ID and named Cra")
+  func craIdentity() {
+    #expect(Browser.cra.bundleID == "dk.kildahl.cra")
+    #expect(Browser.cra.appName == "Cra")
+    #expect(Browser(rawValue: "dk.kildahl.cra") == .cra)
+  }
+
   @Test("LibreWolf, Pale Moon, and SeaMonkey are recognized by their bundle IDs")
   func newGeckoIdentities() {
     #expect(Browser(rawValue: "net.librewolf.librewolf") == .librewolf)
