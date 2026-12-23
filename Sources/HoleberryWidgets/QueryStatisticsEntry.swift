@@ -2,6 +2,16 @@ import Foundation
 import HoleberryCore
 import WidgetKit
 
+extension QuerySummary {
+  /// Whole percent for exactly 0 or 100, otherwise one decimal place.
+  var blockRateFormat: FloatingPointFormatStyle<Double> {
+    if blockedPercentage == 0 || blockedPercentage == 100 {
+      return .number.precision(.fractionLength(0))
+    }
+    return .number.precision(.fractionLength(1))
+  }
+}
+
 /// One scoped query snapshot and its presentation at the timeline render date.
 struct QueryStatisticsEntry: TimelineEntry, Sendable {
   enum Content: Equatable, Sendable {
@@ -117,9 +127,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     }
 
     if let summary, content == .statistics {
-      let percentage = summary.blockedPercentage.formatted(
-        .number.precision(.fractionLength(1))
-      )
+      let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
       parts.append("\(percentage) percent block rate")
       parts.append("\(summary.totalQueries.formatted(.number)) queries")
       parts.append("\(summary.totalBlocked.formatted(.number)) blocked")

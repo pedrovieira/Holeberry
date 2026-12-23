@@ -116,6 +116,45 @@ struct QueryStatisticsEntryTests {
     #expect(summary.blockedPercentage == 0)
   }
 
+  @Test func blockRateFormatKeepsWholeNumbersOnlyForExactlyZeroAndOneHundred() {
+    let locale = Locale(identifier: "en_US")
+    let cases: [(QuerySummary, String)] = [
+      (QuerySummary(totalQueries: 200, totalBlocked: 0), "0"),
+      (QuerySummary(totalQueries: 0, totalBlocked: 0), "0"),
+      (QuerySummary(totalQueries: 200, totalBlocked: 200), "100"),
+      (QuerySummary(totalQueries: 200, totalBlocked: 50), "25.0"),
+      (QuerySummary(totalQueries: 10_000, totalBlocked: 9_997), "100.0"),
+      (QuerySummary(totalQueries: 10_000, totalBlocked: 4), "0.0")
+    ]
+    for (summary, expected) in cases {
+      let formatted = summary.blockedPercentage.formatted(
+        summary.blockRateFormat.locale(locale)
+      )
+      #expect(formatted == expected)
+    }
+  }
+
+  @Test func accessibilityTextUsesWholePercentForZeroAndOneHundred() {
+    let server = makeServer()
+    let full = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 200))]
+      )
+    )
+    let zero = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 0))]
+      )
+    )
+
+    #expect(full.accessibilityText.contains(". 100 percent block rate"))
+    #expect(zero.accessibilityText.contains(". 0 percent block rate"))
+  }
+
   @Test func unavailableServersKeepTheirTypedFailure() throws {
     let first = makeServer(url: "http://first.local")
     let second = makeServer(url: "http://second.local")

@@ -134,7 +134,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
 
   private func hero(_ summary: QuerySummary, scale: CGFloat) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 1 * scale) {
-      Text(summary.blockedPercentage, format: .number.precision(.fractionLength(1)))
+      Text(summary.blockedPercentage, format: summary.blockRateFormat)
         .font(.system(size: 42 * scale, weight: .regular))
         .foregroundStyle(brand(.primaryText))
         .lineLimit(1)
