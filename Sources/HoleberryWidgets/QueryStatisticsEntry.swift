@@ -2,6 +2,16 @@ import Foundation
 import HoleberryCore
 import WidgetKit
 
+extension QuerySummary {
+  /// Whole percent for exactly 0 or 100, otherwise one decimal place.
+  var blockRateFormat: FloatingPointFormatStyle<Double> {
+    if blockedPercentage == 0 || blockedPercentage == 100 {
+      return .number.precision(.fractionLength(0))
+    }
+    return .number.precision(.fractionLength(1))
+  }
+}
+
 /// One scoped query snapshot and its presentation at the timeline render date.
 struct QueryStatisticsEntry: TimelineEntry, Sendable {
   enum Content: Equatable, Sendable {
@@ -16,6 +26,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
 
   let date: Date
   let base: QueryStatisticsSnapshot
+  var queryIntervals: QueryCountIntervals?
 
   /// Joint counts from the servers that succeeded in this batch.
   var summary: QuerySummary? {
@@ -116,9 +127,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     }
 
     if let summary, content == .statistics {
-      let percentage = summary.blockedPercentage.formatted(
-        .number.precision(.fractionLength(1))
-      )
+      let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
       parts.append("\(percentage) percent block rate")
       parts.append("\(summary.totalQueries.formatted(.number)) queries")
       parts.append("\(summary.totalBlocked.formatted(.number)) blocked")
@@ -131,7 +140,49 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     return parts.joined(separator: ". ")
   }
 
-  private var hasHealthyServer: Bool {
+  /// VoiceOver text for the medium widget: the summary plus a one-line
+  /// description of the chart.
+  var mediumAccessibilityText: String {
+    guard content == .statistics, summary != nil else {
+      return accessibilityText
+    }
+    return accessibilityText + ". " + chartAccessibilityText
+  }
+
+  /// VoiceOver text for the widget family.
+  func accessibilityText(for family: WidgetFamily) -> String {
+    family == .systemMedium ? mediumAccessibilityText : accessibilityText
+  }
+
+  private var chartAccessibilityText: String {
+    guard let queryIntervals else {
+      return "Chart unavailable"
+    }
+    var busiest: (index: Int, interval: QueryCountIntervals.Interval)?
+    for (index, interval) in queryIntervals.intervals.enumerated() {
+      guard let current = busiest else {
+        busiest = (index, interval)
+        continue
+      }
+      if interval.totalQueries >= current.interval.totalQueries {
+        busiest = (index, interval)
+      }
+    }
+    guard let busiest, busiest.interval.totalQueries > 0 else {
+      return "No queries in the chart"
+    }
+    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let intervalMinutes = Int(intervalHours * 60)
+    let startAgeHours = Double(QueryCountIntervals.intervalCount - busiest.index) * intervalHours
+    let queries = busiest.interval.totalQueries.formatted(.number)
+    let blocked = busiest.interval.totalBlocked.formatted(.number)
+    let startAge = startAgeHours.formatted(.number)
+    return "Busiest \(intervalMinutes) minutes: \(queries) queries, \(blocked) blocked, "
+      + "starting about \(startAge) hours before the last update"
+  }
+
+  /// Whether at least one server answered in the latest check.
+  var hasHealthyServer: Bool {
     availability == .allAvailable || availability == .someAvailable
   }
 
@@ -162,7 +213,8 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         scope: scope,
         setupRequired: false,
         observations: observations
-      )
+      ),
+      queryIntervals: Self.placeholderQueryIntervals
     )
   }
 
@@ -190,4 +242,16 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     case .noTarget: return UUID()
     }
   }
+
+  private static let placeholderQueryIntervals = QueryCountIntervals(
+    intervals: zip(
+      [51, 40, 31, 31, 60, 97, 130, 143, 154, 142, 149, 162, 186, 202, 169, 95],
+      [6, 5, 3, 4, 9, 12, 19, 28, 24, 19, 29, 28, 27, 41, 37, 21]
+    ).map { pair in
+      QueryCountIntervals.Interval(
+        totalQueries: pair.0 * 100,
+        totalBlocked: pair.1 * 100
+      )
+    }
+  )
 }

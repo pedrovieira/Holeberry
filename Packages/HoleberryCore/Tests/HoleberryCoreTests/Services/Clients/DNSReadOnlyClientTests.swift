@@ -27,6 +27,8 @@ struct DNSReadOnlyClientTests {
     mock.isPasswordless = true
     mock.checkStatusStub = .success(.disabled(remainingSeconds: 30))
     mock.getQuerySummaryStub = .success(QuerySummary(totalQueries: 12, totalBlocked: 5))
+    let slots = [QueryCountSlot(timestamp: blockedAt, duration: 600, totalQueries: 9, totalBlocked: 2)]
+    mock.getQueryCountHistoryStub = .success(slots)
     mock.getRecentBlockedStub = .success([blocked])
     let client = DNSReadOnlyClient(mock)
 
@@ -36,6 +38,7 @@ struct DNSReadOnlyClientTests {
     #expect(passwordless == mock.isPasswordless)
     #expect(try await client.checkStatus() == .disabled(remainingSeconds: 30))
     #expect(try await client.getQuerySummary() == QuerySummary(totalQueries: 12, totalBlocked: 5))
+    #expect(try await client.getQueryCountHistory() == slots)
     #expect(
       try await client.getRecentBlocked(forClientIp: "192.168.1.50", interval: interval)
         == [blocked]
@@ -49,6 +52,7 @@ struct DNSReadOnlyClientTests {
     #expect(mock.verifyCredentialCallCount == 1)
     #expect(mock.checkStatusCallCount == 1)
     #expect(mock.getQuerySummaryCallCount == 1)
+    #expect(mock.getQueryCountHistoryCallCount == 1)
     #expect(mock.getRecentBlockedCallCount == 1)
     #expect(mock.closeCallCount == 1)
 
@@ -84,6 +88,12 @@ struct DNSReadOnlyClientTests {
     }
     #expect(summaryError === error)
 
+    mock.getQueryCountHistoryStub = .failure(error)
+    let historyError = await #expect(throws: ReadOnlyClientTestError.self) {
+      _ = try await client.getQueryCountHistory()
+    }
+    #expect(historyError === error)
+
     mock.getRecentBlockedStub = .failure(error)
     let blockedError = await #expect(throws: ReadOnlyClientTestError.self) {
       _ = try await client.getRecentBlocked(forClientIp: "192.168.1.50", interval: interval)
@@ -93,6 +103,7 @@ struct DNSReadOnlyClientTests {
     #expect(mock.verifyCredentialCallCount == 1)
     #expect(mock.checkStatusCallCount == 1)
     #expect(mock.getQuerySummaryCallCount == 1)
+    #expect(mock.getQueryCountHistoryCallCount == 1)
     #expect(mock.getRecentBlockedCallCount == 1)
   }
 }

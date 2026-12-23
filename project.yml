@@ -45,6 +45,8 @@ targets:
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
       - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
+      - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
+      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Medium.swift
     info:
       path: Sources/Holeberry/Support/Info.plist
       properties:
@@ -155,6 +157,7 @@ targets:
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
       - path: Sources/HoleberryWidgets/QueryStatisticsProvider.swift
       - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
+      - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -180,6 +183,8 @@ targets:
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
       - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
+      - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
+      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Medium.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

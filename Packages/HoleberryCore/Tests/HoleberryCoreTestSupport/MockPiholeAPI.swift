@@ -42,6 +42,10 @@ public class MockPiholeAPI: DNSControlClient {
   public var getQuerySummaryHandler: (() async throws -> QuerySummary)?
   public private(set) var getQuerySummaryCallCount = 0
 
+  public var getQueryCountHistoryStub: Result<[QueryCountSlot], any Error> = .success([])
+  public var getQueryCountHistoryHandler: (() async throws -> [QueryCountSlot])?
+  public private(set) var getQueryCountHistoryCallCount = 0
+
   public var refreshBlocklistsStub: Result<Void, any Error> = .success(())
   public private(set) var refreshBlocklistsCallCount = 0
 
@@ -133,6 +137,12 @@ public class MockPiholeAPI: DNSControlClient {
     getQuerySummaryCallCount += 1
     if let getQuerySummaryHandler { return try await getQuerySummaryHandler() }
     return try getQuerySummaryStub.get()
+  }
+
+  public func getQueryCountHistory() async throws -> [QueryCountSlot] {
+    getQueryCountHistoryCallCount += 1
+    if let getQueryCountHistoryHandler { return try await getQueryCountHistoryHandler() }
+    return try getQueryCountHistoryStub.get()
   }
 
   public func refreshBlocklists() async throws {

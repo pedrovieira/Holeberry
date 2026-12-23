@@ -7,6 +7,7 @@ enum WidgetBrandColor {
   case primaryText
   case secondaryText
   case blocked
+  case totalBar
   case divider
 
   func color(for colorScheme: ColorScheme) -> Color {
@@ -42,6 +43,8 @@ enum WidgetBrandColor {
         green: (isDark ? 123 : 38) / 255.0,
         blue: (isDark ? 201 : 138) / 255.0
       )
+    case .totalBar:
+      return Self.primaryText.color(for: colorScheme).opacity(isDark ? 0.30 : 0.25)
     case .divider:
       return isDark ? .white.opacity(0.14) : Self.primaryText.color(for: colorScheme).opacity(0.15)
     }

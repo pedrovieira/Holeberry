@@ -1,9 +1,12 @@
 import Foundation
 import OSLog
 
+// swiftlint:disable file_length
+
 /// Pi-hole v6 API implementation using session-based auth (X-FTL-SID) and JSON REST endpoints.
 final class PiholeV6Service: DNSControlClient {
   private static let blockedStatus = "GRAVITY"
+  private static let queryCountSlotDuration: TimeInterval = 600
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
   private static let queryLimit = 5000
@@ -197,6 +200,23 @@ final class PiholeV6Service: DNSControlClient {
       url: requestURL,
       context: "Domain query history",
       decodingErrorPrefix: "Domain query history")
+  }
+
+  // MARK: - Query count history
+
+  func getQueryCountHistory() async throws -> [QueryCountSlot] {
+    let response: V6HistoryResponse = try await send(
+      url: baseURL.appendingPathComponent("/api/history"),
+      context: "Query history",
+      decodingErrorPrefix: "Unexpected history format")
+    let slots = response.history.map { slot in
+      QueryCountSlot(
+        timestamp: Date(timeIntervalSince1970: slot.timestamp),
+        duration: Self.queryCountSlotDuration,
+        totalQueries: slot.total,
+        totalBlocked: slot.blocked)
+    }
+    return slots.sorted { $0.timestamp < $1.timestamp }
   }
 
   // MARK: - Summary

@@ -66,6 +66,42 @@ struct V5GravityLastUpdated: Decodable {
   }
 }
 
+/// `/admin/api.php?overTimeData10mins` response. Each field is an object keyed
+/// by Unix timestamp, or an empty array when there is no data.
+struct V5OverTimeResponse: Decodable {
+  let domainsOverTime: [String: Int]
+  let adsOverTime: [String: Int]
+
+  enum CodingKeys: String, CodingKey {
+    case domainsOverTime = "domains_over_time"
+    case adsOverTime = "ads_over_time"
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    domainsOverTime = try Self.decodeCounts(from: container, forKey: .domainsOverTime)
+    adsOverTime = try Self.decodeCounts(from: container, forKey: .adsOverTime)
+  }
+
+  private static func decodeCounts(
+    from container: KeyedDecodingContainer<CodingKeys>,
+    forKey key: CodingKeys
+  ) throws -> [String: Int] {
+    do {
+      return try container.decode([String: Int].self, forKey: key)
+    } catch {
+      let array = try container.nestedUnkeyedContainer(forKey: key)
+      guard array.isAtEnd else {
+        throw DecodingError.dataCorruptedError(
+          forKey: key,
+          in: container,
+          debugDescription: "Expected an object or an empty array")
+      }
+      return [:]
+    }
+  }
+}
+
 /// A v5 credential probe reply. `querytypes` exists only when the token passes;
 /// it can be an object or an empty array, so its contents are not decoded.
 /// `error` carries an FTL failure that the web layer reports with HTTP 200.
