@@ -335,9 +335,11 @@ final class PiholeV6ServiceTests {
     ]
     let slots = try await makeService().getQueryCountHistory()
     #expect(
-      slots.map(\.timestamp) == [
-        Date(timeIntervalSince1970: 1_704_067_500),
-        Date(timeIntervalSince1970: 1_704_068_100)
+      slots == [
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_067_500), duration: 600, totalQueries: 3, totalBlocked: 0),
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_068_100), duration: 600, totalQueries: 5, totalBlocked: 1)
       ])
   }
 

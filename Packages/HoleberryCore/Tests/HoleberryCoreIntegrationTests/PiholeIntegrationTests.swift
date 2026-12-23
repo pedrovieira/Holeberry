@@ -478,13 +478,28 @@ struct PiholeIntegrationTests {
     try await assertRecentBlockedTime(target)
   }
 
-  @Test("query count history", arguments: IntegrationEnvironment.selectedTargets)
+  @Test(
+    "query count history",
+    arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 || $0 == .v6Open }
+  )
   func queryCountHistory(_ target: IntegrationTarget) async throws {
     try await withContext(target) { context in
       _ = try await context.dig("example.com")
-      try await pollUntil(timeout: .seconds(30), description: "query history reports the query") {
+      let blockedAnswer = try await context.dig("gravity.holeberry.test")
+      #expect(
+        blockedAnswer.contains("0.0.0.0"),
+        "the fixture adlist must be active; run just integration-up from the repository root"
+      )
+      // v5 is left out because it can hide a new query from the history for up
+      // to 5 minutes.
+      try await pollUntil(
+        timeout: .seconds(30),
+        description: "query history reports queries and blocked queries"
+      ) {
         let history = try await context.service.getQueryCountHistory()
-        return history.reduce(0) { $0 + $1.totalQueries } > 0
+        let totalQueries = history.reduce(0) { $0 + $1.totalQueries }
+        let totalBlocked = history.reduce(0) { $0 + $1.totalBlocked }
+        return totalQueries > 0 && totalBlocked > 0
       }
 
       let history = try await context.service.getQueryCountHistory()
