@@ -26,9 +26,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
     .widgetURL(AppDeepLink.settingsURL)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(
-      family == .systemMedium ? entry.mediumAccessibilityText : entry.accessibilityText
-    )
+    .accessibilityLabel(entry.accessibilityText(for: family))
   }
 
   private func scale(for size: CGSize) -> CGFloat {

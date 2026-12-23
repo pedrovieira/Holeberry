@@ -375,7 +375,8 @@ final class PiholeV5ServiceTests {
         #expect(request.url?.absoluteString.contains("overTimeData10mins") == true)
         let response = try #require(v5Response())
         let data = Data(
-          #"{"domains_over_time":{"1704068100":25,"1704067500":30},"ads_over_time":{"1704067500":5}}"#.utf8)
+          #"{"domains_over_time":{"1704068100":25,"1704068700":45,"1704067200":10,"1704068400":35,"1704067500":30,"1704067800":15},"ads_over_time":{"1704067500":5,"1704068700":9,"1704067200":2,"1704068100":7,"1704067800":4}}"#
+            .utf8)
         return (data, response)
       }
     ]
@@ -383,9 +384,17 @@ final class PiholeV5ServiceTests {
     #expect(
       slots == [
         QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_067_200), duration: 600, totalQueries: 10, totalBlocked: 2),
+        QueryCountSlot(
           timestamp: Date(timeIntervalSince1970: 1_704_067_500), duration: 600, totalQueries: 30, totalBlocked: 5),
         QueryCountSlot(
-          timestamp: Date(timeIntervalSince1970: 1_704_068_100), duration: 600, totalQueries: 25, totalBlocked: 0)
+          timestamp: Date(timeIntervalSince1970: 1_704_067_800), duration: 600, totalQueries: 15, totalBlocked: 4),
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_068_100), duration: 600, totalQueries: 25, totalBlocked: 7),
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_068_400), duration: 600, totalQueries: 35, totalBlocked: 0),
+        QueryCountSlot(
+          timestamp: Date(timeIntervalSince1970: 1_704_068_700), duration: 600, totalQueries: 45, totalBlocked: 9)
       ])
   }
 
@@ -406,6 +415,7 @@ final class PiholeV5ServiceTests {
     let bodies = [
       "{}",
       #"{"domains_over_time":{"not-a-number":10},"ads_over_time":{}}"#,
+      #"{"domains_over_time":{"1704067500":10},"ads_over_time":{"not-a-number":5}}"#,
       #"{"domains_over_time":[1],"ads_over_time":[]}"#
     ]
     for body in bodies {

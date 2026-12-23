@@ -141,6 +141,11 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     return accessibilityText + ". " + chartAccessibilityText
   }
 
+  /// VoiceOver text for the widget family.
+  func accessibilityText(for family: WidgetFamily) -> String {
+    family == .systemMedium ? mediumAccessibilityText : accessibilityText
+  }
+
   private var chartAccessibilityText: String {
     guard let queryIntervals else {
       return "Chart unavailable"

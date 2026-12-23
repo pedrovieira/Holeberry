@@ -1,6 +1,7 @@
 import Foundation
 import HoleberryCore
 import Testing
+import WidgetKit
 
 @Suite("QueryStatisticsEntry")
 @MainActor
@@ -493,6 +494,22 @@ struct QueryStatisticsEntryTests {
   }
 
   // MARK: - Medium accessibility
+
+  @Test func accessibilityTextForFamilyUsesMediumTextOnlyForMedium() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: nil
+    )
+
+    #expect(entry.accessibilityText(for: .systemSmall) == entry.accessibilityText)
+    #expect(!entry.accessibilityText(for: .systemSmall).contains("Chart unavailable"))
+    #expect(entry.accessibilityText(for: .systemMedium) == entry.mediumAccessibilityText)
+  }
 
   @Test func mediumAccessibilityTextReportsUnavailableChart() {
     let server = makeServer()

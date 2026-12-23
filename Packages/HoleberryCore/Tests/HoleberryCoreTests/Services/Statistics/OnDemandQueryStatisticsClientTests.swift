@@ -372,4 +372,33 @@ struct OnDemandQueryStatisticsClientTests {
       oneServer.queryIntervals?.intervals[15]
         == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))
   }
+
+  @Test("Query intervals add every successful server's history")
+  func queryIntervalsSumBothServers() async throws {
+    let observed = Date(timeIntervalSince1970: 1_704_153_900)
+    let fixture = StatisticsFixture(now: { observed })
+    let slotsA = [
+      QueryCountSlot(
+        timestamp: observed.addingTimeInterval(-10_800), duration: 600, totalQueries: 5, totalBlocked: 1),
+      QueryCountSlot(timestamp: observed, duration: 600, totalQueries: 7, totalBlocked: 3)
+    ]
+    let slotsB = [
+      QueryCountSlot(timestamp: observed, duration: 600, totalQueries: 11, totalBlocked: 5),
+      QueryCountSlot(
+        timestamp: observed.addingTimeInterval(-5_400), duration: 600, totalQueries: 13, totalBlocked: 2)
+    ]
+    fixture.apiA.getQuerySummaryStub = .success(QuerySummary(totalQueries: 12, totalBlocked: 4))
+    fixture.apiA.getQueryCountHistoryStub = .success(slotsA)
+    fixture.apiB.getQuerySummaryStub = .success(QuerySummary(totalQueries: 24, totalBlocked: 7))
+    fixture.apiB.getQueryCountHistoryStub = .success(slotsB)
+
+    let batch = await fixture.client.fetchStatistics(scope: .all, includesHistory: true)
+
+    let intervals = try #require(batch.queryIntervals)
+    #expect(intervals.intervals.count == 16)
+    #expect(
+      intervals.intervals.last == QueryCountIntervals.Interval(totalQueries: 18, totalBlocked: 8))
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == 36)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalBlocked } == 11)
+  }
 }
