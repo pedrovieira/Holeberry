@@ -45,12 +45,18 @@ private struct WidgetPreviewTile: Identifiable, Sendable {
       entry: WidgetPreviewData.chartUnavailable(),
       mediumOnly: true
     ),
+    WidgetPreviewTile(
+      "First half empty",
+      entry: WidgetPreviewData.firstHalfEmpty(),
+      mediumOnly: true
+    ),
     WidgetPreviewTile("Partial", entry: WidgetPreviewData.partial()),
     WidgetPreviewTile("All offline", entry: WidgetPreviewData.allOffline()),
     WidgetPreviewTile("No servers", entry: WidgetPreviewData.noServers()),
     WidgetPreviewTile("Setup required", entry: .setupRequired()),
     WidgetPreviewTile("Edit widget", entry: WidgetPreviewData.editWidget()),
     WidgetPreviewTile("Zero", entry: WidgetPreviewData.zero()),
+    WidgetPreviewTile("Large numbers", entry: WidgetPreviewData.largeNumbers()),
     WidgetPreviewTile("Stale", entry: WidgetPreviewData.stale()),
     WidgetPreviewTile("One server", entry: WidgetPreviewData.individual()),
     WidgetPreviewTile("One server · Long name", entry: WidgetPreviewData.individualLongName()),
@@ -168,6 +174,48 @@ private enum WidgetPreviewData {
       servers: [server],
       results: [server.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))],
       queryIntervals: zeroQueryIntervals
+    )
+  }
+
+  static func largeNumbers(now: Date = .now) -> QueryStatisticsEntry {
+    let server = ServerConfig(id: UUID(), url: "https://large.example", version: .v6)
+    return entry(
+      now: now,
+      servers: [server],
+      results: [
+        // 99.97% shows as "100.0", the longest possible block rate text.
+        server.id: .success(QuerySummary(totalQueries: 987_654_321, totalBlocked: 987_400_000))
+      ],
+      queryIntervals: sampleQueryIntervals
+    )
+  }
+
+  static func firstHalfEmpty(now: Date = .now) -> QueryStatisticsEntry {
+    let empty = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
+    let recentCounts = [
+      (totalQueries: 12_000, totalBlocked: 1_200),
+      (totalQueries: 9_000, totalBlocked: 900),
+      (totalQueries: 16_000, totalBlocked: 2_000),
+      (totalQueries: 21_000, totalBlocked: 3_500),
+      (totalQueries: 18_000, totalBlocked: 2_200),
+      (totalQueries: 25_000, totalBlocked: 4_800),
+      (totalQueries: 22_000, totalBlocked: 4_000),
+      (totalQueries: 14_000, totalBlocked: 1_800)
+    ]
+    let recent = recentCounts.map {
+      QueryCountIntervals.Interval(totalQueries: $0.totalQueries, totalBlocked: $0.totalBlocked)
+    }
+    let intervals = Array(repeating: empty, count: 8) + recent
+    let totalQueries = intervals.reduce(0) { $0 + $1.totalQueries }
+    let totalBlocked = intervals.reduce(0) { $0 + $1.totalBlocked }
+    let server = ServerConfig(id: UUID(), url: "https://history.example", version: .v6)
+    return entry(
+      now: now,
+      servers: [server],
+      results: [
+        server.id: .success(QuerySummary(totalQueries: totalQueries, totalBlocked: totalBlocked))
+      ],
+      queryIntervals: QueryCountIntervals(intervals: intervals)
     )
   }
 
