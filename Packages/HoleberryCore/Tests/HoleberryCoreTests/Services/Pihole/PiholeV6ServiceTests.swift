@@ -867,7 +867,7 @@ final class PiholeV6ServiceTests {
     mockSession.asyncHandler = { request in
       if request.httpMethod == "POST" {
         await loginGate.wait()
-        let body = #"{"session":{"sid":"sid-1","csrf":"csrf","validity":3600},"totp":false}"#
+        let body = #"{"session":{"sid":"sid-1","csrf":"csrf","validity":3600,"totp":false}}"#
         return (Data(body.utf8), try #require(v6Response()))
       }
       if request.httpMethod == "DELETE" {

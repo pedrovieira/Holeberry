@@ -84,8 +84,10 @@ enum IntegrationEnvironment {
   static let v6BaseURL = URL(string: "http://127.0.0.1:18086")!
   static let v6HTTPSBaseURL = URL(string: "https://127.0.0.1:18444")!
   static let v6OpenBaseURL = URL(string: "http://127.0.0.1:18087")!
+  static let v6TwoFactorBaseURL = URL(string: "http://127.0.0.1:18090")!
   static let v6HTTPSURLKey = "HOLEBERRY_V6_HTTPS_URL"
   static let v6Password = "holeberry-integration"
+  static let v6TwoFactorAppPassword = "Z7BnsrMMxNb8P2WrzwlskTO2RhpWTCS1vbekFu1+hZo="
   /// Compose project name from `Containers/compose.yml`; the justfile relies on
   /// the same name, so the rotation helper addresses the same containers.
   static let composeProjectName = "holeberry-integration"
