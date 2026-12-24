@@ -50,6 +50,8 @@ public enum Browser: String, CaseIterable, Sendable {
   case helium = "net.imput.helium"
   // Dew
   case dew = "com.dewbrowser.macos"
+  // Cra
+  case cra = "dk.kildahl.cra"
   // Firefox
   case firefox = "org.mozilla.firefox"
   case firefoxDeveloperEdition = "org.mozilla.firefoxdeveloperedition"
@@ -105,6 +107,7 @@ public enum Browser: String, CaseIterable, Sendable {
     case .vivaldiSnapshot: return "Vivaldi Snapshot"
     case .helium: return "Helium"
     case .dew: return "Dew"
+    case .cra: return "Cra"
     case .firefox: return "Firefox"
     case .firefoxDeveloperEdition: return "Firefox Developer Edition"
     case .firefoxNightly: return "Firefox Nightly"

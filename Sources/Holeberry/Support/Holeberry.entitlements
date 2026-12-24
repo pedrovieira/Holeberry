@@ -52,6 +52,7 @@
         <string>com.vivaldi.Vivaldi.snapshot</string>
         <string>net.imput.helium</string>
         <string>com.dewbrowser.macos</string>
+        <string>dk.kildahl.cra</string>
     </array>
 
     <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
