@@ -56,6 +56,7 @@ public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactor
       .vivaldi, .vivaldiSnapshot,
       .helium,
       .dew,
+      .cra,
       .chrome, .chromeBeta, .chromeDev, .chromeCanary:
       return ChromiumUrlFetchingStrategy(
         browser: browser,

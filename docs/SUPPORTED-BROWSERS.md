@@ -45,6 +45,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Vivaldi Snapshot | `com.vivaldi.Vivaldi.snapshot` |
 | Helium | `net.imput.helium` |
 | Dew[^3] | `com.dewbrowser.macos` |
+| Cra[^4] | `dk.kildahl.cra` |
 
 ## Gecko (Firefox family)
 
@@ -78,3 +79,5 @@ Holeberry is an independent, open-source project. If your browser is not listed,
 [^2]: Yab and Yab Dev hide private tabs from AppleScript, so Holeberry cannot read their URLs. Use a regular window for browser-tab unblocking.
 
 [^3]: In Dew split view, Holeberry reads only the main page, not the side page. Use "Unblock Current Tab" only when the page you want is the main page.
+
+[^4]: Cra does not show Little Windows and Peeks to AppleScript, so Holeberry reads the page in the main window behind them. Use "Unblock Current Tab" only when the page you want is in a main Cra window.
