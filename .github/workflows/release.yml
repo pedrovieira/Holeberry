@@ -61,12 +61,13 @@ jobs:
             echo "::error::HOLEBERRY_CERT_P12 secret is not set — cannot produce a signed build; refusing to release"
             exit 1
           fi
-          # The import action has no post-step. Keep its decoded p12 in a
-          # known private directory so our always() cleanup can remove it.
+          # The import action's post step deletes the keychain, but not its
+          # decoded p12. Keep the p12 in a known private directory so our
+          # always() cleanup can remove it.
           mkdir -m 700 "$RUNNER_TEMP/holeberry-certs"
 
       - name: Import signing certificate
-        uses: apple-actions/import-codesign-certs@v3
+        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c # v7.2.0
         env:
           TMPDIR: ${{ runner.temp }}/holeberry-certs
         with:
@@ -425,8 +426,8 @@ jobs:
         if: always()
         run: |
           # Keep going even if an individual cleanup fails so the certificate,
-          # API key, keychain, and profile files are all attempted, then report
-          # the last captured failure status.
+          # API key, and profile files are all attempted, then report the last
+          # captured failure status.
           set -uo pipefail
           STATUS=0
           INSTALL_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
@@ -449,9 +450,8 @@ jobs:
           rm -rf "$RUNNER_TEMP"/holeberry-profiles.* || STATUS=$?
           rm -rf "$RUNNER_TEMP/holeberry-certs" || STATUS=$?
           rm -f /tmp/holeberry-apple-api-key.p8 || STATUS=$?
-          security delete-keychain holeberry-signing.keychain 2>/dev/null || true
           if [ "$STATUS" -ne 0 ]; then
-            echo "::error::Signing material cleanup failed (exit $STATUS) after attempting to remove the certificate, API key, and keychain"
+            echo "::error::Signing material cleanup failed (exit $STATUS) after attempting to remove the certificate, API key, and profiles"
             exit "$STATUS"
           fi
           echo "::notice::Signing material cleaned up"

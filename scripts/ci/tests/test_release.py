@@ -8,6 +8,7 @@ import io
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import stat
 import subprocess
@@ -186,6 +187,7 @@ def workflow_step(name):
     workflow = (ROOT / ".github/workflows/release.yml").read_text()
     block = workflow.split(f"      - name: {name}\n", 1)[1]
     block = block.split("\n      - name: ", 1)[0]
+    block = re.split(r"\n {0,4}(?=\S)", block, maxsplit=1)[0]
     # Comments between steps are outside the run block.
     script = block.split("        run: |\n", 1)[1].split("\n      #", 1)[0]
     return textwrap.dedent(script)
@@ -391,6 +393,24 @@ fi
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("for generate_appcast failed", result.stdout + result.stderr)
         self.assertFalse(output.exists())
+
+    def test_cleanup_removes_certificate_files_but_leaves_the_keychain_to_the_import_action(self):
+        self.stub("security", "")
+        # Keep the test away from the real /tmp.
+        script = workflow_step("Clean up signing credentials").replace("/tmp/holeberry-", f"{self.temp}/holeberry-")
+        certs = self.temp / "holeberry-certs"
+        api_key = self.temp / "holeberry-apple-api-key.p8"
+        for files_exist in (True, False):
+            with self.subTest(files_exist=files_exist):
+                if files_exist:
+                    certs.mkdir()
+                    (certs / "certificate.p12").write_text("test certificate")
+                    api_key.write_text("test key")
+                result, calls = self.run_script(script, RUNNER_TEMP=str(self.temp), HOME=str(self.temp))
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertFalse(certs.exists())
+                self.assertFalse(api_key.exists())
+                self.assertNotIn("delete-keychain", calls)
 
 
 class InstallerTests(SandboxMixin, unittest.TestCase):
