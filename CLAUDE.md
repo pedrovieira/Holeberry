@@ -44,7 +44,7 @@ swiftlint --strict Tests/ Packages/HoleberryCore/Tests/
 swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/
 ```
 
-`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
+`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. CI pins its own versions of SwiftLint and swift-format in `ci.yml`, XcodeGen in `project-drift.yml`, and ShellCheck (`scripts-lint.yml`); after upgrading the local tool or Xcode, update the pin too, or local and CI results can differ. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
 
 ## Architecture
 
@@ -103,6 +103,7 @@ For port requirements, endpoint overrides, coverage, and troubleshooting details
 - AI-assisted contributions are welcome — this project is itself AI-assisted (see the README's "AI-assisted development" section). PRs produced with AI assistance MUST disclose it in the PR description, including which tool/model was used.
 - README exists in en / zh-CN / ja — doc changes should update all three, or note that translation is pending.
 - CI skips the Swift jobs (`test`, `app-tests`, `lint`, `swift-format`, `drift`) when every changed file is docs-only (Markdown outside `Sources/` and `Tests/`, `docs/`, `LICENSE`, `Updates/`, issue/PR templates, `FUNDING.yml`); the list lives in `.github/path-filters.yml` (read by `dorny/paths-filter`). Skipped jobs still satisfy the required checks.
+- Only `test` and `app-tests` need macOS (`xcode-27`) on a pull request; `lint`, `swift-format`, `drift`, and `scripts-lint` run on Linux. CodeQL (`codeql.yml`, advanced setup) scans actions and python on pull requests and Swift weekly on macOS 26 with Xcode 26. A new push to a pull request cancels its older runs; runs on main are never cancelled. `rerun-unacquired.yml` re-runs a failed run at most 3 times when every failed job got no runner (logic in `scripts/ci/rerun_unacquired.py`), and each workflow with a macOS job must be on its list, except Release.
 - Release: tagging `v*` triggers `.github/workflows/release.yml` (build → tag/version consistency check → DMG → appcast committed to `main` via `RELEASE_PAT` → GitHub Release with DMG + appcast assets).
 
 ## Notes

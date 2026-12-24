@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels its older run. A re-run waits instead,
+  # so that re-running an old run cannot cancel the newer one. Every other run
+  # gets its own group, so runs on main are never cancelled, not even queued ones.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -27,7 +34,8 @@ jobs:
   drift:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # xcodegen resolves these env vars into project.pbxproj at generation
     # time; the committed project is generated with the local development
@@ -37,18 +45,26 @@ jobs:
     env:
       HOLEBERRY_TEAM_ID: 5UN5GTF749
       HOLEBERRY_CODE_SIGN_IDENTITY: "Apple Development"
+      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install XcodeGen
-        run: |
-          brew update
-          brew install xcodegen
-          xcodegen --version
+      # XcodeGen publishes no Linux binary, so build it from source.
+      - name: Checkout XcodeGen
+        uses: actions/checkout@v7
+        with:
+          repository: yonaskolb/XcodeGen
+          ref: 9a5e725b6f576216344d5d8f90e3ecab26672501 # 2.49.1
+          path: .build/XcodeGen
+          persist-credentials: false
+
+      - name: Build XcodeGen
+        run: docker run --rm -v "$PWD:$PWD" -w "$PWD/.build/XcodeGen" "$SWIFT_IMAGE" swift build -c release --product xcodegen --force-resolved-versions
 
       - name: Verify generated project is up to date
         run: |
-          xcodegen generate
-          git diff --exit-code -- Holeberry.xcodeproj Sources/Holeberry/Support/Info.plist
+          # XcodeGen stops when USER is not set.
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" -e USER=root -e HOLEBERRY_TEAM_ID -e HOLEBERRY_CODE_SIGN_IDENTITY "$SWIFT_IMAGE" .build/XcodeGen/.build/release/xcodegen generate
+          git diff --exit-code -- Holeberry.xcodeproj Sources/Holeberry/Support/Info.plist Sources/HoleberryWidgets/Support/Info.plist

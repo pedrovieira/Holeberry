@@ -14,14 +14,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels its older run. A re-run waits instead,
+  # so that re-running an old run cannot cancel the newer one. Every other run
+  # gets its own group, so runs on main are never cancelled, not even queued ones.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
+
 jobs:
   scripts-lint:
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SHELLCHECK_IMAGE: koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
     steps:
       - uses: actions/checkout@v7
-      - name: Install ShellCheck
-        run: brew install shellcheck
       - name: Run ShellCheck
-        run: find scripts/ci -type f -name '*.sh' -exec shellcheck {} +
+        run: find scripts/ci -type f -name '*.sh' -exec docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SHELLCHECK_IMAGE" {} +
       - name: Run Ruff
         run: pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci

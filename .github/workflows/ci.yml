@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels its older run. A re-run waits instead,
+  # so that re-running an old run cannot cancel the newer one. Every other run
+  # gets its own group, so runs on main are never cancelled, not even queued ones.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -61,29 +68,29 @@ jobs:
   lint:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SWIFTLINT_IMAGE: ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057
     steps:
       - uses: actions/checkout@v7
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-      - name: Install SwiftLint
-        run: brew install swiftlint
       - name: Run SwiftLint
-        run: swiftlint --strict --reporter github-actions-logging Sources/ Packages/HoleberryCore/Sources/
+        run: docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFTLINT_IMAGE" --strict --reporter github-actions-logging Sources/ Packages/HoleberryCore/Sources/
       - name: Run SwiftLint on tests
-        run: swiftlint --strict --reporter github-actions-logging Tests/ Packages/HoleberryCore/Tests/
+        run: docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFTLINT_IMAGE" --strict --reporter github-actions-logging Tests/ Packages/HoleberryCore/Tests/
 
   swift-format:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Keep this version equal to the swift-format version in the Xcode of the xcode-27 runner.
+      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
     steps:
       - uses: actions/checkout@v7
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
       - name: Run swift-format lint
         run: |
-          FORMAT_BIN=$(xcrun --find swift-format)
-          "$FORMAT_BIN" lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
-          "$FORMAT_BIN" lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
-          "$FORMAT_BIN" lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT_IMAGE" swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT_IMAGE" swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
+          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT_IMAGE" swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/

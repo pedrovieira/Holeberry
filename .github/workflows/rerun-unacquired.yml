@@ -1,0 +1,29 @@
+name: "Re-run Unacquired Jobs"
+
+on:
+  workflow_run:
+    # List every workflow that has a macOS job; never list Release.
+    workflows: [CI, CodeQL]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A workflow_run workflow checks out the default branch, never the pull request.
+          persist-credentials: false
+      - name: Re-run unacquired jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 scripts/ci/rerun_unacquired.py "$RUN_ID"
