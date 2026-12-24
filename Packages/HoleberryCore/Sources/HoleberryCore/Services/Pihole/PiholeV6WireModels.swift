@@ -54,6 +54,17 @@ struct V6SummaryQueries: Decodable {
   let blocked: Int
 }
 
+/// `/api/history` response with 10-minute query counts.
+struct V6HistoryResponse: Decodable {
+  let history: [V6HistorySlot]
+}
+
+struct V6HistorySlot: Decodable {
+  let timestamp: Double
+  let total: Int
+  let blocked: Int
+}
+
 /// Domain POST replies include per-item results even when the HTTP status is 201.
 struct V6DomainAddResponse: Decodable {
   let processed: V6DomainAddProcessed

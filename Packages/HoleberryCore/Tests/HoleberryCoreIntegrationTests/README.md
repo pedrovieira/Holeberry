@@ -32,7 +32,7 @@ just integration-up
 # Start one lane only (v5, v5-legacy, v6 or v6-open); v6 also starts pihole-v6-tls
 just integration-up v5
 
-# Run the 64 opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
+# Run the opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
 just integration-test
 
 # Run only one lane's cases
@@ -47,13 +47,13 @@ lane also starts `pihole-v6-tls` because its certificate scenarios need the
 replaceable certificate. Compose also starts the fixture adlist server through
 `depends_on`. The seed step rebuilds gravity from that fixture on every lane.
 
-| Lane | Service | Port | Seed | Cases |
-| --- | --- | --- | --- | --- |
-| `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` | 17 |
-| `v5-legacy` | `pihole-v5-legacy` | `18088` | `sqlite3` + `pihole -g` + `pihole restartdns` | 17 |
-| `v6` | `pihole-v6`, `pihole-v6-tls` | `18086`, `18089` (HTTP), `18444` (HTTPS) | `pihole-FTL sqlite3` + `pihole -g` on both | 20 |
-| `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` | 10 |
-| `all` (default) | all five | all five | each lane's seed | 64 |
+| Lane | Service | Port | Seed |
+| --- | --- | --- | --- |
+| `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` |
+| `v5-legacy` | `pihole-v5-legacy` | `18088` | `sqlite3` + `pihole -g` + `pihole restartdns` |
+| `v6` | `pihole-v6`, `pihole-v6-tls` | `18086`, `18089` (HTTP), `18444` (HTTPS) | `pihole-FTL sqlite3` + `pihole -g` on both |
+| `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` |
+| `all` (default) | all five | all five | each lane's seed |
 
 `swift test list` shows test functions, not lanes. Use `just --list` and this
 README to discover the lanes.
@@ -99,12 +99,12 @@ a minimal environment can still find it.
 
 ## What the tests cover
 
-Six shared scenarios run against all four targets. The `close` scenario runs
-against authenticated and password-less v6. Session recovery runs against
-authenticated v6. The nine TLS certificate scenarios run against the dedicated
-TLS lane. The four credential scenarios and the four disable-timer scenarios run
-against both v5 lanes. The three browser-history scenarios run against all four
-targets. The suite has 64 cases in total.
+Shared scenarios run against all four targets. The `close` and `query count
+history` scenarios run against authenticated and password-less v6. Session
+recovery runs against authenticated v6. The TLS certificate scenarios run
+against the dedicated TLS lane. The credential scenarios and the disable-timer
+scenarios run against both v5 lanes. The browser-history scenarios run against
+all four targets.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |
@@ -120,6 +120,7 @@ targets. The suite has 64 cases in total.
 | `managed unblock` | CLI deny for `unblock.holeberry.test`; Compose maps it to `192.0.2.123` locally | DNS changes from blocked to the exact local IP during a 20-second allowance, then back to blocked after expiry; the ownership comment and local record exist, then disappear with the allowance; a pre-existing allowance keeps its comment |
 | `query and gravity` | Fixture adlist from `just integration-up`; `dig gravity.holeberry.test` | Summary counts, gravity-blocked domain in the query log, v6 matching and excluded client filters, v5 reports `.unsupported`, v6 gravity update restores a removed fixture row and DNS blocking |
 | `recent blocked reports the query time` | `dig gravity.holeberry.test` | The v5 and v6 recent-blocked list returns the gravity domain at its real query time, inside a window that ends at request time (as the menu poller uses) |
+| `query count history` (v6 only) | `dig example.com`; `dig gravity.holeberry.test` | Both totals go up after the test's own queries; slot timestamps are oldest first with no duplicates, there are at most 145 slots, and `totalBlocked` never exceeds `totalQueries` in any slot. v5 is left out because it can hide a new query from the history for up to 5 minutes |
 | `v6 HTTPS` (v6 only) | Generated `cert-a.pem` served by `pihole-v6-tls` on `18444`; `FTLCONF_debug_api` on that container | The probe returns a 64-character lowercase hex fingerprint that matches `cert-a.pem`; a matching pin accepts `/api/info/login`; a wrong or missing pin is rejected; `addServer` stores the confirmed pin and `verifyCredential` succeeds; rotating to `cert-b.pem` rejects the old pin, probes the new fingerprint, and succeeds after `replaceTrust`; a real API request adds an `ACCESS:` line to `webserver.log` while a probe adds none; 20 consecutive probes return the same non-nil fingerprint |
 
 The split is deliberate:

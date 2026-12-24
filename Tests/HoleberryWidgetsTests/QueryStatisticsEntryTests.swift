@@ -1,6 +1,7 @@
 import Foundation
 import HoleberryCore
 import Testing
+import WidgetKit
 
 @Suite("QueryStatisticsEntry")
 @MainActor
@@ -113,6 +114,45 @@ struct QueryStatisticsEntryTests {
     #expect(summary.totalQueries == 0)
     #expect(summary.totalBlocked == 0)
     #expect(summary.blockedPercentage == 0)
+  }
+
+  @Test func blockRateFormatKeepsWholeNumbersOnlyForExactlyZeroAndOneHundred() {
+    let locale = Locale(identifier: "en_US")
+    let cases: [(QuerySummary, String)] = [
+      (QuerySummary(totalQueries: 200, totalBlocked: 0), "0"),
+      (QuerySummary(totalQueries: 0, totalBlocked: 0), "0"),
+      (QuerySummary(totalQueries: 200, totalBlocked: 200), "100"),
+      (QuerySummary(totalQueries: 200, totalBlocked: 50), "25.0"),
+      (QuerySummary(totalQueries: 10_000, totalBlocked: 9_997), "100.0"),
+      (QuerySummary(totalQueries: 10_000, totalBlocked: 4), "0.0")
+    ]
+    for (summary, expected) in cases {
+      let formatted = summary.blockedPercentage.formatted(
+        summary.blockRateFormat.locale(locale)
+      )
+      #expect(formatted == expected)
+    }
+  }
+
+  @Test func accessibilityTextUsesWholePercentForZeroAndOneHundred() {
+    let server = makeServer()
+    let full = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 200))]
+      )
+    )
+    let zero = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 0))]
+      )
+    )
+
+    #expect(full.accessibilityText.contains(". 100 percent block rate"))
+    #expect(zero.accessibilityText.contains(". 0 percent block rate"))
   }
 
   @Test func unavailableServersKeepTheirTypedFailure() throws {
@@ -267,6 +307,30 @@ struct QueryStatisticsEntryTests {
     let setup = QueryStatisticsEntry.setupRequired(now: checkedAt)
     #expect(setup.content == .setupRequired)
     #expect(setup.base.observations.isEmpty)
+  }
+
+  @Test func placeholderHasQueryIntervals() throws {
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt)
+    let intervals = try #require(placeholder.queryIntervals)
+    #expect(intervals.intervals.count == 16)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == 184_200)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalBlocked } == 31_200)
+
+    let scoped = QueryStatisticsEntry.preview(
+      for: ServerStatisticsServerEntity(
+        id: UUID().uuidString,
+        name: "Kitchen",
+        detail: nil,
+        resolution: .saved
+      ),
+      now: checkedAt
+    )
+    #expect(scoped.queryIntervals == intervals)
+  }
+
+  @Test func setupAndEmptyHaveNoQueryIntervals() {
+    #expect(QueryStatisticsEntry.setupRequired(now: checkedAt).queryIntervals == nil)
+    #expect(QueryStatisticsEntry.empty(now: checkedAt).queryIntervals == nil)
   }
 
   @Test func entryDisplaysItsSnapshot() throws {
@@ -466,6 +530,132 @@ struct QueryStatisticsEntryTests {
     #expect(entry.selectedServerName == nil)
     #expect(entry.accessibilityText.hasPrefix("All servers online. 24 hours. "))
     #expect(entry.accessibilityText.contains("percent block rate"))
+  }
+
+  // MARK: - Medium accessibility
+
+  @Test func accessibilityTextForFamilyUsesMediumTextOnlyForMedium() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: nil
+    )
+
+    #expect(entry.accessibilityText(for: .systemSmall) == entry.accessibilityText)
+    #expect(!entry.accessibilityText(for: .systemSmall).contains("Chart unavailable"))
+    #expect(entry.accessibilityText(for: .systemMedium) == entry.mediumAccessibilityText)
+  }
+
+  @Test func mediumAccessibilityTextReportsUnavailableChart() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: nil
+    )
+
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". Chart unavailable")
+  }
+
+  @Test func mediumAccessibilityTextReportsNoQueriesInChart() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: QueryCountIntervals(intervals: [])
+    )
+
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". No queries in the chart")
+  }
+
+  @Test func mediumAccessibilityTextDescribesBusiestInterval() {
+    let server = makeServer()
+    let index = 11
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: intervals(overrides: [
+        index: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+      ])
+    )
+    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let minutes = Int(intervalHours * 60)
+    let startAge = (Double(QueryCountIntervals.intervalCount - index) * intervalHours).formatted(.number)
+    let queries = 1_234.formatted(.number)
+    let blocked = 56.formatted(.number)
+    let expected =
+      "Busiest \(minutes) minutes: \(queries) queries, \(blocked) blocked, "
+      + "starting about \(startAge) hours before the last update"
+
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". " + expected)
+  }
+
+  @Test func mediumAccessibilityTextTiePicksNewestInterval() {
+    let server = makeServer()
+    let newest = 12
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+      ),
+      queryIntervals: intervals(overrides: [
+        3: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 300),
+        newest: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 40)
+      ])
+    )
+    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let startAge = (Double(QueryCountIntervals.intervalCount - newest) * intervalHours).formatted(.number)
+    let queries = 2_500.formatted(.number)
+    let blocked = 40.formatted(.number)
+
+    #expect(entry.mediumAccessibilityText.contains("\(queries) queries, \(blocked) blocked"))
+    #expect(
+      entry.mediumAccessibilityText.hasSuffix("starting about \(startAge) hours before the last update")
+    )
+  }
+
+  @Test func mediumAccessibilityTextMatchesAccessibilityTextWhenStatisticsFail() {
+    let server = makeServer()
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [server],
+        results: [server.id: .failure(.network("down"))]
+      ),
+      queryIntervals: intervals(overrides: [
+        11: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+      ])
+    )
+
+    #expect(entry.content == .unavailable)
+    #expect(entry.mediumAccessibilityText == entry.accessibilityText)
+  }
+
+  private func intervals(
+    overrides: [Int: QueryCountIntervals.Interval]
+  ) -> QueryCountIntervals {
+    var values = Array(
+      repeating: QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0),
+      count: QueryCountIntervals.intervalCount
+    )
+    for (index, interval) in overrides {
+      values[index] = interval
+    }
+    return QueryCountIntervals(intervals: values)
   }
 
   private func makeServer(
