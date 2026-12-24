@@ -285,23 +285,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     Task {
-      do {
-        try await withThrowingTaskGroup(of: Void.self) { group in
-          group.addTask {
-            await self.serverLifecycle.closeAll()
-          }
-          group.addTask {
-            try await sleepForSeconds(5)
-          }
-          _ = try await group.next()
-          group.cancelAll()
-        }
-      } catch {
-        // timed out or cancelled — let the app quit anyway
+      let finished = await runWithHardDeadline(seconds: 5) {
+        await self.serverLifecycle.closeAll()
       }
-      await MainActor.run {
-        NSApp.reply(toApplicationShouldTerminate: true)
+      if !finished {
+        logger.warning("Server connections did not close within 5 s; quitting anyway")
       }
+      NSApp.reply(toApplicationShouldTerminate: true)
     }
     return .terminateLater
   }
