@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # A new push to a pull request cancels its older run. A re-run waits instead,
+  # so that re-running an old run cannot cancel the newer one. Every other run
+  # gets its own group, so runs on main are never cancelled, not even queued ones.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.run_attempt == 1 }}
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -27,7 +34,8 @@ jobs:
   drift:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    runs-on: xcode-27
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # xcodegen resolves these env vars into project.pbxproj at generation
     # time; the committed project is generated with the local development
@@ -42,13 +50,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install XcodeGen
-        run: |
-          brew update
-          brew install xcodegen
-          xcodegen --version
-
       - name: Verify generated project is up to date
         run: |
-          xcodegen generate
-          git diff --exit-code -- Holeberry.xcodeproj Sources/Holeberry/Support/Info.plist
+          scripts/ci/tool.sh xcodegen generate
+          git diff --exit-code -- Holeberry.xcodeproj Sources/Holeberry/Support/Info.plist Sources/HoleberryWidgets/Support/Info.plist
