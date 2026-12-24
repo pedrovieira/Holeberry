@@ -68,14 +68,22 @@ class FakeGh:
             return self.run
         if endpoint == f"repos/{REPO}/actions/runs/{RUN_ID}/rerun-failed-jobs":
             return None
-        if "/attempts/" in endpoint and endpoint.endswith("/jobs?per_page=100"):
-            return self.jobs_pages
+        if endpoint == (
+            f"repos/{REPO}/actions/runs/{RUN_ID}/attempts/{self.run['run_attempt']}/jobs?per_page=100"
+        ):
+            return self.pages(self.jobs_pages, args)
         if "/workflows/" in endpoint and endpoint.endswith("/runs"):
-            return self.workflow_pages
+            return self.pages(self.workflow_pages, args)
         if "/check-runs/" in endpoint and endpoint.endswith("/annotations"):
             job_id = int(endpoint.split("/check-runs/", 1)[1].split("/", 1)[0])
             return self.annotations.get(job_id, [])
         raise AssertionError(f"Unexpected gh call: {args}")
+
+    @staticmethod
+    def pages(pages, args):
+        if "--paginate" in args and "--slurp" in args:
+            return pages
+        return pages[:1]
 
 
 class RerunUnacquiredTests(unittest.TestCase):
