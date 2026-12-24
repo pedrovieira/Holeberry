@@ -70,27 +70,22 @@ jobs:
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      SWIFTLINT_IMAGE: ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057
     steps:
       - uses: actions/checkout@v7
       - name: Run SwiftLint
-        run: docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFTLINT_IMAGE" --strict --reporter github-actions-logging Sources/ Packages/HoleberryCore/Sources/
+        run: scripts/ci/tool.sh swiftlint --strict --reporter github-actions-logging Sources/ Packages/HoleberryCore/Sources/
       - name: Run SwiftLint on tests
-        run: docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFTLINT_IMAGE" --strict --reporter github-actions-logging Tests/ Packages/HoleberryCore/Tests/
+        run: scripts/ci/tool.sh swiftlint --strict --reporter github-actions-logging Tests/ Packages/HoleberryCore/Tests/
 
   swift-format:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      # Keep this version equal to the swift-format version in the Xcode of the xcode-27 runner.
-      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
     steps:
       - uses: actions/checkout@v7
       - name: Run swift-format lint
         run: |
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT_IMAGE" swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT_IMAGE" swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SWIFT_IMAGE" swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/
+          scripts/ci/tool.sh swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
+          scripts/ci/tool.sh swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Packages/HoleberryCore/Tests/
+          scripts/ci/tool.sh swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/

@@ -44,7 +44,7 @@ swiftlint --strict Tests/ Packages/HoleberryCore/Tests/
 swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.swift-format Tests/
 ```
 
-`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. CI pins its own versions of SwiftLint and swift-format in `ci.yml`, XcodeGen in `project-drift.yml`, and ShellCheck (`scripts-lint.yml`); after upgrading the local tool or Xcode, update the pin too, or local and CI results can differ. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
+`swiftlint` comes from Homebrew (`brew install swiftlint`); `swift-format` ships in the Xcode toolchain. CI runs SwiftLint, swift-format, ShellCheck and XcodeGen through `scripts/ci/tool.sh`, which pins their versions; after upgrading the local tool or Xcode, update the pin too, or local and CI results can differ. Tests use relaxed lint/format configs in `Packages/HoleberryCore/Tests/.swiftlint.yml`, `Tests/.swiftlint.yml`, and `Packages/HoleberryCore/.swift-format` (used for package tests and `Tests/`).
 
 ## Architecture
 

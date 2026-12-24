@@ -45,26 +45,12 @@ jobs:
     env:
       HOLEBERRY_TEAM_ID: 5UN5GTF749
       HOLEBERRY_CODE_SIGN_IDENTITY: "Apple Development"
-      SWIFT_IMAGE: swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      # XcodeGen publishes no Linux binary, so build it from source.
-      - name: Checkout XcodeGen
-        uses: actions/checkout@v7
-        with:
-          repository: yonaskolb/XcodeGen
-          ref: 9a5e725b6f576216344d5d8f90e3ecab26672501 # 2.49.1
-          path: .build/XcodeGen
-          persist-credentials: false
-
-      - name: Build XcodeGen
-        run: docker run --rm -v "$PWD:$PWD" -w "$PWD/.build/XcodeGen" "$SWIFT_IMAGE" swift build -c release --product xcodegen --force-resolved-versions
-
       - name: Verify generated project is up to date
         run: |
-          # XcodeGen stops when USER is not set.
-          docker run --rm -v "$PWD:$PWD" -w "$PWD" -e USER=root -e HOLEBERRY_TEAM_ID -e HOLEBERRY_CODE_SIGN_IDENTITY "$SWIFT_IMAGE" .build/XcodeGen/.build/release/xcodegen generate
+          scripts/ci/tool.sh xcodegen generate
           git diff --exit-code -- Holeberry.xcodeproj Sources/Holeberry/Support/Info.plist Sources/HoleberryWidgets/Support/Info.plist

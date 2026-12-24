@@ -25,11 +25,9 @@ jobs:
   scripts-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      SHELLCHECK_IMAGE: koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
     steps:
       - uses: actions/checkout@v7
       - name: Run ShellCheck
-        run: find scripts/ci -type f -name '*.sh' -exec docker run --rm -v "$PWD:$PWD" -w "$PWD" "$SHELLCHECK_IMAGE" {} +
+        run: find scripts/ci -type f -name '*.sh' -exec scripts/ci/tool.sh shellcheck {} +
       - name: Run Ruff
         run: pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci
