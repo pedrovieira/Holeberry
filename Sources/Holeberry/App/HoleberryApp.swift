@@ -232,7 +232,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       browserUnblockPresenter: browserUnblockPresenter,
       browserTabCoordinator: browserTabCoordinator,
       statusMonitor: statusPoller,
-      notificationCoordinator: notificationCoordinator
+      notificationCoordinator: notificationCoordinator,
+      shortcutRegistrar: LiveShortcutRegistrar()
     )
     unblockEndedNotifier = UnblockEndedNotifier(
       statusMonitor: statusPoller,
