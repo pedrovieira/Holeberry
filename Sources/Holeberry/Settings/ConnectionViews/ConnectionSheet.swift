@@ -584,7 +584,7 @@ extension ConnectionSheet {
     case .probeTimedOut:
       return "Timed out checking the server certificate (8s)."
     case .totpRequired:
-      return "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
+      return "Your Pi-hole uses 2FA. Create an app password in its web UI and use it here."
     case .tlsUntrusted:
       return tlsMessage(for: url)
     case .updateFailed:
