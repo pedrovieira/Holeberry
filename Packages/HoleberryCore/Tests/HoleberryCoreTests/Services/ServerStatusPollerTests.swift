@@ -1037,6 +1037,36 @@ struct ServerStatusPollerTests {
     #expect(poller.blockingStatuses[id] == .enabled)
   }
 
+  @Test("manual re-enable with a full poll inside the request does not fire")
+  func manualReenableWithPollInsideRequestDoesNotFire() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    var fired = false
+    poller.onBlockingRestoredAutomatically = { _ in fired = true }
+    let gate = CallGate()
+    serverOperator.setBlockingGate = { await gate.wait() }
+
+    let manualTask = Task { _ = await poller.applyBlockingChange(enabled: true, duration: nil) }
+    await waitUntil { gate.waitingCount == 1 }
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+
+    #expect(fired == false)
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(300)))
+
+    gate.releaseAll()
+    await manualTask.value
+
+    #expect(fired == false)
+    #expect(poller.blockingStatuses[id] == .enabled)
+  }
+
   // MARK: - Server Change Observation
 
   @Test("structural server change triggers poll")

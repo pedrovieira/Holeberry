@@ -57,9 +57,12 @@ public final class ServerStatusPoller: ObservableObject {
   // MARK: - Private state
 
   private var lastSuccessfulCheck: [UUID: Date] = [:]
-  /// Bumped by every manual `applyBlockingChange`, before and after its request;
-  /// status fetches discard their results when it changes mid-request.
+  /// Bumped after every manual `applyBlockingChange` request; status fetches
+  /// discard their results when it changes while they run.
   private var blockingChangeGeneration = 0
+  /// Count of manual `applyBlockingChange` requests still in flight; status
+  /// fetches discard their results while any is running.
+  private var blockingChangesInFlight = 0
   private var cancellables = Set<AnyCancellable>()
   private var isPolling = false
   /// Set when a structural server change arrives mid-poll; consumed by one
@@ -171,12 +174,13 @@ public final class ServerStatusPoller: ObservableObject {
   /// - Returns: Per-server success/failure results (discardable).
   @discardableResult
   public func applyBlockingChange(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
-    // Invalidate any in-flight status fetch so a manual toggle can't be
+    // Hold off status fetches while the request runs so a manual toggle can't be
     // misattributed as an automatic re-enable.
-    blockingChangeGeneration += 1
+    blockingChangesInFlight += 1
     let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: .all)
-    // Invalidate fetches that started during the request: they can still hold
-    // the old server state and would overwrite this manual result.
+    // Discard fetches that overlapped the request: they can still hold the old
+    // server state and would overwrite this manual result.
+    blockingChangesInFlight -= 1
     blockingChangeGeneration += 1
     for (id, success) in results {
       if success {
@@ -408,10 +412,10 @@ public final class ServerStatusPoller: ObservableObject {
     // A cancelled request reports as a network failure; its results must not
     // flip a healthy row to unreachable.
     guard !Task.isCancelled else { return }
-    // A manual toggle landed mid-fetch: its local reflection is authoritative,
-    // and applying the stale results could misreport a manual re-enable as an
-    // automatic one.
-    guard generation == blockingChangeGeneration else { return }
+    // A manual toggle is in flight or landed mid-fetch: its local reflection is
+    // authoritative, and applying the stale results could misreport a manual
+    // re-enable as an automatic one.
+    guard blockingChangesInFlight == 0, generation == blockingChangeGeneration else { return }
     let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: servers)
     for (id, result) in blockingResults where unchangedIDs.contains(id) {
       applyBlockingResult(result, for: id)
