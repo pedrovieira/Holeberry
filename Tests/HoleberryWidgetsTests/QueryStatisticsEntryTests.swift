@@ -292,14 +292,18 @@ struct QueryStatisticsEntryTests {
   }
 
   @Test func placeholderShowsSetupAndStatisticsPreviews() throws {
-    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt)
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt, family: .systemMedium)
     #expect(placeholder.content == .statistics)
     #expect(placeholder.availability == .allAvailable)
     #expect(try #require(placeholder.summary).totalQueries == 184_200)
     #expect(placeholder.base.scope == .all)
 
     let scopedID = UUID()
-    let scoped = QueryStatisticsEntry.placeholder(now: checkedAt, scope: .server(scopedID))
+    let scoped = QueryStatisticsEntry.placeholder(
+      now: checkedAt,
+      scope: .server(scopedID),
+      family: .systemMedium
+    )
     #expect(scoped.base.scope == .server(scopedID))
     #expect(scoped.base.servers.map(\.id) == [scopedID])
     #expect(scoped.content == .statistics)
@@ -310,7 +314,7 @@ struct QueryStatisticsEntryTests {
   }
 
   @Test func placeholderHasQueryIntervals() throws {
-    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt)
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt, family: .systemMedium)
     let intervals = try #require(placeholder.queryIntervals)
     #expect(intervals.intervals.count == 16)
     #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == 184_200)
@@ -323,7 +327,8 @@ struct QueryStatisticsEntryTests {
         detail: nil,
         resolution: .saved
       ),
-      now: checkedAt
+      now: checkedAt,
+      family: .systemMedium
     )
     #expect(scoped.queryIntervals == intervals)
   }
@@ -572,7 +577,7 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
       ),
-      queryIntervals: QueryCountIntervals(intervals: [])
+      queryIntervals: QueryCountIntervals(intervals: [], resolution: .ninetyMinutes)
     )
 
     #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". No queries in the chart")
@@ -587,13 +592,17 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
       ),
-      queryIntervals: intervals(overrides: [
-        index: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
-      ])
+      queryIntervals: intervals(
+        overrides: [
+          index: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+        ],
+        resolution: .ninetyMinutes
+      )
     )
-    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
+    let resolution = QueryCountIntervals.Resolution.ninetyMinutes
+    let intervalHours = 24 / Double(resolution.intervalCount)
     let minutes = Int(intervalHours * 60)
-    let startAge = (Double(QueryCountIntervals.intervalCount - index) * intervalHours).formatted(.number)
+    let startAge = (Double(resolution.intervalCount - index) * intervalHours).formatted(.number)
     let queries = 1_234.formatted(.number)
     let blocked = 56.formatted(.number)
     let expected =
@@ -612,13 +621,17 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
       ),
-      queryIntervals: intervals(overrides: [
-        3: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 300),
-        newest: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 40)
-      ])
+      queryIntervals: intervals(
+        overrides: [
+          3: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 300),
+          newest: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 40)
+        ],
+        resolution: .ninetyMinutes
+      )
     )
-    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
-    let startAge = (Double(QueryCountIntervals.intervalCount - newest) * intervalHours).formatted(.number)
+    let resolution = QueryCountIntervals.Resolution.ninetyMinutes
+    let intervalHours = 24 / Double(resolution.intervalCount)
+    let startAge = (Double(resolution.intervalCount - newest) * intervalHours).formatted(.number)
     let queries = 2_500.formatted(.number)
     let blocked = 40.formatted(.number)
 
@@ -636,26 +649,335 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .failure(.network("down"))]
       ),
-      queryIntervals: intervals(overrides: [
-        11: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
-      ])
+      queryIntervals: intervals(
+        overrides: [
+          11: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+        ],
+        resolution: .ninetyMinutes
+      )
     )
 
     #expect(entry.content == .unavailable)
     #expect(entry.mediumAccessibilityText == entry.accessibilityText)
   }
 
+  // MARK: - Large accessibility and rows
+
+  @Test func serverRowsAreEmptyForOneServerAndInOrderForTwo() {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let one = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first],
+        results: [first.id: .success(QuerySummary(totalQueries: 10, totalBlocked: 1))]
+      )
+    )
+    let two = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(QuerySummary(totalQueries: 10, totalBlocked: 1)),
+          second.id: .success(QuerySummary(totalQueries: 20, totalBlocked: 2))
+        ]
+      )
+    )
+    let scoped = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(QuerySummary(totalQueries: 10, totalBlocked: 1)),
+          second.id: .success(QuerySummary(totalQueries: 20, totalBlocked: 2))
+        ],
+        scope: .server(second.id)
+      )
+    )
+
+    #expect(one.serverRows.isEmpty)
+    #expect(two.serverRows.map(\.server) == [first, second])
+    #expect(scoped.serverRows.isEmpty)
+  }
+
+  @Test func busiestServerQueriesUsesOnlyRowsWithASummary() {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let partial = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)),
+          second.id: .failure(.network("down"))
+        ]
+      )
+    )
+    let zero = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0)),
+          second.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))
+        ]
+      )
+    )
+    let single = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first],
+        results: [first.id: .success(QuerySummary(totalQueries: 121_600, totalBlocked: 20_900))]
+      )
+    )
+    let busiest = QueryStatisticsEntry(
+      date: checkedAt,
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(QuerySummary(totalQueries: 62_600, totalBlocked: 10_300)),
+          second.id: .success(QuerySummary(totalQueries: 121_600, totalBlocked: 20_900))
+        ]
+      )
+    )
+
+    #expect(partial.busiestServerQueries == 121_600)
+    #expect(zero.busiestServerQueries == 0)
+    #expect(single.busiestServerQueries == 0)
+    #expect(busiest.busiestServerQueries == 121_600)
+  }
+
+  @Test func largeAccessibilityTextListsRowsAndHourlyChart() {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let firstSummary = QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)
+    let secondSummary = QuerySummary(totalQueries: 62_600, totalBlocked: 10_300)
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(firstSummary),
+          second.id: .success(secondSummary)
+        ]
+      ),
+      queryIntervals: intervals(
+        overrides: [23: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)],
+        resolution: .hourly
+      )
+    )
+    let expected = [
+      entry.accessibilityText,
+      rowText("Living room", firstSummary),
+      rowText("Office", secondSummary),
+      hourlyChartText(queries: 1_234, blocked: 56, startAgeHours: 1)
+    ].joined(separator: ". ")
+
+    #expect(entry.largeAccessibilityText == expected)
+    #expect(entry.accessibilityText(for: .systemLarge) == expected)
+  }
+
+  @Test func largeAccessibilityTextMarksUnavailableRows() {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let firstSummary = QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(firstSummary),
+          second.id: .failure(.network("down"))
+        ]
+      ),
+      queryIntervals: intervals(
+        overrides: [23: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)],
+        resolution: .hourly
+      )
+    )
+    let expected = [
+      entry.accessibilityText,
+      rowText("Living room", firstSummary),
+      "Office: unavailable",
+      hourlyChartText(queries: 1_234, blocked: 56, startAgeHours: 1)
+    ].joined(separator: ". ")
+
+    #expect(entry.largeAccessibilityText == expected)
+  }
+
+  @Test func largeAccessibilityTextReportsUnavailableChart() {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let firstSummary = QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)
+    let secondSummary = QuerySummary(totalQueries: 62_600, totalBlocked: 10_300)
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .success(firstSummary),
+          second.id: .success(secondSummary)
+        ]
+      ),
+      queryIntervals: nil
+    )
+    let expected = [
+      entry.accessibilityText,
+      rowText("Living room", firstSummary),
+      rowText("Office", secondSummary),
+      "Chart unavailable"
+    ].joined(separator: ". ")
+
+    #expect(entry.largeAccessibilityText == expected)
+  }
+
+  @Test func largeAccessibilityTextMatchesAccessibilityTextWhenUnavailable() {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: snapshot(
+        servers: [first, second],
+        results: [
+          first.id: .failure(.network("down")),
+          second.id: .failure(.unauthorized)
+        ]
+      ),
+      queryIntervals: intervals(
+        overrides: [23: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)],
+        resolution: .hourly
+      )
+    )
+
+    #expect(entry.content == .unavailable)
+    #expect(entry.largeAccessibilityText == entry.accessibilityText)
+  }
+
+  @Test func largeAccessibilityTextUsesSingularHourForOneHour() {
+    let server = makeServer(label: "Living room")
+    let base = snapshot(
+      servers: [server],
+      results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
+    )
+    let newest = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: base,
+      queryIntervals: intervals(
+        overrides: [23: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)],
+        resolution: .hourly
+      )
+    )
+    let older = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(10),
+      base: base,
+      queryIntervals: intervals(
+        overrides: [22: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)],
+        resolution: .hourly
+      )
+    )
+
+    #expect(
+      newest.largeAccessibilityText.hasSuffix(
+        hourlyChartText(queries: 1_234, blocked: 56, startAgeHours: 1)
+      )
+    )
+    #expect(
+      older.largeAccessibilityText.hasSuffix(
+        hourlyChartText(queries: 1_234, blocked: 56, startAgeHours: 2)
+      )
+    )
+  }
+
+  @Test func staleLargeEntryKeepsServerRowCounts() throws {
+    let first = makeServer(label: "Living room", url: "http://living.local")
+    let second = makeServer(label: "Office", url: "http://office.local")
+    let firstSummary = QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)
+    let secondSummary = QuerySummary(totalQueries: 62_600, totalBlocked: 10_300)
+    let base = snapshot(
+      servers: [first, second],
+      results: [
+        first.id: .success(firstSummary),
+        second.id: .success(secondSummary)
+      ]
+    )
+    let entry = QueryStatisticsEntry(
+      date: checkedAt.addingTimeInterval(3_600),
+      base: base,
+      queryIntervals: intervals(
+        overrides: [23: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)],
+        resolution: .hourly
+      )
+    )
+
+    #expect(entry.availability == .notChecked)
+    #expect(entry.content == .statistics)
+    #expect(entry.serverRows.count == 2)
+    #expect(entry.serverRows[0].summary?.totalQueries == 121_600)
+    #expect(entry.serverRows[1].summary?.totalQueries == 62_600)
+    #expect(entry.largeAccessibilityText.contains(rowText("Living room", firstSummary)))
+  }
+
+  @Test func largePlaceholderHasTwoServersAndHourlyChartTotals() throws {
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt, family: .systemLarge)
+
+    #expect(placeholder.content == .statistics)
+    #expect(placeholder.base.observations.count == 2)
+    #expect(placeholder.base.servers.map(\.displayName) == ["Living room", "Office"])
+    #expect(placeholder.serverRows.map(\.summary?.totalQueries) == [121_600, 62_600])
+    #expect(placeholder.serverRows.map(\.summary?.totalBlocked) == [20_900, 10_300])
+    let intervals = try #require(placeholder.queryIntervals)
+    #expect(intervals.resolution == .hourly)
+    #expect(intervals.intervals.count == 24)
+    let summary = try #require(placeholder.summary)
+    #expect(summary.totalQueries == 184_200)
+    #expect(summary.totalBlocked == 31_200)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == summary.totalQueries)
+    #expect(intervals.intervals.reduce(0) { $0 + $1.totalBlocked } == summary.totalBlocked)
+  }
+
+  @Test func largePlaceholderForSelectedServerKeepsOneServer() throws {
+    let id = UUID()
+    let placeholder = QueryStatisticsEntry.placeholder(
+      now: checkedAt,
+      scope: .server(id),
+      serverName: "Kitchen",
+      family: .systemLarge
+    )
+
+    #expect(placeholder.base.observations.count == 1)
+    #expect(placeholder.base.servers.map(\.id) == [id])
+    #expect(placeholder.base.servers.map(\.displayName) == ["Kitchen"])
+    let summary = try #require(placeholder.summary)
+    #expect(summary.totalQueries == 184_200)
+    #expect(summary.totalBlocked == 31_200)
+  }
+
+  private func rowText(_ name: String, _ summary: QuerySummary) -> String {
+    let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
+    let queries = summary.totalQueries.formatted(.number)
+    let blocked = summary.totalBlocked.formatted(.number)
+    return "\(name): \(percentage) percent block rate, \(queries) queries, \(blocked) blocked"
+  }
+
+  private func hourlyChartText(queries: Int, blocked: Int, startAgeHours: Double) -> String {
+    let startAge = startAgeHours.formatted(.number)
+    let hourUnit = startAgeHours == 1 ? "hour" : "hours"
+    return "Busiest hour: \(queries.formatted(.number)) queries, \(blocked.formatted(.number)) blocked, "
+      + "starting about \(startAge) \(hourUnit) before the last update"
+  }
+
   private func intervals(
-    overrides: [Int: QueryCountIntervals.Interval]
+    overrides: [Int: QueryCountIntervals.Interval],
+    resolution: QueryCountIntervals.Resolution
   ) -> QueryCountIntervals {
     var values = Array(
       repeating: QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0),
-      count: QueryCountIntervals.intervalCount
+      count: resolution.intervalCount
     )
     for (index, interval) in overrides {
       values[index] = interval
     }
-    return QueryCountIntervals(intervals: values)
+    return QueryCountIntervals(intervals: values, resolution: resolution)
   }
 
   private func makeServer(

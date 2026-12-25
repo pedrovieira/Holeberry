@@ -181,13 +181,14 @@ extension QueryStatisticsEntry {
   /// Samples resolved choices; missing or unavailable choices show guidance.
   static func preview(
     for selection: ServerStatisticsServerEntity,
-    now: Date = Date()
+    now: Date = Date(),
+    family: WidgetFamily
   ) -> QueryStatisticsEntry {
     switch selection.resolution {
     case .aggregate:
-      return .placeholder(now: now)
+      return .placeholder(now: now, family: family)
     case .saved:
-      return .placeholder(now: now, scope: selection.scope, serverName: selection.name)
+      return .placeholder(now: now, scope: selection.scope, serverName: selection.name, family: family)
     case .missing:
       return .empty(now: now, scope: selection.scope)
     case .unavailable:

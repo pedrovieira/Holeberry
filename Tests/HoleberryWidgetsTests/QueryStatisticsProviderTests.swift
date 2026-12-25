@@ -6,10 +6,10 @@ import WidgetKit
 @Suite("QueryStatisticsProvider")
 @MainActor
 struct QueryStatisticsProviderTests {
-  @Test func onlyMediumIncludesHistory() {
-    #expect(QueryStatisticsProvider.includesHistory(for: .systemMedium))
-    #expect(!QueryStatisticsProvider.includesHistory(for: .systemSmall))
-    #expect(!QueryStatisticsProvider.includesHistory(for: .systemLarge))
+  @Test func chartResolutionPerFamily() {
+    #expect(QueryStatisticsProvider.chartResolution(for: .systemSmall) == nil)
+    #expect(QueryStatisticsProvider.chartResolution(for: .systemMedium) == .ninetyMinutes)
+    #expect(QueryStatisticsProvider.chartResolution(for: .systemLarge) == .hourly)
   }
 
   @Test func timelineEntriesKeepQueryIntervals() {
@@ -26,7 +26,8 @@ struct QueryStatisticsProviderTests {
       )
     )
     let queryIntervals = QueryCountIntervals(
-      intervals: [QueryCountIntervals.Interval(totalQueries: 10, totalBlocked: 2)]
+      intervals: [QueryCountIntervals.Interval(totalQueries: 10, totalBlocked: 2)],
+      resolution: .ninetyMinutes
     )
     let entry = QueryStatisticsEntry(
       date: checkedAt,
