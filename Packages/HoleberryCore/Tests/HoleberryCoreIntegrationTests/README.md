@@ -102,9 +102,9 @@ a minimal environment can still find it.
 Shared scenarios run against all four targets. The `close` and `query count
 history` scenarios run against authenticated and password-less v6. Session
 recovery runs against authenticated v6. The TLS certificate scenarios run
-against the dedicated TLS lane. The credential scenarios and the disable-timer
-scenarios run against both v5 lanes. The browser-history scenarios run against
-all four targets.
+against the dedicated TLS lane. The credential scenarios and the v5 disable-timer
+scenarios run against both v5 lanes. The v6 disable-timer scenario runs against
+both v6 lanes. The browser-history scenarios run against all four targets.
 
 | Scenario | Prerequisites | Assertions |
 | --- | --- | --- |

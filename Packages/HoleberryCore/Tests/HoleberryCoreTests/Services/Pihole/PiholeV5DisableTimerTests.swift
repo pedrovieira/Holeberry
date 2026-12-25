@@ -70,6 +70,18 @@ final class PiholeV5DisableTimerTests {
     PiholeV5Service(baseURL: baseURL, session: mockSession, apiToken: "test-token")
   }
 
+  private func expectTimedDisable(
+    _ service: PiholeV5Service,
+    sourceLocation: SourceLocation = #_sourceLocation
+  ) async throws {
+    let status = try await service.checkStatus()
+    guard case .disabled(.remaining(let remaining)) = status else {
+      Issue.record("expected a timed disable, got \(status)", sourceLocation: sourceLocation)
+      return
+    }
+    #expect(abs(remaining - 90) < 0.001, sourceLocation: sourceLocation)
+  }
+
   @Test("A future deadline counts down against the Date header")
   func futureDeadlineUsesServerClock() async throws {
     let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
@@ -80,12 +92,11 @@ final class PiholeV5DisableTimerTests {
     ]
 
     let status = try await makeService().checkStatus()
-    guard case .disabled(let remaining) = status else {
+    guard case .disabled(.remaining(let remaining)) = status else {
       Issue.record("expected a disabled status, got \(status)")
       return
     }
-    let seconds = try #require(remaining)
-    #expect(abs(seconds - 90) < 0.001)
+    #expect(abs(remaining - 90) < 0.001)
   }
 
   @Test("Without a Date header the local clock is used")
@@ -97,12 +108,11 @@ final class PiholeV5DisableTimerTests {
     ]
 
     let status = try await makeService().checkStatus()
-    guard case .disabled(let remaining) = status else {
+    guard case .disabled(.remaining(let remaining)) = status else {
       Issue.record("expected a disabled status, got \(status)")
       return
     }
-    let seconds = try #require(remaining)
-    #expect(seconds >= 58 && seconds <= 60.5)
+    #expect(remaining >= 58 && remaining <= 60.5)
   }
 
   @Test("A deadline just past reports zero during the re-enable grace")
@@ -114,10 +124,10 @@ final class PiholeV5DisableTimerTests {
       timerHandler(body: deadlineBody(deadline), date: headerDate)
     ]
 
-    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: 0))
+    #expect(try await makeService().checkStatus() == .disabled(.remaining(0)))
   }
 
-  @Test("A stale deadline reports an indefinite disable")
+  @Test("A stale deadline reports an unknown timer")
   func staleDeadlineReportsNoCountdown() async throws {
     let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
     let deadline = (headerDate.timeIntervalSince1970 - 600) * 1000
@@ -126,10 +136,10 @@ final class PiholeV5DisableTimerTests {
       timerHandler(body: deadlineBody(deadline), date: headerDate)
     ]
 
-    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
+    #expect(try await makeService().checkStatus() == .disabled(.unknown))
   }
 
-  @Test("A missing timer file reports an indefinite disable")
+  @Test("A missing timer file reports an unknown timer")
   func missingTimerFileReportsNoCountdown() async throws {
     let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
     let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
@@ -138,7 +148,7 @@ final class PiholeV5DisableTimerTests {
       timerHandler(body: deadlineBody(deadline), statusCode: 404, date: headerDate)
     ]
 
-    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
+    #expect(try await makeService().checkStatus() == .disabled(.unknown))
   }
 
   @Test("The v5.17 splash page is not a deadline")
@@ -148,7 +158,7 @@ final class PiholeV5DisableTimerTests {
       timerHandler(body: "<html><body>Pi-hole</body></html>")
     ]
 
-    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
+    #expect(try await makeService().checkStatus() == .disabled(.unknown))
   }
 
   @Test("A timer transport error does not fail the status read")
@@ -158,7 +168,7 @@ final class PiholeV5DisableTimerTests {
       { _ in throw URLError(.timedOut) }
     ]
 
-    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
+    #expect(try await makeService().checkStatus() == .disabled(.unknown))
     #expect(mockSession.requests.count == 2)
   }
 
@@ -175,7 +185,7 @@ final class PiholeV5DisableTimerTests {
   }
 
   @Test(
-    "Non-integer timer bodies report an indefinite disable",
+    "Non-integer timer bodies report an unknown timer",
     arguments: ["inf", "1e100", "9.2233720368548E+21", "1765370000000.5"]
   )
   func nonIntegerTimerBodyReportsNoCountdown(body: String) async throws {
@@ -185,7 +195,128 @@ final class PiholeV5DisableTimerTests {
       timerHandler(body: body, date: headerDate)
     ]
 
-    #expect(try await makeService().checkStatus() == .disabled(remainingSeconds: nil))
+    #expect(try await makeService().checkStatus() == .disabled(.unknown))
+  }
+
+  @Test("A missing timer file after a deadline reports indefinite")
+  func missingFileAfterDeadlineIsIndefinite() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate),
+      statusHandler(),
+      timerHandler(body: "", statusCode: 404, date: headerDate)
+    ]
+    let service = makeService()
+
+    try await expectTimedDisable(service)
+    #expect(try await service.checkStatus() == .disabled(.indefinite))
+  }
+
+  @Test("The splash page after a deadline reports indefinite")
+  func splashPageAfterDeadlineIsIndefinite() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate),
+      statusHandler(),
+      timerHandler(body: "<html><body>Pi-hole</body></html>", date: headerDate)
+    ]
+    let service = makeService()
+
+    try await expectTimedDisable(service)
+    #expect(try await service.checkStatus() == .disabled(.indefinite))
+  }
+
+  @Test("A timer timeout after a deadline reports unknown")
+  func timeoutAfterDeadlineIsUnknown() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate),
+      statusHandler(),
+      { _ in throw URLError(.timedOut) },
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate)
+    ]
+    let service = makeService()
+
+    try await expectTimedDisable(service)
+    #expect(try await service.checkStatus() == .disabled(.unknown))
+
+    try await expectTimedDisable(service)
+  }
+
+  @Test("A server error after a deadline reports unknown")
+  func serverErrorAfterDeadlineIsUnknown() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate),
+      statusHandler(),
+      timerHandler(body: "", statusCode: 503, date: headerDate)
+    ]
+    let service = makeService()
+
+    try await expectTimedDisable(service)
+    #expect(try await service.checkStatus() == .disabled(.unknown))
+  }
+
+  @Test(
+    "An empty or non-positive timer body after a deadline reports unknown",
+    arguments: ["", "0", "-5"]
+  )
+  func emptyOrZeroBodyAfterDeadlineIsUnknown(body: String) async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate),
+      statusHandler(),
+      timerHandler(body: body, date: headerDate)
+    ]
+    let service = makeService()
+
+    try await expectTimedDisable(service)
+    #expect(try await service.checkStatus() == .disabled(.unknown))
+  }
+
+  @Test("A stale deadline counts as a read for a later missing file")
+  func staleDeadlineCountsAsRead() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let stale = (headerDate.timeIntervalSince1970 - 600) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(stale), date: headerDate),
+      statusHandler(),
+      timerHandler(body: "", statusCode: 404, date: headerDate)
+    ]
+    let service = makeService()
+
+    #expect(try await service.checkStatus() == .disabled(.unknown))
+    #expect(try await service.checkStatus() == .disabled(.indefinite))
+  }
+
+  @Test("An enabled poll keeps the deadline memory")
+  func enabledPollKeepsTheDeadlineMemory() async throws {
+    let headerDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (headerDate.timeIntervalSince1970 + 90) * 1000
+    mockSession.handlers = [
+      statusHandler(),
+      timerHandler(body: deadlineBody(deadline), date: headerDate),
+      statusHandler(#"{"status":"enabled"}"#),
+      statusHandler(),
+      timerHandler(body: "", statusCode: 404, date: headerDate)
+    ]
+    let service = makeService()
+
+    try await expectTimedDisable(service)
+    #expect(try await service.checkStatus() == .enabled)
+    #expect(try await service.checkStatus() == .disabled(.indefinite))
   }
 
   @Test("Enabled blocking skips the timer file")

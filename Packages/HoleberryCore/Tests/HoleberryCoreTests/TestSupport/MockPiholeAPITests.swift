@@ -13,9 +13,9 @@ import Testing
 struct MockPiholeAPITests {
   @Test func checkStatus() async throws {
     let mock = MockPiholeAPI()
-    mock.checkStatusStub = .success(.disabled(remainingSeconds: 30))
+    mock.checkStatusStub = .success(.disabled(.remaining(30)))
     let status = try await mock.checkStatus()
-    #expect(status == .disabled(remainingSeconds: 30))
+    #expect(status == .disabled(.remaining(30)))
     #expect(mock.checkStatusCallCount == 1)
   }
 

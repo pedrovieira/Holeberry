@@ -41,7 +41,8 @@ public final class ServerStatusPoller: ObservableObject {
   private let gravityUpdater: any GravityUpdating
   /// Owns the countdown pill (start/cancel on blocking changes) so every
   /// caller — menu actions and shortcuts — behaves identically. The status
-  /// fetch also re-syncs it from the server's remaining time when idle.
+  /// fetch also re-syncs it from the servers' reported disable timers, and an
+  /// indefinite report replaces a running countdown.
   let timerManager: TimerManager
   private let scheduler: any PollScheduler
   private let pollingInterval: TimeInterval
@@ -176,7 +177,14 @@ public final class ServerStatusPoller: ObservableObject {
     let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: .all)
     for (id, success) in results {
       if success {
-        let status: BlockingStatus = enabled ? .enabled : .disabled(remainingSeconds: duration)
+        let status: BlockingStatus
+        if enabled {
+          status = .enabled
+        } else if let duration {
+          status = .disabled(.remaining(duration))
+        } else {
+          status = .disabled(.indefinite)
+        }
         blockingStatuses[id] = status
         connectionStatuses[id] = .connected
         connectionStates[id] = .healthy

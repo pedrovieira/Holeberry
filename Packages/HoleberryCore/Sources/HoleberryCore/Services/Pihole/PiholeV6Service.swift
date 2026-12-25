@@ -66,7 +66,13 @@ final class PiholeV6Service: DNSControlClient {
     if status.blocking == "enabled" {
       return .enabled
     }
-    return .disabled(remainingSeconds: status.timer)
+    if let timer = status.timer {
+      return .disabled(.remaining(timer))
+    }
+    if status.blocking == "disabled" {
+      return .disabled(.indefinite)
+    }
+    return .disabled(.unknown)
   }
 
   func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
