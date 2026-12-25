@@ -29,7 +29,7 @@ public struct QueryStatisticsBatch: Sendable, Equatable {
 
   /// Query intervals ending at `observedAt`, or nil unless every server with a
   /// successful summary also has a successful history.
-  public var queryIntervals: QueryCountIntervals? {
+  public func queryIntervals(resolution: QueryCountIntervals.Resolution) -> QueryCountIntervals? {
     var successfulHistories: [[QueryCountSlot]] = []
     for (id, result) in results {
       guard case .success = result else { continue }
@@ -37,7 +37,11 @@ public struct QueryStatisticsBatch: Sendable, Equatable {
       successfulHistories.append(slots)
     }
     guard !successfulHistories.isEmpty else { return nil }
-    return QueryCountIntervals.make(histories: successfulHistories, endingAt: observedAt)
+    return QueryCountIntervals.make(
+      histories: successfulHistories,
+      endingAt: observedAt,
+      resolution: resolution
+    )
   }
 }
 

@@ -269,6 +269,23 @@ struct ServerStatisticsConfigurationTests {
     #expect(try #require(entry.summary).totalQueries == 184_200)
   }
 
+  @Test func previewForLargeAggregateUsesLargePlaceholder() throws {
+    let entry = QueryStatisticsEntry.preview(for: .allServers, family: .systemLarge)
+
+    #expect(entry.base.observations.count == 2)
+    #expect(entry.queryIntervals?.resolution == .hourly)
+    #expect(try #require(entry.summary).totalQueries == 184_200)
+  }
+
+  @Test func previewForLargeSavedServerKeepsOneServer() throws {
+    let selection = entity(name: "Kitchen", resolution: .saved)
+    let entry = QueryStatisticsEntry.preview(for: selection, family: .systemLarge)
+
+    #expect(entry.base.observations.count == 1)
+    #expect(entry.queryIntervals?.resolution == .hourly)
+    #expect(try #require(entry.summary).totalQueries == 184_200)
+  }
+
   @Test func previewForSavedServerKeepsTheSampleEvenWhenItsNameMatchesRemovalCopy() throws {
     let entry = QueryStatisticsEntry.preview(
       for: entity(name: "Server removed", resolution: .saved)

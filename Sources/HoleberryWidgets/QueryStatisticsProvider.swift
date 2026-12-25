@@ -15,7 +15,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   private static let logger = Logger(subsystem: Logger.appSubsystem, category: "Widget")
 
   func placeholder(in context: Context) -> QueryStatisticsEntry {
-    .placeholder()
+    .placeholder(family: context.family)
   }
 
   /// Resolves an absent configuration to the aggregate choice.
@@ -23,19 +23,23 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     configuration.server ?? .allServers
   }
 
-  static func includesHistory(for family: WidgetFamily) -> Bool {
-    family == .systemMedium
+  static func chartResolution(for family: WidgetFamily) -> QueryCountIntervals.Resolution? {
+    switch family {
+    case .systemMedium: return .ninetyMinutes
+    case .systemLarge: return .hourly
+    default: return nil
+    }
   }
 
   func snapshot(for configuration: Intent, in context: Context) async -> QueryStatisticsEntry {
     let selection = Self.selection(for: configuration)
     if context.isPreview {
-      return .preview(for: selection)
+      return .preview(for: selection, family: context.family)
     }
     return await loadEntry(
       now: Date(),
       scope: selection.scope,
-      includesHistory: Self.includesHistory(for: context.family)
+      resolution: Self.chartResolution(for: context.family)
     )
   }
 
@@ -44,7 +48,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     let entry = await loadEntry(
       now: Date(),
       scope: selection.scope,
-      includesHistory: Self.includesHistory(for: context.family)
+      resolution: Self.chartResolution(for: context.family)
     )
     return makeTimeline(from: entry, now: Date())
   }
@@ -53,7 +57,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
   private func loadEntry(
     now: Date,
     scope: ServerScope,
-    includesHistory: Bool
+    resolution: QueryCountIntervals.Resolution?
   ) async -> QueryStatisticsEntry {
     let reader = SharedStorageReader()
     let connections: any ConnectionReading
@@ -63,7 +67,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
     let client = OnDemandQueryStatisticsClient(connections: connections)
-    let batch = await client.fetchStatistics(scope: scope, includesHistory: includesHistory)
+    let batch = await client.fetchStatistics(scope: scope, includesHistory: resolution != nil)
     // observedAt is stamped inside the client before it closes the transports.
     logSummaryFailures(batch.results)
     logHistoryFailures(batch.histories)
@@ -86,7 +90,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     return completedEntry(
       servers: current,
       results: batch.results,
-      queryIntervals: batch.queryIntervals,
+      queryIntervals: resolution.flatMap { batch.queryIntervals(resolution: $0) },
       observedAt: batch.observedAt,
       scope: scope
     )

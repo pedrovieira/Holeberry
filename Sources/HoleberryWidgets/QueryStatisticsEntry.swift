@@ -33,6 +33,16 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     base.summary
   }
 
+  /// One row per server when the widget shows more than one server.
+  var serverRows: [ServerQueryObservation] {
+    base.observations.count >= 2 ? base.observations : []
+  }
+
+  /// Highest query count among server rows that have a summary.
+  var busiestServerQueries: Int {
+    serverRows.compactMap { $0.summary?.totalQueries }.max() ?? 0
+  }
+
   /// Completion time of this batch; nil before any check or during setup.
   var lastCheckedAt: Date? {
     base.lastCheckedAt
@@ -149,9 +159,38 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     return accessibilityText + ". " + chartAccessibilityText
   }
 
+  /// VoiceOver text for the large widget: the summary, one part per server
+  /// row, and the chart description.
+  var largeAccessibilityText: String {
+    guard content == .statistics, summary != nil else {
+      return accessibilityText
+    }
+    var parts = [accessibilityText]
+    for row in serverRows {
+      parts.append(Self.rowAccessibilityText(for: row))
+    }
+    parts.append(chartAccessibilityText)
+    return parts.joined(separator: ". ")
+  }
+
   /// VoiceOver text for the widget family.
   func accessibilityText(for family: WidgetFamily) -> String {
-    family == .systemMedium ? mediumAccessibilityText : accessibilityText
+    switch family {
+    case .systemMedium: return mediumAccessibilityText
+    case .systemLarge: return largeAccessibilityText
+    default: return accessibilityText
+    }
+  }
+
+  private static func rowAccessibilityText(for observation: ServerQueryObservation) -> String {
+    let name = observation.server.displayName
+    guard let summary = observation.summary else {
+      return "\(name): unavailable"
+    }
+    let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
+    let queries = summary.totalQueries.formatted(.number)
+    let blocked = summary.totalBlocked.formatted(.number)
+    return "\(name): \(percentage) percent block rate, \(queries) queries, \(blocked) blocked"
   }
 
   private var chartAccessibilityText: String {
@@ -171,14 +210,23 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     guard let busiest, busiest.interval.totalQueries > 0 else {
       return "No queries in the chart"
     }
-    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
-    let intervalMinutes = Int(intervalHours * 60)
-    let startAgeHours = Double(QueryCountIntervals.intervalCount - busiest.index) * intervalHours
+    let resolution = queryIntervals.resolution
+    let intervalCount = resolution.intervalCount
+    let intervalHours = resolution.intervalDuration / 3_600
+    let startAgeHours = Double(intervalCount - busiest.index) * intervalHours
     let queries = busiest.interval.totalQueries.formatted(.number)
     let blocked = busiest.interval.totalBlocked.formatted(.number)
     let startAge = startAgeHours.formatted(.number)
-    return "Busiest \(intervalMinutes) minutes: \(queries) queries, \(blocked) blocked, "
-      + "starting about \(startAge) hours before the last update"
+    switch resolution {
+    case .ninetyMinutes:
+      let intervalMinutes = Int(intervalHours * 60)
+      return "Busiest \(intervalMinutes) minutes: \(queries) queries, \(blocked) blocked, "
+        + "starting about \(startAge) hours before the last update"
+    case .hourly:
+      let hourUnit = startAgeHours == 1 ? "hour" : "hours"
+      return "Busiest hour: \(queries) queries, \(blocked) blocked, "
+        + "starting about \(startAge) \(hourUnit) before the last update"
+    }
   }
 
   /// Whether at least one server answered in the latest check.
@@ -194,19 +242,44 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
   static func placeholder(
     now: Date = Date(),
     scope: ServerScope = .all,
-    serverName: String? = nil
+    serverName: String? = nil,
+    family: WidgetFamily = .systemMedium
   ) -> QueryStatisticsEntry {
-    let server = ServerConfig(
-      id: placeholderServerID(for: scope),
-      label: serverName,
-      url: "https://example.invalid",
-      version: .v6
-    )
-    let observations = ServerQueryObservation.make(
-      servers: [server],
-      results: [server.id: .success(QuerySummary(totalQueries: 184_200, totalBlocked: 31_200))],
-      checkedAt: now
-    )
+    let observations: [ServerQueryObservation]
+    if family == .systemLarge, scope == .all {
+      let livingRoom = ServerConfig(
+        id: UUID(),
+        label: "Living room",
+        url: "https://example.invalid",
+        version: .v6
+      )
+      let office = ServerConfig(
+        id: UUID(),
+        label: "Office",
+        url: "https://example.invalid",
+        version: .v6
+      )
+      observations = ServerQueryObservation.make(
+        servers: [livingRoom, office],
+        results: [
+          livingRoom.id: .success(QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)),
+          office.id: .success(QuerySummary(totalQueries: 62_600, totalBlocked: 10_300))
+        ],
+        checkedAt: now
+      )
+    } else {
+      let server = ServerConfig(
+        id: placeholderServerID(for: scope),
+        label: serverName,
+        url: "https://example.invalid",
+        version: .v6
+      )
+      observations = ServerQueryObservation.make(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 184_200, totalBlocked: 31_200))],
+        checkedAt: now
+      )
+    }
     return QueryStatisticsEntry(
       date: now,
       base: QueryStatisticsSnapshot(
@@ -214,7 +287,9 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         setupRequired: false,
         observations: observations
       ),
-      queryIntervals: Self.placeholderQueryIntervals
+      queryIntervals: family == .systemLarge
+        ? Self.placeholderHourlyQueryIntervals
+        : Self.placeholderQueryIntervals
     )
   }
 
@@ -253,5 +328,24 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         totalBlocked: pair.1 * 100
       )
     }
+  )
+
+  private static let placeholderHourlyQueryIntervals = QueryCountIntervals(
+    intervals: zip(
+      [
+        38, 30, 24, 20, 18, 22, 34, 52, 68, 78, 84, 90,
+        92, 88, 84, 86, 92, 98, 108, 122, 134, 138, 126, 116
+      ],
+      [
+        5, 4, 3, 2, 2, 3, 5, 8, 11, 13, 14, 15,
+        16, 14, 13, 14, 16, 17, 19, 22, 25, 27, 24, 20
+      ]
+    ).map { pair in
+      QueryCountIntervals.Interval(
+        totalQueries: pair.0 * 100,
+        totalBlocked: pair.1 * 100
+      )
+    },
+    resolution: .hourly
   )
 }

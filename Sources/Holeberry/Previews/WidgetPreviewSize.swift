@@ -14,6 +14,9 @@ struct WidgetPreviewSize {
 
   /// The macOS `systemMedium` widget (364 x 170 points).
   static let systemMedium = WidgetPreviewSize(width: 364, height: 170)
+
+  /// The macOS `systemLarge` widget (344 x 344 points).
+  static let systemLarge = WidgetPreviewSize(width: 344, height: 344)
 }
 
 extension View {
