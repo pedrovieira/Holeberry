@@ -35,7 +35,7 @@ extension AppleScriptUrlFetchingStrategy {
 
     let (result, error) = scriptExecutor.execute(script)
     if let failure = AppleScriptFailure(result: result, error: error) {
-      log(failure, error: error)
+      log(failure)
       return nil
     }
 
@@ -43,18 +43,14 @@ extension AppleScriptUrlFetchingStrategy {
     return URL(string: stringValue)
   }
 
-  private func log(_ failure: AppleScriptFailure, error: NSDictionary?) {
+  private func log(_ failure: AppleScriptFailure) {
     switch failure {
     case .permissionDenied:
       logger.notice(
         "AppleScript permission denied (-1743) for \(self.browser.bundleID, privacy: .public)")
     case .runError(let number):
-      let errorDictionary: NSDictionary = error ?? [:]
       logger.warning(
-        """
-        AppleScript error \(number, privacy: .public) for \(self.browser.bundleID, privacy: .public): \
-        \(errorDictionary, privacy: .public)
-        """)
+        "AppleScript error \(number, privacy: .public) for \(self.browser.bundleID, privacy: .public)")
     case .noResult:
       logger.warning(
         "AppleScript init failed for \(self.browser.bundleID, privacy: .public)")
