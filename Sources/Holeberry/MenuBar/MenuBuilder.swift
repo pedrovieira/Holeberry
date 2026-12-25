@@ -27,6 +27,7 @@ struct MenuBuilder {
     connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
     gravityState: GravityMenuState,
+    updateCheckState: UpdateCheckState,
     querySummaries: [UUID: QuerySummary],
     servers: [ServerConfig],
     browserTabStatus: ResolvedBrowserTab,
@@ -99,7 +100,7 @@ struct MenuBuilder {
       target: target
     )
     menu.addItem(.separator())
-    addSettingsAndQuit(to: menu, target: target)
+    addSettingsAndQuit(to: menu, updateCheckState: updateCheckState, target: target)
 
     return menu
   }
@@ -665,7 +666,11 @@ struct MenuBuilder {
 
   // MARK: - Settings / Quit
 
-  private func addSettingsAndQuit(to menu: NSMenu, target: MenuActionTarget) {
+  private func addSettingsAndQuit(
+    to menu: NSMenu,
+    updateCheckState: UpdateCheckState,
+    target: MenuActionTarget
+  ) {
     let settingsItem = NSMenuItem(
       title: "Settings…",
       action: #selector(MenuActionTarget.openAppSettings),
@@ -675,11 +680,12 @@ struct MenuBuilder {
     menu.addItem(settingsItem)
 
     let checkForUpdatesItem = NSMenuItem(
-      title: "Check for Updates…",
+      title: updateCheckState == .checking ? "Checking for Updates…" : "Check for Updates…",
       action: #selector(MenuActionTarget.checkForUpdates),
       keyEquivalent: ""
     )
     checkForUpdatesItem.target = target
+    checkForUpdatesItem.isEnabled = updateCheckState == .ready
     menu.addItem(checkForUpdatesItem)
 
     let quitItem = NSMenuItem(

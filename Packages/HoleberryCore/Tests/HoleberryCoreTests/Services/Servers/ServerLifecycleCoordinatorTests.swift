@@ -1291,6 +1291,39 @@ struct ServerLifecycleCoordinatorTests {
     #expect(service.closeCallCount == 1)
   }
 
+  @Test("a close that ignores cancellation does not hold closeAll past a hard deadline", .timeLimit(.minutes(1)))
+  func closeAllThatIgnoresCancellationEndsAtDeadline() async {
+    let config = ServerConfig(label: "Test", url: "http://test.com", version: .v6)
+    storage.servers = [config]
+    let service = MockPiholeAPI(id: config.id, url: config.url, version: config.version)
+    clientFactory.buildClientStub = service
+    defer { clientFactory.buildClientStub = nil }
+    let stack = makeStack()
+
+    let closeGate = CallGate()
+    service.closeHandler = { await closeGate.wait() }
+    defer { closeGate.releaseAll() }
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
+    let returned = CompletionFlag()
+    var result: Bool?
+    let run = Task {
+      result = await runWithHardDeadline(seconds: 5, sleep: sleeper.sleep) {
+        await stack.lifecycle.closeAll()
+      }
+      returned.isSet = true
+    }
+    let timer = await sleeper.nextSleep()
+    await waitUntil { closeGate.waitingCount == 1 }
+    timer.resume()
+    await waitUntil { returned.isSet }
+    #expect(result == false)
+    #expect(closeGate.waitingCount == 1)
+    #expect(service.closeCallCount == 1)
+    closeGate.releaseAll()
+    await run.value
+  }
+
   @Test("concurrent adds cannot exceed the limit")
   func concurrentAddsCannotExceedLimit() async throws {
     let first = ServerConfig(label: "A", url: "http://a.local", version: .v6)
