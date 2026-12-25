@@ -56,6 +56,8 @@ struct DomainUnblockCoordinatorOfflineTests {
     let expiry = await sleeper.nextSleep()
     reachability.send(.lost)
     expiry.resume()
+    await settle()
+    sleeper.cancelAll()
     await tasks.waitUntilIdle()
 
     #expect(mock.getDomainCallCount == 0)
@@ -101,10 +103,14 @@ struct DomainUnblockCoordinatorOfflineTests {
     let expiry = await sleeper.nextSleep()
     reachability.send(.lost)
     expiry.resume()
+    await settle()
+    sleeper.cancelAll()
     await tasks.waitUntilIdle()
     #expect(store.temporaryUnblocks[mock.id]?.first?.pendingRemoval == true)
 
     reachability.send(.available)
+    await settle()
+    sleeper.cancelAll()
     await tasks.waitUntilIdle()
 
     #expect(mock.deleteDomainCallCount == 1)
@@ -140,6 +146,8 @@ struct DomainUnblockCoordinatorOfflineTests {
     try await coordinator.unblockDomain("test.com", duration: 300)
     let expiry = await sleeper.nextSleep()
     expiry.resume()
+    await settle()
+    sleeper.cancelAll()
     await tasks.waitUntilIdle()
 
     let record = store.temporaryUnblocks[mock.id]?.first
@@ -188,6 +196,7 @@ struct DomainUnblockCoordinatorOfflineTests {
     let expiry = await sleeper.nextSleep()
     expiry.resume()
     await waitUntil { mock.deleteDomainCallCount == 2 }
+    sleeper.cancelAll()
     await tasks.waitUntilIdle()
 
     #expect(store.temporaryUnblocks[mock.id]?.isEmpty == true)
@@ -230,6 +239,7 @@ struct DomainUnblockCoordinatorOfflineTests {
 
     reachability.send(.available)
     await waitUntil { mock.deleteDomainCallCount == 2 }
+    sleeper.cancelAll()
     await tasks.waitUntilIdle()
 
     #expect(store.temporaryUnblocks[mock.id]?.isEmpty == true)
