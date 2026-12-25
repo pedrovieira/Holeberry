@@ -34,13 +34,14 @@ struct DurationInputState: Equatable, Sendable {
     typedDigits = ""
   }
 
-  /// Adjusts the active segment with wraparound.
+  /// Adjusts the active segment with wraparound and clears the typing buffer.
   mutating func adjust(by delta: Int) {
     let range = Self.ranges[activeIndex]
     var newValue = values[activeIndex] + delta
     if newValue > range.upperBound { newValue = range.lowerBound }
     if newValue < range.lowerBound { newValue = range.upperBound }
     values[activeIndex] = newValue
+    typedDigits = ""
   }
 
   /// Types one digit at the given time.
@@ -61,8 +62,9 @@ struct DurationInputState: Equatable, Sendable {
     }
   }
 
-  /// Selects a segment without changing the typing buffer.
+  /// Selects a segment and clears the typing buffer.
   mutating func select(_ index: Int) {
     activeIndex = index
+    typedDigits = ""
   }
 }
