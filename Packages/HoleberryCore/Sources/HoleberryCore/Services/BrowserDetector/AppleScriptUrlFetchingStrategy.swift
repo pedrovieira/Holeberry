@@ -34,23 +34,31 @@ extension AppleScriptUrlFetchingStrategy {
       """
 
     let (result, error) = scriptExecutor.execute(script)
-    guard let result else {
-      logger.warning("AppleScript init failed for \(self.browser.bundleID)")
+    if let failure = AppleScriptFailure(result: result, error: error) {
+      log(failure, error: error)
       return nil
     }
 
-    if let error {
-      let errorNumber = (error[NSAppleScript.errorNumber] as? Int) ?? -1
-      if errorNumber == -1743 {
-        logger.notice("AppleScript permission denied for \(self.browser.bundleID)")
-        return nil
-      }
-      logger.warning("AppleScript error for \(self.browser.bundleID): \(error, privacy: .public)")
-      return nil
-    }
-
-    guard let stringValue = result.stringValue else { return nil }
+    guard let stringValue = result?.stringValue else { return nil }
     return URL(string: stringValue)
+  }
+
+  private func log(_ failure: AppleScriptFailure, error: NSDictionary?) {
+    switch failure {
+    case .permissionDenied:
+      logger.notice(
+        "AppleScript permission denied (-1743) for \(self.browser.bundleID, privacy: .public)")
+    case .runError(let number):
+      let errorDictionary: NSDictionary = error ?? [:]
+      logger.warning(
+        """
+        AppleScript error \(number, privacy: .public) for \(self.browser.bundleID, privacy: .public): \
+        \(errorDictionary, privacy: .public)
+        """)
+    case .noResult:
+      logger.warning(
+        "AppleScript init failed for \(self.browser.bundleID, privacy: .public)")
+    }
   }
 
   // MARK: - Permission
