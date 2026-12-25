@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import OSLog
 
@@ -8,6 +9,7 @@ import OSLog
 final class DomainUnblockCoordinator {
   let serverID: UUID
   let connection: ServerConnection
+  let reachability: any NetworkReachabilityMonitoring
   let storage: any TempUnblockStoring
   let policy: any DomainUnblockPolicy
   let notificationCenter: NotificationCenter
@@ -17,6 +19,7 @@ final class DomainUnblockCoordinator {
   let now: () -> Date
   let logger = Logger(subsystem: Logger.appSubsystem, category: "temp-unblock")
   private let retrySleep: @Sendable (Duration) async throws -> Void
+  private var cancellables = Set<AnyCancellable>()
 
   var activeRecords: [TempUnblockRecord] = []
   var expiryTasks: [String: Task<Void, Never>] = [:]
@@ -44,6 +47,7 @@ final class DomainUnblockCoordinator {
   init(
     serverID: UUID,
     connection: ServerConnection,
+    reachability: any NetworkReachabilityMonitoring,
     store: any TempUnblockStoring,
     policy: any DomainUnblockPolicy,
     notificationCenter: NotificationCenter = .default,
@@ -57,6 +61,7 @@ final class DomainUnblockCoordinator {
   ) {
     self.serverID = serverID
     self.connection = connection
+    self.reachability = reachability
     self.storage = store
     self.policy = policy
     self.notificationCenter = notificationCenter
@@ -72,6 +77,12 @@ final class DomainUnblockCoordinator {
   func start() {
     guard !started, !stopped else { return }
     started = true
+    reachability.events
+      .sink { [weak self] event in
+        guard let self, event == .available else { return }
+        self.retryPendingRemovals()
+      }
+      .store(in: &cancellables)
     activeRecords = restoreFromStorage()
     saveRecords()
     if !activeRecords.isEmpty {
@@ -86,6 +97,7 @@ final class DomainUnblockCoordinator {
   func stop() {
     guard !stopped else { return }
     stopped = true
+    cancellables.removeAll()
     for uuid in Array(expiryTasks.keys) where !activeRemovals.contains(uuid) {
       expiryTasks.removeValue(forKey: uuid)?.cancel()
     }

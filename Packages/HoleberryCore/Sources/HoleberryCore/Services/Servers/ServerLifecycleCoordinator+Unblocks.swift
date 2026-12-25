@@ -12,6 +12,7 @@ extension ServerLifecycleCoordinator {
     DomainUnblockCoordinator(
       serverID: serverID,
       connection: connection,
+      reachability: reachability,
       store: tempUnblockStore,
       policy: unblockPolicyFactory.makePolicy(for: version),
       notificationCenter: unblockNotificationCenter,
