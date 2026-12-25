@@ -51,6 +51,13 @@ struct BrowserTests {
     #expect(Browser(rawValue: "dk.kildahl.cra") == .cra)
   }
 
+  @Test("Melon is recognized by its release bundle ID and named Melon")
+  func melonIdentity() {
+    #expect(Browser.melon.bundleID == "surf.melon.browser")
+    #expect(Browser.melon.appName == "Melon")
+    #expect(Browser(rawValue: "surf.melon.browser") == .melon)
+  }
+
   @Test("LibreWolf, Pale Moon, and SeaMonkey are recognized by their bundle IDs")
   func newGeckoIdentities() {
     #expect(Browser(rawValue: "net.librewolf.librewolf") == .librewolf)
