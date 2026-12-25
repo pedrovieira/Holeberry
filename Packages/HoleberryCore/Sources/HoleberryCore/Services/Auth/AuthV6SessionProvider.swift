@@ -322,8 +322,6 @@ actor AuthV6SessionProvider: AuthSessionProviding {
 private struct AuthResponse: Decodable {
   let session: Session
 
-  /// FTL's `session.totp` means that 2FA is on, also after a successful app
-  /// password login, so it is not read.
   struct Session: Decodable {
     /// `null` when the server has no password set (EMPTYPASS response).
     let sid: String?
