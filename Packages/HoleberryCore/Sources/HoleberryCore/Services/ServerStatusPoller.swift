@@ -57,8 +57,8 @@ public final class ServerStatusPoller: ObservableObject {
   // MARK: - Private state
 
   private var lastSuccessfulCheck: [UUID: Date] = [:]
-  /// Bumped by every manual `applyBlockingChange`; status fetches discard their
-  /// results when it changes mid-request.
+  /// Bumped by every manual `applyBlockingChange`, before and after its request;
+  /// status fetches discard their results when it changes mid-request.
   private var blockingChangeGeneration = 0
   private var cancellables = Set<AnyCancellable>()
   private var isPolling = false
@@ -175,6 +175,9 @@ public final class ServerStatusPoller: ObservableObject {
     // misattributed as an automatic re-enable.
     blockingChangeGeneration += 1
     let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: .all)
+    // Invalidate fetches that started during the request: they can still hold
+    // the old server state and would overwrite this manual result.
+    blockingChangeGeneration += 1
     for (id, success) in results {
       if success {
         let status: BlockingStatus

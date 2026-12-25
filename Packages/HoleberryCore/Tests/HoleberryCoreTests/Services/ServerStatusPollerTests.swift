@@ -1783,6 +1783,35 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration == nil)
   }
 
+  @Test("a poll started during a manual timed disable does not replace the new countdown")
+  func pollStartedDuringManualTimedDisableDoesNotReplaceCountdown() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    let setBlockingGate = CallGate()
+    let statusGate = CallGate()
+    serverOperator.setBlockingGate = { await setBlockingGate.wait() }
+    serverOperator.getBlockingStatusGate = { await statusGate.wait() }
+
+    let manualTask = Task { _ = await poller.applyBlockingChange(enabled: false, duration: 300) }
+    await waitUntil { setBlockingGate.waitingCount == 1 }
+    poller.startPolling()
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { statusGate.waitingCount == 1 }
+
+    setBlockingGate.releaseAll()
+    await manualTask.value
+    statusGate.releaseAll()
+    await tickTask.value
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 300)
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(300)))
+  }
+
   @Test("an indefinite report wins over another server's countdown")
   func indefiniteReportWinsOverAnotherServersCountdown() async {
     let idA = UUID()

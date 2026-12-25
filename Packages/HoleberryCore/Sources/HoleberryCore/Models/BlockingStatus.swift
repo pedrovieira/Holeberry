@@ -2,7 +2,7 @@ import Foundation
 
 /// What is known about a server's disable timer.
 public enum DisableTimer: Equatable, Sendable {
-  /// The server reports a deadline.
+  /// The server reports the remaining time, in seconds.
   case remaining(TimeInterval)
   /// The server says that there is no deadline.
   case indefinite

@@ -25,6 +25,8 @@ public final class MockServerOperator: ServerOperating {
   public var setBlockingLastEnabled: Bool?
   public var setBlockingLastDuration: TimeInterval?
   public private(set) var setBlockingLastScope: ServerScope?
+  /// One-shot: the next `setBlocking()` awaits this before returning.
+  public var setBlockingGate: (@MainActor () async -> Void)?
 
   public var getQuerySummaryStub: [UUID: Result<QuerySummary, ServerError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
@@ -72,6 +74,10 @@ public final class MockServerOperator: ServerOperating {
     setBlockingLastEnabled = enabled
     setBlockingLastDuration = duration
     setBlockingLastScope = scope
+    if let gate = setBlockingGate {
+      setBlockingGate = nil
+      await gate()
+    }
     return setBlockingStub
   }
 
