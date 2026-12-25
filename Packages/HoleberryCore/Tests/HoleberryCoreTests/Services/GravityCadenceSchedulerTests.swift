@@ -53,10 +53,12 @@ struct GravityCadenceSchedulerTests {
     suite: UserDefaults,
     sleep: SleepSpy,
     trigger: TriggerStub,
+    reachability: any NetworkReachabilityMonitoring = MockNetworkReachabilityMonitor(),
     outcomes: @escaping @MainActor ([UUID: GravityUpdateOutcome]) -> Void = { _ in }
   ) -> LiveGravityCadenceScheduler {
     LiveGravityCadenceScheduler(
       defaultsSuite: suite,
+      reachability: reachability,
       now: { [clock] in clock.now },
       sleep: { await sleep($0) },
       triggerUpdate: { await trigger.call() },
@@ -260,5 +262,171 @@ struct GravityCadenceSchedulerTests {
     await waitUntil {
       Defaults[.gravityUpdateNextDue(suite: suite)] == clock.now.addingTimeInterval(12 * 3600)
     }
+  }
+
+  @Test("a due update does not run while offline")
+  func dueUpdateDoesNotRunWhileOffline() async {
+    let suite = TestDefaults.makeSuite()
+    let sleep = SleepSpy()
+    let trigger = TriggerStub()
+    let reachability = MockNetworkReachabilityMonitor(isConnected: false)
+    let scheduler = makeScheduler(
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
+      reachability: reachability
+    )
+    let due = clock.now.addingTimeInterval(-1)
+    Defaults[.gravityUpdateCadence(suite: suite)] = .daily
+    Defaults[.gravityUpdateNextDue(suite: suite)] = due
+
+    scheduler.checkNow()
+    await settle()
+
+    #expect(trigger.callCount == 0)
+    #expect(Defaults[.gravityUpdateNextDue(suite: suite)] == due)
+  }
+
+  @Test("the network returning runs a due update")
+  func networkReturningRunsDueUpdate() async {
+    let suite = TestDefaults.makeSuite()
+    let sleep = SleepSpy()
+    let trigger = TriggerStub()
+    let reachability = MockNetworkReachabilityMonitor(isConnected: false)
+    let scheduler = makeScheduler(
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
+      reachability: reachability
+    )
+    Defaults[.gravityUpdateCadence(suite: suite)] = .daily
+    Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-1)
+    trigger.outcome = [UUID(): .succeeded]
+    scheduler.start()
+    await settle()
+    #expect(trigger.callCount == 0)
+
+    reachability.send(.available)
+    await waitUntil { trigger.callCount == 1 }
+    trigger.completeNext()
+    await waitUntil {
+      Defaults[.gravityUpdateNextDue(suite: suite)] == clock.now.addingTimeInterval(24 * 3600)
+    }
+
+    #expect(trigger.callCount == 1)
+  }
+
+  @Test("the network returning does not run an update that is not due")
+  func networkReturningDoesNotRunNotDueUpdate() async {
+    let suite = TestDefaults.makeSuite()
+    let sleep = SleepSpy()
+    let trigger = TriggerStub()
+    let reachability = MockNetworkReachabilityMonitor(isConnected: false)
+    let scheduler = makeScheduler(
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
+      reachability: reachability
+    )
+    Defaults[.gravityUpdateCadence(suite: suite)] = .daily
+    Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(6 * 3600)
+    scheduler.start()
+    await settle()
+
+    reachability.send(.available)
+    await settle()
+
+    #expect(trigger.callCount == 0)
+  }
+
+  @Test("a network loss that fails every server keeps the update due")
+  func networkLossFailingEveryServerKeepsUpdateDue() async {
+    let suite = TestDefaults.makeSuite()
+    let sleep = SleepSpy()
+    let trigger = TriggerStub()
+    let reachability = MockNetworkReachabilityMonitor()
+    var reported = false
+    let scheduler = makeScheduler(
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
+      reachability: reachability,
+      outcomes: { _ in reported = true }
+    )
+    let due = clock.now.addingTimeInterval(-1)
+    Defaults[.gravityUpdateCadence(suite: suite)] = .daily
+    Defaults[.gravityUpdateNextDue(suite: suite)] = due
+    trigger.outcome = [
+      UUID(): .failed(.network("lost")),
+      UUID(): .failed(.network("lost"))
+    ]
+    scheduler.checkNow()
+    await waitUntil { trigger.callCount == 1 }
+
+    reachability.send(.lost)
+    trigger.completeNext()
+    await waitUntil { sleep.intervals == [60] }
+
+    #expect(Defaults[.gravityUpdateNextDue(suite: suite)] == due)
+    #expect(!reported)
+  }
+
+  @Test("a drop and return during a failed update checks again after 60 seconds")
+  func dropAndReturnDuringFailedUpdateChecksAgainAfter60Seconds() async {
+    let suite = TestDefaults.makeSuite()
+    let sleep = SleepSpy()
+    let trigger = TriggerStub()
+    let reachability = MockNetworkReachabilityMonitor()
+    let scheduler = makeScheduler(
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
+      reachability: reachability
+    )
+    let due = clock.now.addingTimeInterval(-1)
+    Defaults[.gravityUpdateCadence(suite: suite)] = .daily
+    Defaults[.gravityUpdateNextDue(suite: suite)] = due
+    trigger.outcome = [UUID(): .failed(.network("lost"))]
+    scheduler.checkNow()
+    await waitUntil { trigger.callCount == 1 }
+
+    reachability.send(.lost)
+    reachability.send(.available)
+    trigger.completeNext()
+    await waitUntil { sleep.intervals == [60] }
+
+    #expect(Defaults[.gravityUpdateNextDue(suite: suite)] == due)
+  }
+
+  @Test("a network loss with one server updated advances nextDue")
+  func networkLossWithOneServerUpdatedAdvancesNextDue() async {
+    let suite = TestDefaults.makeSuite()
+    let sleep = SleepSpy()
+    let trigger = TriggerStub()
+    let reachability = MockNetworkReachabilityMonitor()
+    let outcomes: [UUID: GravityUpdateOutcome] = [
+      UUID(): .succeeded,
+      UUID(): .failed(.network("lost"))
+    ]
+    var reported: [UUID: GravityUpdateOutcome] = [:]
+    let scheduler = makeScheduler(
+      suite: suite,
+      sleep: sleep,
+      trigger: trigger,
+      reachability: reachability,
+      outcomes: { reported = $0 }
+    )
+    Defaults[.gravityUpdateCadence(suite: suite)] = .daily
+    Defaults[.gravityUpdateNextDue(suite: suite)] = clock.now.addingTimeInterval(-1)
+    trigger.outcome = outcomes
+    scheduler.checkNow()
+    await waitUntil { trigger.callCount == 1 }
+
+    reachability.send(.lost)
+    trigger.completeNext()
+    await waitUntil { reported == outcomes }
+
+    #expect(Defaults[.gravityUpdateNextDue(suite: suite)] == clock.now.addingTimeInterval(24 * 3600))
+    #expect(reported == outcomes)
   }
 }

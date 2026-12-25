@@ -146,6 +146,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     let gravityCadenceScheduler = LiveGravityCadenceScheduler(
+      reachability: reachability,
       triggerUpdate: { [statusPoller] in await statusPoller.applyGravityUpdate() },
       onOutcomes: { [gravityOutcomeNotifier] outcomes in gravityOutcomeNotifier.notify(outcomes) }
     )
