@@ -367,7 +367,11 @@ struct OnDemandQueryStatisticsClientTests {
     #expect(oneServer.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 2, totalBlocked: 1)))
     #expect(
       oneServer.queryIntervals(resolution: .ninetyMinutes)
-        == QueryCountIntervals.make(histories: [slots], endingAt: observed))
+        == QueryCountIntervals.make(
+          histories: [slots],
+          endingAt: observed,
+          resolution: .ninetyMinutes
+        ))
     #expect(
       oneServer.queryIntervals(resolution: .ninetyMinutes)?.intervals[15]
         == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))

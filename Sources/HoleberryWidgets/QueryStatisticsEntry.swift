@@ -243,7 +243,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     now: Date = Date(),
     scope: ServerScope = .all,
     serverName: String? = nil,
-    family: WidgetFamily = .systemMedium
+    family: WidgetFamily
   ) -> QueryStatisticsEntry {
     let observations: [ServerQueryObservation]
     if family == .systemLarge, scope == .all {
@@ -327,7 +327,8 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         totalQueries: pair.0 * 100,
         totalBlocked: pair.1 * 100
       )
-    }
+    },
+    resolution: .ninetyMinutes
   )
 
   private static let placeholderHourlyQueryIntervals = QueryCountIntervals(

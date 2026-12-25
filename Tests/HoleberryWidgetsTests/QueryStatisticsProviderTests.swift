@@ -26,7 +26,8 @@ struct QueryStatisticsProviderTests {
       )
     )
     let queryIntervals = QueryCountIntervals(
-      intervals: [QueryCountIntervals.Interval(totalQueries: 10, totalBlocked: 2)]
+      intervals: [QueryCountIntervals.Interval(totalQueries: 10, totalBlocked: 2)],
+      resolution: .ninetyMinutes
     )
     let entry = QueryStatisticsEntry(
       date: checkedAt,

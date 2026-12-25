@@ -292,14 +292,18 @@ struct QueryStatisticsEntryTests {
   }
 
   @Test func placeholderShowsSetupAndStatisticsPreviews() throws {
-    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt)
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt, family: .systemMedium)
     #expect(placeholder.content == .statistics)
     #expect(placeholder.availability == .allAvailable)
     #expect(try #require(placeholder.summary).totalQueries == 184_200)
     #expect(placeholder.base.scope == .all)
 
     let scopedID = UUID()
-    let scoped = QueryStatisticsEntry.placeholder(now: checkedAt, scope: .server(scopedID))
+    let scoped = QueryStatisticsEntry.placeholder(
+      now: checkedAt,
+      scope: .server(scopedID),
+      family: .systemMedium
+    )
     #expect(scoped.base.scope == .server(scopedID))
     #expect(scoped.base.servers.map(\.id) == [scopedID])
     #expect(scoped.content == .statistics)
@@ -310,7 +314,7 @@ struct QueryStatisticsEntryTests {
   }
 
   @Test func placeholderHasQueryIntervals() throws {
-    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt)
+    let placeholder = QueryStatisticsEntry.placeholder(now: checkedAt, family: .systemMedium)
     let intervals = try #require(placeholder.queryIntervals)
     #expect(intervals.intervals.count == 16)
     #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == 184_200)
@@ -323,7 +327,8 @@ struct QueryStatisticsEntryTests {
         detail: nil,
         resolution: .saved
       ),
-      now: checkedAt
+      now: checkedAt,
+      family: .systemMedium
     )
     #expect(scoped.queryIntervals == intervals)
   }
@@ -572,7 +577,7 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
       ),
-      queryIntervals: QueryCountIntervals(intervals: [])
+      queryIntervals: QueryCountIntervals(intervals: [], resolution: .ninetyMinutes)
     )
 
     #expect(entry.mediumAccessibilityText == entry.accessibilityText + ". No queries in the chart")
@@ -587,9 +592,12 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
       ),
-      queryIntervals: intervals(overrides: [
-        index: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
-      ])
+      queryIntervals: intervals(
+        overrides: [
+          index: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+        ],
+        resolution: .ninetyMinutes
+      )
     )
     let resolution = QueryCountIntervals.Resolution.ninetyMinutes
     let intervalHours = 24 / Double(resolution.intervalCount)
@@ -613,10 +621,13 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .success(QuerySummary(totalQueries: 200, totalBlocked: 50))]
       ),
-      queryIntervals: intervals(overrides: [
-        3: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 300),
-        newest: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 40)
-      ])
+      queryIntervals: intervals(
+        overrides: [
+          3: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 300),
+          newest: QueryCountIntervals.Interval(totalQueries: 2_500, totalBlocked: 40)
+        ],
+        resolution: .ninetyMinutes
+      )
     )
     let resolution = QueryCountIntervals.Resolution.ninetyMinutes
     let intervalHours = 24 / Double(resolution.intervalCount)
@@ -638,9 +649,12 @@ struct QueryStatisticsEntryTests {
         servers: [server],
         results: [server.id: .failure(.network("down"))]
       ),
-      queryIntervals: intervals(overrides: [
-        11: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
-      ])
+      queryIntervals: intervals(
+        overrides: [
+          11: QueryCountIntervals.Interval(totalQueries: 1_234, totalBlocked: 56)
+        ],
+        resolution: .ninetyMinutes
+      )
     )
 
     #expect(entry.content == .unavailable)
@@ -954,7 +968,7 @@ struct QueryStatisticsEntryTests {
 
   private func intervals(
     overrides: [Int: QueryCountIntervals.Interval],
-    resolution: QueryCountIntervals.Resolution = .ninetyMinutes
+    resolution: QueryCountIntervals.Resolution
   ) -> QueryCountIntervals {
     var values = Array(
       repeating: QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0),

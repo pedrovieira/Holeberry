@@ -182,7 +182,7 @@ extension QueryStatisticsEntry {
   static func preview(
     for selection: ServerStatisticsServerEntity,
     now: Date = Date(),
-    family: WidgetFamily = .systemMedium
+    family: WidgetFamily
   ) -> QueryStatisticsEntry {
     switch selection.resolution {
     case .aggregate:

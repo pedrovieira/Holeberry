@@ -37,7 +37,7 @@ public struct QueryCountIntervals: Equatable, Sendable {
   public let resolution: Resolution
 
   /// Pads missing oldest intervals with zero and keeps the newest intervals for the resolution.
-  public init(intervals: [Interval], resolution: Resolution = .ninetyMinutes) {
+  public init(intervals: [Interval], resolution: Resolution) {
     let count = resolution.intervalCount
     let recent = intervals.suffix(count)
     let zero = Interval(totalQueries: 0, totalBlocked: 0)
@@ -49,7 +49,7 @@ public struct QueryCountIntervals: Equatable, Sendable {
   public static func make(
     histories: [[QueryCountSlot]],
     endingAt date: Date,
-    resolution: Resolution = .ninetyMinutes
+    resolution: Resolution
   ) -> QueryCountIntervals? {
     guard !histories.isEmpty else { return nil }
 
