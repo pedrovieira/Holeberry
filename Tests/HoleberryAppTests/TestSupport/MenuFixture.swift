@@ -28,8 +28,7 @@ struct MenuFixture {
   var connectionStates: [UUID: ServerConnectionState] = [:]
   var blockingStatuses: [UUID: BlockingStatus] = [MenuFixture.homeID: .enabled]
   var gravityState: GravityMenuState = .ready(completedAt: [:])
-  var canCheckForUpdates = true
-  var isUpdateSessionInProgress = false
+  var updateCheckState: UpdateCheckState = .ready
   var querySummaries: [UUID: QuerySummary] = [
     MenuFixture.homeID: QuerySummary(
       totalQueries: 1_000,
@@ -56,8 +55,7 @@ struct MenuFixture {
       connectionStates: connectionStates,
       blockingStatuses: blockingStatuses,
       gravityState: gravityState,
-      canCheckForUpdates: canCheckForUpdates,
-      isUpdateSessionInProgress: isUpdateSessionInProgress,
+      updateCheckState: updateCheckState,
       querySummaries: querySummaries,
       servers: servers,
       browserTabStatus: browserTabStatus,

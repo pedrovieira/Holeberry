@@ -69,16 +69,14 @@ struct MenuSkeletonTests {
   @Test(
     "The updates row follows the updater state",
     arguments: [
-      (true, false, "Check for Updates…  action=checkForUpdates:"),
-      (true, true, "Check for Updates…  action=checkForUpdates:"),
-      (false, true, "Checking for Updates…  disabled  action=checkForUpdates:"),
-      (false, false, "Check for Updates…  disabled  action=checkForUpdates:")
+      (UpdateCheckState.ready, "Check for Updates…  action=checkForUpdates:"),
+      (.checking, "Checking for Updates…  disabled  action=checkForUpdates:"),
+      (.unavailable, "Check for Updates…  disabled  action=checkForUpdates:")
     ]
   )
-  func updatesRowFollowsUpdaterState(canCheck: Bool, inSession: Bool, expected: String) {
+  func updatesRowFollowsUpdaterState(state: UpdateCheckState, expected: String) {
     var fixture = MenuFixture()
-    fixture.canCheckForUpdates = canCheck
-    fixture.isUpdateSessionInProgress = inSession
+    fixture.updateCheckState = state
     let lines = MenuRenderer.render(fixture.buildMenu()).components(separatedBy: "\n")
 
     #expect(
