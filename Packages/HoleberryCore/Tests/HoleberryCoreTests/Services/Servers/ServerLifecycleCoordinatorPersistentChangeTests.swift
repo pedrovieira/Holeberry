@@ -286,6 +286,7 @@ struct ServerLifecyclePersistentChangeTests {
     let lifecycle = ServerLifecycleCoordinator(
       registry: registry,
       connections: storage,
+      reachability: MockNetworkReachabilityMonitor(),
       tempUnblockStore: MockTempUnblockStore(),
       allowsServerChanges: false,
       persistentChangeHandler: { fireCount += 1 }

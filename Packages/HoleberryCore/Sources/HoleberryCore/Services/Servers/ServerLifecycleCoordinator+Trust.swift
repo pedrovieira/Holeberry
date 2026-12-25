@@ -59,4 +59,15 @@ extension ServerLifecycleCoordinator {
     guard !urlChanged, !decided, isHTTPS else { return }
     startTrustBackfill()
   }
+
+  func handleNetworkPathEvent(_ event: NetworkPathEvent) {
+    switch event {
+    case .lost:
+      trustScheduler.stop()
+    case .available:
+      // Stop first: startTrustBackfill() does nothing while it runs, and a new network must be probed at once.
+      trustScheduler.stop()
+      startTrustBackfill()
+    }
+  }
 }

@@ -21,6 +21,7 @@ struct ServerStack {
 func makeServerStack(
   connections: any ConnectionStoring,
   clientFactory: any DNSClientFactory,
+  reachability: any NetworkReachabilityMonitoring = MockNetworkReachabilityMonitor(),
   versionDetector: any PiholeVersionDetecting = MockPiholeVersionDetector(),
   urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
   certificateProbe: any CertificateProbing = MockCertificateProbe(),
@@ -40,6 +41,7 @@ func makeServerStack(
   let lifecycle = ServerLifecycleCoordinator(
     registry: registry,
     connections: connections,
+    reachability: reachability,
     clientFactory: clientFactory,
     urlSessionFactory: urlSessionFactory,
     versionDetector: versionDetector,

@@ -51,6 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     return ServerLifecycleCoordinator(
       registry: serverRegistry,
       connections: connectionStore,
+      reachability: reachability,
       tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {

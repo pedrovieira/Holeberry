@@ -227,7 +227,7 @@ extension ServerLifecycleCoordinator {
   }
 
   private var canRunTrustBackfill: Bool {
-    !isShuttingDown && allowsServerChanges && hasUndecidedHTTPSServers
+    !isShuttingDown && allowsServerChanges && reachability.isConnected && hasUndecidedHTTPSServers
   }
 
   private func startTrustScheduler() {
