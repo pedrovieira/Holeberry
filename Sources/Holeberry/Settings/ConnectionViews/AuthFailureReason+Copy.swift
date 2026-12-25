@@ -12,7 +12,7 @@ extension AuthFailureReason {
     case .authenticationFailed:
       return String(localized: "Authentication failed")
     case .totpRequired:
-      return String(localized: "TOTP required — use an app password")
+      return String(localized: "2FA is on — use an app password")
     case .rateLimited:
       return String(localized: "Login rate limited — try again later")
     case .sessionLimitReached:

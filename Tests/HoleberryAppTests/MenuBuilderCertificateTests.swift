@@ -39,6 +39,7 @@ struct MenuBuilderCertificateTests {
       connectionStates: connectionStates,
       blockingStatuses: [:],
       gravityState: .hidden,
+      updateCheckState: .ready,
       querySummaries: [:],
       servers: servers,
       browserTabStatus: .disabled,

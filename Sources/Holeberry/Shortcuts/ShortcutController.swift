@@ -14,9 +14,9 @@ final class ShortcutController {
   private let browserTabCoordinator: BrowserTabCoordinator
   private let statusMonitor: ServerStatusPoller
   private let notificationCoordinator: NotificationCoordinator
+  private let shortcutRegistrar: any ShortcutRegistering
   private let defaultsSuite: UserDefaults
   private var registeredDurationNames = Set<KeyboardShortcuts.Name>()
-  private var everRegisteredDurationNames = Set<KeyboardShortcuts.Name>()
   private var cancellables = Set<AnyCancellable>()
 
   init(
@@ -26,6 +26,7 @@ final class ShortcutController {
     browserTabCoordinator: BrowserTabCoordinator,
     statusMonitor: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator,
+    shortcutRegistrar: any ShortcutRegistering,
     defaultsSuite: UserDefaults = .standard
   ) {
     self.serverCatalog = serverCatalog
@@ -34,6 +35,7 @@ final class ShortcutController {
     self.browserTabCoordinator = browserTabCoordinator
     self.statusMonitor = statusMonitor
     self.notificationCoordinator = notificationCoordinator
+    self.shortcutRegistrar = shortcutRegistrar
     self.defaultsSuite = defaultsSuite
     registerShortcuts()
   }
@@ -41,16 +43,16 @@ final class ShortcutController {
   // MARK: - Registration
 
   private func registerShortcuts() {
-    KeyboardShortcuts.onKeyDown(for: .disableIndefinitely) { [weak self] in
+    shortcutRegistrar.onKeyDown(for: .disableIndefinitely) { [weak self] in
       Task { await self?.setBlockingOnAll(enabled: false, duration: nil) }
     }
-    KeyboardShortcuts.onKeyDown(for: .disableCustom) { [weak self] in
+    shortcutRegistrar.onKeyDown(for: .disableCustom) { [weak self] in
       Task { await self?.promptCustomDurationThenSetBlocking() }
     }
-    KeyboardShortcuts.onKeyDown(for: .reEnableBlocking) { [weak self] in
+    shortcutRegistrar.onKeyDown(for: .reEnableBlocking) { [weak self] in
       Task { await self?.setBlockingOnAll(enabled: true, duration: nil) }
     }
-    KeyboardShortcuts.onKeyDown(for: .unblockCurrentTab) { [weak self] in
+    shortcutRegistrar.onKeyDown(for: .unblockCurrentTab) { [weak self] in
       Task { [weak self] in
         guard let self else { return }
         let result = await self.browserTabCoordinator.requestPermissionIfNeededAndResolve()
@@ -78,7 +80,7 @@ final class ShortcutController {
         }
       }
     }
-    KeyboardShortcuts.onKeyDown(for: .updateGravity) { [weak self] in
+    shortcutRegistrar.onKeyDown(for: .updateGravity) { [weak self] in
       Task { await self?.triggerGravityUpdate() }
     }
 
@@ -92,29 +94,28 @@ final class ShortcutController {
       .store(in: &cancellables)
   }
 
-  /// Registers one handler per stored duration and resets shortcuts that
-  /// were removed. Idempotent: a name is only ever registered once per
-  /// process, because the KeyboardShortcuts library appends handlers and
-  /// has no removal API — re-registering a name would double-fire.
-  /// Entries are immutable, so a stable id always maps to the same seconds
-  /// value and the original handler remains correct.
+  /// Registers one handler per stored duration. A deleted duration loses its
+  /// shortcut and its handler, so a restored one registers again like a new
+  /// one. The name set prevents a second registration, because the library
+  /// would append a second handler and the action would run twice. Entries are
+  /// immutable, so an id always maps to the same seconds value.
   private func registerDurationShortcuts() {
     let entries = Defaults[.unblockDurations(suite: defaultsSuite)]
     let currentNames = Set(entries.map { KeyboardShortcuts.Name.durationShortcutName(for: $0) })
 
+    for name in registeredDurationNames.subtracting(currentNames) {
+      shortcutRegistrar.reset(name)
+      shortcutRegistrar.removeHandler(for: name)
+      registeredDurationNames.remove(name)
+    }
+
     for entry in entries {
       let name = KeyboardShortcuts.Name.durationShortcutName(for: entry)
-      guard !everRegisteredDurationNames.contains(name) else { continue }
-      KeyboardShortcuts.onKeyDown(for: name) { [weak self] in
+      guard !registeredDurationNames.contains(name) else { continue }
+      shortcutRegistrar.onKeyDown(for: name) { [weak self] in
         Task { await self?.setBlockingOnAll(enabled: false, duration: entry.seconds) }
       }
       registeredDurationNames.insert(name)
-      everRegisteredDurationNames.insert(name)
-    }
-
-    for name in registeredDurationNames.subtracting(currentNames) {
-      KeyboardShortcuts.reset(name)
-      registeredDurationNames.remove(name)
     }
   }
 

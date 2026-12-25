@@ -24,7 +24,7 @@ extension ServerStatisticsGlanceWidgetEntryView {
           )
           .frame(width: MediumLayout.leftColumnWidth * scale, alignment: .topLeading)
           .frame(maxHeight: .infinity, alignment: .topLeading)
-          mediumChart(scale: scale)
+          chartArea(scale: scale)
         }
         .padding(.top, MediumLayout.headerGap * scale)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -32,7 +32,7 @@ extension ServerStatisticsGlanceWidgetEntryView {
     }
   }
 
-  private func mediumChart(scale: CGFloat) -> some View {
+  func chartArea(scale: CGFloat) -> some View {
     VStack(spacing: 0) {
       if let queryIntervals = entry.queryIntervals {
         QueryIntervalChart(intervals: queryIntervals, scale: scale)

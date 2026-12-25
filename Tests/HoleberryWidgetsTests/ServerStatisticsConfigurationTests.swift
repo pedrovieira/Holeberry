@@ -239,7 +239,7 @@ struct ServerStatisticsConfigurationTests {
     let saved = ServerConfig(id: zeroID, label: "Zero", url: "https://zero.example", version: .v6)
 
     let selection = ServerStatisticsServerQuery.entity(for: zeroID.uuidString, saved: [saved])
-    let entry = QueryStatisticsEntry.preview(for: selection)
+    let entry = QueryStatisticsEntry.preview(for: selection, family: .systemMedium)
 
     #expect(selection.resolution == .saved)
     #expect(selection.scope == .server(zeroID))
@@ -252,7 +252,7 @@ struct ServerStatisticsConfigurationTests {
     let saved = ServerConfig(label: "Zero", url: "https://zero.example", version: .v6)
     let selection = ServerStatisticsServerQuery.entity(for: "not-a-uuid", saved: [saved])
 
-    let entry = QueryStatisticsEntry.preview(for: selection)
+    let entry = QueryStatisticsEntry.preview(for: selection, family: .systemMedium)
 
     #expect(entry.content == .editWidget)
     #expect(entry.summary == nil)
@@ -262,16 +262,34 @@ struct ServerStatisticsConfigurationTests {
   }
 
   @Test func previewForAggregateKeepsTheGallerySample() throws {
-    let entry = QueryStatisticsEntry.preview(for: .allServers)
+    let entry = QueryStatisticsEntry.preview(for: .allServers, family: .systemMedium)
 
     #expect(entry.base.scope == .all)
     #expect(entry.content == .statistics)
     #expect(try #require(entry.summary).totalQueries == 184_200)
   }
 
+  @Test func previewForLargeAggregateUsesLargePlaceholder() throws {
+    let entry = QueryStatisticsEntry.preview(for: .allServers, family: .systemLarge)
+
+    #expect(entry.base.observations.count == 2)
+    #expect(entry.queryIntervals?.resolution == .hourly)
+    #expect(try #require(entry.summary).totalQueries == 184_200)
+  }
+
+  @Test func previewForLargeSavedServerKeepsOneServer() throws {
+    let selection = entity(name: "Kitchen", resolution: .saved)
+    let entry = QueryStatisticsEntry.preview(for: selection, family: .systemLarge)
+
+    #expect(entry.base.observations.count == 1)
+    #expect(entry.queryIntervals?.resolution == .hourly)
+    #expect(try #require(entry.summary).totalQueries == 184_200)
+  }
+
   @Test func previewForSavedServerKeepsTheSampleEvenWhenItsNameMatchesRemovalCopy() throws {
     let entry = QueryStatisticsEntry.preview(
-      for: entity(name: "Server removed", resolution: .saved)
+      for: entity(name: "Server removed", resolution: .saved),
+      family: .systemMedium
     )
 
     #expect(entry.content == .statistics)
@@ -282,7 +300,8 @@ struct ServerStatisticsConfigurationTests {
   @Test func previewForRemovedServerShowsGuidanceWithoutCounts() {
     let id = UUID()
     let entry = QueryStatisticsEntry.preview(
-      for: entity(id: id, name: "Server removed", resolution: .missing)
+      for: entity(id: id, name: "Server removed", resolution: .missing),
+      family: .systemMedium
     )
 
     #expect(entry.base.scope == .server(id))
@@ -293,7 +312,8 @@ struct ServerStatisticsConfigurationTests {
 
   @Test func previewForUnavailableMetadataShowsSetupWithoutCounts() {
     let entry = QueryStatisticsEntry.preview(
-      for: entity(name: "Server", resolution: .unavailable)
+      for: entity(name: "Server", resolution: .unavailable),
+      family: .systemMedium
     )
 
     #expect(entry.content == .setupRequired)

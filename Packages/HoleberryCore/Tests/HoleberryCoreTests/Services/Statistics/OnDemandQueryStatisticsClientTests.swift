@@ -57,7 +57,7 @@ struct OnDemandQueryStatisticsClientTests {
     #expect(noTarget.servers.isEmpty)
     #expect(noTarget.results.isEmpty)
     #expect(noTarget.histories.isEmpty)
-    #expect(noTarget.queryIntervals == nil)
+    #expect(noTarget.queryIntervals(resolution: .ninetyMinutes) == nil)
     #expect(fixture.factory.buildClientCallCount == 0)
     #expect(fixture.urlSessionFactory.makeSessionCallCount == 0)
 
@@ -65,7 +65,7 @@ struct OnDemandQueryStatisticsClientTests {
     #expect(unknown.servers.isEmpty)
     #expect(unknown.results.isEmpty)
     #expect(unknown.histories.isEmpty)
-    #expect(unknown.queryIntervals == nil)
+    #expect(unknown.queryIntervals(resolution: .ninetyMinutes) == nil)
     #expect(fixture.factory.buildClientCallCount == 0)
     #expect(fixture.urlSessionFactory.makeSessionCallCount == 0)
   }
@@ -287,7 +287,7 @@ struct OnDemandQueryStatisticsClientTests {
     #expect(fixture.apiA.getQueryCountHistoryCallCount == 0)
     #expect(fixture.apiB.getQueryCountHistoryCallCount == 0)
     #expect(batch.histories.isEmpty)
-    #expect(batch.queryIntervals == nil)
+    #expect(batch.queryIntervals(resolution: .ninetyMinutes) == nil)
   }
 
   @Test("History follows the summary on the same client")
@@ -343,7 +343,7 @@ struct OnDemandQueryStatisticsClientTests {
 
     #expect(batch.results[fixture.serverA.id] == .success(summary))
     #expect(batch.histories[fixture.serverA.id] == .failure(.network("history down")))
-    #expect(batch.queryIntervals == nil)
+    #expect(batch.queryIntervals(resolution: .ninetyMinutes) == nil)
   }
 
   @Test("Query intervals need every successful server's history")
@@ -359,17 +359,21 @@ struct OnDemandQueryStatisticsClientTests {
     fixture.apiB.getQueryCountHistoryStub = .success(slots)
 
     let mixed = await fixture.client.fetchStatistics(scope: .all, includesHistory: true)
-    #expect(mixed.queryIntervals == nil)
+    #expect(mixed.queryIntervals(resolution: .ninetyMinutes) == nil)
 
     fixture.apiA.getQuerySummaryStub = .failure(ServerError.network("summary down"))
     let oneServer = await fixture.client.fetchStatistics(scope: .all, includesHistory: true)
     #expect(oneServer.results[fixture.serverA.id] == .failure(.network("summary down")))
     #expect(oneServer.results[fixture.serverB.id] == .success(QuerySummary(totalQueries: 2, totalBlocked: 1)))
     #expect(
-      oneServer.queryIntervals
-        == QueryCountIntervals.make(histories: [slots], endingAt: observed))
+      oneServer.queryIntervals(resolution: .ninetyMinutes)
+        == QueryCountIntervals.make(
+          histories: [slots],
+          endingAt: observed,
+          resolution: .ninetyMinutes
+        ))
     #expect(
-      oneServer.queryIntervals?.intervals[15]
+      oneServer.queryIntervals(resolution: .ninetyMinutes)?.intervals[15]
         == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))
   }
 
@@ -394,11 +398,30 @@ struct OnDemandQueryStatisticsClientTests {
 
     let batch = await fixture.client.fetchStatistics(scope: .all, includesHistory: true)
 
-    let intervals = try #require(batch.queryIntervals)
+    let intervals = try #require(batch.queryIntervals(resolution: .ninetyMinutes))
     #expect(intervals.intervals.count == 16)
     #expect(
       intervals.intervals.last == QueryCountIntervals.Interval(totalQueries: 18, totalBlocked: 8))
     #expect(intervals.intervals.reduce(0) { $0 + $1.totalQueries } == 36)
     #expect(intervals.intervals.reduce(0) { $0 + $1.totalBlocked } == 11)
+  }
+
+  @Test("Query intervals use the requested resolution")
+  func queryIntervalsUseRequestedResolution() async throws {
+    let observed = Date(timeIntervalSince1970: 1_704_153_900)
+    let fixture = StatisticsFixture(now: { observed })
+    let slots = [
+      QueryCountSlot(timestamp: observed, duration: 600, totalQueries: 7, totalBlocked: 3)
+    ]
+    fixture.apiA.getQuerySummaryStub = .success(QuerySummary(totalQueries: 7, totalBlocked: 3))
+    fixture.apiA.getQueryCountHistoryStub = .success(slots)
+
+    let batch = await fixture.client.fetchStatistics(
+      scope: .server(fixture.serverA.id), includesHistory: true)
+
+    let intervals = try #require(batch.queryIntervals(resolution: .hourly))
+    #expect(intervals.resolution == .hourly)
+    #expect(intervals.intervals.count == 24)
+    #expect(intervals.intervals[23] == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))
   }
 }
