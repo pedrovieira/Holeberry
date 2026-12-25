@@ -18,7 +18,7 @@ struct QueryCountIntervalsTests {
       )
     }
 
-    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes)
 
     #expect(counts?.intervals.count == 16)
     #expect(
@@ -32,7 +32,7 @@ struct QueryCountIntervalsTests {
   func newestSlotIsInLastInterval() {
     let slot = QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)
 
-    let counts = QueryCountIntervals.make(histories: [[slot]], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [[slot]], endingAt: end, resolution: .ninetyMinutes)
 
     let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))
@@ -50,7 +50,7 @@ struct QueryCountIntervalsTests {
       )
     }
 
-    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes)
 
     #expect(counts?.intervals[15].totalQueries == 1)
     #expect(counts?.intervals[14].totalQueries == 1)
@@ -61,7 +61,7 @@ struct QueryCountIntervalsTests {
     let first = [QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)]
     let second = [QueryCountSlot(timestamp: end, duration: 600, totalQueries: 5, totalBlocked: 1)]
 
-    let counts = QueryCountIntervals.make(histories: [first, second], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [first, second], endingAt: end, resolution: .ninetyMinutes)
 
     #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 12, totalBlocked: 4))
   }
@@ -74,7 +74,7 @@ struct QueryCountIntervalsTests {
         timestamp: end.addingTimeInterval(-86_400 * 2), duration: 600, totalQueries: 1, totalBlocked: 1)
     ]
 
-    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes)
 
     let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     #expect(counts?.intervals.allSatisfy { $0 == zero } == true)
@@ -91,7 +91,7 @@ struct QueryCountIntervalsTests {
       )
     }
 
-    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes)
 
     #expect(counts?.intervals[0].totalQueries == 1)
     #expect(counts?.intervals.reduce(0) { $0 + $1.totalQueries } == 1)
@@ -99,9 +99,9 @@ struct QueryCountIntervalsTests {
 
   @Test("No histories returns nil")
   func noHistories() {
-    #expect(QueryCountIntervals.make(histories: [], endingAt: end) == nil)
+    #expect(QueryCountIntervals.make(histories: [], endingAt: end, resolution: .ninetyMinutes) == nil)
 
-    let counts = QueryCountIntervals.make(histories: [[]], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [[]], endingAt: end, resolution: .ninetyMinutes)
 
     let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     #expect(counts?.intervals.count == 16)
@@ -115,13 +115,14 @@ struct QueryCountIntervalsTests {
       QueryCountSlot(timestamp: end, duration: 600, totalQueries: 1, totalBlocked: 0)
     ]
 
-    #expect(QueryCountIntervals.make(histories: [slots], endingAt: end) == nil)
+    #expect(QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes) == nil)
   }
 
   @Test("Init normalizes the interval count")
   func initNormalizesIntervalCount() {
     let single = QueryCountIntervals(
-      intervals: [QueryCountIntervals.Interval(totalQueries: 5, totalBlocked: 1)]
+      intervals: [QueryCountIntervals.Interval(totalQueries: 5, totalBlocked: 1)],
+      resolution: .ninetyMinutes
     )
 
     let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
@@ -130,7 +131,7 @@ struct QueryCountIntervalsTests {
     #expect(single.intervals.last == QueryCountIntervals.Interval(totalQueries: 5, totalBlocked: 1))
 
     let many = (1...17).map { QueryCountIntervals.Interval(totalQueries: $0, totalBlocked: 0) }
-    let normalized = QueryCountIntervals(intervals: many)
+    let normalized = QueryCountIntervals(intervals: many, resolution: .ninetyMinutes)
 
     #expect(normalized.intervals.count == 16)
     #expect(normalized.intervals.first?.totalQueries == 2)
@@ -147,7 +148,7 @@ struct QueryCountIntervalsTests {
       QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)
     ]
 
-    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes)
 
     let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 7, totalBlocked: 3))
@@ -165,7 +166,7 @@ struct QueryCountIntervalsTests {
       )
     }
 
-    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [slots], endingAt: end, resolution: .ninetyMinutes)
 
     let slotQueries = slots.reduce(0) { $0 + $1.totalQueries }
     let slotBlocked = slots.reduce(0) { $0 + $1.totalBlocked }
@@ -179,8 +180,76 @@ struct QueryCountIntervalsTests {
     let short = [QueryCountSlot(timestamp: end, duration: 600, totalQueries: 7, totalBlocked: 3)]
     let long = [QueryCountSlot(timestamp: end, duration: 3_600, totalQueries: 5, totalBlocked: 1)]
 
-    let counts = QueryCountIntervals.make(histories: [short, long], endingAt: end)
+    let counts = QueryCountIntervals.make(histories: [short, long], endingAt: end, resolution: .ninetyMinutes)
 
     #expect(counts?.intervals[15] == QueryCountIntervals.Interval(totalQueries: 12, totalBlocked: 4))
+  }
+
+  @Test("Hourly resolution groups six ten-minute slots per interval")
+  func hourlyResolutionGroupsSixSlotsPerInterval() {
+    let slots = (0..<144).map { offset in
+      QueryCountSlot(
+        timestamp: end.addingTimeInterval(-600 * Double(offset)),
+        duration: 600,
+        totalQueries: 10,
+        totalBlocked: 2
+      )
+    }
+
+    let counts = QueryCountIntervals.make(
+      histories: [slots],
+      endingAt: end,
+      resolution: .hourly
+    )
+
+    #expect(counts?.resolution == .hourly)
+    #expect(counts?.intervals.count == 24)
+    #expect(
+      counts?.intervals.allSatisfy {
+        $0 == QueryCountIntervals.Interval(totalQueries: 60, totalBlocked: 12)
+      } == true
+    )
+  }
+
+  @Test("Hourly interval boundary splits slots into adjacent intervals")
+  func hourlyIntervalBoundary() {
+    let slots = [5, 6].map { offset in
+      QueryCountSlot(
+        timestamp: end.addingTimeInterval(-600 * Double(offset)),
+        duration: 600,
+        totalQueries: 1,
+        totalBlocked: 0
+      )
+    }
+
+    let counts = QueryCountIntervals.make(
+      histories: [slots],
+      endingAt: end,
+      resolution: .hourly
+    )
+
+    #expect(counts?.intervals[23].totalQueries == 1)
+    #expect(counts?.intervals[22].totalQueries == 1)
+  }
+
+  @Test("Hourly init normalizes the interval count")
+  func hourlyInitNormalizesIntervalCount() {
+    let single = QueryCountIntervals(
+      intervals: [QueryCountIntervals.Interval(totalQueries: 5, totalBlocked: 1)],
+      resolution: .hourly
+    )
+
+    let zero = QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
+    #expect(single.resolution == .hourly)
+    #expect(single.intervals.count == 24)
+    #expect(single.intervals.first == zero)
+    #expect(single.intervals.last == QueryCountIntervals.Interval(totalQueries: 5, totalBlocked: 1))
+
+    let many = (1...25).map { QueryCountIntervals.Interval(totalQueries: $0, totalBlocked: 0) }
+    let normalized = QueryCountIntervals(intervals: many, resolution: .hourly)
+
+    #expect(normalized.intervals.count == 24)
+    #expect(normalized.intervals.first?.totalQueries == 2)
+    #expect(normalized.intervals.last?.totalQueries == 25)
   }
 }

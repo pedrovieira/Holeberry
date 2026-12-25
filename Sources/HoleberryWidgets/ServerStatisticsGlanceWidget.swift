@@ -10,6 +10,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   @Environment(\.colorScheme) private var colorScheme
 
   private static let nominalCardSide: CGFloat = 160
+  private static let largeNominalWidth: CGFloat = 342.5
   private static let contentInset: CGFloat = 17
   private static let bottomInset: CGFloat = 13
   private static let dividerSpacing: CGFloat = 5
@@ -30,8 +31,14 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   }
 
   private func scale(for size: CGSize) -> CGFloat {
-    let referenceSide = family == .systemMedium ? size.height : size.width
-    return max(referenceSide / Self.nominalCardSide, 0.1)
+    switch family {
+    case .systemMedium:
+      return max(size.height / Self.nominalCardSide, 0.1)
+    case .systemLarge:
+      return max(size.width / Self.largeNominalWidth, 0.1)
+    default:
+      return max(size.width / Self.nominalCardSide, 0.1)
+    }
   }
 
   @ViewBuilder
@@ -41,7 +48,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       statisticsBody(scale: scale)
         .padding(.horizontal, Self.contentInset * scale)
         .padding(.top, Self.contentInset * scale)
-        .padding(.bottom, Self.bottomInset * scale)
+        .padding(.bottom, (family == .systemLarge ? Self.contentInset : Self.bottomInset) * scale)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     case .setupRequired:
       guidance("Open Holeberry to finish setup", scale: scale)
@@ -63,9 +70,12 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
 
   @ViewBuilder
   private func statisticsBody(scale: CGFloat) -> some View {
-    if family == .systemMedium {
+    switch family {
+    case .systemMedium:
       mediumContent(scale: scale)
-    } else {
+    case .systemLarge:
+      largeContent(scale: scale)
+    default:
       VStack(alignment: .leading, spacing: 0) {
         header(scale: scale)
         if let summary = entry.summary {
@@ -90,7 +100,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       Spacer(minLength: 4 * scale)
       if let trailingText = headerTrailingText {
         Text(verbatim: trailingText)
-          .font(.system(size: 9 * scale, weight: family == .systemMedium ? .medium : .semibold))
+          .font(.system(size: 9 * scale, weight: usesMediumHeader ? .medium : .semibold))
           .foregroundStyle(brand(.secondaryText))
           .lineLimit(1)
           .fixedSize()
@@ -114,10 +124,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       hero(summary, scale: scale)
-      Text("block rate")
-        .font(.system(size: 10 * scale, weight: .semibold))
-        .foregroundStyle(brand(.secondaryText))
-        .lineLimit(1)
+      blockRateCaption(scale: scale)
         .padding(.top, -1 * scale)
       if fillsHeight {
         Spacer(minLength: 0)
@@ -132,7 +139,14 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
-  private func hero(_ summary: QuerySummary, scale: CGFloat) -> some View {
+  func blockRateCaption(scale: CGFloat) -> some View {
+    Text("block rate")
+      .font(.system(size: 10 * scale, weight: .semibold))
+      .foregroundStyle(brand(.secondaryText))
+      .lineLimit(1)
+  }
+
+  func hero(_ summary: QuerySummary, scale: CGFloat) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 1 * scale) {
       Text(summary.blockedPercentage, format: summary.blockRateFormat)
         .font(.system(size: 42 * scale, weight: .regular))
@@ -210,7 +224,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       .lineLimit(1)
   }
 
-  private func horizontalSeparator(scale: CGFloat) -> some View {
+  func horizontalSeparator(scale: CGFloat) -> some View {
     Rectangle()
       .fill(brand(.divider))
       .frame(maxWidth: .infinity)
@@ -271,8 +285,12 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     color.color(for: colorScheme)
   }
 
+  private var usesMediumHeader: Bool {
+    family == .systemMedium || family == .systemLarge
+  }
+
   private var headerTrailingText: String? {
-    if family == .systemMedium {
+    if usesMediumHeader {
       guard let lastCheckedAt = entry.lastCheckedAt else { return nil }
       return WidgetFooter.text(observedAt: lastCheckedAt, renderedAt: entry.date)
     }
@@ -317,7 +335,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       .description(
         "Block rate and query totals for the last 24 hours, for all Pi-hole servers or one selected server."
       )
-      .supportedFamilies([.systemSmall, .systemMedium])
+      .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
       .contentMarginsDisabled()
     }
   }
