@@ -51,7 +51,7 @@ struct MenuSkeletonTests {
   }
 
   @Test(
-    "Settings, updates and quit are last and always enabled",
+    "Settings, updates and quit are last, and enabled when the updater is ready",
     arguments: SettingsTailScenario.allCases
   )
   func settingsUpdatesAndQuitStayLastAndEnabled(scenario: SettingsTailScenario) {
@@ -62,6 +62,29 @@ struct MenuSkeletonTests {
       Array(lines.suffix(3)) == [
         "Settings…  ⌘,  action=openAppSettings:",
         "Check for Updates…  action=checkForUpdates:",
+        "Quit  ⌘Q  action=terminate:"
+      ])
+  }
+
+  @Test(
+    "The updates row follows the updater state",
+    arguments: [
+      (true, false, "Check for Updates…  action=checkForUpdates:"),
+      (true, true, "Check for Updates…  action=checkForUpdates:"),
+      (false, true, "Checking for Updates…  disabled  action=checkForUpdates:"),
+      (false, false, "Check for Updates…  disabled  action=checkForUpdates:")
+    ]
+  )
+  func updatesRowFollowsUpdaterState(canCheck: Bool, inSession: Bool, expected: String) {
+    var fixture = MenuFixture()
+    fixture.canCheckForUpdates = canCheck
+    fixture.isUpdateSessionInProgress = inSession
+    let lines = MenuRenderer.render(fixture.buildMenu()).components(separatedBy: "\n")
+
+    #expect(
+      Array(lines.suffix(3)) == [
+        "Settings…  ⌘,  action=openAppSettings:",
+        expected,
         "Quit  ⌘Q  action=terminate:"
       ])
   }

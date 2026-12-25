@@ -27,6 +27,8 @@ struct MenuBuilder {
     connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
     gravityState: GravityMenuState,
+    canCheckForUpdates: Bool,
+    isUpdateSessionInProgress: Bool,
     querySummaries: [UUID: QuerySummary],
     servers: [ServerConfig],
     browserTabStatus: ResolvedBrowserTab,
@@ -99,7 +101,12 @@ struct MenuBuilder {
       target: target
     )
     menu.addItem(.separator())
-    addSettingsAndQuit(to: menu, target: target)
+    addSettingsAndQuit(
+      to: menu,
+      canCheckForUpdates: canCheckForUpdates,
+      isUpdateSessionInProgress: isUpdateSessionInProgress,
+      target: target
+    )
 
     return menu
   }
@@ -665,7 +672,12 @@ struct MenuBuilder {
 
   // MARK: - Settings / Quit
 
-  private func addSettingsAndQuit(to menu: NSMenu, target: MenuActionTarget) {
+  private func addSettingsAndQuit(
+    to menu: NSMenu,
+    canCheckForUpdates: Bool,
+    isUpdateSessionInProgress: Bool,
+    target: MenuActionTarget
+  ) {
     let settingsItem = NSMenuItem(
       title: "Settings…",
       action: #selector(MenuActionTarget.openAppSettings),
@@ -674,12 +686,19 @@ struct MenuBuilder {
     settingsItem.target = target
     menu.addItem(settingsItem)
 
+    // An updater that failed to start cannot check and has no session, so
+    // only claim it is checking when both conditions hold.
+    let checkForUpdatesTitle =
+      !canCheckForUpdates && isUpdateSessionInProgress
+      ? "Checking for Updates…"
+      : "Check for Updates…"
     let checkForUpdatesItem = NSMenuItem(
-      title: "Check for Updates…",
+      title: checkForUpdatesTitle,
       action: #selector(MenuActionTarget.checkForUpdates),
       keyEquivalent: ""
     )
     checkForUpdatesItem.target = target
+    checkForUpdatesItem.isEnabled = canCheckForUpdates
     menu.addItem(checkForUpdatesItem)
 
     let quitItem = NSMenuItem(

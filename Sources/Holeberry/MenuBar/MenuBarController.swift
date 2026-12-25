@@ -162,6 +162,8 @@ final class MenuBarController: NSObject {
       connectionStates: statusMonitor.connectionStates,
       blockingStatuses: statusMonitor.blockingStatuses,
       gravityState: gravityState,
+      canCheckForUpdates: updater.canCheckForUpdates,
+      isUpdateSessionInProgress: updater.sessionInProgress,
       querySummaries: statusMonitor.querySummaries,
       servers: serverOperator.servers,
       browserTabStatus: browserTabStatus,
