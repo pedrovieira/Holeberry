@@ -20,7 +20,7 @@ struct ServerErrorTests {
         == "The server's reply does not look like a Pi-hole response: missing querytypes key. "
         + "Check the address and port, and any proxy between Holeberry and the server."
     )
-    #expect(ServerError.totpRequired.errorDescription == "TOTP code required for 2FA")
+    #expect(ServerError.totpRequired.errorDescription == "This Pi-hole uses 2FA. Use an app password.")
     #expect(ServerError.unknown("something broke").errorDescription == "Unexpected error: something broke")
     #expect(
       ServerError.unsupported("Gravity updates via API are not supported by Pi-hole v5").errorDescription

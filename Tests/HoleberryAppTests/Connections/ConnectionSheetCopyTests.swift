@@ -28,7 +28,7 @@ struct ConnectionSheetCopyTests {
     )
     #expect(
       ConnectionSheet.failureMessage(for: .failure(.totpRequired), mode: addMode, url: "http://pi.hole")
-        == "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
+        == "Your Pi-hole uses 2FA. Create an app password in its web UI and use it here."
     )
     #expect(ConnectionSheet.isTOTP(.failure(.totpRequired)))
   }
@@ -75,7 +75,7 @@ struct ConnectionSheetCopyTests {
         for: .failure(.totpRequired),
         mode: reauthMode,
         url: "http://pi.hole"
-      ) == "Your Pi-hole uses TOTP. Create an Application Password in the web UI and use it here."
+      ) == "Your Pi-hole uses 2FA. Create an app password in its web UI and use it here."
     )
     #expect(ConnectionSheet.isTOTP(.failure(.totpRequired)))
   }

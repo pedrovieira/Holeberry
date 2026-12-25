@@ -42,7 +42,7 @@ public enum ServerError: Error, LocalizedError, Equatable {
       let hint = "Check the address and port, and any proxy between Holeberry and the server."
       return "The server's reply does not look like a Pi-hole response: \(description). \(hint)"
     case .totpRequired:
-      return "TOTP code required for 2FA"
+      return "This Pi-hole uses 2FA. Use an app password."
     case .invalidCredentials:
       return "Invalid Pi-hole password or application password."
     case .missingCredential:

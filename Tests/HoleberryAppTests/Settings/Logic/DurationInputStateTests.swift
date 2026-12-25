@@ -75,14 +75,14 @@ struct DurationInputStateTests {
     #expect(state.values == [0, 0, 0])
   }
 
-  @Test func adjustKeepsTypingBufferForNextDigit() {
+  @Test func adjustClearsTypingBuffer() {
     var state = DurationInputState(seconds: 0)
     state.typeDigit(1, now: time(0))
     state.adjust(by: 1)
     #expect(state.values[1] == 2)
     state.typeDigit(5, now: time(0.5))
-    #expect(state.values[1] == 15)
-    #expect(state.activeIndex == 2)
+    #expect(state.values[1] == 5)
+    #expect(state.activeIndex == 1)
   }
 
   @Test func typingTwoMinuteDigitsSetsValueAndAdvancesToSeconds() {
@@ -167,13 +167,23 @@ struct DurationInputStateTests {
     #expect(state.activeIndex == 2)
   }
 
-  @Test func selectingAnotherSegmentKeepsTypingBuffer() {
+  @Test func selectingAnotherSegmentClearsTypingBuffer() {
     var state = DurationInputState(seconds: 0)
     state.typeDigit(1, now: time(0))
-    state.select(0)
-    #expect(state.activeIndex == 0)
+    state.select(2)
     state.typeDigit(2, now: time(0.5))
-    #expect(state.values == [12, 1, 0])
+    #expect(state.values == [0, 1, 2])
+    #expect(state.activeIndex == 2)
+    state.typeDigit(5, now: time(0.6))
+    #expect(state.values == [0, 1, 25])
+  }
+
+  @Test func selectingActiveSegmentClearsTypingBuffer() {
+    var state = DurationInputState(seconds: 0)
+    state.typeDigit(1, now: time(0))
+    state.select(1)
+    state.typeDigit(5, now: time(0.5))
+    #expect(state.values == [0, 5, 0])
     #expect(state.activeIndex == 1)
   }
 }
