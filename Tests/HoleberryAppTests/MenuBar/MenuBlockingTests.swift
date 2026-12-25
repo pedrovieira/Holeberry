@@ -12,7 +12,7 @@ struct MenuBlockingTests {
     fixture.connectionStatuses = [MenuFixture.homeID: .connected, MenuFixture.officeID: .connected]
     fixture.blockingStatuses = [
       MenuFixture.homeID: .enabled,
-      MenuFixture.officeID: .disabled(remainingSeconds: nil)
+      MenuFixture.officeID: .disabled(.indefinite)
     ]
     fixture.querySummaries = [
       MenuFixture.homeID: QuerySummary(
@@ -55,7 +55,7 @@ struct MenuBlockingTests {
   @Test("A disabled status without a running timer keeps the Disable Blocking submenu")
   func disabledWithoutTimerKeepsDisableSubmenu() {
     var fixture = MenuFixture()
-    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: nil)]
+    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(.indefinite)]
     fixture.isTimerDisabled = false
     let rendered = MenuRenderer.render(fixture.buildMenu())
 
@@ -92,7 +92,8 @@ struct MenuBlockingTests {
   )
   func timerDisabledShowsReEnableBlocking(remainingSeconds: TimeInterval?) {
     var fixture = MenuFixture()
-    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: remainingSeconds)]
+    let timer: DisableTimer = remainingSeconds.map { .remaining($0) } ?? .indefinite
+    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(timer)]
     fixture.isTimerDisabled = true
     let rendered = MenuRenderer.render(fixture.buildMenu())
 
@@ -121,7 +122,7 @@ struct MenuBlockingTests {
   func reEnableBlockingDisabledWhenOffline() {
     var fixture = MenuFixture()
     fixture.isConnected = false
-    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: 120)]
+    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(.remaining(120))]
     fixture.isTimerDisabled = true
     let rendered = MenuRenderer.render(fixture.buildMenu())
 
@@ -175,7 +176,7 @@ struct MenuBlockingTests {
   func reEnableBlockingDisabledWhenNoServerIsConnected() throws {
     var fixture = MenuFixture()
     fixture.isTimerDisabled = true
-    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(remainingSeconds: 120)]
+    fixture.blockingStatuses = [MenuFixture.homeID: .disabled(.remaining(120))]
     fixture.connectionStatuses[MenuFixture.homeID] = .disconnected
     let item = try #require(fixture.buildMenu().item(withTitle: "Re-Enable Blocking"))
 

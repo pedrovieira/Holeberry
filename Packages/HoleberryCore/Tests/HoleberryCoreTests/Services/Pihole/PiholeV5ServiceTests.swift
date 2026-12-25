@@ -49,7 +49,7 @@ final class PiholeV5ServiceTests {
       }
     ]
     let status = try await makeService().checkStatus()
-    #expect(status == .disabled(remainingSeconds: nil))
+    #expect(status == .disabled(.unknown))
   }
 
   @Test("checkStatus throws on server error")

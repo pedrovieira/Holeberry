@@ -80,7 +80,21 @@ final class PiholeV6ServiceTests {
       }
     ]
     let status = try await makeService().checkStatus()
-    #expect(status == .disabled(remainingSeconds: 180.0))
+    #expect(status == .disabled(.remaining(180.0)))
+  }
+
+  @Test("checkStatus keeps the timer value when blocking is not disabled")
+  func checkStatusKeepsTimerValueWhenNotDisabled() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        #expect(request.httpMethod == "GET")
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"failure","timer":30}"#.utf8), response)
+      }
+    ]
+    let status = try await makeService().checkStatus()
+    #expect(status == .disabled(.remaining(30)))
   }
 
   @Test("checkStatus returns disabled without timer when missing")
@@ -94,7 +108,39 @@ final class PiholeV6ServiceTests {
       }
     ]
     let status = try await makeService().checkStatus()
-    #expect(status == .disabled(remainingSeconds: nil))
+    #expect(status == .disabled(.indefinite))
+  }
+
+  @Test(
+    "checkStatus reports an unknown timer when blocking is not disabled",
+    arguments: [
+      #"{"blocking":"failure","timer":null}"#,
+      #"{"blocking":"unknown","timer":null}"#,
+      #"{"timer":null}"#
+    ]
+  )
+  func checkStatusUnknownTimerWhenNotDisabled(body: String) async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        let response = try #require(v6Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+    let status = try await makeService().checkStatus()
+    #expect(status == .disabled(.unknown))
+  }
+
+  @Test("checkStatus reports indefinite when blocking is disabled with a null timer")
+  func checkStatusNullTimerIsIndefinite() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"disabled","timer":null}"#.utf8), response)
+      }
+    ]
+    let status = try await makeService().checkStatus()
+    #expect(status == .disabled(.indefinite))
   }
 
   @Test("omits X-FTL-SID header when the session provides an empty SID (password-less)")

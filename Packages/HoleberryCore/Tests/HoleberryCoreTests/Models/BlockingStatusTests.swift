@@ -6,10 +6,10 @@ import Testing
 @Suite("BlockingStatus")
 struct BlockingStatusTests {
   @Test func equality() {
-    #expect(BlockingStatus.enabled == BlockingStatus.enabled)
-    #expect(BlockingStatus.disabled(remainingSeconds: nil) == BlockingStatus.disabled(remainingSeconds: nil))
-    #expect(BlockingStatus.disabled(remainingSeconds: 30) == BlockingStatus.disabled(remainingSeconds: 30))
-    #expect(BlockingStatus.enabled != BlockingStatus.disabled(remainingSeconds: nil))
-    #expect(BlockingStatus.disabled(remainingSeconds: 10) != BlockingStatus.disabled(remainingSeconds: 30))
+    #expect(BlockingStatus.disabled(.indefinite) == BlockingStatus.disabled(.indefinite))
+    #expect(BlockingStatus.disabled(.remaining(30)) == BlockingStatus.disabled(.remaining(30)))
+    #expect(BlockingStatus.disabled(.remaining(10)) != BlockingStatus.disabled(.remaining(30)))
+    #expect(BlockingStatus.disabled(.indefinite) != BlockingStatus.disabled(.unknown))
+    #expect(BlockingStatus.enabled != BlockingStatus.disabled(.unknown))
   }
 }

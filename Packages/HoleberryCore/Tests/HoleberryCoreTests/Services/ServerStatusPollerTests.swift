@@ -1,3 +1,4 @@
+import Combine
 import Defaults
 import Foundation
 import HoleberryCoreTestSupport
@@ -701,7 +702,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let deadlineGate = CallGate()
     let timer = TimerManager()
     let poller = makePollerWithTimer(
@@ -727,7 +728,7 @@ struct ServerStatusPollerTests {
 
     // The stalled read wrote nothing, and the re-check stopped before the summary fetch.
     #expect(poller.connectionStates[id] == .healthy)
-    #expect(poller.blockingStatuses[id] == .disabled(remainingSeconds: 0))
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(0)))
     #expect(serverOperator.getQuerySummaryCallCount == 0)
 
     // The poll slot is free again: a menu refresh runs a whole new poll.
@@ -778,14 +779,14 @@ struct ServerStatusPollerTests {
       ServerConfig(id: idA, url: "http://a.local", version: .v6),
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
-    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(remainingSeconds: 120))]
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(.remaining(120)))]
     let poller = makePoller()
     poller.startPolling()
 
     await scheduler.fireTick()
 
     #expect(poller.blockingStatuses[idA] == .enabled)
-    #expect(poller.blockingStatuses[idB] == .disabled(remainingSeconds: 120))
+    #expect(poller.blockingStatuses[idB] == .disabled(.remaining(120)))
     #expect(poller.connectionStatuses[idA] == .connected)
     #expect(poller.connectionStatuses[idB] == .connected)
   }
@@ -849,7 +850,7 @@ struct ServerStatusPollerTests {
     #expect(poller.connectionStatuses[id] == .connected)
   }
 
-  @Test("applyBlockingChange success with duration produces disabled(remainingSeconds:)")
+  @Test("applyBlockingChange success with duration produces disabled with remaining time")
   func applyBlockingChangeSuccessWithDuration() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -858,7 +859,7 @@ struct ServerStatusPollerTests {
 
     await poller.applyBlockingChange(enabled: false, duration: 300)
 
-    #expect(poller.blockingStatuses[id] == .disabled(remainingSeconds: 300))
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(300)))
     #expect(poller.connectionStatuses[id] == .connected)
   }
 
@@ -908,7 +909,7 @@ struct ServerStatusPollerTests {
   func pollObservedReenableFiresCallback() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let poller = makePoller()
     var firedIDs: Set<UUID>?
     poller.onBlockingRestoredAutomatically = { firedIDs = $0 }
@@ -928,7 +929,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let poller = makePoller()
     var fired = false
     poller.onBlockingRestoredAutomatically = { _ in fired = true }
@@ -957,8 +958,8 @@ struct ServerStatusPollerTests {
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
     serverOperator.getBlockingStatusStub = [
-      idA: .success(.disabled(remainingSeconds: 300)),
-      idB: .success(.disabled(remainingSeconds: 300))
+      idA: .success(.disabled(.remaining(300))),
+      idB: .success(.disabled(.remaining(300)))
     ]
     let poller = makePoller()
     var firedIDs: Set<UUID>?
@@ -969,7 +970,7 @@ struct ServerStatusPollerTests {
     #expect(firedIDs == nil)
 
     // One server re-enables; the unblock is still active on the other.
-    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(remainingSeconds: 60))]
+    serverOperator.getBlockingStatusStub = [idA: .success(.enabled), idB: .success(.disabled(.remaining(60)))]
     await scheduler.fireTick()
     #expect(firedIDs == nil)
 
@@ -984,7 +985,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let poller = makePoller()
     var fired = false
     poller.onBlockingRestoredAutomatically = { _ in fired = true }
@@ -1008,7 +1009,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     var resumeGate: (() -> Void)?
     serverOperator.getBlockingStatusGate = {
       await withCheckedContinuation { continuation in
@@ -1031,6 +1032,36 @@ struct ServerStatusPollerTests {
     serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     resumeGate?()
     await tickTask.value
+
+    #expect(fired == false)
+    #expect(poller.blockingStatuses[id] == .enabled)
+  }
+
+  @Test("manual re-enable with a full poll inside the request does not fire")
+  func manualReenableWithPollInsideRequestDoesNotFire() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    var fired = false
+    poller.onBlockingRestoredAutomatically = { _ in fired = true }
+    let gate = CallGate()
+    serverOperator.setBlockingGate = { await gate.wait() }
+
+    let manualTask = Task { _ = await poller.applyBlockingChange(enabled: true, duration: nil) }
+    await waitUntil { gate.waitingCount == 1 }
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+
+    #expect(fired == false)
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(300)))
+
+    gate.releaseAll()
+    await manualTask.value
 
     #expect(fired == false)
     #expect(poller.blockingStatuses[id] == .enabled)
@@ -1384,7 +1415,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     var firedIDs: Set<UUID>?
@@ -1409,7 +1440,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
 
@@ -1426,7 +1457,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     // Arm the gate before the timer starts so any stray re-check suspends here.
     var resumeGate: (() -> Void)?
     serverOperator.getBlockingStatusGate = {
@@ -1461,7 +1492,7 @@ struct ServerStatusPollerTests {
   func pollStartsCountdownFromServerRemaining() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1477,7 +1508,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 999))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(999)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     await poller.applyBlockingChange(enabled: false, duration: 300)
@@ -1494,7 +1525,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(3)))]
     var resumeSleep: (() -> Void)?
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer) { _ in
@@ -1522,7 +1553,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     await poller.applyBlockingChange(enabled: false, duration: 300)
@@ -1540,7 +1571,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 60))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(60)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer) { _ in }
     var fired = false
@@ -1559,7 +1590,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(3)))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer) { _ in }
 
@@ -1574,7 +1605,7 @@ struct ServerStatusPollerTests {
   func pollStartsIndefiniteTimerForIndefiniteDisable() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1584,6 +1615,64 @@ struct ServerStatusPollerTests {
     #expect(timer.isRunning == true)
     #expect(timer.totalDuration == nil)
     #expect(timer.remainingSeconds == 0)
+  }
+
+  @Test("poll runs an indefinite timer for unknown timers")
+  func pollStartsIndefiniteTimerForUnknownTimer() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.unknown))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+  }
+
+  @Test("an unknown timer wins over another server's remaining time")
+  func unknownTimerWinsOverAnotherServersRemaining() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.disabled(.unknown)),
+      idB: .success(.disabled(.remaining(120)))
+    ]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+  }
+
+  @Test("a repeated indefinite report does not restart the timer")
+  func repeatedIndefiniteReportDoesNotRestartTimer() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(timer.isRunning == true)
+
+    var changes = 0
+    let cancellable = timer.objectWillChange.sink { _ in changes += 1 }
+    defer { cancellable.cancel() }
+    await scheduler.fireTick()
+
+    #expect(changes == 0)
+    #expect(timer.isRunning == true)
   }
 
   @Test("applyBlockingChange starts and cancels the indefinite timer")
@@ -1597,6 +1686,7 @@ struct ServerStatusPollerTests {
     await poller.applyBlockingChange(enabled: false, duration: nil)
     #expect(timer.isRunning == true)
     #expect(timer.totalDuration == nil)
+    #expect(poller.blockingStatuses[id] == .disabled(.indefinite))
 
     await poller.applyBlockingChange(enabled: true, duration: nil)
     #expect(timer.isRunning == false)
@@ -1643,7 +1733,7 @@ struct ServerStatusPollerTests {
     ]
     serverOperator.getBlockingStatusStub = [
       idA: .success(.enabled),
-      idB: .success(.disabled(remainingSeconds: nil))
+      idB: .success(.disabled(.indefinite))
     ]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
@@ -1664,8 +1754,8 @@ struct ServerStatusPollerTests {
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
     serverOperator.getBlockingStatusStub = [
-      idA: .success(.disabled(remainingSeconds: 120)),
-      idB: .success(.disabled(remainingSeconds: nil))
+      idA: .success(.disabled(.remaining(120))),
+      idB: .success(.disabled(.indefinite))
     ]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
@@ -1686,7 +1776,7 @@ struct ServerStatusPollerTests {
       ServerConfig(id: idB, url: "http://b.local", version: .v6)
     ]
     serverOperator.getBlockingStatusStub = [
-      idA: .success(.disabled(remainingSeconds: nil)),
+      idA: .success(.disabled(.indefinite)),
       idB: .success(.enabled)
     ]
     let timer = TimerManager()
@@ -1697,8 +1787,8 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration == nil)
 
     serverOperator.getBlockingStatusStub = [
-      idA: .success(.disabled(remainingSeconds: nil)),
-      idB: .success(.disabled(remainingSeconds: 120))
+      idA: .success(.disabled(.indefinite)),
+      idB: .success(.disabled(.remaining(120)))
     ]
     await scheduler.fireTick()
 
@@ -1706,8 +1796,122 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration == nil)
   }
 
-  @Test("a running countdown is not replaced by an indefinite report")
-  func pollLeavesRunningCountdownForIndefiniteReport() async {
+  @Test("poll replaces a running countdown for an indefinite report")
+  func pollReplacesRunningCountdownForIndefiniteReport() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+
+    await poller.applyBlockingChange(enabled: false, duration: 300)
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+  }
+
+  @Test("a poll started during a manual timed disable does not replace the new countdown")
+  func pollStartedDuringManualTimedDisableDoesNotReplaceCountdown() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    let setBlockingGate = CallGate()
+    let statusGate = CallGate()
+    serverOperator.setBlockingGate = { await setBlockingGate.wait() }
+    serverOperator.getBlockingStatusGate = { await statusGate.wait() }
+
+    let manualTask = Task { _ = await poller.applyBlockingChange(enabled: false, duration: 300) }
+    await waitUntil { setBlockingGate.waitingCount == 1 }
+    poller.startPolling()
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { statusGate.waitingCount == 1 }
+
+    setBlockingGate.releaseAll()
+    await manualTask.value
+    statusGate.releaseAll()
+    await tickTask.value
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 300)
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(300)))
+  }
+
+  @Test("an indefinite report wins over another server's countdown")
+  func indefiniteReportWinsOverAnotherServersCountdown() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    serverOperator.setBlockingStub = [idA: true, idB: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+
+    await poller.applyBlockingChange(enabled: false, duration: 300)
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.disabled(.remaining(250))),
+      idB: .success(.disabled(.indefinite))
+    ]
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == nil)
+  }
+
+  @Test("a countdown returns after an indefinite report")
+  func countdownReturnsAfterIndefiniteReport() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+
+    await poller.applyBlockingChange(enabled: false, duration: 300)
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(timer.totalDuration == nil)
+
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(120)))]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 120)
+  }
+
+  @Test("a re-enable after an indefinite report clears the replaced countdown")
+  func reenableAfterReplacedCountdownClearsTimer() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    var restoredCount = 0
+    poller.onBlockingRestoredAutomatically = { _ in restoredCount += 1 }
+
+    await poller.applyBlockingChange(enabled: false, duration: 300)
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(timer.totalDuration == nil)
+
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == false)
+    #expect(restoredCount == 1)
+  }
+
+  @Test("a running countdown is not replaced by an unknown timer")
+  func pollLeavesRunningCountdownForUnknownTimer() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
@@ -1718,9 +1922,9 @@ struct ServerStatusPollerTests {
     #expect(timer.isRunning == true)
     #expect(timer.totalDuration == 300)
 
-    // v5 servers report every disable as `.disabled(nil)`; the menu-started
-    // countdown must survive that report.
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    // A v5 server behind a proxy can hide its timer file, so its report is
+    // `.disabled(.unknown)`; the menu-started countdown must survive it.
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.unknown))]
     poller.startPolling()
     await scheduler.fireTick()
 
@@ -1728,7 +1932,31 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration == 300)
 
     // A later time-boxed report must not restart it either.
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 600))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(600)))]
+    await scheduler.fireTick()
+
+    #expect(timer.isRunning == true)
+    #expect(timer.totalDuration == 300)
+  }
+
+  @Test("an unknown timer does not replace another server's countdown")
+  func unknownTimerKeepsCountdownWithTwoServers() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    serverOperator.setBlockingStub = [idA: true, idB: true]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+
+    await poller.applyBlockingChange(enabled: false, duration: 300)
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.disabled(.unknown)),
+      idB: .success(.disabled(.remaining(600)))
+    ]
+    poller.startPolling()
     await scheduler.fireTick()
 
     #expect(timer.isRunning == true)
@@ -1751,7 +1979,7 @@ struct ServerStatusPollerTests {
     #expect(timer.totalDuration != nil)
 
     serverOperator.getBlockingStatusStub = [
-      idA: .success(.disabled(remainingSeconds: nil)),
+      idA: .success(.disabled(.indefinite)),
       idB: .success(.enabled)
     ]
     timer.countdownTick()
@@ -1764,7 +1992,7 @@ struct ServerStatusPollerTests {
   func pollObservedReenableCancelsIndefiniteTimer() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1782,7 +2010,7 @@ struct ServerStatusPollerTests {
   func pollAfterFailedPollCancelsIndefiniteTimer() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1806,7 +2034,7 @@ struct ServerStatusPollerTests {
   func pollReplacesIndefiniteTimerWithTimedCountdown() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1814,7 +2042,7 @@ struct ServerStatusPollerTests {
     await scheduler.fireTick()
     #expect(timer.totalDuration == nil)
 
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 120))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(120)))]
     await scheduler.fireTick()
 
     #expect(timer.isRunning == true)
@@ -1825,7 +2053,7 @@ struct ServerStatusPollerTests {
   func pollKeepsIndefiniteTimerForShortTimedDisable() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()
@@ -1836,7 +2064,7 @@ struct ServerStatusPollerTests {
 
     // A short remaining time is inside the re-check window: the server is still
     // disabled, so the indefinite timer must not be cancelled.
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 3))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(3)))]
     await scheduler.fireTick()
     #expect(timer.isRunning == true)
     #expect(timer.totalDuration == nil)
@@ -1851,7 +2079,7 @@ struct ServerStatusPollerTests {
   func removingLastServerCancelsIndefiniteTimer() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     let timer = TimerManager()
     let poller = makePollerWithTimer(timer)
     poller.startPolling()

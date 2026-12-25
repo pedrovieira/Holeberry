@@ -35,7 +35,7 @@ extension PiholeIntegrationTests {
         description: "v5 checkStatus reports a timed disable"
       ) {
         let status = try await context.service.checkStatus()
-        if case .disabled(let remaining) = status, let remaining {
+        if case .disabled(.remaining(let remaining)) = status {
           observed = remaining
           return true
         }
@@ -77,7 +77,7 @@ extension PiholeIntegrationTests {
         description: "the timed disable is visible to the service"
       ) {
         let status = try await context.service.checkStatus()
-        if case .disabled(let remaining) = status, remaining != nil {
+        if case .disabled(.remaining) = status {
           return true
         }
         return false
@@ -162,7 +162,7 @@ extension PiholeIntegrationTests {
   }
 
   @Test(
-    "indefinite disable reports no countdown",
+    "indefinite disable after a timed one reports indefinite",
     arguments: IntegrationEnvironment.v5Targets
   )
   func indefiniteDisableReportsNoCountdown(_ target: IntegrationTarget) async throws {
@@ -179,7 +179,7 @@ extension PiholeIntegrationTests {
         description: "the seeded timed disable is visible to the service"
       ) {
         let status = try await context.service.checkStatus()
-        if case .disabled(let remaining) = status, remaining != nil {
+        if case .disabled(.remaining) = status {
           return true
         }
         return false
@@ -194,7 +194,7 @@ extension PiholeIntegrationTests {
         timeout: .seconds(5),
         description: "v5 checkStatus reports an indefinite disable"
       ) {
-        try await context.service.checkStatus() == .disabled(remainingSeconds: nil)
+        try await context.service.checkStatus() == .disabled(.indefinite)
       }
 
       let absent = try await pollTimerUntilAbsent(context, timeout: .seconds(5))
