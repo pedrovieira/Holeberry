@@ -10,8 +10,6 @@ public final class ReachabilityMonitor: NetworkReachabilityMonitoring {
 
   public var events: AnyPublisher<NetworkPathEvent, Never> { eventSubject.eraseToAnyPublisher() }
 
-  public var onConnect: (() -> Void)?
-
   private let monitor = NWPathMonitor()
   private let eventSubject = PassthroughSubject<NetworkPathEvent, Never>()
   private var tracker = NetworkPathTracker<NWPath>()
@@ -30,14 +28,10 @@ public final class ReachabilityMonitor: NetworkReachabilityMonitoring {
   }
 
   private func handle(_ path: NWPath) {
-    let wasConnected = isConnected
     guard let event = tracker.update(isSatisfied: path.status == .satisfied, path: path) else {
       return
     }
     pathGeneration += 1
     eventSubject.send(event)
-    if event == .available, !wasConnected {
-      onConnect?()
-    }
   }
 }

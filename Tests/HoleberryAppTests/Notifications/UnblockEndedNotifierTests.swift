@@ -33,6 +33,7 @@ struct UnblockEndedNotifierTests {
     ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: MockLocalIPAddressResolver(),
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: TestDefaults.makeSuite(),
       scheduler: MockPollScheduler(),

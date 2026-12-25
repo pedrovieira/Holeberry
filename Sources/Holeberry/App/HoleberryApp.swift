@@ -73,6 +73,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var statusPoller = ServerStatusPoller(
     serverOperator: serverOperator,
     networkInterface: localIPResolver,
+    reachability: reachability,
     pollingInterval: 30,
     scheduler: pollScheduler,
     timerManager: timerManager,

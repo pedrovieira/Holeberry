@@ -12,7 +12,7 @@ final class MenuBarController: NSObject {
   private let serverOperator: any ServerOperating
   private let domainUnblocker: any DomainUnblocking
   private let browserUnblockPresenter: BrowserDomainUnblockPresenter
-  private let reachability: ReachabilityMonitor
+  private let reachability: any NetworkReachabilityMonitoring
   private let statusMonitor: ServerStatusPoller
   private let browserTabCoordinator: BrowserTabCoordinator
   private let localIPAddressResolver: any LocalIPAddressProviding
@@ -44,7 +44,7 @@ final class MenuBarController: NSObject {
     serverOperator: any ServerOperating,
     domainUnblocker: any DomainUnblocking,
     browserUnblockPresenter: BrowserDomainUnblockPresenter,
-    reachability: ReachabilityMonitor,
+    reachability: any NetworkReachabilityMonitoring,
     statusMonitor: ServerStatusPoller,
     browserTabCoordinator: BrowserTabCoordinator,
     localIPAddressResolver: any LocalIPAddressProviding,
@@ -75,7 +75,6 @@ final class MenuBarController: NSObject {
     configureStatusItem()
     configureMenu()
     observeTimer()
-    setupReachability()
   }
 
   // MARK: - Status Item
@@ -243,14 +242,6 @@ final class MenuBarController: NSObject {
       configureStatusItem()
       button.title = ""
       button.setAccessibilityLabel("Pi-hole blocking active")
-    }
-  }
-
-  // MARK: - Reachability
-
-  private func setupReachability() {
-    reachability.onConnect = { [weak self] in
-      Task { self?.statusMonitor.pollNow() }
     }
   }
 
