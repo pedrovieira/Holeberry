@@ -1,13 +1,34 @@
 import Foundation
 
-enum V5QueryStatus: String, CaseIterable {
+enum V5QueryStatus: String {
   case gravity = "1"
   case wildcard = "4"
   case exactBlocklist = "5"
   case upstreamBlockedIP = "6"
+  case upstreamBlockedNull = "7"
+  case upstreamBlockedNXRA = "8"
+  case gravityCNAME = "9"
+  case regexCNAME = "10"
+  case exactBlocklistCNAME = "11"
+  case upstreamBlockedEDE15 = "18"
 
-  /// Status codes that indicate a query was blocked.
-  static let blocked: Set<String> = Set(V5QueryStatus.allCases.map(\.rawValue))
+  /// Status codes for blocks from Pi-hole's own rules. An allow entry can lift these blocks.
+  static let ruleBlocked: Set<String> = [
+    V5QueryStatus.gravity.rawValue,
+    V5QueryStatus.wildcard.rawValue,  // regex
+    V5QueryStatus.exactBlocklist.rawValue,
+    V5QueryStatus.gravityCNAME.rawValue,
+    V5QueryStatus.regexCNAME.rawValue,
+    V5QueryStatus.exactBlocklistCNAME.rawValue
+  ]
+
+  /// Status codes for upstream resolver blocks. An allow entry cannot lift these blocks.
+  static let upstreamBlocked: Set<String> = [
+    V5QueryStatus.upstreamBlockedIP.rawValue,
+    V5QueryStatus.upstreamBlockedNull.rawValue,
+    V5QueryStatus.upstreamBlockedNXRA.rawValue,
+    V5QueryStatus.upstreamBlockedEDE15.rawValue
+  ]
 }
 
 /// A v5 status reply. `FTLnotrunning` is the wire spelling for a stopped FTL daemon.
@@ -204,20 +225,6 @@ struct V5ClientName: Decodable {
 }
 
 struct V5DomainQueryRow: Decodable {
-  private static let ruleBlockedStatuses: Set<String> = [
-    V5QueryStatus.gravity.rawValue,
-    V5QueryStatus.wildcard.rawValue,  // regex
-    V5QueryStatus.exactBlocklist.rawValue,
-    "9",  // gravity CNAME
-    "10",  // regex CNAME
-    "11"  // denylist CNAME
-  ]
-  private static let upstreamBlockedStatuses: Set<String> = [
-    V5QueryStatus.upstreamBlockedIP.rawValue,
-    "7",  // external blocked NULL
-    "8",  // external blocked NXRA
-    "18"  // external blocked EDE15
-  ]
   private static let answeredStatuses: Set<String> = [
     "2",  // forwarded
     "3",  // cache
@@ -281,8 +288,8 @@ struct V5DomainQueryRow: Decodable {
   }
 
   private var handling: DomainQueryHandling {
-    if Self.ruleBlockedStatuses.contains(status) { return .ruleBlocked }
-    if Self.upstreamBlockedStatuses.contains(status) { return .upstreamBlocked }
+    if V5QueryStatus.ruleBlocked.contains(status) { return .ruleBlocked }
+    if V5QueryStatus.upstreamBlocked.contains(status) { return .upstreamBlocked }
     if Self.answeredStatuses.contains(status) {
       // Unknown/no reply and resolver failures cannot establish permitted processing.
       guard let reply, Self.permittedReplies.contains(reply) else {

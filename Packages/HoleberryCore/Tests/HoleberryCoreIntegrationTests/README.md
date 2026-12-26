@@ -124,8 +124,9 @@ both v6 lanes. The browser-history scenarios run against all four targets.
 | `domains` | CLI: allow, deny, IDN and regex entries | Exact lists contain the seeded entries; regex stays out of them; add with comment, duplicate add, delete twice; the CLI lists agree after add and delete |
 | `blocking` | CLI deny entries | DNS oracle: a denied domain resolves to `0.0.0.0` while blocking is enabled, stops doing so while disabled, and does so again after enable and after a 10-second timed disable |
 | `managed unblock` | CLI deny for `unblock.holeberry.test`; Compose maps it to `192.0.2.123` locally | DNS changes from blocked to the exact local IP during a 20-second allowance, then back to blocked after expiry; the ownership comment and local record exist, then disappear with the allowance; a pre-existing allowance keeps its comment |
-| `query and gravity` | Fixture adlist from `just integration-up`; `dig gravity.holeberry.test` | Summary counts, gravity-blocked domain in the query log, v6 matching and excluded client filters, v5 reports `.unsupported`, v6 gravity update restores a removed fixture row and DNS blocking |
+| `query and gravity` | Fixture adlist from `just integration-up`; `dig gravity.holeberry.test` | Summary counts, gravity-blocked domain in the query log, matching and excluded client filters on v5 and v6, v5 reports `.unsupported`, v6 gravity update restores a removed fixture row and DNS blocking |
 | `recent blocked reports the query time` | `dig gravity.holeberry.test` | The v5 and v6 recent-blocked list returns the gravity domain at its real query time, inside a window that ends at request time (as the menu poller uses) |
+| `recent blocked lists deny entries` | `dig example.com`; CLI deny entry for a unique domain | The deny domain resolves to `0.0.0.0` and appears in recent blocked; `example.com` is absent from the same result list |
 | `query count history` (v6 only) | `dig example.com`; `dig gravity.holeberry.test` | Both totals go up after the test's own queries; slot timestamps are oldest first with no duplicates, there are at most 145 slots, and `totalBlocked` never exceeds `totalQueries` in any slot. v5 is left out because it can hide a new query from the history for up to 5 minutes |
 | `v6 HTTPS` (v6 only) | Generated `cert-a.pem` served by `pihole-v6-tls` on `18444`; `FTLCONF_debug_api` on that container | The probe returns a 64-character lowercase hex fingerprint that matches `cert-a.pem`; a matching pin accepts `/api/info/login`; a wrong or missing pin is rejected; `addServer` stores the confirmed pin and `verifyCredential` succeeds; rotating to `cert-b.pem` rejects the old pin, probes the new fingerprint, and succeeds after `replaceTrust`; a real API request adds an `ACCESS:` line to `webserver.log` while a probe adds none; 20 consecutive probes return the same non-nil fingerprint |
 | `2FA login` (v6 only) | `pihole-v6-2fa` with 2FA on; main password and fixed app password | The main password makes `addServer` throw `.totpRequired` and stores no server or credential; the app password adds the server and stores one credential, `verifyCredential` with the main password throws `.totpRequired` and with the app password returns `false`; a wrong password throws `.invalidCredentials` and stores no server |
@@ -212,11 +213,10 @@ URL is fixed and has no override key.
 - v5 uses a static API token and has no server-side API session to revoke, so the `close` scenario runs on v6 only.
 - The suite is serialized: blocking state, lists and gravity are shared server
   state.
-- v5's API ignores the `client` filter in `getRecentBlocked`, and the production
-  service does not post-filter. The client-filter assertions therefore run on
-  v6 only.
-- A deny entry is not enough for `getRecentBlocked` on v6: the service asks for
-  `status=GRAVITY`, so the gravity fixture remains necessary for that assertion.
+- v5's web API ignores the `client` filter in `getRecentBlocked`; the production
+  service filters by client locally. The client-filter checks run on every version.
+- `getRecentBlocked` lists gravity, regex and denylist blocks, with their CNAME
+  forms, and leaves out upstream blocks.
 - CI does not run this suite yet. The core package imports AppKit, Carbon and
   Keychain, so it cannot build on a Linux runner with GitHub service
   containers.
