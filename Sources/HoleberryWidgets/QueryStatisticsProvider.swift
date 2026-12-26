@@ -67,7 +67,7 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
       return setupRequiredEntry(now: now, scope: scope, error: error)
     }
     let client = OnDemandQueryStatisticsClient(connections: connections)
-    let batch = await client.fetchStatistics(scope: scope, includesHistory: resolution != nil)
+    let batch = await client.fetchStatistics(scope: scope, detail: resolution == nil ? .none : .history)
     // observedAt is stamped inside the client before it closes the transports.
     logSummaryFailures(batch.results)
     logHistoryFailures(batch.histories)
