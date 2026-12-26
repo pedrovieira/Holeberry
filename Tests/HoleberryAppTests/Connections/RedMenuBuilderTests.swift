@@ -68,10 +68,10 @@ struct RedMenuBuilderTests {
 
   // MARK: - Menu shape
 
-  @Test("nil and healthy states show Edit, a separator, then Delete")
+  @Test("nil and healthy states show Edit…, a separator, then Delete")
   func plainMenu() {
     let target = NSObject()
-    let expected = ["Edit", "—", "Delete"]
+    let expected = ["Edit…", "—", "Delete"]
     #expect(titles(RedMenuBuilder.makeMenu(config: httpConfig, state: nil, target: target)) == expected)
     #expect(
       titles(RedMenuBuilder.makeMenu(config: httpConfig, state: .healthy, target: target))
@@ -79,7 +79,7 @@ struct RedMenuBuilderTests {
     )
   }
 
-  @Test("every auth failure offers Re-authenticate first")
+  @Test("every auth failure offers Sign In Again first")
   func authErrorMenu() {
     let reasons: [AuthFailureReason] = [
       .missingCredential,
@@ -95,16 +95,16 @@ struct RedMenuBuilderTests {
         state: .authError(reason: reason),
         target: NSObject()
       )
-      #expect(titles(menu) == ["Re-authenticate…", "Edit", "—", "Delete"])
+      #expect(titles(menu) == ["Sign In Again…", "Edit…", "—", "Delete"])
     }
   }
 
-  @Test("unreachable offers Retry connection, with or without a last-seen date")
+  @Test("unreachable offers Retry, with or without a last-seen date")
   func unreachableMenu() {
     let now = Date(timeIntervalSince1970: 1_000)
     for state in [ServerConnectionState.unreachable(lastSeen: nil), .unreachable(lastSeen: now)] {
       let menu = RedMenuBuilder.makeMenu(config: httpConfig, state: state, target: NSObject())
-      #expect(titles(menu) == ["Retry connection", "Edit", "—", "Delete"])
+      #expect(titles(menu) == ["Retry", "Edit…", "—", "Delete"])
     }
   }
 
@@ -130,7 +130,7 @@ struct RedMenuBuilderTests {
         state: .certificateRejected(lastSeen: nil),
         target: NSObject()
       )
-      #expect(titles(menu) == [menuCase.issue.cardActionTitle, "Edit", "—", "Delete"])
+      #expect(titles(menu) == [menuCase.issue.cardActionTitle, "Edit…", "—", "Delete"])
       let certificateItem = menu.items[0]
       #expect(certificateItem.image != nil)
       #expect(certificateItem.image?.accessibilityDescription == menuCase.issue.cardSubtitle)

@@ -13,7 +13,6 @@
 		038FEAFB14DC67AFACF9724F /* ShortcutNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AEAE3D3AF6DF75263144C73 /* ShortcutNames.swift */; };
 		055E4021AFBD05784D936303 /* NSMenuItem+ImageVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1E78AE878782CEF84BCDDC /* NSMenuItem+ImageVisibility.swift */; };
 		0561287627BC7A3573D0BF78 /* DurationSegments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BCFA6448331679F06D45738 /* DurationSegments.swift */; };
-		06F2011639C004B6A1E63C4F /* BrowserTabSettingsCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3B0114CB450F795CB66A0BD /* BrowserTabSettingsCopyTests.swift */; };
 		071D582CCC0769990DE87861 /* WidgetFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23DBD4F04060C32512761B32 /* WidgetFooter.swift */; };
 		081C23EE5D94A8829BE48583 /* QueryIntervalChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DA69330F5CB52736D3AA071 /* QueryIntervalChart.swift */; };
 		081F817DE5BA89AA3A730F63 /* ServerStatisticsConfigurationIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1A6D1988FC0CAE63967EA28 /* ServerStatisticsConfigurationIntent.swift */; };
@@ -58,7 +57,6 @@
 		2735E277FBCCD7D084B5C21C /* MainStatusBarMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AEB1E24FAB6994146131D4F /* MainStatusBarMenu.swift */; };
 		2B8502196952CB0360511F10 /* DurationMenuShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6400CCFEF0D77716DB29E0 /* DurationMenuShortcut.swift */; };
 		2D274003B08DCE0B66A48C96 /* ShortcutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E02F9A5864E11136906AE2FF /* ShortcutController.swift */; };
-		2DB6630836EF0049F5C9A3FA /* BrowserTabSettingsCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B938C4CAFBDA8200230C8585 /* BrowserTabSettingsCopy.swift */; };
 		2DF73A8E0294F4AC8A9AD5E5 /* ConnectionCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B7EE8CF46DEF43ED07E2388 /* ConnectionCardView.swift */; };
 		2FCBA62DBD44D3D94CB94181 /* DurationInputState.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA378EC726A48B3196D8A932 /* DurationInputState.swift */; };
 		31CCEA2AC90F2C05D287EC90 /* MenuDurationsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4E27DDFCED60F5E17BDF5A9 /* MenuDurationsTests.swift */; };
@@ -67,7 +65,6 @@
 		33B1EACE1F13141510157555 /* LimitedTextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AACEBEB2F879D2422139A2 /* LimitedTextFieldTests.swift */; };
 		33B8E2A4506E2533450F3E0D /* PermissionSettingsPane+SystemSettingsURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47828B67486390E088F4DC1E /* PermissionSettingsPane+SystemSettingsURL.swift */; };
 		363085BD8D8291A6E0F8204F /* ServerStatisticsGlanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40115D5D9DB4D8E0F67E5E1 /* ServerStatisticsGlanceWidget.swift */; };
-		36FBC1C85834965AF03E36E1 /* BrowserTabSettingsCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B938C4CAFBDA8200230C8585 /* BrowserTabSettingsCopy.swift */; };
 		3754B09A550FDC745D583F04 /* DurationListRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B39BE865273A44C1EF7FBC7 /* DurationListRules.swift */; };
 		3954D278E114FB875FCEBE6C /* MainStatusBarMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AEB1E24FAB6994146131D4F /* MainStatusBarMenu.swift */; };
 		39E60BBEC769C0D52961BE5D /* ServerStatisticsGlanceWidgetEntryView+Large.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F75C9835C6272EAED8ECCAD /* ServerStatisticsGlanceWidgetEntryView+Large.swift */; };
@@ -381,7 +378,6 @@
 		AD85F69FAB5C5F95C69DC645 /* StatusItemButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItemButton.swift; sourceTree = "<group>"; };
 		B40115D5D9DB4D8E0F67E5E1 /* ServerStatisticsGlanceWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStatisticsGlanceWidget.swift; sourceTree = "<group>"; };
 		B70BAA1B61CD90763F03B992 /* NSRunningApplication+Icon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NSRunningApplication+Icon.swift"; sourceTree = "<group>"; };
-		B938C4CAFBDA8200230C8585 /* BrowserTabSettingsCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTabSettingsCopy.swift; sourceTree = "<group>"; };
 		B95F70C28398BEB50814AE6D /* DomainUnblockNotificationDedupe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainUnblockNotificationDedupe.swift; sourceTree = "<group>"; };
 		BA0C425ABECCABB0963B4C43 /* ShortcutControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutControllerTests.swift; sourceTree = "<group>"; };
 		BAAC70B91F4037F2332EA013 /* RedMenuButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedMenuButton.swift; sourceTree = "<group>"; };
@@ -390,7 +386,6 @@
 		C0C07FE6D8F96047CD091BF3 /* UnblockEndedNotifierTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnblockEndedNotifierTests.swift; sourceTree = "<group>"; };
 		C0DC65D5EABF4AAD66A2EEE5 /* MenuBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBuilder.swift; sourceTree = "<group>"; };
 		C151C0B11314A1587D7CF5F2 /* ConnectionStatus+Colors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ConnectionStatus+Colors.swift"; sourceTree = "<group>"; };
-		C3B0114CB450F795CB66A0BD /* BrowserTabSettingsCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserTabSettingsCopyTests.swift; sourceTree = "<group>"; };
 		C4AC9099B3C93E4A58AF844A /* MenuBlockingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBlockingTests.swift; sourceTree = "<group>"; };
 		C61E1630F877D0AADD5D70B7 /* DurationShortcutScoper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DurationShortcutScoper.swift; sourceTree = "<group>"; };
 		C857BB5A568987D6B39725BE /* WidgetFooterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetFooterTests.swift; sourceTree = "<group>"; };
@@ -545,7 +540,6 @@
 		3E687CD95FE1568969C47DEA /* Logic */ = {
 			isa = PBXGroup;
 			children = (
-				C3B0114CB450F795CB66A0BD /* BrowserTabSettingsCopyTests.swift */,
 				8ED688984C99BBEC3BF33B0F /* DurationInputStateTests.swift */,
 				6EB2DEA3D446CDDD6893FC6F /* DurationListRulesTests.swift */,
 				FD4BA71995DD5374E903D629 /* DurationPickerResultTests.swift */,
@@ -587,7 +581,6 @@
 		60300F4A419B7B929C4A7DBB /* Logic */ = {
 			isa = PBXGroup;
 			children = (
-				B938C4CAFBDA8200230C8585 /* BrowserTabSettingsCopy.swift */,
 				AA378EC726A48B3196D8A932 /* DurationInputState.swift */,
 				7B39BE865273A44C1EF7FBC7 /* DurationListRules.swift */,
 				096873778D9681D446676CD5 /* DurationPickerResult.swift */,
@@ -1098,7 +1091,6 @@
 				94C867BB822A5389C1724096 /* AllowedSiteAlert.swift in Sources */,
 				32B3DB91B041007E362C5BF1 /* AuthFailureReason+Copy.swift in Sources */,
 				43C2B9948EA44860880C096D /* BrowserDomainUnblockPresenter.swift in Sources */,
-				2DB6630836EF0049F5C9A3FA /* BrowserTabSettingsCopy.swift in Sources */,
 				7E56952F67842C568A240A56 /* BrowserTabSettingsView.swift in Sources */,
 				3B5743B7D2ACDD5A0BD90EBD /* CertificateIssue+Copy.swift in Sources */,
 				9993477808C3E22DA3DE016A /* ConnectionCardView.swift in Sources */,
@@ -1181,8 +1173,6 @@
 				EF2069FD4723DD8A93E95F76 /* AuthFailureReasonCopyTests.swift in Sources */,
 				B0776E531584C8BA1487D5F1 /* BrowserDomainUnblockPresenter.swift in Sources */,
 				6AFA302EECF93727BCE5CF65 /* BrowserDomainUnblockPresenterTests.swift in Sources */,
-				36FBC1C85834965AF03E36E1 /* BrowserTabSettingsCopy.swift in Sources */,
-				06F2011639C004B6A1E63C4F /* BrowserTabSettingsCopyTests.swift in Sources */,
 				44E9087A697BC7AF64634711 /* BrowserTabSettingsView.swift in Sources */,
 				F74639846415EB3B28CD9B60 /* BrowserUnblockFakes.swift in Sources */,
 				82B1EEB3380A65382AB48B33 /* CertificateIssue+Copy.swift in Sources */,

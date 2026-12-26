@@ -13,7 +13,7 @@
 
 <p align="center">
   <b>Pi-hole 就在你的菜单栏里。</b><br />
-  一款原生、现代的 macOS 菜单栏应用，用于监控和控制你的 Pi-hole® 实例——无需打开浏览器标签页。
+  一款原生、现代的 macOS 菜单栏应用，用于监控和控制你的 Pi-hole® 服务器——无需打开浏览器标签页。
 </p>
 
 <p align="center">
@@ -28,7 +28,7 @@
 
 Holeberry 是一款轻量级 macOS 菜单栏应用，让你的 Pi-hole® 触手可及。查看屏蔽状态与查询统计、按指定时长或无限期禁用屏蔽、解除当前浏览器标签页中域名的屏蔽，以及将最近被屏蔽的域名加入白名单或解除屏蔽——全程无需打开 Pi-hole 网页管理界面。
 
-它支持 Pi-hole® **v6** 与 **v5**（*未经充分测试*）、多实例以及全局键盘快捷键。
+它支持 Pi-hole® **v6** 与 **v5**（*未经充分测试*）、多台服务器以及全局键盘快捷键。
 
 ## 安装
 
@@ -40,15 +40,15 @@ Holeberry 使用 Developer ID 签名，并已通过 Apple 完全公证（notariz
 ## 系统要求
 
 - **macOS 14（Sonoma）或更高版本** —— Holeberry 基于 Swift 6 构建，充分利用了现代 macOS API。
-- 一台可从你的 Mac 访问的 Pi-hole® 实例（v6 或 v5），位于本地网络或其他位置均可。
+- 一台可从你的 Mac 访问的 Pi-hole® 服务器（v6 或 v5），位于本地网络或其他位置均可。
 
 ## 功能特性
 
-### 多实例
+### 多台服务器
 
-在一个菜单中管理最多**两个 Pi-hole® 实例**。你在 Holeberry 中执行的每个操作——屏蔽、解除屏蔽、白名单更改等——都会**同时应用到所有实例**。
+在一个菜单中管理最多**两台 Pi-hole® 服务器**。你在 Holeberry 中执行的每个操作——屏蔽、解除屏蔽、白名单更改等——都会**同时应用到所有服务器**。
 
-这一点很重要：无法保证你的 Mac 只会使用第一个 DNS 服务器。有了 Holeberry，所有实例始终保持同步。每个服务器的状态圆点和聚合统计都直接显示在菜单中。
+这一点很重要：无法保证你的 Mac 只会使用第一个 DNS 服务器。有了 Holeberry，所有服务器始终保持同步。每台服务器的状态圆点和聚合统计都直接显示在菜单中。
 
 <p align="center">
   <img width="700" height="351" alt="desktop-app-banner" src="Assets/max-connections.png"/>
@@ -56,7 +56,7 @@ Holeberry 使用 Developer ID 签名，并已通过 Apple 完全公证（notariz
 
 ### 状态一目了然
 
-菜单栏图标会实时反映你的 Pi-hole® 的健康状况，多服务器场景下支持按实例显示状态。菜单还会显示所有实例的**总查询量与屏蔽域名数**。
+菜单栏图标会实时反映你的 Pi-hole® 的健康状况，两台服务器时支持分别显示各自的状态。菜单还会显示所有服务器的**总查询量与屏蔽域名数**。
 
 <p align="center">
   <img width="250" height="175" alt="desktop-app-banner" src="Assets/instaces-status.png"/>
@@ -64,7 +64,7 @@ Holeberry 使用 Developer ID 签名，并已通过 Apple 完全公证（notariz
 
 ### 定时关闭屏蔽
 
-快速**全局**禁用屏蔽，作用于所有 Pi-hole® 实例，持续指定时长或无限期。菜单栏中的**计时器胶囊**会显示倒计时，时间一到，屏蔽将自动重新启用。
+快速**全局**禁用屏蔽，作用于所有 Pi-hole® 服务器，持续指定时长或无限期。菜单栏中的**计时器胶囊**会显示倒计时，时间一到，屏蔽将自动重新启用。
 
 <p align="center">
   <img width="422" height="164" alt="desktop-app-banner" src="Assets/menu-unblock.png"/>
@@ -101,7 +101,7 @@ Holeberry 能检测 **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Fir
 Holeberry 目前是一款面向 Pi-hole® 的应用，但菜单栏的工作流不必止步于此。如果有足够的社区需求，未来的版本可能会加入：
 
 - **对其他 DNS 提供商的支持** —— AdGuard Home 和 Technitium 是自然而然的选择，适合不使用 Pi-hole® 的用户。
-- **混合部署** —— 同时连接 Pi-hole® 与 AdGuard Home（或任意组合），按实例显示状态、汇总统计，并在不同提供商之间提供一致的一键操作。
+- **混合部署** —— 同时连接 Pi-hole® 与 AdGuard Home（或任意组合），按服务器显示状态、汇总统计，并在不同提供商之间提供一致的一键操作。
 
 这些都不是承诺——这是一份愿望清单，优先级由社区需求决定。如果你想看到其中任何一项，请开一个 [issue](https://github.com/pedrovieira/Holeberry/issues)。
 
@@ -111,10 +111,10 @@ Holeberry 目前是一款面向 Pi-hole® 的应用，但菜单栏的工作流�
 在 macOS **钥匙串（Keychain）** 中——与邮件、Safari 和系统使用的安全存储相同。Holeberry 绝不会将密码写入磁盘。
 
 ### 可以使用没有密码的 Pi-hole 吗？
-可以。未设置密码的实例（v5 和 v6 均支持）可以完全正常使用——添加连接时留空密码字段即可。此类实例不会在钥匙串中保存任何凭据。
+可以。未设置密码的服务器（v5 和 v6 均支持）可以完全正常使用——添加服务器时留空 Credential 字段即可。此类服务器不会在钥匙串中保存任何凭据。
 
 ### Holeberry 需要哪些权限？为什么？
-- **本地网络（Local Network）**：连接 Pi-hole 实例所必需。
+- **本地网络（Local Network）**：连接 Pi-hole 服务器所必需。
 - **自动化（Automation，浏览器访问）**：可选，仅在启用浏览器标签页解除屏蔽时使用。你可以随时在「设置 → 通用」中关闭。
 
 ### Holeberry 会取代 Pi-hole 网页管理界面吗？
@@ -155,7 +155,7 @@ open Holeberry.xcodeproj
 - [Sparkle](https://github.com/sparkle-project/Sparkle) —— 更新框架
 - [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) —— 全局快捷键录制
 - [Defaults](https://github.com/sindresorhus/Defaults) —— 类型化用户默认设置
-- [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker) —— 实例图标选择器
+- [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker) —— 服务器图标选择器
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) —— 项目生成
 - [SwiftLint](https://github.com/realm/SwiftLint) 与 `swift-format` —— 让代码保持诚实
 

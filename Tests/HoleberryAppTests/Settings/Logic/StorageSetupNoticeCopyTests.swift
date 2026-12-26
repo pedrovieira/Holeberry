@@ -11,11 +11,11 @@ struct StorageSetupNoticeCopyTests {
     )
     #expect(
       StorageSetupNoticeCopy.message(for: .recovery)
-        == "Connections could not be loaded. Quit and reopen Holeberry to retry."
+        == "Servers could not be loaded. Quit and reopen Holeberry to retry."
     )
     #expect(
       StorageSetupNoticeCopy.message(for: .shared)
-        == "Connections could not be loaded. Quit and reopen Holeberry to retry."
+        == "Servers could not be loaded. Quit and reopen Holeberry to retry."
     )
   }
 

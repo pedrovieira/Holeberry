@@ -11,7 +11,7 @@ struct DomainUnblockResultsTests {
   @Test func emptyResultsReportNoConfiguredInstance() {
     let results: [UUID: Result<DomainUnblockOutcome, ServerError>] = [:]
 
-    #expect(throws: ServerError.unknown("No configured Pi-hole instance")) {
+    #expect(throws: ServerError.unknown("No configured Pi-hole server")) {
       try results.successfulOutcomes(failureOrder: [])
     }
   }

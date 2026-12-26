@@ -6,7 +6,7 @@ import Testing
 @Suite("ServerError")
 struct ServerErrorTests {
   @Test func descriptions() {
-    #expect(ServerError.unauthorized.errorDescription == "Authentication failed. Check your credential.")
+    #expect(ServerError.unauthorized.errorDescription == "Couldn't sign in. Check your password or API token.")
     #expect(ServerError.network("timeout").errorDescription == "Network error: timeout")
     #expect(ServerError.server(500, nil).errorDescription == "Server error (500)")
     #expect(
@@ -14,20 +14,23 @@ struct ServerErrorTests {
         == "Server error (500): Internal Server Error")
     #expect(ServerError.tlsUntrusted.errorDescription == "Untrusted TLS certificate")
     #expect(ServerError.invalidDomain("bad domain").errorDescription == "Not a valid domain: bad domain")
-    #expect(ServerError.decoding("bad JSON").errorDescription == "Failed to parse response: bad JSON")
+    #expect(ServerError.decoding("bad JSON").errorDescription == "Holeberry couldn't read the server's response.")
     #expect(
       ServerError.unexpectedResponse("missing querytypes key").errorDescription
-        == "The server's reply does not look like a Pi-hole response: missing querytypes key. "
-        + "Check the address and port, and any proxy between Holeberry and the server."
+        == "This doesn't look like a Pi-hole. Check the address, port, and any proxy."
     )
-    #expect(ServerError.totpRequired.errorDescription == "This Pi-hole uses 2FA. Use an app password.")
+    #expect(
+      ServerError.totpRequired.errorDescription
+        == "This Pi-hole uses two-factor authentication. Use an app password."
+    )
     #expect(ServerError.unknown("something broke").errorDescription == "Unexpected error: something broke")
     #expect(
       ServerError.unsupported("Gravity updates via API are not supported by Pi-hole v5").errorDescription
         == "Gravity updates via API are not supported by Pi-hole v5"
     )
-    #expect(ServerError.invalidCredentials.errorDescription == "Invalid Pi-hole password or application password.")
-    #expect(ServerError.rateLimited.errorDescription == "Login rate limited. Please wait before trying again.")
+    #expect(ServerError.invalidCredentials.errorDescription == "Invalid Pi-hole password or app password.")
+    #expect(ServerError.missingCredential.errorDescription == "No saved password or token for this server.")
+    #expect(ServerError.rateLimited.errorDescription == "Too many sign-in attempts. Wait, then try again.")
     #expect(
       ServerError.reauthenticationFailed.errorDescription
         == "Session re-authentication failed. The Pi-hole may be unreachable or the password was changed."
@@ -36,6 +39,34 @@ struct ServerErrorTests {
       ServerError.sessionLimitReached.errorDescription
         == "Pi-hole session limit reached. Sign out from other clients."
     )
+  }
+
+  @Test func logDescriptions() {
+    #expect(ServerError.decoding("bad JSON").logDescription == "Failed to parse response: bad JSON")
+    #expect(
+      ServerError.unexpectedResponse("missing querytypes key").logDescription
+        == "Unexpected response: missing querytypes key"
+    )
+
+    let others: [ServerError] = [
+      .unauthorized,
+      .network("timeout"),
+      .server(500, nil),
+      .tlsUntrusted,
+      .invalidDomain("bad domain"),
+      .invalidServerURL,
+      .totpRequired,
+      .invalidCredentials,
+      .missingCredential,
+      .rateLimited,
+      .reauthenticationFailed,
+      .sessionLimitReached,
+      .unknown("something broke"),
+      .unsupported("not supported")
+    ]
+    for error in others {
+      #expect(error.logDescription == (error.errorDescription ?? ""))
+    }
   }
 
   @Test func equality() {

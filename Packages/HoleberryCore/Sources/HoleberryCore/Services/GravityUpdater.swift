@@ -191,7 +191,9 @@ public final class LiveGravityUpdater: GravityUpdating {
       }
     } catch {
       // Watchdog fired or the trigger was cancelled: report and move on.
-      logger.warning("Gravity trigger aborted: \(error.localizedDescription, privacy: .public)")
+      logger.warning(
+        "Gravity trigger aborted: \(ServerError.logDescription(for: error), privacy: .public)"
+      )
       let serverError = error as? ServerError ?? ServerError.unknown(error.localizedDescription)
       return Dictionary(uniqueKeysWithValues: serverIDs.map { ($0, .failure(serverError)) })
     }

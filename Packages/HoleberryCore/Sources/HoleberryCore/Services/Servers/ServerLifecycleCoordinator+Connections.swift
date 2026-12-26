@@ -193,8 +193,9 @@ extension ServerLifecycleCoordinator {
   }
 
   func logReconnectFailure(id: UUID, error: any Error) {
+    let description = ServerError.logDescription(for: error)
     logger.error(
-      "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+      "Reconnect failed for \(id.uuidString, privacy: .public): \(description, privacy: .public)")
   }
 
   func detectVersion(url urlString: String, pin: String?) async throws -> ServerVersion {

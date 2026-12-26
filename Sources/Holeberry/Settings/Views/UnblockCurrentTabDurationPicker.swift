@@ -1,13 +1,13 @@
 import HoleberryCore
 import SwiftUI
 
-/// The "Duration" sub-row of the "Unblock Current Tab" shortcut in the
-/// Shortcuts tab: a picker over the configured durations plus "Indefinite"
-/// and "Custom...".
+/// The "Unblock Duration:" sub-row of the "Unblock Current Tab" shortcut in the
+/// Shortcuts tab: a picker over the configured durations plus "Indefinitely"
+/// and "Custom…".
 ///
 /// Repairs a dangling `.entry` selection (its duration was deleted in the
 /// Durations tab) to `.indefinite`, so the picker always displays the value
-/// the shortcut will actually use. "Indefinite" is a fixed option that always
+/// the shortcut will actually use. "Indefinitely" is a fixed option that always
 /// exists, so the picker never has an empty or unset state.
 struct UnblockCurrentTabDurationPicker: View {
   @Binding var durations: [UnblockDurationEntry]
@@ -20,15 +20,15 @@ struct UnblockCurrentTabDurationPicker: View {
           Text(UnblockDurationFormatter.string(from: entry.seconds))
             .tag(UnblockCurrentTabDurationSelection.entry(entry.id))
         }
-        Text("Indefinite")
+        Text("Indefinitely")
           .tag(UnblockCurrentTabDurationSelection.indefinite)
-        Text("Custom...")
+        Text("Custom…")
           .tag(UnblockCurrentTabDurationSelection.custom)
       }
       .labelsHidden()
       .pickerStyle(.menu)
     } label: {
-      Text("Duration")
+      Text("Unblock Duration:")
         .font(.callout)
         .foregroundColor(.secondary)
     }

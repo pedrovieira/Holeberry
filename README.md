@@ -13,7 +13,7 @@
 
 <p align="center">
   <b>Your Pi-hole, right in the menu bar.</b><br />
-  A native and modern macOS menu bar app to monitor and control your Pi-hole® instances. No browser tab required.
+  A native and modern macOS menu bar app to monitor and control your Pi-hole® servers. No browser tab required.
 </p>
 
 <p align="center">
@@ -29,7 +29,7 @@
 
 Holeberry is a lightweight macOS menu bar app that puts your Pi-hole® at your fingertips. Check blocking status and query stats, disable blocking for a specific amount of time or indefinitely, unblock the domain in your current browser tab, and allowlist or unblock recently-blocked domains — all without opening the Pi-hole web interface.
 
-It supports Pi-hole® **v6** and **v5** (*not fully tested*), multiple instances, and global keyboard shortcuts.
+It supports Pi-hole® **v6** and **v5** (*not fully tested*), multiple servers, and global keyboard shortcuts.
 
 ## Installation
 
@@ -41,15 +41,15 @@ Holeberry is signed with a Developer ID and fully notarized by Apple.
 ## Requirements
 
 - **macOS 14 (Sonoma) or later** — Holeberry is built with Swift 6 and takes advantage of modern macOS APIs.
-- A Pi-hole® instance (v6 or v5) reachable from your Mac, on your local network or elsewhere.
+- A Pi-hole® server (v6 or v5) reachable from your Mac, on your local network or elsewhere.
 
 ## Features
 
-### Multiple instances
+### Multiple servers
 
-Manage up to **two Pi-hole® instances** from one menu. Every action — blocking, unblocking, allowlist changes, and more — is applied to **all instances at the same time**.
+Manage up to **two Pi-hole® servers** from one menu. Every action — blocking, unblocking, allowlist changes, and more — is applied to **all servers at the same time**.
 
-This matters because there's no guarantee your Mac only uses the first DNS server. With Holeberry, every instance always stays in sync. Per-server status dots and aggregated stats are shown right in the menu.
+This matters because there's no guarantee your Mac only uses the first DNS server. With Holeberry, every server always stays in sync. Per-server status dots and aggregated stats are shown right in the menu.
 
 <p align="center">
   <img width="700" height="351" src="Assets/max-connections.png"/>
@@ -57,7 +57,7 @@ This matters because there's no guarantee your Mac only uses the first DNS serve
 
 ### Status at a glance
 
-The menu bar icon reflects your Pi-hole®'s health at all times, with per-instance status for multi-server setups. The menu also shows **total queries and blocked domains** across all your instances.
+The menu bar icon reflects your Pi-hole®'s health at all times, with per-server status when you have two. The menu also shows **total queries and blocked domains** across all your servers.
 
 <p align="center">
   <img width="250" height="175" src="Assets/instaces-status.png"/>
@@ -65,7 +65,7 @@ The menu bar icon reflects your Pi-hole®'s health at all times, with per-instan
 
 ### Disable blocking with a timer
 
-A quick way to disable blocking **globally** on all your Pi-hole® instances for a specific amount of time, or indefinitely. A **timer pill** in the menu bar shows the countdown, and blocking re-enables automatically when time's up.
+A quick way to disable blocking **globally** on all your Pi-hole® servers for a specific amount of time, or indefinitely. A **timer pill** in the menu bar shows the countdown, and blocking re-enables automatically when time's up.
 
 <p align="center">
   <img width="422" height="164" src="Assets/menu-unblock.png"/>
@@ -104,7 +104,7 @@ Browse the domains Pi-hole® blocked recently (from your Mac or all clients), an
 Holeberry is a Pi-hole® app today, but the menu bar workflow doesn't have to stop there. If there's enough community interest, future versions could add:
 
 - **Support for other DNS providers** — AdGuard Home and Technitium are natural candidates, for people who don't run Pi-hole®.
-- **Mixed setups** — connect Pi-hole® and AdGuard Home (or any combination) side by side, with per-instance status, aggregated stats, and the same one-click controls across providers.
+- **Mixed setups** — connect Pi-hole® and AdGuard Home (or any combination) side by side, with per-server status, aggregated stats, and the same one-click controls across providers.
 
 None of this is a commitment — it's a wishlist, and demand decides the order. If you'd like to see any of these, open an [issue](https://github.com/pedrovieira/Holeberry/issues).
 
@@ -114,10 +114,10 @@ None of this is a commitment — it's a wishlist, and demand decides the order. 
 In the macOS **Keychain** — the same secure storage used by Mail, Safari, and your system. Holeberry never writes passwords to disk.
 
 ### Can I use a Pi-hole without a password?
-Yes. Password-less instances (no web password set) are fully supported for both v5 and v6: just leave the password field empty when adding a connection. Holeberry stores no credential at all for such instances.
+Yes. Password-less servers (no web password set) are fully supported for both v5 and v6: just leave the Credential field empty when adding a server. Holeberry stores no credential at all for such servers.
 
 ### What permissions does Holeberry need, and why?
-- **Local Network**: required to connect to your Pi-hole instances.
+- **Local Network**: required to connect to your Pi-hole servers.
 - **Automation** (browser access): optional, only used when browser-tab unblocking is enabled. You can disable it anytime in Settings → General.
 
 ### Does Holeberry replace the Pi-hole web interface?
@@ -158,7 +158,7 @@ This project was primarily written by AI. I want to be upfront about that — bu
 - [Sparkle](https://github.com/sparkle-project/Sparkle) — update framework
 - [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) — global shortcut recording
 - [Defaults](https://github.com/sindresorhus/Defaults) — typed user defaults
-- [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker) — instance icon picker
+- [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker) — server icon picker
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen) — project generation
 - [SwiftLint](https://github.com/realm/SwiftLint) and `swift-format` — keeping the code honest
 

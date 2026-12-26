@@ -8,13 +8,13 @@ extension AuthFailureReason {
     case .passwordMayHaveChanged:
       return String(localized: "Password may have changed")
     case .missingCredential:
-      return String(localized: "No saved credential")
+      return String(localized: "No saved password or token")
     case .authenticationFailed:
-      return String(localized: "Authentication failed")
+      return String(localized: "Couldn't sign in")
     case .totpRequired:
-      return String(localized: "2FA is on — use an app password")
+      return String(localized: "Two-factor is on. Use an app password.")
     case .rateLimited:
-      return String(localized: "Login rate limited — try again later")
+      return String(localized: "Too many sign-in attempts. Try again later.")
     case .sessionLimitReached:
       return String(localized: "Session limit reached — sign out elsewhere")
     }

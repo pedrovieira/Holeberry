@@ -37,9 +37,9 @@ struct MenuSkeletonTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---

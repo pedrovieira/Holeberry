@@ -216,8 +216,9 @@ final class PiholeV5Service: DNSControlClient {
       return response.clients
     } catch {
       if error.isTaskCancellation { throw CancellationError() }
+      let description = ServerError.logDescription(for: error)
       logger.warning(
-        "Recent blocked client-name lookup failed, matching by IP only: \(error.localizedDescription, privacy: .public)"
+        "Recent blocked client-name lookup failed, matching by IP only: \(description, privacy: .public)"
       )
       return []
     }

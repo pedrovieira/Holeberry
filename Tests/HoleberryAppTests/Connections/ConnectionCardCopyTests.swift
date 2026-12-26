@@ -75,7 +75,7 @@ struct ConnectionCardCopyTests {
       ConnectionCardView.accessibilityLabel(
         for: model(state: .authError(reason: .passwordMayHaveChanged)),
         retryFailed: false
-      ) == "Home, Password may have changed, button: Re-authenticate"
+      ) == "Home, Password may have changed, button: Sign In Again…"
     )
     #expect(
       ConnectionCardView.accessibilityLabel(
@@ -87,7 +87,7 @@ struct ConnectionCardCopyTests {
       ConnectionCardView.accessibilityLabel(
         for: model(state: .unreachable(lastSeen: nil)),
         retryFailed: true
-      ) == "Home, unreachable, button: Fix"
+      ) == "Home, unreachable, button: Edit…"
     )
     #expect(
       ConnectionCardView.accessibilityLabel(for: model(state: .healthy), retryFailed: false)
@@ -149,7 +149,7 @@ struct ConnectionCardCopyTests {
       ConnectionCardView.fixButtonTitle(
         for: model(state: .authError(reason: .totpRequired)),
         retryFailed: false
-      ) == "Re-authenticate"
+      ) == "Sign In Again…"
     )
     #expect(
       ConnectionCardView.fixButtonTitle(
@@ -161,7 +161,7 @@ struct ConnectionCardCopyTests {
       ConnectionCardView.fixButtonTitle(
         for: model(state: .unreachable(lastSeen: nil)),
         retryFailed: true
-      ) == "Fix"
+      ) == "Edit…"
     )
     #expect(
       ConnectionCardView.fixButtonTitle(for: model(state: .healthy), retryFailed: false)
