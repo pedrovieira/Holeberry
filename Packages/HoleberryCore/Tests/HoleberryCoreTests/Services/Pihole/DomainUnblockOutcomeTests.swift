@@ -20,7 +20,7 @@ struct DomainUnblockOutcomeTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       sleep: sleep
     )
     coordinator.start()

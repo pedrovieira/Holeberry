@@ -20,7 +20,7 @@ struct TempUnblockMutationRetryTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       retrySleep: retrySleep,
       sleep: sleep
     )

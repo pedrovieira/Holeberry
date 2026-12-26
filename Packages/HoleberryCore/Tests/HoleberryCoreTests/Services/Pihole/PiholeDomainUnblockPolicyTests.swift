@@ -25,7 +25,7 @@ struct PiholeDomainUnblockPolicyTests {
 
   @Test("Domain identity matches the shared normalizer", arguments: [PiholeVersion.v5, .v6])
   func identityMatchesSharedNormalizer(version: PiholeVersion) throws {
-    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: version)
+    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version))
 
     #expect(policy.identity(for: "Example.COM") == "example.com")
     #expect(policy.identity(for: "Example.COM") == PiholeDomain.identity("Example.COM"))
@@ -40,7 +40,7 @@ struct PiholeDomainUnblockPolicyTests {
 
   @Test("Tokens and comments carry the holeberryapp marker", arguments: [PiholeVersion.v5, .v6])
   func tokenAndComment(version: PiholeVersion) {
-    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: version)
+    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version))
     let token = policy.makeToken()
 
     #expect(token.hasPrefix("via holeberryapp.com / "))
@@ -85,7 +85,7 @@ struct PiholeDomainUnblockPolicyTests {
 
   @Test("Lost-response adoption follows the version's insert rules", arguments: [PiholeVersion.v5, .v6])
   func lostResponseAdoption(version: PiholeVersion) {
-    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: version)
+    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version))
     let token = "request-token"
     let foreign = entry(comment: "someone-else")
     let adoptedOnV6 = version == .v6
@@ -114,13 +114,13 @@ struct PiholeDomainUnblockPolicyTests {
   func factoryPicksPolicyPerVersion() {
     let factory = ConcreteDomainUnblockPolicyFactory()
 
-    #expect(factory.makePolicy(for: .v5) is PiholeV5DomainUnblockPolicy)
-    #expect(factory.makePolicy(for: .v6) is PiholeV6DomainUnblockPolicy)
+    #expect(factory.makePolicy(for: .pihole(.v5)) is PiholeV5DomainUnblockPolicy)
+    #expect(factory.makePolicy(for: .pihole(.v6)) is PiholeV6DomainUnblockPolicy)
   }
 
   @Test("Removal errors map to already gone or retry", arguments: [PiholeVersion.v5, .v6])
   func removalOutcome(version: PiholeVersion) {
-    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: version)
+    let policy = ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version))
 
     #expect(isAlreadyGone(policy.removalOutcome(for: ServerError.unknown("gone"))))
     #expect(isAlreadyGone(policy.removalOutcome(for: ServerError.invalidDomain("x"))))

@@ -27,7 +27,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     public let icon: String?
     public let url: String
     public let credential: String?
-    public let version: PiholeVersion?
+    public let kind: ServerKind?
     public let trust: ServerTrust?
 
     public init(
@@ -36,7 +36,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
       icon: String?,
       url: String,
       credential: String?,
-      version: PiholeVersion?,
+      kind: ServerKind?,
       trust: ServerTrust?
     ) {
       self.id = id
@@ -44,7 +44,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
       self.icon = icon
       self.url = url
       self.credential = credential
-      self.version = version
+      self.kind = kind
       self.trust = trust
     }
   }
@@ -60,7 +60,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
   public private(set) var checkCertificateLastURL: String?
 
   public var updateServerStub = true
-  public var updateServerHandler: ((UUID, String?, String?, String, String?, PiholeVersion?, ServerTrust?) -> Bool)?
+  public var updateServerHandler: ((UUID, String?, String?, String, String?, ServerKind?, ServerTrust?) -> Bool)?
   public private(set) var updateServerCallCount = 0
   public private(set) var updateServerLastArgs: UpdateServerArgs?
 
@@ -119,14 +119,14 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     icon: String?,
     url: String,
     credential: String?,
-    version: PiholeVersion?,
+    kind: ServerKind?,
     trust: ServerTrust?
   ) -> Bool {
     updateServerCallCount += 1
     updateServerLastArgs = UpdateServerArgs(
-      id: id, label: label, icon: icon, url: url, credential: credential, version: version, trust: trust)
+      id: id, label: label, icon: icon, url: url, credential: credential, kind: kind, trust: trust)
     if let updateServerHandler {
-      return updateServerHandler(id, label, icon, url, credential, version, trust)
+      return updateServerHandler(id, label, icon, url, credential, kind, trust)
     }
     return updateServerStub
   }

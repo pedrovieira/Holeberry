@@ -23,7 +23,7 @@ struct DomainUnblockRecoveryTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       retrySleep: retrySleep,
       sleep: sleep,
       spawner: spawner,

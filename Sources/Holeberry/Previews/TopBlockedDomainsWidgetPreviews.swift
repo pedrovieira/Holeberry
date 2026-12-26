@@ -180,8 +180,8 @@ enum TopBlockedDomainsPreviewState: String, CaseIterable, Identifiable, Sendable
     return TopBlockedDomainsEntry(date: now, base: snapshot, topBlocked: nil)
   }
 
-  private static let livingRoom = ServerConfig(label: "Living room", url: "https://living.example", version: .v6)
-  private static let office = ServerConfig(label: "Office", url: "https://office.example", version: .v6)
+  private static let livingRoom = ServerConfig(label: "Living room", url: "https://living.example", kind: .pihole(.v6))
+  private static let office = ServerConfig(label: "Office", url: "https://office.example", kind: .pihole(.v6))
 
   private static let sampleDomains: [BlockedDomainCount] = [
     BlockedDomainCount(domain: "ads.example.com", count: 4_812),

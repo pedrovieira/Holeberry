@@ -20,9 +20,9 @@ public struct ServerCapabilities: Sendable, Equatable {
 extension ServerConfig {
   /// Pure: no network, no storage. Each adapter declares its own capabilities.
   public var capabilities: ServerCapabilities {
-    switch version {
-    case .v5: return PiholeV5Service.capabilities
-    case .v6: return PiholeV6Service.capabilities
+    switch kind {
+    case .pihole(.v5): return PiholeV5Service.capabilities
+    case .pihole(.v6): return PiholeV6Service.capabilities
     }
   }
 }

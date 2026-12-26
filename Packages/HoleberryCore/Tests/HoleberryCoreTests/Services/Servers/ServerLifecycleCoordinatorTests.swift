@@ -148,7 +148,7 @@ struct ServerLifecycleCoordinatorTests {
     let credentialDeletesBefore = storage.deleteCredentialCallCount
 
     let updated = stack.lifecycle.updateServer(
-      id: config.id, label: "Renamed", url: "http://test.com", credential: "new-password", version: .v6)
+      id: config.id, label: "Renamed", url: "http://test.com", credential: "new-password", kind: .pihole(.v6))
 
     #expect(updated == false)
     #expect(stack.registry.servers.first?.version == .v5)
@@ -896,7 +896,13 @@ struct ServerLifecycleCoordinatorTests {
     storage.deleteCredentialStub = .failure(failure)
 
     let updated = stack.lifecycle.updateServer(
-      id: config.id, label: "Renamed", icon: "moon", url: "http://changed.com", credential: credential, version: .v6)
+      id: config.id,
+      label: "Renamed",
+      icon: "moon",
+      url: "http://changed.com",
+      credential: credential,
+      kind: .pihole(.v6)
+    )
     await settle()
 
     #expect(!updated)

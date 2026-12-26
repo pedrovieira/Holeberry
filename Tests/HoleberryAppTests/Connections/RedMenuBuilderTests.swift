@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 /// Records which menu action ran, in order.

@@ -158,7 +158,7 @@ final class IntegrationContext {
         serverID: config.id,
         connection: connection,
         store: ConcreteTempUnblockStore(suite: defaults),
-        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: config.version)
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: config.kind)
       )
       return IntegrationContext(
         target: target,

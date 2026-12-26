@@ -21,7 +21,7 @@ public protocol ServerLifecycleManaging {
     icon: String?,
     url: String,
     credential: String?,
-    version: PiholeVersion?,
+    kind: ServerKind?,
     trust: ServerTrust?
   ) -> Bool
 
@@ -48,7 +48,7 @@ extension ServerLifecycleManaging {
     try await addServer(label: label, icon: icon, url: url, credential: credential, trust: nil)
   }
 
-  /// Updates a server without changing its detected version or trust decision.
+  /// Updates a server without changing its kind or trust decision.
   ///
   /// A changed HTTPS URL needs a confirmed `trust` (from `checkCertificate`);
   /// without one the update returns false and changes nothing.
@@ -60,6 +60,6 @@ extension ServerLifecycleManaging {
     url: String,
     credential: String?
   ) -> Bool {
-    updateServer(id: id, label: label, icon: icon, url: url, credential: credential, version: nil, trust: nil)
+    updateServer(id: id, label: label, icon: icon, url: url, credential: credential, kind: nil, trust: nil)
   }
 }

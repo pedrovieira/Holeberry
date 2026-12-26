@@ -1,5 +1,6 @@
 import Foundation
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 @Suite("Connection card model")

@@ -20,7 +20,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       notificationCenter: notificationCenter,
       retrySleep: { _ in },
       sleep: { _ in },
@@ -44,7 +44,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       retrySleep: { _ in },
       sleep: sleeper.sleep,
       spawner: spawner

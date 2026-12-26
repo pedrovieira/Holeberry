@@ -27,22 +27,25 @@ struct ConcreteDNSClientFactory: DNSClientFactory {
       throw ServerError.invalidServerURL
     }
 
-    switch config.version {
-    case .v6:
-      let authSession = try authSessionFactory.makeSession(
-        host: url, password: credential, urlSession: session, piHoleVersion: config.version
-      )
-      return PiholeV6Service(
-        baseURL: url,
-        urlSession: session,
-        authSession: authSession
-      )
-    case .v5:
-      return PiholeV5Service(
-        baseURL: url,
-        session: session,
-        apiToken: credential
-      )
+    switch config.kind {
+    case .pihole(let version):
+      switch version {
+      case .v6:
+        let authSession = try authSessionFactory.makeSession(
+          host: url, password: credential, urlSession: session, piHoleVersion: version
+        )
+        return PiholeV6Service(
+          baseURL: url,
+          urlSession: session,
+          authSession: authSession
+        )
+      case .v5:
+        return PiholeV5Service(
+          baseURL: url,
+          session: session,
+          apiToken: credential
+        )
+      }
     }
   }
 }

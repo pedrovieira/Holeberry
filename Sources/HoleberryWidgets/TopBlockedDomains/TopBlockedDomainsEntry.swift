@@ -121,7 +121,7 @@ struct TopBlockedDomainsEntry: TimelineEntry, Sendable {
       id: placeholderServerID(for: scope),
       label: serverName,
       url: "https://example.invalid",
-      version: .v6
+      kind: .pihole(.v6)
     )
     let observations = ServerQueryObservation.make(
       servers: [server],

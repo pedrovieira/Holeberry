@@ -49,7 +49,7 @@ struct DomainUnblockCoordinatorRevertTests {
       serverID: service.id,
       connection: ServerConnection(client: service),
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
       sleep: sleep

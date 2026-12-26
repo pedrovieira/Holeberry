@@ -183,7 +183,7 @@ extension ServerLifecycleCoordinator {
         connection: connection,
         unblocks: makeUnblockCoordinator(
           serverID: id,
-          version: config.version,
+          kind: config.kind,
           connection: connection)
       )
     } catch {

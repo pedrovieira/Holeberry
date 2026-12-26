@@ -1,5 +1,6 @@
 import AppKit
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 @MainActor

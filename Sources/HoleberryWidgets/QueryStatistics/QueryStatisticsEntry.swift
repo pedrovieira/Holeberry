@@ -225,13 +225,13 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         id: UUID(),
         label: "Living room",
         url: "https://example.invalid",
-        version: .v6
+        kind: .pihole(.v6)
       )
       let office = ServerConfig(
         id: UUID(),
         label: "Office",
         url: "https://example.invalid",
-        version: .v6
+        kind: .pihole(.v6)
       )
       observations = ServerQueryObservation.make(
         servers: [livingRoom, office],
@@ -246,7 +246,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         id: placeholderServerID(for: scope),
         label: serverName,
         url: "https://example.invalid",
-        version: .v6
+        kind: .pihole(.v6)
       )
       observations = ServerQueryObservation.make(
         servers: [server],

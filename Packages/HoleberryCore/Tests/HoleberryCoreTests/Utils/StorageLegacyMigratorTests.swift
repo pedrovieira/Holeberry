@@ -513,6 +513,26 @@ struct StorageLegacyMigratorTests {
     #expect(fixture.activationRecord == 0)
   }
 
+  @Test func unknownServerKindRequiresRecoveryWithoutRewritingTheList() throws {
+    let fixture = MigratorFixture()
+    fixture.markActivated()
+    let server = fixture.makeServer("Home")
+    let encoded = try #require([ServerConfig].bridge.serialize([server]))
+    let unknown =
+      #"{"id":"22222222-2222-3333-4444-555555555555","url":"http://unknown.local","version":"technitium"}"#
+    let saved = encoded + [unknown]
+    let key = Defaults.Keys.servers(suite: fixture.shared.suite)
+    setRawDefaultsValue(saved, for: key)
+    Defaults[.sharedStorageMigrationVersion(suite: fixture.shared.suite)] = SharedStorageValidation.currentVersion
+
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
+      Issue.record("Expected recovery for an unknown server kind")
+      return
+    }
+    #expect(cause as? SharedStorageReadinessError == .malformedServerConfiguration)
+    #expect(rawDefaultsValue(for: key) as? [String] == saved)
+  }
+
   @Test func unsupportedSharedMarkerRequiresRecovery() {
     let fixture = MigratorFixture()
     fixture.storeLegacy([fixture.makeServer("Legacy")])

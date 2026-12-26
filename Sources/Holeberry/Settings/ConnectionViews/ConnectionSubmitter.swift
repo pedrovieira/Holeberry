@@ -197,7 +197,7 @@ struct ConnectionSubmitter {
       icon: ConnectionSheet.icon(icon),
       url: url,
       credential: credential.isEmpty ? nil : credential,
-      version: nil,
+      kind: nil,
       trust: trust
     )
     return updated ? .success : .failure(.updateFailed)
