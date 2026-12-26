@@ -172,6 +172,8 @@ struct TopBlockedDomainsEntryView: View {
   }
 
   struct TopBlockedDomainsWidget: Widget {
+    // macOS stores this kind for placed widgets, so it must not change, even if
+    // the type is renamed.
     let kind = "TopBlockedDomainsWidget"
 
     var body: some WidgetConfiguration {

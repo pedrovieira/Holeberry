@@ -89,6 +89,17 @@ struct WidgetScopeStatusTests {
     #expect(status.statusText == "Kitchen")
   }
 
+  @Test func updatedTextUsesFixedHourAndMinute() throws {
+    let calendar = Calendar.autoupdatingCurrent
+    let morning = try #require(
+      calendar.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 9, minute: 34)))
+    let midnight = try #require(
+      calendar.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 0, minute: 5)))
+
+    #expect(WidgetScopeStatus.updatedText(for: morning) == "Updated 09h34")
+    #expect(WidgetScopeStatus.updatedText(for: midnight) == "Updated 00h05")
+  }
+
   @Test func availabilityExpiresAtExactlySixtyMinutes() {
     let server = ServerConfig(label: "First", url: "https://first.example", version: .v6)
     let base = snapshot(

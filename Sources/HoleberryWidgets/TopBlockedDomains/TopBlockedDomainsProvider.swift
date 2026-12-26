@@ -58,6 +58,14 @@ struct TopBlockedDomainsProvider: AppIntentTimelineProvider {
       scope: scope,
       detail: .topBlockedDomains(limit: TopBlockedDomains.fetchLimit)
     )
+    return Self.entry(for: outcome, scope: scope, now: now)
+  }
+
+  static func entry(
+    for outcome: WidgetStatisticsOutcome,
+    scope: ServerScope,
+    now: Date
+  ) -> TopBlockedDomainsEntry {
     switch outcome {
     case .setupRequired:
       return TopBlockedDomainsEntry(

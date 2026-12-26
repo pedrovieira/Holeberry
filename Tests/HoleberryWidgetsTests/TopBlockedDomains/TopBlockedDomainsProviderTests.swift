@@ -89,4 +89,91 @@ struct TopBlockedDomainsProviderTests {
 
     #expect(entry.content == .guidance(.editWidget))
   }
+
+  @Test func completedEntryWithAllServersAvailableUsesBatchValues() {
+    let first = ServerConfig(label: "First", url: "https://first.example", version: .v6)
+    let second = ServerConfig(label: "Second", url: "https://second.example", version: .v6)
+    let observedAt = Date(timeIntervalSince1970: 5_000)
+    let now = observedAt.addingTimeInterval(600)
+    let batch = QueryStatisticsBatch(
+      servers: [first, second],
+      results: [
+        first.id: .success(QuerySummary(totalQueries: 30, totalBlocked: 12)),
+        second.id: .success(QuerySummary(totalQueries: 20, totalBlocked: 8))
+      ],
+      topBlockedDomains: [
+        first.id: .success([BlockedDomainCount(domain: "ads.example.com", count: 7)]),
+        second.id: .success([BlockedDomainCount(domain: "tracker.example.com", count: 5)])
+      ],
+      observedAt: observedAt
+    )
+    let outcome = WidgetStatisticsOutcome.completed(servers: [first, second], batch: batch)
+
+    let entry = TopBlockedDomainsProvider.entry(for: outcome, scope: .all, now: now)
+
+    #expect(entry.date == observedAt)
+    #expect(entry.status.lastCheckedAt == observedAt)
+    #expect(entry.status.availability == .allAvailable)
+    #expect(entry.topBlocked != nil)
+    #expect(entry.topBlocked == batch.combinedTopBlockedDomains)
+    #expect(entry.content == .list)
+  }
+
+  @Test func completedEntryExcludesFailedTopListFromAvailabilityAndCounts() {
+    let working = ServerConfig(label: "Working", url: "https://working.example", version: .v6)
+    let failing = ServerConfig(label: "Failing", url: "https://failing.example", version: .v6)
+    let observedAt = Date(timeIntervalSince1970: 5_000)
+    let now = observedAt.addingTimeInterval(600)
+    let batch = QueryStatisticsBatch(
+      servers: [working, failing],
+      results: [
+        working.id: .success(QuerySummary(totalQueries: 30, totalBlocked: 12)),
+        failing.id: .success(QuerySummary(totalQueries: 40, totalBlocked: 25))
+      ],
+      topBlockedDomains: [
+        working.id: .success([
+          BlockedDomainCount(domain: "ads.example.com", count: 7),
+          BlockedDomainCount(domain: "tracker.example.com", count: 5)
+        ]),
+        failing.id: .failure(.network("list down"))
+      ],
+      observedAt: observedAt
+    )
+    let outcome = WidgetStatisticsOutcome.completed(servers: [working, failing], batch: batch)
+
+    let entry = TopBlockedDomainsProvider.entry(for: outcome, scope: .all, now: now)
+
+    #expect(entry.status.availability == .someAvailable)
+    #expect(entry.topBlocked?.totalBlocked == 12)
+    #expect(
+      entry.topBlocked?.domains
+        == [
+          BlockedDomainCount(domain: "ads.example.com", count: 7),
+          BlockedDomainCount(domain: "tracker.example.com", count: 5)
+        ])
+  }
+
+  @Test func configurationChangedEntryKeepsScopeAndUsesNow() {
+    let server = ServerConfig(label: "Kitchen", url: "https://kitchen.example", version: .v6)
+    let scope = ServerScope.server(server.id)
+    let now = Date(timeIntervalSince1970: 9_000)
+    let outcome = WidgetStatisticsOutcome.configurationChanged([server])
+
+    let entry = TopBlockedDomainsProvider.entry(for: outcome, scope: scope, now: now)
+
+    #expect(entry.base.scope == scope)
+    #expect(entry.status.availability == .notChecked)
+    #expect(entry.topBlocked == nil)
+    #expect(entry.date == now)
+  }
+
+  @Test func guidanceOutcomesMapToGuidance() {
+    let setupEntry = TopBlockedDomainsProvider.entry(
+      for: .setupRequired, scope: .all, now: Date(timeIntervalSince1970: 2_000))
+    let noServersEntry = TopBlockedDomainsProvider.entry(
+      for: .noServers, scope: .all, now: Date(timeIntervalSince1970: 2_000))
+
+    #expect(setupEntry.content == .guidance(.setupRequired))
+    #expect(noServersEntry.content == .guidance(.noServers))
+  }
 }
