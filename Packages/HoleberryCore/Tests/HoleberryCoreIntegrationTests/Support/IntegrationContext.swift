@@ -77,7 +77,7 @@ final class IntegrationContext {
   private var ownedDomains: [(domain: String, list: DomainListType)] = []
   private var isClosed = false
 
-  var version: ServerVersion {
+  var version: PiholeVersion {
     target.version
   }
 

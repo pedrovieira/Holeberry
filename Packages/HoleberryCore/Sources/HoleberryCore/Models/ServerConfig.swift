@@ -1,7 +1,7 @@
 import Defaults
 import Foundation
 
-public enum ServerVersion: String, Codable, Sendable, CaseIterable {
+public enum PiholeVersion: String, Codable, Sendable, CaseIterable {
   case v5
   case v6
 }
@@ -11,7 +11,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
   public var label: String?
   public var icon: String?
   public var url: String
-  public var version: ServerVersion
+  public var version: PiholeVersion
   /// Non-secret credential revision used to reject stale fetches.
   /// Nil in configurations saved before revisions were added.
   public var connectionRevision: UUID?
@@ -24,7 +24,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     label: String? = nil,
     icon: String? = nil,
     url: String,
-    version: ServerVersion,
+    version: PiholeVersion,
     connectionRevision: UUID? = nil,
     trust: ServerTrust? = nil
   ) {

@@ -27,7 +27,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     public let icon: String?
     public let url: String
     public let credential: String?
-    public let version: ServerVersion?
+    public let version: PiholeVersion?
     public let trust: ServerTrust?
 
     public init(
@@ -36,7 +36,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
       icon: String?,
       url: String,
       credential: String?,
-      version: ServerVersion?,
+      version: PiholeVersion?,
       trust: ServerTrust?
     ) {
       self.id = id
@@ -60,7 +60,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
   public private(set) var checkCertificateLastURL: String?
 
   public var updateServerStub = true
-  public var updateServerHandler: ((UUID, String?, String?, String, String?, ServerVersion?, ServerTrust?) -> Bool)?
+  public var updateServerHandler: ((UUID, String?, String?, String, String?, PiholeVersion?, ServerTrust?) -> Bool)?
   public private(set) var updateServerCallCount = 0
   public private(set) var updateServerLastArgs: UpdateServerArgs?
 
@@ -119,7 +119,7 @@ public final class MockServerLifecycleManaging: ServerLifecycleManaging {
     icon: String?,
     url: String,
     credential: String?,
-    version: ServerVersion?,
+    version: PiholeVersion?,
     trust: ServerTrust?
   ) -> Bool {
     updateServerCallCount += 1

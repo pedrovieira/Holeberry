@@ -6,7 +6,7 @@ import HoleberryCore
 public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
   public var url: String
-  public var version: ServerVersion
+  public var version: PiholeVersion
   /// Simulated password-less state returned by `verifyCredential()`.
   public var isPasswordless = false
 
@@ -90,7 +90,7 @@ public class MockPiholeAPI: DNSControlClient {
   public init(
     id: UUID = UUID(),
     url: String = "http://test.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) {
     self.id = id
     self.url = url

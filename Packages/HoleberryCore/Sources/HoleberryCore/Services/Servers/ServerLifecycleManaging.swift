@@ -21,7 +21,7 @@ public protocol ServerLifecycleManaging {
     icon: String?,
     url: String,
     credential: String?,
-    version: ServerVersion?,
+    version: PiholeVersion?,
     trust: ServerTrust?
   ) -> Bool
 

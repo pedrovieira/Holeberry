@@ -10,8 +10,8 @@ import Testing
 struct TempUnblockDisabledEntryTests {
   @Test(
     "Disabled owned entries neither renew nor promote",
-    arguments: [TimeInterval?.none, .some(3600)], [ServerVersion.v5, .v6])
-  func disabledOwnedEntry(duration: TimeInterval?, version: ServerVersion) async throws {
+    arguments: [TimeInterval?.none, .some(3600)], [PiholeVersion.v5, .v6])
+  func disabledOwnedEntry(duration: TimeInterval?, version: PiholeVersion) async throws {
     let mock = MockPiholeAPI(version: version)
     let suite = TestDefaults.makeSuite()
     let connection = ServerConnection(client: mock)

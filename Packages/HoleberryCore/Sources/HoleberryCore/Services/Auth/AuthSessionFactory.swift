@@ -8,7 +8,7 @@ package protocol AuthSessionFactory: Sendable {
     host: URL,
     password: String,
     urlSession: any HTTPRequestable,
-    piHoleVersion: ServerVersion
+    piHoleVersion: PiholeVersion
   ) throws -> any AuthSessionProviding
 }
 
@@ -17,7 +17,7 @@ struct ConcreteAuthSessionFactory: AuthSessionFactory {
     host: URL,
     password: String,
     urlSession: any HTTPRequestable,
-    piHoleVersion: ServerVersion
+    piHoleVersion: PiholeVersion
   ) throws -> any AuthSessionProviding {
     guard piHoleVersion == .v6 else {
       throw ServerError.unknown("Auth session is only supported for Pi-hole v6")

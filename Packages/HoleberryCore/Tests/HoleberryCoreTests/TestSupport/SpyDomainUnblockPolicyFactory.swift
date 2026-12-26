@@ -6,18 +6,18 @@ import Foundation
 /// and returns the same configurable policy each time.
 final class SpyDomainUnblockPolicyFactory: DomainUnblockPolicyFactory, @unchecked Sendable {
   private let lock = NSLock()
-  private var versions: [ServerVersion] = []
+  private var versions: [PiholeVersion] = []
   private let policy: any DomainUnblockPolicy
 
   init(policy: any DomainUnblockPolicy = StubDomainUnblockPolicy()) {
     self.policy = policy
   }
 
-  var requestedVersions: [ServerVersion] {
+  var requestedVersions: [PiholeVersion] {
     lock.withLock { versions }
   }
 
-  func makePolicy(for version: ServerVersion) -> any DomainUnblockPolicy {
+  func makePolicy(for version: PiholeVersion) -> any DomainUnblockPolicy {
     lock.withLock { versions.append(version) }
     return policy
   }

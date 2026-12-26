@@ -10,7 +10,7 @@ import Testing
 struct TempUnblockOwnershipTests {
   private func makeCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite(),
     notificationCenter: NotificationCenter = .default
@@ -34,7 +34,7 @@ struct TempUnblockOwnershipTests {
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()

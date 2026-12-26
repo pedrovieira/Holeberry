@@ -984,7 +984,7 @@ struct QueryStatisticsEntryTests {
     id: UUID = UUID(),
     label: String? = nil,
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: id, label: label, url: url, version: version)
   }

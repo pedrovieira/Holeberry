@@ -10,7 +10,7 @@ import Testing
 struct DomainUnblockOutcomeTests {
   private func makeCoordinator(
     service: any DNSControlClient,
-    version: ServerVersion,
+    version: PiholeVersion,
     serverID: UUID,
     suite: UserDefaults = TestDefaults.makeSuite(),
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
@@ -29,9 +29,9 @@ struct DomainUnblockOutcomeTests {
 
   @Test(
     "Existing entries report their enabled state and never start a timer",
-    arguments: [ServerVersion.v5, .v6], [Bool?.some(true), .some(false), nil]
+    arguments: [PiholeVersion.v5, .v6], [Bool?.some(true), .some(false), nil]
   )
-  func existingEntry(version: ServerVersion, enabled: Bool?) async throws {
+  func existingEntry(version: PiholeVersion, enabled: Bool?) async throws {
     let service = MockPiholeAPI(version: version)
     service.addDomainStub = .success(.alreadyPresent)
     service.getDomainStub = .success(
@@ -89,8 +89,8 @@ struct DomainUnblockOutcomeTests {
         == .alreadyPresent(enabled: false))
   }
 
-  @Test("Unicode domains resolve existing ASCII entries", arguments: [ServerVersion.v5, .v6])
-  func internationalExistingEntry(version: ServerVersion) async throws {
+  @Test("Unicode domains resolve existing ASCII entries", arguments: [PiholeVersion.v5, .v6])
+  func internationalExistingEntry(version: PiholeVersion) async throws {
     let session = MockURLSession()
     let baseURL = URL(string: "http://test.local")!
     let serverID = UUID()

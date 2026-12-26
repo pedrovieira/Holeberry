@@ -10,7 +10,7 @@ import Testing
 struct TempUnblockMutationRetryTests {
   private func makeCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     suite: UserDefaults = TestDefaults.makeSuite(),
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in }

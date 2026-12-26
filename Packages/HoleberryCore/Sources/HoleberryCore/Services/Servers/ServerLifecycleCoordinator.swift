@@ -117,7 +117,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   /// the extension can call it.
   func makeUnblockCoordinator(
     serverID: UUID,
-    version: ServerVersion,
+    version: PiholeVersion,
     connection: ServerConnection
   ) -> DomainUnblockCoordinator {
     DomainUnblockCoordinator(
@@ -262,7 +262,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     icon: String? = nil,
     url: String,
     credential: String?,
-    version: ServerVersion? = nil,
+    version: PiholeVersion? = nil,
     trust: ServerTrust? = nil
   ) -> Bool {
     start()

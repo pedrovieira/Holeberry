@@ -9,13 +9,13 @@ import Testing
 struct PiholeDomainSafetyTests {
   @Test(
     "Malformed domains never reach the authenticated API",
-    arguments: [ServerVersion.v5, .v6],
+    arguments: [PiholeVersion.v5, .v6],
     [
       "evil.com/../../config", "evil.com\\..\\config", "%2e%2e%2fconfig", "..", ".", "", "user@example.com",
       "example.com:80", "example.com?x=1", "example.com#fragment", "example.com\n", "https://example.com"
     ]
   )
-  func invalidDomain(version: ServerVersion, domain: String) async throws {
+  func invalidDomain(version: PiholeVersion, domain: String) async throws {
     let session = MockURLSession()
     let service = makeService(version, session: session)
     await #expect(throws: ServerError.invalidDomain(domain)) {
@@ -77,7 +77,7 @@ struct PiholeDomainSafetyTests {
     #expect(try await service.addDomain("example.com", to: .allow, comment: comment) == .added)
   }
 
-  private func makeService(_ version: ServerVersion, session: MockURLSession) -> any DNSControlClient {
+  private func makeService(_ version: PiholeVersion, session: MockURLSession) -> any DNSControlClient {
     let url = URL(string: "http://test.local")!
     if version == .v5 {
       return PiholeV5Service(

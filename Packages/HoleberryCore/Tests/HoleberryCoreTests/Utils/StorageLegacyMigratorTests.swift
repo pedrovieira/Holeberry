@@ -144,7 +144,7 @@ struct StorageLegacyMigratorTests {
       Defaults[.sharedStorageActivatedVersion(suite: legacy.suite)] = SharedStorageValidation.currentVersion
     }
 
-    func makeServer(_ label: String, version: ServerVersion = .v6) -> ServerConfig {
+    func makeServer(_ label: String, version: PiholeVersion = .v6) -> ServerConfig {
       ServerConfig(label: label, url: "http://\(label.lowercased()).local", version: version)
     }
 
