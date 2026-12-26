@@ -775,7 +775,9 @@ final class PiholeV6ServiceTests {
       { request in
         #expect(request.url?.path == "/api/queries")
         #expect(request.httpMethod == "GET")
-        #expect(request.url?.query?.contains("status=") == true)
+        let items = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.contains(URLQueryItem(name: "upstream", value: "blocklist")))
+        #expect(!items.contains { $0.name == "status" })
         #expect(request.url?.query?.contains("length=") == true)
         #expect(request.url?.query?.contains("from=") == true)
         #expect(request.url?.query?.contains("until=") == true)
@@ -783,8 +785,8 @@ final class PiholeV6ServiceTests {
         let data = Data(
           #"""
           {"queries":[
-            {"domain":"doubleclick.net","time":1717200000.0,"client":{"ip":"192.168.1.5"}},
-            {"domain":"ads.com","time":1717200060.0,"client":{"ip":"192.168.1.10"}}
+            {"domain":"doubleclick.net","time":1717200000.0,"client":{"ip":"192.168.1.5"},"status":"GRAVITY"},
+            {"domain":"ads.com","time":1717200060.0,"client":{"ip":"192.168.1.10"},"status":"GRAVITY"}
           ]}
           """#.utf8)
         return (data, response)
@@ -797,6 +799,59 @@ final class PiholeV6ServiceTests {
     #expect(blocked.count == 2)
     #expect(blocked[0].domain == "doubleclick.net")
     #expect(blocked[1].domain == "ads.com")
+  }
+
+  @Test(
+    "getRecentBlocked lists only blocks from Pi-hole rules",
+    arguments: [
+      "GRAVITY", "REGEX", "DENYLIST", "GRAVITY_CNAME", "REGEX_CNAME", "DENYLIST_CNAME",
+      "EXTERNAL_BLOCKED_IP", "EXTERNAL_BLOCKED_NULL", "EXTERNAL_BLOCKED_NXRA", "EXTERNAL_BLOCKED_EDE15",
+      "DBBUSY", "SPECIAL_DOMAIN", "FORWARDED", "CACHE", "FUTURE_STATUS"
+    ]
+  )
+  func recentBlockedStatus(_ status: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"""
+          {"queries":[
+            {"domain":"example.com","time":1717200000.0,"client":{"ip":"192.168.1.5"},"status":"\#(status)"}
+          ]}
+          """#.utf8)
+        return (data, response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(
+      forClientIp: nil,
+      interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    )
+    let ruleBlocked = ["GRAVITY", "REGEX", "DENYLIST", "GRAVITY_CNAME", "REGEX_CNAME", "DENYLIST_CNAME"]
+    #expect(blocked.map(\.domain) == (ruleBlocked.contains(status) ? ["example.com"] : []))
+    #expect(mockSession.requests.count == 1)
+  }
+
+  @Test("getRecentBlocked drops rows without a rule block and keeps the others")
+  func recentBlockedMixedRows() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"""
+          {"queries":[
+            {"domain":"example.com","time":1717200000.0,"client":{"ip":"192.168.1.5"}},
+            {"domain":"example.com","time":1717200060.0,"client":{"ip":"192.168.1.5"},"status":"EXTERNAL_BLOCKED_IP"},
+            {"domain":"example.com","time":1717200120.0,"client":{"ip":"192.168.1.5"},"status":"DENYLIST"}
+          ]}
+          """#.utf8)
+        return (data, response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(
+      forClientIp: nil,
+      interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    )
+    #expect(blocked.map(\.domain) == ["example.com"])
   }
 
   @Test("getRecentBlocked returns empty for no results")

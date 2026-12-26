@@ -478,6 +478,11 @@ struct PiholeIntegrationTests {
     try await assertRecentBlockedTime(target)
   }
 
+  @Test("recent blocked lists deny entries", arguments: IntegrationEnvironment.selectedTargets)
+  func recentBlockedListsDenyEntries(_ target: IntegrationTarget) async throws {
+    try await assertRecentBlockedDenyEntry(target)
+  }
+
   @Test(
     "query count history",
     arguments: IntegrationEnvironment.selectedTargets.filter { $0 == .v6 || $0 == .v6Open }
@@ -608,6 +613,32 @@ struct PiholeIntegrationTests {
             && $0.timestamp <= interval.end
         }
       }
+    }
+  }
+
+  private func assertRecentBlockedDenyEntry(_ target: IntegrationTarget) async throws {
+    try await withContext(target) { context in
+      // Record the permitted query before the deny entry, so it is in the log
+      // when the recent-blocked result is checked.
+      _ = try await context.dig("example.com")
+
+      let denied = try await seedDenyDomain(context, prefix: "recent-deny")
+      try await pollUntil(description: "\(denied) is blocked") {
+        let answer = try await context.dig(denied)
+        return answer.contains("0.0.0.0")
+      }
+
+      var entries: [BlockedDomain] = []
+      try await pollUntil(timeout: .seconds(30), description: "deny entry in recent blocked") {
+        let interval = DateInterval(start: Date(timeIntervalSinceNow: -3_600), end: Date())
+        entries = try await context.service.getRecentBlocked(
+          forClientIp: nil, interval: interval
+        )
+        return entries.contains {
+          $0.domain.caseInsensitiveCompare(denied) == .orderedSame
+        }
+      }
+      #expect(!entries.contains { $0.domain.caseInsensitiveCompare("example.com") == .orderedSame })
     }
   }
 

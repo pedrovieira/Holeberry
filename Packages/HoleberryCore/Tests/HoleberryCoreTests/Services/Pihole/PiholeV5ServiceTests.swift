@@ -479,6 +479,64 @@ final class PiholeV5ServiceTests {
     #expect(blocked[1].domain == "tracker.net")
   }
 
+  @Test("getRecentBlocked lists only blocks from Pi-hole rules", arguments: 0...18)
+  func recentBlockedStatus(_ status: Int) async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"example.com\",\"192.168.1.5\"," + "\"\(status)\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ([1, 4, 5, 9, 10, 11].contains(status) ? ["example.com"] : []))
+  }
+
+  @Test("getRecentBlocked reads a numeric status")
+  func recentBlockedNumericStatus() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"example.com\",\"192.168.1.5\"," + "9,\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ["example.com"])
+  }
+
+  @Test("getRecentBlocked drops the upstream block of a domain that a rule also blocks")
+  func recentBlockedMixedStatuses() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let upstreamTimestamp = Int(now.addingTimeInterval(-1800).timeIntervalSince1970)
+    let ruleBlockedTimestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+    let ruleBlockedTime = Date(timeIntervalSince1970: TimeInterval(ruleBlockedTimestamp))
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(upstreamTimestamp)\",\"A\",\"example.com\",\"192.168.1.5\"," + "\"6\",\"Blocked\",\"0\"],"
+          + "[\"\(ruleBlockedTimestamp)\",\"A\",\"example.com\",\"192.168.1.5\",\"5\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.count == 1)
+    #expect(blocked.first?.timestamp == ruleBlockedTime)
+  }
+
   @Test("getRecentBlocked drops rows with a non-Unix timestamp")
   func getRecentBlockedDropsNonUnixTimestamp() async throws {
     let now = Date()

@@ -160,7 +160,7 @@ final class PiholeV5Service: DNSControlClient {
       "getAllQueries": String(Self.queryLimit),
       "from": String(Int(interval.start.timeIntervalSince1970)),
       "until": String(Int(interval.end.timeIntervalSince1970)),
-      "status": V5QueryStatus.allCases.map(\.rawValue).joined(separator: ",")
+      "status": V5QueryStatus.ruleBlocked.sorted().joined(separator: ",")
     ]
     if let forClientIp {
       params["client"] = forClientIp
@@ -177,7 +177,7 @@ final class PiholeV5Service: DNSControlClient {
     let fromTime = interval.start.timeIntervalSince1970
     let untilTime = interval.end.timeIntervalSince1970
     let inRange = response.rows.filter { row in
-      V5QueryStatus.blocked.contains(row.status)
+      V5QueryStatus.ruleBlocked.contains(row.status)
         && row.timestamp.timeIntervalSince1970 >= fromTime
         && row.timestamp.timeIntervalSince1970 <= untilTime
     }
