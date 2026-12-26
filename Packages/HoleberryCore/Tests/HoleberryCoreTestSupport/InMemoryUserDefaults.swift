@@ -3,6 +3,12 @@ import Foundation
 /// In-memory `UserDefaults` stand-in for tests. All values and registered
 /// defaults live in guarded dictionaries, so reads and writes never reach the
 /// preferences system.
+///
+/// Apple's `NSUserDefaults.h` says "Don't subclass `UserDefaults`." This type is
+/// a deliberate exception, for tests only: on loaded CI Macs, real suites
+/// sometimes returned the previous value after a write. The contract tests
+/// compare it with a real suite, so a system change shows up as a failure.
+/// Never use it in app code.
 open class InMemoryUserDefaults: UserDefaults {
   public let suiteName: String
   private let lock = NSLock()
