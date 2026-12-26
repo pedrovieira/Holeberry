@@ -104,41 +104,44 @@ struct SettingsView: View {
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 160)
     } detail: {
-      switch selectedTab {
-      case .servers:
-        Form {
-          if StorageSetupNoticeCopy.showsConnectionList(for: startupStatus) {
-            ConnectionListView(
-              serverLifecycle: serverLifecycle,
-              discoveryService: discoveryService,
-              statusPoller: statusPoller
+      Group {
+        switch selectedTab {
+        case .servers:
+          Form {
+            if StorageSetupNoticeCopy.showsConnectionList(for: startupStatus) {
+              ConnectionListView(
+                serverLifecycle: serverLifecycle,
+                discoveryService: discoveryService,
+                statusPoller: statusPoller
+              )
+            }
+            if StorageSetupNoticeCopy.showsNotice(for: startupStatus) {
+              StorageSetupNotice(status: startupStatus)
+            }
+          }
+          .formStyle(.grouped)
+        case .defaults:
+          Form { generalSection }
+            .formStyle(.grouped)
+        case .shortcuts:
+          Form { shortcutsSection }
+            .formStyle(.grouped)
+        case .durations:
+          Form { DurationsSettingsView(defaultsSuite: defaultsSuite) }
+            .formStyle(.grouped)
+        case .notifications:
+          Form {
+            NotificationsSettingsView(
+              defaultsSuite: defaultsSuite,
+              notificationCoordinator: notificationCoordinator
             )
           }
-          if StorageSetupNoticeCopy.showsNotice(for: startupStatus) {
-            StorageSetupNotice(status: startupStatus)
-          }
+          .formStyle(.grouped)
+        case .about:
+          aboutView
         }
-        .formStyle(.grouped)
-      case .defaults:
-        Form { generalSection }
-          .formStyle(.grouped)
-      case .shortcuts:
-        Form { shortcutsSection }
-          .formStyle(.grouped)
-      case .durations:
-        Form { DurationsSettingsView(defaultsSuite: defaultsSuite) }
-          .formStyle(.grouped)
-      case .notifications:
-        Form {
-          NotificationsSettingsView(
-            defaultsSuite: defaultsSuite,
-            notificationCoordinator: notificationCoordinator
-          )
-        }
-        .formStyle(.grouped)
-      case .about:
-        aboutView
       }
+      .navigationTitle(selectedTab.rawValue)
     }
     .navigationSplitViewStyle(.balanced)
     .toolbar {
@@ -178,36 +181,23 @@ struct SettingsView: View {
   }
 
   @ViewBuilder private var generalSection: some View {
-    Section("General") {
-      VStack(alignment: .leading) {
-        Toggle("Launch at login", isOn: $launchAtLogin)
-          .disabled(isToggling)
+    Section {
+      Toggle("Open at login", isOn: $launchAtLogin)
+        .disabled(isToggling)
 
-        Text("Automatically start Holeberry when you log in to your Mac.")
-          .font(.callout)
-          .foregroundColor(.secondary)
-      }
-
-      if launchAtLogin {
-        HStack(spacing: 4) {
-          if requiresApproval {
-            Text("Approval needed: ")
-              .font(.caption)
-              .foregroundColor(.secondary)
-          }
-          Button("System Settings > General > Login Items") {
-            SMAppService.openSystemSettingsLoginItems()
-          }
-          .buttonStyle(.plain)
-          .controlSize(.small)
-          .foregroundColor(.accentColor)
+      if requiresApproval {
+        Button("Approve in System Settings…") {
+          SMAppService.openSystemSettingsLoginItems()
         }
+        .buttonStyle(.plain)
+        .controlSize(.small)
+        .foregroundColor(.accentColor)
       }
 
       VStack(alignment: .leading) {
-        Toggle("Show per-instance queries/blocked statuses", isOn: $showPerInstanceStats)
+        Toggle("Show statistics for each server", isOn: $showPerInstanceStats)
 
-        Text("Only applies when you have 2 instances connected.")
+        Text("Requires 2 connected servers.")
           .font(.callout)
           .foregroundColor(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -221,16 +211,9 @@ struct SettingsView: View {
 
     Section("Gravity") {
       VStack(alignment: .leading) {
-        Toggle("Show Gravity update in menu bar", isOn: $showGravityMenuItem)
+        Toggle("Show Update Gravity in the menu", isOn: $showGravityMenuItem)
 
-        Text(
-          "Not available for v5-only setups (API limitation), shows last update time instead."
-        )
-        .font(.callout)
-        .foregroundColor(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-
-        Text("Shortcut still works regardless of this setting.")
+        Text("With only Pi-hole v5, shows the last update time instead.")
           .font(.callout)
           .foregroundColor(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -248,7 +231,7 @@ struct SettingsView: View {
           .pickerStyle(.menu)
           .labelsHidden()
         }
-        Text("Holeberry needs to be running for the update schedule to take effect.")
+        Text("Requires Pi-hole v6. Missed updates run the next time Holeberry opens.")
           .font(.callout)
           .foregroundColor(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -257,10 +240,9 @@ struct SettingsView: View {
 
     Section("Recently Blocked") {
       VStack(alignment: .leading) {
-        Toggle("Show recently blocked for all clients", isOn: $showAllClientsRecentBlocked)
+        Toggle("Show blocked domains from all devices", isOn: $showAllClientsRecentBlocked)
 
-        (Text("Show blocked domains from all network devices. ")
-          + Text("This Mac's blocks are marked with ")
+        (Text("This Mac's blocks are marked with ")
           + Text(Image(systemName: "person.circle"))
           + Text("."))
           .font(.callout)
@@ -287,38 +269,33 @@ struct SettingsView: View {
           .disabled(!browserTabUnblockEnabled)
 
         if !browserTabUnblockEnabled {
-          Button("Enable browser tab unblocking in General to use this shortcut.") { selectedTab = .defaults }
+          Button("To use this shortcut, turn on browser tab unblocking in General.") { selectedTab = .defaults }
             .buttonStyle(.link)
             .font(.callout)
             .padding(.top, 5)
         }
       }
 
-      KeyboardShortcuts.Recorder("Update Gravity (v6-only):", name: .updateGravity)
+      KeyboardShortcuts.Recorder("Update Gravity (v6 only):", name: .updateGravity)
     } header: {
       Text("Global Shortcuts")
-      Text(
-        """
-        Shortcuts work globally even when the app is in the background. \
-        Press Escape in a recorder to clear a shortcut.
-        """
-      )
-      .font(.subheadline)
-      .foregroundStyle(.secondary)
+      Text("Shortcuts work in any app. To clear one, click it and press Delete.")
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
     }
 
     Section {
       ForEach(durations) { entry in
         KeyboardShortcuts.Recorder(
-          "Disable for \(UnblockDurationFormatter.string(from: entry.seconds)):",
+          "\(UnblockDurationFormatter.string(from: entry.seconds)):",
           name: KeyboardShortcuts.Name.durationShortcutName(for: entry)
         )
       }
-      KeyboardShortcuts.Recorder("Disable Indefinitely:", name: .disableIndefinitely)
-      KeyboardShortcuts.Recorder("Custom duration...:", name: .disableCustom)
+      KeyboardShortcuts.Recorder("Indefinitely:", name: .disableIndefinitely)
+      KeyboardShortcuts.Recorder("Custom:", name: .disableCustom)
     } header: {
-      Text("Unblock Durations")
-      Text("Synced with the durations configured in the Durations tab.")
+      Text("Disable Blocking")
+      Text("Edit this list in Durations.")
         .font(.subheadline)
         .foregroundStyle(.secondary)
     }
@@ -396,16 +373,12 @@ struct SettingsView: View {
           Section {
             HStack(spacing: 30) {
               Spacer(minLength: 0)
-              VStack(spacing: 8) {
-                Text("Buy me a coffee! ☕️")
-                  .foregroundStyle(.secondary)
-                Button {
-                  openURL("https://ko-fi.com/pedrovieiradev")
-                } label: {
-                  Text("Donate")
-                }
-                .controlSize(.large)
+              Button {
+                openURL("https://ko-fi.com/pedrovieiradev")
+              } label: {
+                Text("Buy Me a Coffee")
               }
+              .controlSize(.large)
               Spacer(minLength: 0)
             }
           }
@@ -436,11 +409,11 @@ struct SettingsView: View {
         NSWorkspace.shared.open(url)
       }
     } label: {
-      Label("Release notes", systemImage: "doc.text")
+      Label("Release Notes", systemImage: "doc.text")
     }
     .buttonStyle(.bordered)
     .controlSize(.small)
-    .accessibilityLabel("Release notes")
+    .accessibilityLabel("Release Notes")
   }
 
   private func openURL(_ string: String) {

@@ -11,6 +11,7 @@ struct ConnectionListView: View {
   @State private var showDeleteConfirmation = false
   @State private var showDeleteError = false
   @State private var serverToDelete: ServerConfig?
+  @State private var failedDeleteServer: ServerConfig?
   @State private var checkingCertificateIDs: Set<UUID> = []
   @State private var certificateAlert: CertificateAlert?
 
@@ -29,7 +30,7 @@ struct ConnectionListView: View {
     )
   }
 
-  private var availableSection: ConnectionListView.AvailableSection {
+  private var availableSection: ConnectionListView.AvailableSection? {
     ConnectionListView.availableSection(
       serverCount: statusPoller.servers.count,
       isScanning: discoveryService.isScanning,
@@ -117,7 +118,7 @@ struct ConnectionListView: View {
         // The view went away; nothing to report.
       } catch _ as TimeoutError {
         certificateAlert = .error(
-          String(localized: "Timed out checking the server certificate (8s).")
+          String(localized: "The server didn't respond. Check the address and try again.")
         )
       } catch {
         certificateAlert = .error(
@@ -158,7 +159,7 @@ struct ConnectionListView: View {
       }
       return String(localized: "Trust the New Certificate?")
     case .system:
-      return String(localized: "Certificate Now Trusted")
+      return String(localized: "macOS Now Trusts This Certificate")
     case .error:
       return String(localized: "Certificate Check Failed")
     case nil:
@@ -177,14 +178,14 @@ struct ConnectionListView: View {
       let newDisplay = ServerTrust.formattedFingerprint(new)
       return String(
         localized: """
-          The certificate of \(name) changed. Only trust it if you replaced the certificate on your Pi-hole.
+          The certificate for \(name) changed. Trust it only if you replaced it.
 
           Old: \(oldDisplay)
           New: \(newDisplay)
           """
       )
     case .system(let server):
-      return String(localized: "macOS now trusts the certificate of \(server.label ?? server.url).")
+      return String(localized: "Holeberry will rely on macOS to check \(server.label ?? server.url).")
     case .error(let message):
       return message
     case nil:
@@ -203,7 +204,7 @@ struct ConnectionListView: View {
         Button {
           sheetMode = .add(prefillURL: nil)
         } label: {
-          Label("New Connection", systemImage: "plus.circle")
+          Label("Add Server…", systemImage: "plus.circle")
             .font(.system(size: 12))
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -216,7 +217,7 @@ struct ConnectionListView: View {
       if ConnectionListView.showsMaxConnectionsMessage(serverCount: statusPoller.servers.count) {
         HStack(spacing: 6) {
           Image(systemName: "plus")
-          Text("Maximum connections reached")
+          Text("You can add up to 2 servers.")
         }
         .font(.system(size: 11))
         .foregroundColor(.secondary)
@@ -227,57 +228,11 @@ struct ConnectionListView: View {
       }
     } header: {
       VStack(alignment: .leading, spacing: 4) {
-        Text("Your Pi-hole connections")
+        Text("Your Servers")
           .font(.headline)
-        Text("Add and manage Pi-hole instances. Max 2 connections.")
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
       }
       .textCase(nil)
       .padding(.bottom, 4)
-    }
-
-    // --- Section 2: Instances Found ---
-    Section {
-      switch availableSection {
-      case .slotsFilled:
-        Text("All connection slots filled")
-          .font(.system(size: 11))
-          .foregroundColor(.secondary)
-          .frame(height: 30)
-      case .scanning:
-        Text("Scanning your network...")
-          .font(.system(size: 11))
-          .foregroundColor(.secondary)
-          .frame(height: 30)
-      case .noneFound:
-        Text("No Pi-hole instances found")
-          .font(.system(size: 11))
-          .foregroundColor(.secondary)
-          .frame(height: 30)
-      case .instances:
-        ForEach(filteredInstances) { instance in
-          DiscoveredRow(instance: instance) {
-            sheetMode = .add(prefillURL: ConnectionListView.prefillURL(for: instance.addr))
-          }
-        }
-      }
-    } header: {
-      HStack {
-        Text("Available Instances")
-          .font(.headline)
-        Spacer()
-        if discoveryService.isScanning {
-          ProgressView()
-            .controlSize(.small)
-        }
-      }
-      .textCase(nil)
-    } footer: {
-      Text("Scans your local network and DNS servers when you visit this tab.")
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .textCase(nil)
     }
 
     // --- Modals ---
@@ -290,19 +245,28 @@ struct ConnectionListView: View {
         serverLifecycle: serverLifecycle
       )
     }
-    .alert("Delete Connection", isPresented: $showDeleteConfirmation, presenting: serverToDelete) { server in
+    .alert(
+      ConnectionListView.deleteTitle(for: serverToDelete),
+      isPresented: $showDeleteConfirmation,
+      presenting: serverToDelete
+    ) { server in
       Button("Cancel", role: .cancel) { serverToDelete = nil }
       Button("Delete", role: .destructive) {
-        showDeleteError = !serverLifecycle.deleteServer(id: server.id)
+        let deleted = serverLifecycle.deleteServer(id: server.id)
+        failedDeleteServer = deleted ? nil : server
+        showDeleteError = !deleted
         serverToDelete = nil
       }
-    } message: { server in
-      Text("Delete '\(server.label ?? server.url)'? This will disconnect it from the menu bar.")
+    } message: { _ in
+      Text("This removes the server and its saved password from Holeberry.")
     }
-    .alert("Could Not Delete Connection", isPresented: $showDeleteError) {
-      Button("OK", role: .cancel) {}
+    .alert(
+      ConnectionListView.deleteFailureTitle(for: failedDeleteServer),
+      isPresented: $showDeleteError
+    ) {
+      Button("OK", role: .cancel) { failedDeleteServer = nil }
     } message: {
-      Text("The connection or its saved password could not be removed. The connection is still listed.")
+      Text("The server is still in your list. Try again.")
     }
     .alert(certificateAlertTitle, isPresented: certificateAlertPresented) {
       switch certificateAlert {
@@ -312,7 +276,7 @@ struct ConnectionListView: View {
         }
         Button("Cancel", role: .cancel) {}
       case .system(let server):
-        Button("Use System Trust") {
+        Button("Continue") {
           Task { await applyCertificateTrust(.system, for: server) }
         }
         Button("Cancel", role: .cancel) {}
@@ -341,6 +305,46 @@ struct ConnectionListView: View {
         Task { statusPoller.pollNow() }
       }
     }
+
+    // --- Section 2: Instances Found ---
+    if let availableSection {
+      Section {
+        switch availableSection {
+        case .scanning:
+          Text("Searching…")
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+            .frame(height: 30)
+        case .noneFound:
+          Text("No servers found")
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+            .frame(height: 30)
+        case .instances:
+          ForEach(filteredInstances) { instance in
+            DiscoveredRow(instance: instance) {
+              sheetMode = .add(prefillURL: ConnectionListView.prefillURL(for: instance.addr))
+            }
+          }
+        }
+      } header: {
+        HStack {
+          Text("Discovered Servers")
+            .font(.headline)
+          Spacer()
+          if discoveryService.isScanning {
+            ProgressView()
+              .controlSize(.small)
+          }
+        }
+        .textCase(nil)
+      } footer: {
+        Text("Searches your local network and DNS servers.")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+          .textCase(nil)
+      }
+    }
   }
 }
 
@@ -355,7 +359,6 @@ extension ConnectionListView {
 
   /// What the available-instances section shows.
   enum AvailableSection: Equatable, Sendable {
-    case slotsFilled
     case scanning
     case noneFound
     case instances
@@ -395,14 +398,13 @@ extension ConnectionListView {
     serverCount >= maxConnections
   }
 
-  /// The available-instances section. Filled slots win over every other state
-  /// (row 71).
+  /// The available-instances section, or `nil` when the server limit is reached.
   nonisolated static func availableSection(
     serverCount: Int,
     isScanning: Bool,
     hasInstances: Bool
-  ) -> AvailableSection {
-    if serverCount >= maxConnections { return .slotsFilled }
+  ) -> AvailableSection? {
+    if serverCount >= maxConnections { return nil }
     if hasInstances { return .instances }
     return isScanning ? .scanning : .noneFound
   }
@@ -410,6 +412,18 @@ extension ConnectionListView {
   /// The form prefill for a discovered instance (row 72).
   nonisolated static func prefillURL(for address: String) -> String {
     "http://\(address)"
+  }
+
+  /// The delete confirmation title for a server, or a generic title when nil.
+  nonisolated static func deleteTitle(for server: ServerConfig?) -> String {
+    guard let server else { return "Delete Server?" }
+    return "Delete “\(server.displayName)”?"
+  }
+
+  /// The delete failure title for a server, or a generic title when nil.
+  nonisolated static func deleteFailureTitle(for server: ServerConfig?) -> String {
+    guard let server else { return "Couldn't Delete Server" }
+    return "Couldn't Delete “\(server.displayName)”"
   }
 }
 
@@ -439,7 +453,7 @@ private struct DiscoveredRow: View {
         }
       }
       .buttonStyle(.plain)
-      .help("Open in your default browser")
+      .help("Open in browser")
       Spacer()
       Button("Add") { onAdd() }
         .buttonStyle(.bordered)

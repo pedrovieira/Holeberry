@@ -12,7 +12,7 @@ struct MenuGravityTests {
     let lines = MenuRenderer.render(fixture.buildMenu()).components(separatedBy: "\n")
 
     #expect(!lines.contains { $0.contains("Gravity") })
-    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
+    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked…  ▸"))
     let settingsIndex = try #require(lines.firstIndex(of: "Settings…  ⌘,  action=openAppSettings:"))
     try #require(recentlyIndex < settingsIndex)
     #expect(Array(lines[(recentlyIndex + 1)..<settingsIndex]) == ["---"])
@@ -25,7 +25,7 @@ struct MenuGravityTests {
     fixture.gravityState = .noUpdateCapableInstances
     let lines = MenuRenderer.render(fixture.buildMenu()).components(separatedBy: "\n")
 
-    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
+    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked…  ▸"))
     let settingsIndex = try #require(lines.firstIndex(of: "Settings…  ⌘,  action=openAppSettings:"))
     try #require(recentlyIndex < settingsIndex)
     #expect(
@@ -113,9 +113,9 @@ struct MenuGravityTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         [view: Updating Gravity…]  disabled
         ---

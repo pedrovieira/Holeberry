@@ -1,4 +1,5 @@
 import HoleberryCore
+import OSLog
 import SwiftUI
 import SymbolPicker
 
@@ -91,6 +92,7 @@ struct ConnectionSheet: View {
 
   let serverLifecycle: any ServerLifecycleManaging
   private let submitter: ConnectionSubmitter
+  private let logger = Logger(subsystem: Logger.appSubsystem, category: "connection-sheet")
 
   init(
     mode: SheetMode,
@@ -160,10 +162,10 @@ struct ConnectionSheet: View {
 
       iconCircleView
 
-      VStack(spacing: 8) {
-        HStack(spacing: 4) {
+      Grid(horizontalSpacing: 4, verticalSpacing: 8) {
+        GridRow {
           Text("Label")
-            .frame(width: 85, alignment: .trailing)
+            .gridColumnAlignment(.trailing)
           LimitedTextField(
             text: $label,
             maxLength: Self.labelMaxLength,
@@ -176,10 +178,10 @@ struct ConnectionSheet: View {
           .frame(maxWidth: .infinity)
         }
 
-        HStack(spacing: 4) {
-          Text("Instance URL")
-            .frame(width: 85, alignment: .trailing)
-          TextField("", text: $url)
+        GridRow {
+          Text("URL")
+            .gridColumnAlignment(.trailing)
+          TextField("", text: $url, prompt: Text(verbatim: "http://192.168.1.2"))
             .textFieldStyle(.roundedBorder)
             .multilineTextAlignment(.leading)
             .labelsHidden()
@@ -199,34 +201,36 @@ struct ConnectionSheet: View {
             }
         }
 
-        HStack(spacing: 4) {
+        GridRow {
           Text("Credential")
-            .frame(width: 85, alignment: .trailing)
-          SecureField(hasStoredCredential ? "" : "No password required", text: $credential)
-            .textFieldStyle(.roundedBorder)
-            .multilineTextAlignment(.leading)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
-            .textContentType(.password)
-            .disabled(isCreating || !hasStoredCredential)
-            .focused($credentialFocused)
-            .onChange(of: credential) {
-              if isTotpError {
-                isTotpError = false
-                createError = nil
+            .gridColumnAlignment(.trailing)
+          HStack(spacing: 4) {
+            SecureField(hasStoredCredential ? "" : "No password saved", text: $credential)
+              .textFieldStyle(.roundedBorder)
+              .multilineTextAlignment(.leading)
+              .labelsHidden()
+              .frame(maxWidth: .infinity)
+              .textContentType(.password)
+              .disabled(isCreating || !hasStoredCredential)
+              .focused($credentialFocused)
+              .onChange(of: credential) {
+                if isTotpError {
+                  isTotpError = false
+                  createError = nil
+                }
               }
-            }
 
-          Button {
-            showingCredentialInfo.toggle()
-          } label: {
-            Image(systemName: "info.circle")
-              .font(.system(size: 14))
-              .foregroundColor(.secondary)
-          }
-          .buttonStyle(.plain)
-          .popover(isPresented: $showingCredentialInfo) {
-            CredentialInfoPopover()
+            Button {
+              showingCredentialInfo.toggle()
+            } label: {
+              Image(systemName: "info.circle")
+                .font(.system(size: 14))
+                .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showingCredentialInfo) {
+              CredentialInfoPopover()
+            }
           }
         }
       }
@@ -422,7 +426,12 @@ struct ConnectionSheet: View {
       onDismiss()
     case .cancelled:
       isCreating = false
-    case .failure:
+    case .failure(let failure):
+      if case .failed(let error) = failure {
+        logger.error(
+          "Connection failed: \(ServerError.logDescription(for: error), privacy: .public)"
+        )
+      }
       createError = Self.failureMessage(for: outcome, mode: mode, url: url)
       if Self.isTOTP(outcome) {
         isTotpError = true
@@ -555,17 +564,17 @@ extension ConnectionSheet {
 extension ConnectionSheet {
   static func sheetTitle(for mode: SheetMode) -> String {
     switch mode {
-    case .add: return String(localized: "New Connection")
-    case .edit: return String(localized: "Edit Connection")
-    case .reauthenticate: return String(localized: "Re-authenticate")
+    case .add: return String(localized: "Add Server")
+    case .edit: return String(localized: "Edit Server")
+    case .reauthenticate: return String(localized: "Sign In Again")
     }
   }
 
   static func submitTitle(for mode: SheetMode) -> String {
     switch mode {
-    case .add: return String(localized: "Create")
-    case .edit: return String(localized: "Update")
-    case .reauthenticate: return String(localized: "Re-authenticate")
+    case .add: return String(localized: "Add")
+    case .edit: return String(localized: "Save")
+    case .reauthenticate: return String(localized: "Sign In")
     }
   }
 
@@ -582,15 +591,16 @@ extension ConnectionSheet {
     case .timedOut:
       return timeoutMessage(for: mode)
     case .probeTimedOut:
-      return "Timed out checking the server certificate (8s)."
+      return "The server didn't respond. Check the address and try again."
     case .totpRequired:
-      return "Your Pi-hole uses 2FA. Create an app password in its web UI and use it here."
+      return "This Pi-hole uses two-factor authentication. Create an app password in its web interface "
+        + "and enter it here."
     case .tlsUntrusted:
       return tlsMessage(for: url)
     case .updateFailed:
-      return "Update failed. Could not save the server changes. Try again."
+      return "Couldn't save your changes. Try again."
     case .failed(let error):
-      return failedMessage(for: mode, error: error)
+      return error.localizedDescription
     }
   }
 
@@ -601,26 +611,17 @@ extension ConnectionSheet {
 
   private static func timeoutMessage(for mode: SheetMode) -> String? {
     switch mode {
-    case .add: return "Creation failed. Timed out (10s)"
+    case .add: return "The server didn't respond. Check the address and try again."
     case .edit: return nil
-    case .reauthenticate: return "Re-authentication failed. Timed out (10s)"
+    case .reauthenticate: return "The server didn't respond. Try again."
     }
   }
 
   private static func tlsMessage(for url: String) -> String {
     if ServerConfig.validatedURL(ServerConfig.normalizedURL(url))?.scheme?.lowercased() == "http" {
-      return "This server redirects to HTTPS, and macOS does not trust its certificate. "
-        + "Use the server's https:// address instead."
+      return "This server requires HTTPS. Enter its https:// address."
     }
     return "The server certificate changed while adding. Try again."
-  }
-
-  private static func failedMessage(for mode: SheetMode, error: any Error) -> String {
-    switch mode {
-    case .add: return "Creation failed: \(error.localizedDescription)"
-    case .edit: return "Update failed: \(error.localizedDescription)"
-    case .reauthenticate: return "Re-authentication failed: \(error.localizedDescription)"
-    }
   }
 }
 
@@ -672,25 +673,25 @@ func withThrowingTimeout<T: Sendable>(
 struct CredentialInfoPopover: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      Text("Credential Information")
+      Text("Which Credential to Use")
         .font(.system(size: 12, weight: .semibold))
 
       Group {
         Text("Pi-hole v6:")
           .font(.system(size: 11, weight: .semibold))
-        Text("Use your web interface password, or create an app password in Pi-hole Settings → API → App password.")
+        Text("Your web interface password, or an app password from Settings → API → App password.")
           .font(.system(size: 10))
           .foregroundColor(.secondary)
 
         Text("Pi-hole v5:")
           .font(.system(size: 11, weight: .semibold))
-        Text("Use your API token from Pi-hole Admin Console → Settings → API → Show API token.")
+        Text("Your API token from Settings → API → Show API token.")
           .font(.system(size: 10))
           .foregroundColor(.secondary)
 
         Text("No password set?")
           .font(.system(size: 11, weight: .semibold))
-        Text("Leave the credential field empty. Password-less v6 and v5 instances are fully supported.")
+        Text("Leave the field empty.")
           .font(.system(size: 10))
           .foregroundColor(.secondary)
       }

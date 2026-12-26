@@ -66,7 +66,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
         json[Self.versionKey] != nil
       else {
         throw ServerError.unknown(
-          "Unexpected response from server. Verify the URL points to a Pi-hole instance."
+          "Unexpected response from server. Verify the URL points to a Pi-hole server."
         )
       }
       logger.debug("Detected Pi-hole v5 via /admin/api.php?version")
@@ -79,7 +79,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
         hint.contains("/api")
       else {
         throw ServerError.unknown(
-          "Unexpected response from server. Verify the URL points to a Pi-hole instance."
+          "Unexpected response from server. Verify the URL points to a Pi-hole server."
         )
       }
       logger.debug("Detected Pi-hole v6 via structured 400 from /admin/api.php?version")
@@ -87,7 +87,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
 
     default:
       throw ServerError.unknown(
-        "Server did not respond as a Pi-hole instance (HTTP \(httpResponse.statusCode))"
+        "Server did not respond as a Pi-hole server (HTTP \(httpResponse.statusCode))"
       )
     }
   }

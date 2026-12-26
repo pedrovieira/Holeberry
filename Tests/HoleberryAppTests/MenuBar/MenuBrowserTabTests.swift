@@ -36,8 +36,8 @@ struct MenuBrowserTabTests {
     #expect(!rendered.contains("Could not get tab URL"))
 
     let lines = rendered.components(separatedBy: "\n")
-    let customIndex = try #require(lines.firstIndex(of: "  Custom...  action=disableCustomDuration:"))
-    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked...  ▸"))
+    let customIndex = try #require(lines.firstIndex(of: "  Custom…  action=disableCustomDuration:"))
+    let recentlyIndex = try #require(lines.firstIndex(of: "Recently Blocked…  ▸"))
     try #require(customIndex < recentlyIndex)
     #expect(Array(lines[(customIndex + 1)..<recentlyIndex]) == ["---"])
   }
@@ -58,7 +58,7 @@ struct MenuBrowserTabTests {
     try #require(rowIndex + 2 < lines.count)
     #expect(lines[rowIndex - 1] == "---")
     #expect(lines[rowIndex + 1] == "---")
-    #expect(lines[rowIndex + 2] == "Recently Blocked...  ▸")
+    #expect(lines[rowIndex + 2] == "Recently Blocked…  ▸")
   }
 
   @Test("The browser row is followed by one separator and Recently Blocked")
@@ -74,7 +74,7 @@ struct MenuBrowserTabTests {
     let rowIndex = try #require(items.firstIndex(of: item))
     try #require(rowIndex + 2 < items.count)
     #expect(items[rowIndex + 1].isSeparatorItem)
-    #expect(items[rowIndex + 2].title == "Recently Blocked...")
+    #expect(items[rowIndex + 2].title == "Recently Blocked…")
   }
 
   @Test("A permission request names the browser and offers the permission action")
@@ -129,7 +129,7 @@ struct MenuBrowserTabTests {
             5 minutes  ⌘3  rep={domain="www.example.com", duration=300.0, source=browserTab}  action=disableURLDurationAction:
             ---
             Add to allowlist  ⇧⌘A  rep={domain="www.example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
-            Custom...  ⇧⌘C  rep={domain="www.example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+            Custom…  ⇧⌘C  rep={domain="www.example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
           """
       )
     }

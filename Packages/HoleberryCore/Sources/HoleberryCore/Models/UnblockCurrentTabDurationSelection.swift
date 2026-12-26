@@ -8,7 +8,7 @@ import Foundation
 /// Stored as a reference to an entry's id (not its seconds), so editing a
 /// duration in the Durations tab keeps the selection valid and its displayed
 /// label current. Entries are immutable, so a stable id always maps to the
-/// same seconds value. "Indefinite" is not a duration in seconds and is not
+/// same seconds value. "Indefinitely" is not a duration in seconds and is not
 /// an entry in `Defaults[.unblockDurations]`, so it is its own case.
 public enum UnblockCurrentTabDurationSelection: Codable, Hashable, Sendable {
   /// Unblock without an expiry: the domain stays allowlisted until removed.

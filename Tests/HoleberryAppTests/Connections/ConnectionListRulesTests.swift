@@ -64,11 +64,11 @@ struct ConnectionListViewTests {
     #expect(!ConnectionListView.shouldScan(serverCount: 2))
   }
 
-  @Test("the available section puts filled slots first")
+  @Test("the available section returns nil at the server limit")
   func availableSection() {
     #expect(
       ConnectionListView.availableSection(serverCount: 2, isScanning: true, hasInstances: true)
-        == .slotsFilled
+        == nil
     )
     #expect(
       ConnectionListView.availableSection(serverCount: 1, isScanning: true, hasInstances: false)
@@ -99,5 +99,19 @@ struct ConnectionListViewTests {
     #expect(!ConnectionListView.showsMaxConnectionsMessage(serverCount: 1))
     #expect(ConnectionListView.showsMaxConnectionsMessage(serverCount: 2))
     #expect(!ConnectionListView.canAddConnection(serverCount: 2))
+  }
+
+  @Test("the delete title names the server")
+  func deleteTitle() {
+    let server = ServerConfig(label: "Home", url: "http://10.0.0.5", version: .v6)
+    #expect(ConnectionListView.deleteTitle(for: server) == "Delete “Home”?")
+    #expect(ConnectionListView.deleteTitle(for: nil) == "Delete Server?")
+  }
+
+  @Test("the delete failure title names the server")
+  func deleteFailureTitle() {
+    let server = ServerConfig(label: "Home", url: "http://10.0.0.5", version: .v6)
+    #expect(ConnectionListView.deleteFailureTitle(for: server) == "Couldn't Delete “Home”")
+    #expect(ConnectionListView.deleteFailureTitle(for: nil) == "Couldn't Delete Server")
   }
 }

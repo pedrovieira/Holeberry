@@ -29,22 +29,19 @@ struct DurationsSettingsView: View {
   }
 
   var body: some View {
-    Section("Unblock Durations") {
+    Section("Menu Durations") {
       VStack(alignment: .leading, spacing: 10) {
-        Text(
-          "These durations appear in the Disable Blocking and Unblock menus. "
-            + "Drag to reorder, hover to delete. Indefinitely and Custom… are always included."
-        )
-        .font(.callout)
-        .foregroundColor(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+        Text("Shown in the Disable Blocking and Unblock menus. Drag to reorder, or hover to delete.")
+          .font(.callout)
+          .foregroundColor(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
 
         fakeMenu
 
         reAddChipsRow
 
         HStack {
-          Button("Reset to Defaults") {
+          Button("Restore Defaults…") {
             showResetConfirmation = true
           }
           .disabled(isAtDefaults)
@@ -53,7 +50,7 @@ struct DurationsSettingsView: View {
             isPresented: $showResetConfirmation,
             titleVisibility: .visible
           ) {
-            Button("Restore Defaults", role: .destructive) {
+            Button("Restore", role: .destructive) {
               resetToDefaults()
             }
             Button("Cancel", role: .cancel) {}
@@ -61,13 +58,13 @@ struct DurationsSettingsView: View {
             Text("This removes your custom durations.")
           }
           Spacer()
-          Button("Add Duration", action: addDuration)
+          Button("Add Duration…", action: addDuration)
             .buttonStyle(.borderedProminent)
             .disabled(!DurationListRules.canAdd(durations))
         }
 
         if durations.count >= UnblockDurationEntry.maxCount {
-          Text("Limit of \(UnblockDurationEntry.maxCount) durations reached.")
+          Text("You can add up to \(UnblockDurationEntry.maxCount) durations.")
             .font(.caption)
             .foregroundColor(.secondary)
         }
@@ -93,8 +90,8 @@ struct DurationsSettingsView: View {
         Button("Cancel", role: .cancel) {
           entryPendingDeletion = nil
         }
-      } message: { entry in
-        Text("“\(UnblockDurationFormatter.string(from: entry.seconds))” will no longer appear in the menus.")
+      } message: { _ in
+        Text("This also removes its keyboard shortcut.")
       }
     }
   }
@@ -260,7 +257,7 @@ struct DurationsSettingsView: View {
     let missingDefaults = DurationListRules.missingDefaults(in: durations)
     if !missingDefaults.isEmpty {
       HStack(spacing: 8) {
-        Text("Re-add:")
+        Text("Add back:")
           .font(.callout)
           .foregroundColor(.secondary)
         ForEach(missingDefaults) { defaultEntry in

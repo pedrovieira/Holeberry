@@ -17,18 +17,18 @@ struct ConnectionSheetCopyTests {
   func addFailureMessages() {
     #expect(
       ConnectionSheet.failureMessage(for: .failure(.timedOut), mode: addMode, url: "http://pi.hole")
-        == "Creation failed. Timed out (10s)"
+        == "The server didn't respond. Check the address and try again."
     )
     #expect(
       ConnectionSheet.failureMessage(
         for: .failure(.failed(ServerError.unauthorized)),
         mode: addMode,
         url: "http://pi.hole"
-      ) == "Creation failed: Authentication failed. Check your credential."
+      ) == "Couldn't sign in. Check your password or API token."
     )
     #expect(
       ConnectionSheet.failureMessage(for: .failure(.totpRequired), mode: addMode, url: "http://pi.hole")
-        == "Your Pi-hole uses 2FA. Create an app password in its web UI and use it here."
+        == "This Pi-hole uses two-factor authentication. Create an app password in its web interface and enter it here."
     )
     #expect(ConnectionSheet.isTOTP(.failure(.totpRequired)))
   }
@@ -41,8 +41,7 @@ struct ConnectionSheetCopyTests {
         mode: addMode,
         url: "http://pi.hole"
       )
-        == "This server redirects to HTTPS, and macOS does not trust its certificate. "
-        + "Use the server's https:// address instead."
+        == "This server requires HTTPS. Enter its https:// address."
     )
   }
 
@@ -61,21 +60,21 @@ struct ConnectionSheetCopyTests {
   func reauthFailureMessages() {
     #expect(
       ConnectionSheet.failureMessage(for: .failure(.timedOut), mode: reauthMode, url: "http://pi.hole")
-        == "Re-authentication failed. Timed out (10s)"
+        == "The server didn't respond. Try again."
     )
     #expect(
       ConnectionSheet.failureMessage(
         for: .failure(.failed(ServerError.unauthorized)),
         mode: reauthMode,
         url: "http://pi.hole"
-      ) == "Re-authentication failed: Authentication failed. Check your credential."
+      ) == "Couldn't sign in. Check your password or API token."
     )
     #expect(
       ConnectionSheet.failureMessage(
         for: .failure(.totpRequired),
         mode: reauthMode,
         url: "http://pi.hole"
-      ) == "Your Pi-hole uses 2FA. Create an app password in its web UI and use it here."
+      ) == "This Pi-hole uses two-factor authentication. Create an app password in its web interface and enter it here."
     )
     #expect(ConnectionSheet.isTOTP(.failure(.totpRequired)))
   }
@@ -87,7 +86,7 @@ struct ConnectionSheetCopyTests {
         for: .failure(.updateFailed),
         mode: editMode,
         url: "http://pi.hole"
-      ) == "Update failed. Could not save the server changes. Try again."
+      ) == "Couldn't save your changes. Try again."
     )
   }
 
@@ -99,12 +98,12 @@ struct ConnectionSheetCopyTests {
 
   @Test("sheet and submit titles")
   func titles() {
-    #expect(ConnectionSheet.sheetTitle(for: addMode) == "New Connection")
-    #expect(ConnectionSheet.sheetTitle(for: editMode) == "Edit Connection")
-    #expect(ConnectionSheet.sheetTitle(for: reauthMode) == "Re-authenticate")
-    #expect(ConnectionSheet.submitTitle(for: addMode) == "Create")
-    #expect(ConnectionSheet.submitTitle(for: editMode) == "Update")
-    #expect(ConnectionSheet.submitTitle(for: reauthMode) == "Re-authenticate")
+    #expect(ConnectionSheet.sheetTitle(for: addMode) == "Add Server")
+    #expect(ConnectionSheet.sheetTitle(for: editMode) == "Edit Server")
+    #expect(ConnectionSheet.sheetTitle(for: reauthMode) == "Sign In Again")
+    #expect(ConnectionSheet.submitTitle(for: addMode) == "Add")
+    #expect(ConnectionSheet.submitTitle(for: editMode) == "Save")
+    #expect(ConnectionSheet.submitTitle(for: reauthMode) == "Sign In")
   }
 
   @Test("the probe timeout has its own message")
@@ -114,25 +113,25 @@ struct ConnectionSheetCopyTests {
         for: .failure(.probeTimedOut),
         mode: addMode,
         url: "http://pi.hole"
-      ) == "Timed out checking the server certificate (8s)."
+      ) == "The server didn't respond. Check the address and try again."
     )
   }
 
-  @Test("the probe failure prefix follows the mode")
+  @Test("a failed result uses the error description in every mode")
   func probeFailurePrefix() {
     #expect(
       ConnectionSheet.failureMessage(
         for: .failure(.failed(ServerError.unauthorized)),
         mode: addMode,
         url: "http://pi.hole"
-      ) == "Creation failed: Authentication failed. Check your credential."
+      ) == "Couldn't sign in. Check your password or API token."
     )
     #expect(
       ConnectionSheet.failureMessage(
         for: .failure(.failed(ServerError.unauthorized)),
         mode: editMode,
         url: "http://pi.hole"
-      ) == "Update failed: Authentication failed. Check your credential."
+      ) == "Couldn't sign in. Check your password or API token."
     )
   }
 

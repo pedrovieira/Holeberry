@@ -39,9 +39,9 @@ struct MenuBlockingTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -73,9 +73,9 @@ struct MenuBlockingTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -87,7 +87,7 @@ struct MenuBlockingTests {
   }
 
   @Test(
-    "A running timer shows Re-Enable Blocking instead of the submenu",
+    "A running timer shows Re-enable Blocking instead of the submenu",
     arguments: [120, nil] as [TimeInterval?]
   )
   func timerDisabledShowsReEnableBlocking(remainingSeconds: TimeInterval?) {
@@ -105,9 +105,9 @@ struct MenuBlockingTests {
         INSTANCES  disabled
         ◉ Home  disabled
         ---
-        Re-Enable Blocking  action=reEnableBlocking:
+        Re-enable Blocking  action=reEnableBlocking:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -118,7 +118,7 @@ struct MenuBlockingTests {
     )
   }
 
-  @Test("Re-Enable Blocking is disabled when the network is offline")
+  @Test("Re-enable Blocking is disabled when the network is offline")
   func reEnableBlockingDisabledWhenOffline() {
     var fixture = MenuFixture()
     fixture.isConnected = false
@@ -133,9 +133,9 @@ struct MenuBlockingTests {
         INSTANCES  disabled
         ◉ Home  disabled
         ---
-        Re-Enable Blocking  disabled  action=reEnableBlocking:
+        Re-enable Blocking  disabled  action=reEnableBlocking:
         ---
-        Recently Blocked...  disabled  ▸
+        Recently Blocked…  disabled  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -146,7 +146,7 @@ struct MenuBlockingTests {
     )
   }
 
-  @Test("Re-Enable Blocking is disabled without servers")
+  @Test("Re-enable Blocking is disabled without servers")
   func reEnableBlockingDisabledWithoutServers() {
     var fixture = MenuFixture()
     fixture.isTimerDisabled = true
@@ -159,11 +159,11 @@ struct MenuBlockingTests {
 
     #expect(
       rendered == """
-        No instances configured ⏎ Configure in Settings…  action=openAppSettings:  img
+        No servers configured ⏎ Configure in Settings…  action=openAppSettings:  img
         ---
-        Re-Enable Blocking  disabled  action=reEnableBlocking:
+        Re-enable Blocking  disabled  action=reEnableBlocking:
         ---
-        Recently Blocked...  disabled  ▸
+        Recently Blocked…  disabled  ▸
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -172,14 +172,14 @@ struct MenuBlockingTests {
     )
   }
 
-  @Test("Re-Enable Blocking is disabled when no server is connected")
+  @Test("Re-enable Blocking is disabled when no server is connected")
   func reEnableBlockingDisabledWhenNoServerIsConnected() throws {
     var fixture = MenuFixture()
     fixture.isTimerDisabled = true
     fixture.blockingStatuses = [MenuFixture.homeID: .disabled(.remaining(120))]
     fixture.connectionStatuses[MenuFixture.homeID] = .disconnected
-    let item = try #require(fixture.buildMenu().item(withTitle: "Re-Enable Blocking"))
+    let item = try #require(fixture.buildMenu().item(withTitle: "Re-enable Blocking"))
 
-    #expect(MenuRenderer.renderRow(item) == "Re-Enable Blocking  disabled  action=reEnableBlocking:")
+    #expect(MenuRenderer.renderRow(item) == "Re-enable Blocking  disabled  action=reEnableBlocking:")
   }
 }

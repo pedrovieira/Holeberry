@@ -168,7 +168,7 @@ struct MenuBuilder {
     // 1. Any instance unreachable → red
     let allReachable = servers.allSatisfy { connectionStatuses[$0.id] == .connected }
     guard allReachable else {
-      return (ServerStatusColor.offline.nsColor, "Instance Unreachable")
+      return (ServerStatusColor.offline.nsColor, "Server Unreachable")
     }
 
     // 2. Check blocking state among reachable servers
@@ -280,7 +280,7 @@ struct MenuBuilder {
 
     if isTimerDisabled {
       let item = NSMenuItem(
-        title: "Re-Enable Blocking",
+        title: "Re-enable Blocking",
         action: #selector(MenuActionTarget.reEnableBlocking),
         keyEquivalent: ""
       )
@@ -310,7 +310,7 @@ struct MenuBuilder {
       )
 
       let customItem = NSMenuItem(
-        title: "Custom...",
+        title: "Custom…",
         action: #selector(MenuActionTarget.disableCustomDuration),
         keyEquivalent: ""
       )
@@ -533,7 +533,7 @@ struct MenuBuilder {
       self.buildDurationSubmenu(for: domain, source: .recentlyBlocked, durations: durations, target: target)
     }
 
-    let item = NSMenuItem(title: "Recently Blocked...", action: nil, keyEquivalent: "")
+    let item = NSMenuItem(title: "Recently Blocked…", action: nil, keyEquivalent: "")
     item.submenu = submenu
     item.isEnabled = isConnected && hasHealthyInstance
     item.setAccessibilityLabel("Recently blocked domains")
@@ -572,7 +572,7 @@ struct MenuBuilder {
     submenu.addItem(allowlistItem)
 
     let customItem = NSMenuItem(
-      title: "Custom...",
+      title: "Custom…",
       action: #selector(MenuActionTarget.disableURLWithCustomTime),
       keyEquivalent: ""
     )
@@ -705,7 +705,7 @@ struct MenuBuilder {
     return menu
   }
 
-  /// Builds a two-line attributed title: icon + "No instances configured" / "Configure in Settings…" below.
+  /// Builds a two-line attributed title: icon + "No servers configured" / "Configure in Settings…" below.
   private func noInstancesAttributedTitle() -> NSAttributedString {
     let result = NSMutableAttributedString()
 
@@ -713,7 +713,7 @@ struct MenuBuilder {
       .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
       .foregroundColor: NSColor.labelColor
     ]
-    result.append(NSAttributedString(string: "No instances configured", attributes: titleAttr))
+    result.append(NSAttributedString(string: "No servers configured", attributes: titleAttr))
 
     result.append(NSAttributedString(string: "\n"))
 

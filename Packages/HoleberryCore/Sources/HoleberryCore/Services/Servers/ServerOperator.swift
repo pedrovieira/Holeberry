@@ -39,7 +39,7 @@ public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
     } catch {
       let serverError = error as? ServerError ?? ServerError.unknown(error.localizedDescription)
       if isCredentialFailure(serverError) && !hasStoredCredential(id: id) {
-        // No saved credential (never stored, or the keychain is unreadable):
+        // No saved password or token (never stored, or the keychain is unreadable):
         // surface "re-authenticate" instead of "password may have changed".
         return .failure(.missingCredential)
       }
@@ -116,7 +116,8 @@ public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
             throw CancellationError()
           } catch {
             log.warning(
-              "getRecentBlocked failed on \(label): \(error.localizedDescription, privacy: .public)")
+              "getRecentBlocked failed on \(label): \(ServerError.logDescription(for: error), privacy: .public)"
+            )
             return []
           }
         }

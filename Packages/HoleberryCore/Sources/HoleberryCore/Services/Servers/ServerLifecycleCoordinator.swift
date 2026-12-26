@@ -149,7 +149,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     for config in configs {
       // Build the client even without a stored credential (using an empty
       // one): the health check then fails as an auth error and the UI can
-      // offer a "Re-authenticate" affordance instead of "unreachable".
+      // offer a "Sign In Again…" affordance instead of "unreachable".
       let credential = (try? connections.readCredential(for: config.id)) ?? ""
       guard ServerConfig.validatedURL(config.url) != nil else { continue }
       if let client = try? builder.buildClient(using: clientFactory, config: config, credential: credential) {

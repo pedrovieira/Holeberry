@@ -390,7 +390,9 @@ public final class ServerStatusPoller: ObservableObject {
       guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
       recentBlocked = blocked
     } catch {
-      logger.warning("Failed to refresh recent blocked: \(error.localizedDescription, privacy: .public)")
+      logger.warning(
+        "Failed to refresh recent blocked: \(ServerError.logDescription(for: error), privacy: .public)"
+      )
     }
   }
 

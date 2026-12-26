@@ -11,7 +11,7 @@ public enum HoleberryError: Error, LocalizedError, Equatable {
     case .storageUnavailable:
       return "Shared storage is not ready. Quit and reopen Holeberry to retry."
     case .maxServersReached(let max):
-      return "Holeberry supports up to \(max) Pi-hole instances. Remove one before adding another."
+      return "Holeberry supports up to \(max) Pi-hole servers. Remove one before adding another."
     }
   }
 }
