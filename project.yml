@@ -43,6 +43,9 @@ targets:
       # The HOLEBERRY_APP_TARGET flag excludes the Widget configuration there.
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/WidgetScopeStatus.swift
+      - path: Sources/HoleberryWidgets/WidgetHeader.swift
+      - path: Sources/HoleberryWidgets/WidgetGuidance.swift
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
       - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
       - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
@@ -154,6 +157,8 @@ targets:
       - path: Tests/HoleberryWidgetsTests
       # Test the entry, configuration, and footer without hosting the widget extension.
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/WidgetScopeStatus.swift
+      - path: Sources/HoleberryWidgets/WidgetStatisticsLoader.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsConfigurationIntent.swift
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
       - path: Sources/HoleberryWidgets/QueryStatisticsProvider.swift
@@ -182,6 +187,9 @@ targets:
       # Same widget files as the app target; HOLEBERRY_APP_TARGET hides the Widget struct.
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/WidgetScopeStatus.swift
+      - path: Sources/HoleberryWidgets/WidgetHeader.swift
+      - path: Sources/HoleberryWidgets/WidgetGuidance.swift
       - path: Sources/HoleberryWidgets/WidgetFooter.swift
       - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
       - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
