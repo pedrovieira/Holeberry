@@ -24,6 +24,10 @@ final class DNSReadOnlyClient: DNSReadClient {
     try await client.getQuerySummary()
   }
 
+  func getTopBlockedDomains(limit: Int) async throws -> [BlockedDomainCount] {
+    try await client.getTopBlockedDomains(limit: limit)
+  }
+
   func getQueryCountHistory() async throws -> [QueryCountSlot] {
     try await client.getQueryCountHistory()
   }

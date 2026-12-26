@@ -78,6 +78,16 @@ struct V6HistorySlot: Decodable {
   let blocked: Int
 }
 
+/// `/api/stats/top_domains` response. `blocked_queries` is ignored: it is -1 when domains are hidden.
+struct V6TopDomainsResponse: Decodable {
+  let domains: [V6TopDomain]
+}
+
+struct V6TopDomain: Decodable {
+  let domain: String
+  let count: Int
+}
+
 /// Domain POST replies include per-item results even when the HTTP status is 201.
 struct V6DomainAddResponse: Decodable {
   let processed: V6DomainAddProcessed
