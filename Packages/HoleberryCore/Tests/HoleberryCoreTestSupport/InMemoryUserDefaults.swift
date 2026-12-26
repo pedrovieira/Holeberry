@@ -9,6 +9,12 @@ import Foundation
 /// sometimes returned the previous value after a write. The contract tests
 /// compare it with a real suite, so a system change shows up as a failure.
 /// Never use it in app code.
+///
+/// Known differences from a real suite: it posts no
+/// `UserDefaults.didChangeNotification`; `removePersistentDomain` and
+/// `setPersistentDomain` notify observers once per changed key; registered
+/// defaults belong to one instance; and the global and argument domains are
+/// not searched.
 open class InMemoryUserDefaults: UserDefaults {
   public let suiteName: String
   private let lock = NSLock()
@@ -192,6 +198,12 @@ open class InMemoryUserDefaults: UserDefaults {
   }
 
   private func update(_ newValue: Any?, forKey key: String) {
+    if let newValue {
+      precondition(
+        PropertyListSerialization.propertyList(newValue, isValidFor: .binary),
+        "InMemoryUserDefaults cannot store a non-property-list value for key '\(key)'"
+      )
+    }
     writeLock.withLock {
       let (oldVisible, newVisible) = lock.withLock {
         (

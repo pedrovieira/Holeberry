@@ -25,6 +25,7 @@ private final class WriteNotificationRecorder: NSObject {
   private let key: String
   private var recordedValues: [Int] = []
   private var didTimeOut = false
+  let backgroundWriteStarted = DispatchSemaphore(value: 0)
   let backgroundWriteFinished = DispatchSemaphore(value: 0)
 
   init(suite: UserDefaults, key: String) {
@@ -56,10 +57,16 @@ private final class WriteNotificationRecorder: NSObject {
     guard isFirstChange, newValue == 1 else { return }
     nonisolated(unsafe) let suite = suite
     let key = key
+    let started = backgroundWriteStarted
     let finished = backgroundWriteFinished
     DispatchQueue.global().async {
+      started.signal()
       suite.set(2, forKey: key)
       finished.signal()
+    }
+    guard started.wait(timeout: .now() + 60) == .success else {
+      Issue.record("background write did not start within 60 seconds")
+      return
     }
     let timedOut = finished.wait(timeout: .now() + 0.2) == .timedOut
     lock.withLock {
@@ -278,7 +285,7 @@ struct InMemoryUserDefaultsContractTests {
   }
 
   @Test(arguments: UserDefaultsBackend.allCases)
-  func keyValueObservingReportsOldAndNewValues(backend: UserDefaultsBackend) {
+  func keyValueObservingReportsOldAndNewValues(backend: UserDefaultsBackend) throws {
     let (_, suite) = backend.makeSuite()
     let key = "observed-\(UUID().uuidString)"
     let recorder = ChangeRecorder()
@@ -287,19 +294,19 @@ struct InMemoryUserDefaultsContractTests {
     defer { suite.removeObserver(recorder, forKeyPath: key) }
 
     suite.set("first", forKey: key)
-    #expect(recorder.changes.count == 1)
+    try #require(recorder.changes.count == 1)
     #expect(recorder.changes[0].old == nil)
     #expect(recorder.changes[0].new as? String == "first")
     #expect(recorder.lastRead as? String == "first")
 
     suite.set("second", forKey: key)
-    #expect(recorder.changes.count == 2)
+    try #require(recorder.changes.count == 2)
     #expect(recorder.changes[1].old as? String == "first")
     #expect(recorder.changes[1].new as? String == "second")
     #expect(recorder.lastRead as? String == "second")
 
     suite.removeObject(forKey: key)
-    #expect(recorder.changes.count == 3)
+    try #require(recorder.changes.count == 3)
     #expect(recorder.changes[2].old as? String == "second")
     #expect(recorder.changes[2].new == nil)
     #expect(recorder.readsDuringCallback.count == 3)
@@ -399,7 +406,7 @@ struct InMemoryUserDefaultsTests {
 
     suite.set(1, forKey: key)
 
-    #expect(recorder.backgroundWriteFinished.wait(timeout: .now() + 5) == .success)
+    #expect(recorder.backgroundWriteFinished.wait(timeout: .now() + 60) == .success)
     #expect(recorder.waitTimedOut)
     #expect(recorder.newValues == [1, 2])
     #expect(suite.integer(forKey: key) == 2)
