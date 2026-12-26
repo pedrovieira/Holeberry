@@ -14,6 +14,8 @@ struct WidgetScopeStatus: Equatable, Sendable {
   let date: Date
 
   var guidance: Guidance? {
+    // Editing the widget is the only remedy for an unreadable selection, so it
+    // outranks the setup guidance that storage alone would produce.
     if snapshot.scope == .noTarget { return .editWidget }
     if snapshot.setupRequired { return .setupRequired }
     guard !snapshot.observations.isEmpty else {
@@ -56,6 +58,11 @@ struct WidgetScopeStatus: Equatable, Sendable {
 
   var lastCheckedAt: Date? {
     snapshot.lastCheckedAt
+  }
+
+  static func updatedText(for date: Date) -> String {
+    let components = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
+    return String(format: "Updated %02dh%02d", components.hour ?? 0, components.minute ?? 0)
   }
 
   /// Status name and availability parts for VoiceOver.

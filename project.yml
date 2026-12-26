@@ -43,6 +43,7 @@ targets:
       # The HOLEBERRY_APP_TARGET flag excludes the Widget configuration there.
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntry.swift
       - path: Sources/HoleberryWidgets/WidgetScopeStatus.swift
       - path: Sources/HoleberryWidgets/WidgetHeader.swift
       - path: Sources/HoleberryWidgets/WidgetGuidance.swift
@@ -157,6 +158,9 @@ targets:
       - path: Tests/HoleberryWidgetsTests
       # Test the entry, configuration, and footer without hosting the widget extension.
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsConfigurationIntent.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsProvider.swift
       - path: Sources/HoleberryWidgets/WidgetScopeStatus.swift
       - path: Sources/HoleberryWidgets/WidgetStatisticsLoader.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsConfigurationIntent.swift
@@ -187,6 +191,7 @@ targets:
       # Same widget files as the app target; HOLEBERRY_APP_TARGET hides the Widget struct.
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
       - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntry.swift
       - path: Sources/HoleberryWidgets/WidgetScopeStatus.swift
       - path: Sources/HoleberryWidgets/WidgetHeader.swift
       - path: Sources/HoleberryWidgets/WidgetGuidance.swift

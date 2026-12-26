@@ -121,7 +121,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
       parts.append("\(summary.totalQueries.formatted(.number)) queries")
       parts.append("\(summary.totalBlocked.formatted(.number)) blocked")
       if let lastCheckedAt {
-        parts.append(Self.updatedText(for: lastCheckedAt))
+        parts.append(WidgetScopeStatus.updatedText(for: lastCheckedAt))
       }
     } else {
       parts.append("Statistics unavailable")
@@ -211,11 +211,6 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
   /// Whether at least one server answered in the latest check.
   var hasHealthyServer: Bool {
     status.hasHealthyServer
-  }
-
-  private static func updatedText(for date: Date) -> String {
-    let components = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-    return String(format: "Updated %02dh%02d", components.hour ?? 0, components.minute ?? 0)
   }
 
   static func placeholder(
