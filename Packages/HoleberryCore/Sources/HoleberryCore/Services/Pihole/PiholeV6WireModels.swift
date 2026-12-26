@@ -5,6 +5,18 @@ struct V6BlockingResponse: Decodable {
   let timer: TimeInterval?
 }
 
+enum V6QueryStatus {
+  /// Status codes for blocks from Pi-hole's own rules. An allow entry can lift these blocks.
+  static let ruleBlocked: Set<String> = [
+    "GRAVITY",
+    "REGEX",
+    "DENYLIST",
+    "GRAVITY_CNAME",
+    "REGEX_CNAME",
+    "DENYLIST_CNAME"
+  ]
+}
+
 struct V6QueriesResponse: Decodable {
   let queries: [V6QueryEntry]
 }
@@ -13,6 +25,7 @@ struct V6QueryEntry: Decodable {
   let domain: String
   let time: Double
   let client: V6ClientInfo
+  let status: String?
 }
 
 struct V6ClientInfo: Decodable {
@@ -158,7 +171,7 @@ struct V6DomainQueryRow: Decodable {
 
   private var handling: DomainQueryHandling {
     switch status {
-    case "GRAVITY", "REGEX", "DENYLIST", "GRAVITY_CNAME", "REGEX_CNAME", "DENYLIST_CNAME":
+    case let status? where V6QueryStatus.ruleBlocked.contains(status):
       return .ruleBlocked
     case "EXTERNAL_BLOCKED_IP", "EXTERNAL_BLOCKED_NULL", "EXTERNAL_BLOCKED_NXRA", "EXTERNAL_BLOCKED_EDE15":
       return .upstreamBlocked
