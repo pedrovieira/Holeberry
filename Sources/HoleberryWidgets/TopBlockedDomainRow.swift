@@ -4,6 +4,12 @@ import SwiftUI
 /// Row geometry shared by the medium and large layouts.
 enum TopBlockedDomainsLayout {
   static let rowHeight: CGFloat = 14
+  static let countFontSize: CGFloat = 11
+  static let countWidth: CGFloat = 34
+  static let countMinimumScaleFactor: CGFloat = 0.8
+  static let countFormat = IntegerFormatStyle<Int>.number
+    .notation(.compactName)
+    .precision(.fractionLength(0...1))
 
   static func rowPitch(areaHeight: CGFloat, capacity: Int) -> CGFloat {
     guard capacity > 1 else { return 0 }
@@ -31,7 +37,6 @@ struct TopBlockedDomainRow: View {
   private static let countGap: CGFloat = 4
   private static let barHeight: CGFloat = 5
   private static let barCornerRadius: CGFloat = 1.5
-  private static let countWidth: CGFloat = 34
 
   var body: some View {
     HStack(alignment: .center, spacing: 0) {
@@ -52,7 +57,7 @@ struct TopBlockedDomainRow: View {
         .padding(.trailing, Self.countGap * scale)
         .frame(maxWidth: .infinity, alignment: .leading)
       count
-        .frame(width: Self.countWidth * scale, alignment: .trailing)
+        .frame(width: TopBlockedDomainsLayout.countWidth * scale, alignment: .trailing)
     }
     .frame(height: TopBlockedDomainsLayout.rowHeight * scale)
   }
@@ -74,12 +79,12 @@ struct TopBlockedDomainRow: View {
   }
 
   private var count: some View {
-    Text(domain.count, format: .number.notation(.compactName).precision(.fractionLength(0...1)))
-      .font(.system(size: 11 * scale, weight: .medium))
+    Text(domain.count, format: TopBlockedDomainsLayout.countFormat)
+      .font(.system(size: TopBlockedDomainsLayout.countFontSize * scale, weight: .medium))
       .monospacedDigit()
       .foregroundStyle(brand(.primaryText))
       .lineLimit(1)
-      .minimumScaleFactor(0.8)
+      .minimumScaleFactor(TopBlockedDomainsLayout.countMinimumScaleFactor)
   }
 
   private func brand(_ color: WidgetBrandColor) -> Color {

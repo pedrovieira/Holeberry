@@ -45,11 +45,19 @@ struct TopBlockedDomainsLayoutTests {
     #expect(abs(topSpace - bottomSpace) <= 0.5)
   }
 
-  @Test(arguments: ["999.9K", "12.3M"])
-  func wideCountsAreNotCut(text: String) {
-    let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
+  @Test(arguments: [999_900, 12_300_000])
+  func wideCountsAreNotCut(count: Int) {
+    let format = TopBlockedDomainsLayout.countFormat.locale(Locale(identifier: "en_US"))
+    let text = count.formatted(format)
+    let expected = [999_900: "999.9K", 12_300_000: "12.3M"][count]
+    #expect(text == expected)
+    let font = NSFont.monospacedDigitSystemFont(
+      ofSize: TopBlockedDomainsLayout.countFontSize,
+      weight: .medium
+    )
     let width = (text as NSString).size(withAttributes: [.font: font]).width
-    #expect(width * 0.8 <= 34)
+    let scaledWidth = width * TopBlockedDomainsLayout.countMinimumScaleFactor
+    #expect(scaledWidth <= TopBlockedDomainsLayout.countWidth)
   }
 }
 

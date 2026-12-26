@@ -25,6 +25,15 @@ struct TopBlockedDomainsProviderTests {
     #expect(intent.server?.id == "all")
   }
 
+  @Test func clearedServerSelectionFallsBackToAllServers() {
+    let intent = TopBlockedDomainsConfigurationIntent()
+    intent.server = nil
+
+    let selection = TopBlockedDomainsProvider.selection(for: intent)
+
+    #expect(selection == .allServers)
+  }
+
   @Test func previewForSavedServerShowsItsNameAndList() {
     let now = Date(timeIntervalSince1970: 2_000)
     let server = ServerConfig(label: "Living room", url: "https://pihole.example", version: .v6)
@@ -37,6 +46,7 @@ struct TopBlockedDomainsProviderTests {
 
     let entry = TopBlockedDomainsProvider.preview(for: selection, now: now)
 
+    #expect(entry.base.scope == .server(server.id))
     #expect(entry.status.selectedServerName == "Living room")
     #expect(entry.content == .list)
   }
@@ -65,5 +75,18 @@ struct TopBlockedDomainsProviderTests {
     let entry = TopBlockedDomainsProvider.preview(for: selection, now: Date(timeIntervalSince1970: 2_000))
 
     #expect(entry.content == .guidance(.setupRequired))
+  }
+
+  @Test func previewForUnreadableSelectionAsksToEditWidget() {
+    let selection = ServerStatisticsServerEntity(
+      id: "not-a-uuid",
+      name: "Server",
+      detail: nil,
+      resolution: .unreadable
+    )
+
+    let entry = TopBlockedDomainsProvider.preview(for: selection, now: Date(timeIntervalSince1970: 2_000))
+
+    #expect(entry.content == .guidance(.editWidget))
   }
 }
