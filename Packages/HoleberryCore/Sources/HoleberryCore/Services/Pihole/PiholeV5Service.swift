@@ -26,7 +26,10 @@ final class PiholeV5Service: DNSControlClient {
   nonisolated static let blocklistRefreshUnsupportedReason = "Gravity updates via API are not supported by Pi-hole v5"
   /// What a v5 server can do; read through `ServerConfig.capabilities`, never from a live client.
   nonisolated static let capabilities = ServerCapabilities(
-    blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason), kindLabel: "v5")
+    blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason),
+    kindLabel: "v5",
+    webPagePath: "/admin",
+    domainUnblock: .available)
 
   init(
     baseURL: URL,
