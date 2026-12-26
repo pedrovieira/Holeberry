@@ -96,15 +96,26 @@ private final class RunFolder: @unchecked Sendable {
 }
 
 /// Creates an isolated `UserDefaults` suite for a single test.
-/// Each call returns a unique, pre-cleaned suite so parallel tests don't interfere.
+/// Each call returns a unique suite so parallel tests don't interfere.
 public enum TestDefaults {
   public static func makeSuite() -> UserDefaults {
     makeNamedSuite().suite
   }
 
   /// Same isolated suite, with the domain name kept so tests can snapshot the
-  /// exact persistent domain instead of the merged search list.
+  /// exact persistent domain instead of the merged search list. The suite is
+  /// in memory, so tests do not depend on the preferences daemon.
   public static func makeNamedSuite() -> (name: String, suite: UserDefaults) {
+    let name = "com.holeberry.tests.\(UUID().uuidString)"
+    guard let suite = InMemoryUserDefaults(suiteName: name) else {
+      fatalError("Failed to create in-memory test UserDefaults suite")
+    }
+    return (name, suite)
+  }
+
+  /// File-backed suite for tests that need the real system behavior, such as
+  /// the volatile argument domain.
+  public static func makeFileBackedNamedSuite() -> (name: String, suite: UserDefaults) {
     let name = TestDefaultsLocation.suiteName(prefix: "com.holeberry.tests")
     guard let suite = UserDefaults(suiteName: name) else {
       fatalError("Failed to create test UserDefaults suite")
