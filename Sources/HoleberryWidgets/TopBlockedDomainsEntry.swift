@@ -56,25 +56,24 @@ struct TopBlockedDomainsEntry: TimelineEntry, Sendable {
     case .unavailable:
       return joinedAccessibility(status.accessibilityParts + ["Statistics unavailable"])
     case .domainsHidden:
-      return "Domains hidden by Pi-hole settings"
+      var parts = status.accessibilityParts
+      parts.append("Domains hidden by Pi-hole settings")
+      appendUpdateTime(to: &parts)
+      return joinedAccessibility(parts)
     case .nothingBlocked:
-      return "Nothing blocked in 24h"
+      var parts = status.accessibilityParts
+      parts.append("Nothing blocked in 24h")
+      appendHiddenServerText(to: &parts)
+      appendUpdateTime(to: &parts)
+      return joinedAccessibility(parts)
     case .list:
       return listAccessibilityText(for: family)
     }
   }
 
   private func guidanceAccessibilityText(_ guidance: WidgetScopeStatus.Guidance) -> String {
-    switch guidance {
-    case .setupRequired:
-      return "Open Holeberry to finish setup"
-    case .noServers:
-      return "Add a server in Holeberry"
-    case .serverRemoved:
-      return "Server removed. Edit widget to choose another server"
-    case .editWidget:
-      return "Edit widget to choose a server"
-    }
+    guard let detail = guidance.detail else { return guidance.title }
+    return "\(guidance.title). \(detail)"
   }
 
   private func listAccessibilityText(for family: WidgetFamily) -> String {
@@ -89,15 +88,24 @@ struct TopBlockedDomainsEntry: TimelineEntry, Sendable {
     for (index, domain) in visibleDomains.enumerated() {
       parts.append("\(index + 1): \(domain.domain), \(domain.count.formatted(.number)) blocked")
     }
-    if topBlocked.hiddenServerCount == 1 {
+    appendHiddenServerText(to: &parts)
+    appendUpdateTime(to: &parts)
+    return joinedAccessibility(parts)
+  }
+
+  private func appendHiddenServerText(to parts: inout [String]) {
+    guard let hiddenServerCount = topBlocked?.hiddenServerCount, hiddenServerCount > 0 else { return }
+    if hiddenServerCount == 1 {
       parts.append("1 server hides its domains")
-    } else if topBlocked.hiddenServerCount > 1 {
-      parts.append("\(topBlocked.hiddenServerCount) servers hide their domains")
+    } else {
+      parts.append("\(hiddenServerCount) servers hide their domains")
     }
+  }
+
+  private func appendUpdateTime(to parts: inout [String]) {
     if let lastCheckedAt = status.lastCheckedAt {
       parts.append(WidgetScopeStatus.updatedText(for: lastCheckedAt))
     }
-    return joinedAccessibility(parts)
   }
 
   private func joinedAccessibility(_ parts: [String]) -> String {

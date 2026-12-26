@@ -90,6 +90,51 @@ struct TopBlockedDomainsEntryTests {
     #expect(list.content == .list)
   }
 
+  @Test func hiddenAndNothingBlockedSpeakHeader() {
+    let online = makeServer()
+    let failed = ServerConfig(label: "Office", url: "https://office.example", version: .v6)
+    let allOnline = snapshot(
+      servers: [online],
+      results: [online.id: .success(QuerySummary(totalQueries: 20, totalBlocked: 5))]
+    )
+    let partial = snapshot(
+      servers: [online, failed],
+      results: [
+        online.id: .success(QuerySummary(totalQueries: 20, totalBlocked: 0)),
+        failed.id: .failure(.network("preview"))
+      ]
+    )
+    let hidden = TopBlockedDomainsEntry(
+      date: checkedAt,
+      base: allOnline,
+      topBlocked: TopBlockedDomains(state: .hidden, totalBlocked: 0, domains: [], hiddenServerCount: 1)
+    )
+    let nothingBlocked = TopBlockedDomainsEntry(
+      date: checkedAt,
+      base: partial,
+      topBlocked: TopBlockedDomains(state: .nothingBlocked, totalBlocked: 0, domains: [])
+    )
+    let nothingBlockedWithHidden = TopBlockedDomainsEntry(
+      date: checkedAt,
+      base: allOnline,
+      topBlocked: TopBlockedDomains(state: .nothingBlocked, totalBlocked: 0, domains: [], hiddenServerCount: 1)
+    )
+    let updated = WidgetScopeStatus.updatedText(for: checkedAt)
+
+    #expect(
+      hidden.accessibilityText(for: .systemMedium)
+        == "All servers online. 24 hours. Domains hidden by Pi-hole settings. \(updated)"
+    )
+    let nothingText = nothingBlocked.accessibilityText(for: .systemMedium)
+    #expect(nothingText.hasPrefix("Some servers unavailable"))
+    #expect(nothingText.contains("Nothing blocked in 24h"))
+    #expect(nothingText.hasSuffix(updated))
+    #expect(
+      nothingBlockedWithHidden.accessibilityText(for: .systemMedium)
+        == "All servers online. 24 hours. Nothing blocked in 24h. 1 server hides its domains. \(updated)"
+    )
+  }
+
   @Test func captionNoteCountsHiddenServers() {
     let server = makeServer()
     let base = snapshot(

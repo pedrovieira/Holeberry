@@ -52,6 +52,11 @@ targets:
       - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Medium.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsWidget.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainRow.swift
+      - path: Sources/HoleberryWidgets/BlockedShareStrip.swift
     info:
       path: Sources/Holeberry/Support/Info.plist
       properties:
@@ -200,6 +205,11 @@ targets:
       - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Medium.swift
       - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsWidget.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainsEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomainRow.swift
+      - path: Sources/HoleberryWidgets/BlockedShareStrip.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

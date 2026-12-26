@@ -24,4 +24,46 @@ struct TopBlockedDomainsProviderTests {
 
     #expect(intent.server?.id == "all")
   }
+
+  @Test func previewForSavedServerShowsItsNameAndList() {
+    let now = Date(timeIntervalSince1970: 2_000)
+    let server = ServerConfig(label: "Living room", url: "https://pihole.example", version: .v6)
+    let selection = ServerStatisticsServerEntity(
+      id: server.id.uuidString,
+      name: "Living room",
+      detail: nil,
+      resolution: .saved
+    )
+
+    let entry = TopBlockedDomainsProvider.preview(for: selection, now: now)
+
+    #expect(entry.status.selectedServerName == "Living room")
+    #expect(entry.content == .list)
+  }
+
+  @Test func previewForMissingServerShowsServerRemoved() {
+    let selection = ServerStatisticsServerEntity(
+      id: UUID().uuidString,
+      name: "Server removed",
+      detail: nil,
+      resolution: .missing
+    )
+
+    let entry = TopBlockedDomainsProvider.preview(for: selection, now: Date(timeIntervalSince1970: 2_000))
+
+    #expect(entry.content == .guidance(.serverRemoved))
+  }
+
+  @Test func previewForUnavailableServerShowsSetupRequired() {
+    let selection = ServerStatisticsServerEntity(
+      id: UUID().uuidString,
+      name: "Server",
+      detail: nil,
+      resolution: .unavailable
+    )
+
+    let entry = TopBlockedDomainsProvider.preview(for: selection, now: Date(timeIntervalSince1970: 2_000))
+
+    #expect(entry.content == .guidance(.setupRequired))
+  }
 }
