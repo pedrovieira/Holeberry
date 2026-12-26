@@ -560,6 +560,7 @@ struct ServerStatusPollerTests {
   func emptyServersClearsStateOnPoll() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
     serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     serverOperator.getQuerySummaryStub = [id: .success(QuerySummary(totalQueries: 10, totalBlocked: 2))]
     serverOperator.getRecentBlockedStub = .success(
@@ -1376,13 +1377,203 @@ struct ServerStatusPollerTests {
   func recentBlockedErrorDoesNotThrow() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
     serverOperator.getRecentBlockedStub = .failure(ServerError.unknown("boom"))
     let poller = makePoller()
     poller.startPolling()
 
     await scheduler.fireTick()  // must complete; performPoll swallows the error
 
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
     #expect(poller.recentBlocked.isEmpty)
+  }
+
+  @Test("turning all clients off clears the list and polls again")
+  func turningAllClientsOffClearsListAndPolls() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+    ])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let poller = makePoller()
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(poller.recentBlocked.count == 1)
+
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    await waitUntil { scheduler.startCount == 2 }
+
+    #expect(poller.recentBlocked.isEmpty)
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
+  }
+
+  @Test("turning all clients off during a fetch discards the result")
+  func turningAllClientsOffDuringFetchDiscardsResult() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    let ownRow = BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+    let otherRow = BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    serverOperator.getRecentBlockedStub = .success([otherRow])
+    let firstFetch = CallGate()
+    serverOperator.getRecentBlockedGate = { await firstFetch.wait() }
+    let poller = makePoller()
+    poller.startPolling()
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { firstFetch.waitingCount == 1 }
+
+    let secondFetch = CallGate()
+    serverOperator.getRecentBlockedGate = { await secondFetch.wait() }
+    serverOperator.getRecentBlockedStub = .success([ownRow])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    await settle()
+    firstFetch.releaseAll()
+
+    await waitUntil { secondFetch.waitingCount == 1 }
+    #expect(poller.recentBlocked.isEmpty, "the result fetched for all clients must not be written")
+    #expect(serverOperator.getRecentBlockedLastClientIp == "192.168.1.67")
+
+    secondFetch.releaseAll()
+    await tickTask.value
+    #expect(poller.recentBlocked.map(\.domain) == ["own.com"])
+  }
+
+  @Test("turning all clients on keeps rows and loads all clients")
+  func turningAllClientsOnKeepsRowsAndLoadsAllClients() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+    ])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    await waitUntil { scheduler.startCount == 2 }
+    #expect(poller.recentBlocked.map(\.domain) == ["own.com"])
+
+    await scheduler.fireTick()
+    #expect(serverOperator.getRecentBlockedCallCount == 2)
+    #expect(serverOperator.getRecentBlockedLastClientIp == nil)
+  }
+
+  @Test("no local address with all clients off empties the list without a request")
+  func noLocalAddressWithAllClientsOffEmptiesListWithoutRequest() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+    ])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    mockNetwork.stubbedIP = nil
+    await scheduler.fireTick()
+
+    #expect(poller.recentBlocked.isEmpty)
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
+  }
+
+  @Test("no local address with all clients on loads all clients")
+  func noLocalAddressWithAllClientsOnLoadsAllClients() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = nil
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+    ])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
+    #expect(serverOperator.getRecentBlockedLastClientIp == nil)
+    #expect(poller.recentBlocked.count == 1)
+  }
+
+  @Test("creating the poller starts no poll")
+  func creatingPollerStartsNoPoll() async {
+    serverOperator.servers = [ServerConfig(id: UUID(), url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let poller = makePoller()
+
+    await settle()
+
+    withExtendedLifetime(poller) {
+      #expect(scheduler.startCount == 0)
+      #expect(serverOperator.getRecentBlockedCallCount == 0)
+    }
+  }
+
+  @Test("a failed poll after all clients turn off keeps the list empty")
+  func failedPollAfterAllClientsOffKeepsListEmpty() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+    ])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let poller = makePoller()
+    poller.startPolling()
+
+    await scheduler.fireTick()
+    #expect(poller.recentBlocked.count == 1)
+
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    await waitUntil { scheduler.startCount == 2 }
+    #expect(poller.recentBlocked.isEmpty)
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
+
+    serverOperator.getRecentBlockedStub = .failure(ServerError.unknown("boom"))
+    await scheduler.fireTick()
+
+    #expect(serverOperator.getRecentBlockedCallCount == 2)
+    #expect(poller.recentBlocked.isEmpty)
+  }
+
+  @Test("switching all clients back to the same value during a fetch keeps the result")
+  func allClientsBackToSameValueDuringFetchKeepsResult() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+    ])
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    let firstFetch = CallGate()
+    serverOperator.getRecentBlockedGate = { await firstFetch.wait() }
+    let poller = makePoller()
+    poller.startPolling()
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { firstFetch.waitingCount == 1 }
+
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    await settle()
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
+    await settle()
+
+    let secondFetch = CallGate()
+    serverOperator.getRecentBlockedGate = { await secondFetch.wait() }
+    firstFetch.releaseAll()
+
+    await waitUntil { serverOperator.getRecentBlockedCallCount == 2 }
+    #expect(poller.recentBlocked.map(\.domain) == ["own.com"])
+
+    secondFetch.releaseAll()
+    await tickTask.value
   }
 
   // MARK: - Timer Expiry
