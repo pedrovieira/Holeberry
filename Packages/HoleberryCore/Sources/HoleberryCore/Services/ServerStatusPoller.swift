@@ -132,6 +132,23 @@ public final class ServerStatusPoller: ObservableObject {
         }
       }
       .store(in: &cancellables)
+
+    observeAllClientsSetting()
+  }
+
+  /// Follows the all-clients setting so turning it off clears the stale list and
+  /// polls again.
+  private func observeAllClientsSetting() {
+    Defaults.publisher(.showAllClientsRecentBlocked(suite: defaultsSuite), options: [])
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] change in
+        guard let self else { return }
+        if !change.newValue {
+          self.recentBlocked = []
+        }
+        self.pollNow()
+      }
+      .store(in: &cancellables)
   }
 
   // MARK: - Polling Control
@@ -350,14 +367,27 @@ public final class ServerStatusPoller: ObservableObject {
 
     // Fetch recent blocked domains across all servers
     guard !Task.isCancelled else { return }
+    await refreshRecentBlocked()
+  }
+
+  /// Refreshes the recently blocked list for the current all-clients setting.
+  private func refreshRecentBlocked() async {
+    let clientIP = networkInterface.localIPAddress()
+    let showAll = Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)]
+    // A request with no client filter returns every client, so skip it when the
+    // menu must show only this Mac's rows.
+    if !showAll, clientIP == nil {
+      recentBlocked = []
+      return
+    }
     do {
-      let clientIP = networkInterface.localIPAddress()
-      let showAll = Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)]
       let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
       let blocked = try await serverOperator.getRecentBlocked(
         forClientIp: showAll ? nil : clientIP,
         interval: interval
       )
+      // The setting changed during the fetch, so the result describes the old scope.
+      guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
       recentBlocked = blocked
     } catch {
       logger.warning("Failed to refresh recent blocked: \(error.localizedDescription, privacy: .public)")
