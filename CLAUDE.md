@@ -75,7 +75,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 
 - Swift Testing (`@Suite` / `@Test` / `#expect`) — NOT XCTest. Mark a suite `@MainActor` when it touches main-actor-isolated types (poller, coordinators, registry, UI logic); keep pure-logic suites nonisolated so they can run in parallel.
 - Test doubles live in `Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/` (library product `HoleberryCoreTestSupport`; `public`; plain `import HoleberryCore`, no `@testable`): `MockXxx` for configurable fakes (`xxxStub` as `Result`, `xxxCallCount`, `xxxLastArgs`, optional `xxxHandler`) and `StubXxx` for fixed ones. Add a mock for every new protocol. App-only mocks go in `Tests/HoleberryAppTests/TestSupport/`.
-- Isolated defaults via `TestDefaults.makeSuite()`; async helpers `waitUntil` / `settle` (`Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/TestHelpers.swift`).
+- Isolated defaults via `TestDefaults.makeSuite()` are in memory, so tests avoid the preferences daemon; `makeFileBackedNamedSuite()` exists for a test that needs the real system behavior. Async helpers `waitUntil` / `settle` (`Packages/HoleberryCore/Tests/HoleberryCoreTestSupport/TestHelpers.swift`).
 - Three test homes:
 
   | Home | Runs with | What goes there |

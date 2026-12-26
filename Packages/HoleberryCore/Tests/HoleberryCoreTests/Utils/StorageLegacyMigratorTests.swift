@@ -38,7 +38,7 @@ private final class WriteOrderLog {
 }
 
 /// Labels writes by suite.
-private final class WriteOrderDefaults: UserDefaults {
+private final class WriteOrderDefaults: InMemoryUserDefaults {
   private let label: String
   private let log: WriteOrderLog
 
