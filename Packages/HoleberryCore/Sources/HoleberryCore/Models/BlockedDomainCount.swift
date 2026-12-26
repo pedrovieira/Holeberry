@@ -14,11 +14,9 @@ public struct BlockedDomainCount: Equatable, Sendable {
   static func ranked(_ entries: [BlockedDomainCount]) -> [BlockedDomainCount] {
     entries
       .filter { $0.count >= 1 }
-      .sorted { lhs, rhs in
-        if lhs.count != rhs.count {
-          return lhs.count > rhs.count
-        }
-        return lhs.domain < rhs.domain
-      }
+      .sorted(using: [
+        KeyPathComparator(\.count, order: .reverse),
+        KeyPathComparator(\.domain, comparator: String.StandardComparator.lexical)
+      ])
   }
 }

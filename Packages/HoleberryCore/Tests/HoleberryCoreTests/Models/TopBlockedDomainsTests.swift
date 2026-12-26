@@ -240,6 +240,25 @@ struct TopBlockedDomainsTests {
     #expect(batch.combinedTopBlockedDomains == nil)
   }
 
+  @Test func rankedSortsByCountThenLexicalDomain() {
+    let entries = domainCounts([
+      ("a10.example", 5),
+      ("a2.example", 5),
+      ("B.example", 5),
+      ("z.example", 9),
+      ("zero.example", 0),
+      ("negative.example", -1)
+    ])
+    #expect(
+      BlockedDomainCount.ranked(entries)
+        == domainCounts([
+          ("z.example", 9),
+          ("B.example", 5),
+          ("a10.example", 5),
+          ("a2.example", 5)
+        ]))
+  }
+
   @Test(arguments: [
     (31_200, 19_225, 62),
     (10_000, 9_999, 99),
