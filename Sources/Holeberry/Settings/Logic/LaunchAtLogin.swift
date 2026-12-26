@@ -17,6 +17,7 @@ protocol LoginItemServicing {
   var status: LoginItemStatus { get }
   func register() throws
   func unregister() throws
+  func openLoginItemsSettings()
 }
 
 // MARK: - LiveLoginItemService
@@ -35,6 +36,10 @@ struct LiveLoginItemService: LoginItemServicing {
     try SMAppService.mainApp.unregister()
   }
 
+  func openLoginItemsSettings() {
+    SMAppService.openSystemSettingsLoginItems()
+  }
+
   static func loginItemStatus(_ status: SMAppService.Status) -> LoginItemStatus {
     switch status {
     case .notRegistered:
@@ -51,53 +56,37 @@ struct LiveLoginItemService: LoginItemServicing {
   }
 }
 
-// MARK: - LaunchAtLoginState
-
-/// Launch-at-login toggle and approval state.
-struct LaunchAtLoginState: Equatable, Sendable {
-  let isOn: Bool
-  let requiresApproval: Bool
-}
-
 // MARK: - LaunchAtLoginToggleResult
 
 /// Result of a toggle attempt, including any error to log.
 struct LaunchAtLoginToggleResult {
-  let state: LaunchAtLoginState
+  let isOn: Bool
   let error: (any Error)?
 }
 
 // MARK: - LaunchAtLoginRules
 
-/// Rules for syncing and toggling the launch-at-login setting.
+/// Rules for reading and toggling the launch-at-login setting.
 enum LaunchAtLoginRules {
-  static func sync(status: LoginItemStatus) -> LaunchAtLoginState {
-    LaunchAtLoginState(
-      isOn: status == .enabled,
-      requiresApproval: status == .requiresApproval
-    )
+  static func isOn(for status: LoginItemStatus) -> Bool {
+    status == .enabled
   }
 
   static func toggle(on isOn: Bool, service: any LoginItemServicing) -> LaunchAtLoginToggleResult {
+    var toggleError: (any Error)?
     do {
       if isOn {
         try service.register()
       } else {
         try service.unregister()
       }
-      let status = service.status
-      let state = LaunchAtLoginState(
-        isOn: isOn,
-        requiresApproval: status == .requiresApproval
-      )
-      return LaunchAtLoginToggleResult(state: state, error: nil)
     } catch {
-      let status = service.status
-      let state = LaunchAtLoginState(
-        isOn: !isOn,
-        requiresApproval: status == .requiresApproval
-      )
-      return LaunchAtLoginToggleResult(state: state, error: error)
+      toggleError = error
     }
+    let status = service.status
+    if isOn && status == .requiresApproval {
+      service.openLoginItemsSettings()
+    }
+    return LaunchAtLoginToggleResult(isOn: Self.isOn(for: status), error: toggleError)
   }
 }
