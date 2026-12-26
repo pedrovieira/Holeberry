@@ -3,6 +3,14 @@
     <channel>
         <title>Holeberry</title>
         <item>
+            <title>1.5.0</title>
+            <pubDate>Sat, 26 Dec 2026 14:17:10 +0000</pubDate>
+            <sparkle:version>1.5.0</sparkle:version>
+            <sparkle:shortVersionString>1.5.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/pedrovieira/Holeberry/releases/download/v1.5.0/Holeberry-1.5.0.dmg" length="11550219" type="application/octet-stream" sparkle:edSignature="YLQV/1I547VIjSXjpnVj3PD3s9ZLbVgAvVwJr0U6CwEg8vawzwV8q482Op2us3hM+uySbNkhVAvUgp4g8kf3Dg=="/>
+        </item>
+        <item>
             <title>1.4.0</title>
             <pubDate>Thu, 24 Dec 2026 17:46:46 +0000</pubDate>
             <sparkle:version>1.4.0</sparkle:version>
@@ -17,14 +25,6 @@
             <sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <enclosure url="https://github.com/pedrovieira/Holeberry/releases/download/v1.3.0/Holeberry-1.3.0.dmg" length="11704321" type="application/octet-stream" sparkle:edSignature="nQ1k/fLtnJgVmIpv44aUJ51QfLA+uC3+PFfe8gmhLqARQjAJawxyHVJBQpMFcx0Ohw8VEDCf6VodrTEmjOPRDw=="/>
-        </item>
-        <item>
-            <title>1.2.0</title>
-            <pubDate>Sun, 20 Sep 2026 19:03:13 +0000</pubDate>
-            <sparkle:version>1.2.0</sparkle:version>
-            <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/pedrovieira/Holeberry/releases/download/v1.2.0/Holeberry-1.2.0.dmg" length="7704890" type="application/octet-stream" sparkle:edSignature="54+preYCQdAzFfVnVn564GAM7+YK6ZU9NZtGQv5IMR5KVz2VgVZRJ94crm3aRFWuiIyE+9MudFZhXLyB5f0qDA=="/>
         </item>
     </channel>
 </rss>
