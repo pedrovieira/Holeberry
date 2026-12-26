@@ -51,21 +51,25 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
         .padding(.bottom, (family == .systemLarge ? Self.contentInset : Self.bottomInset) * scale)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     case .setupRequired:
-      guidance("Open Holeberry to finish setup", scale: scale)
+      guidance(.setupRequired, scale: scale)
     case .noServers:
-      guidance("Add a server in Holeberry", scale: scale)
+      guidance(.noServers, scale: scale)
     case .serverRemoved:
-      removedServerGuidance(scale: scale)
+      guidance(.serverRemoved, scale: scale)
     case .editWidget:
-      guidance("Edit widget to choose a server", scale: scale)
+      guidance(.editWidget, scale: scale)
     case .unavailable:
-      guidance(Self.unavailableText, scale: scale)
+      WidgetGuidanceView(title: Self.unavailableText, detail: nil, scale: scale)
         .overlay(alignment: .topLeading) {
           header(scale: scale)
             .padding(.horizontal, Self.contentInset * scale)
             .padding(.top, Self.contentInset * scale)
         }
     }
+  }
+
+  private func guidance(_ guidance: WidgetScopeStatus.Guidance, scale: CGFloat) -> some View {
+    WidgetGuidanceView(title: guidance.title, detail: guidance.detail, scale: scale)
   }
 
   @ViewBuilder
@@ -86,27 +90,12 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   }
 
   func header(scale: CGFloat) -> some View {
-    HStack(alignment: .center, spacing: 4 * scale) {
-      Circle()
-        .fill(healthColor)
-        .frame(width: 10 * scale, height: 10 * scale)
-      if entry.isScopedToServer || entry.availability != .noneAvailable {
-        Text(entry.statusText)
-          .font(.system(size: 9 * scale, weight: .semibold))
-          .foregroundStyle(brand(.primaryText))
-          .lineLimit(1)
-          .minimumScaleFactor(0.75)
-      }
-      Spacer(minLength: 4 * scale)
-      if let trailingText = headerTrailingText {
-        Text(verbatim: trailingText)
-          .font(.system(size: 9 * scale, weight: usesMediumHeader ? .medium : .semibold))
-          .foregroundStyle(brand(.secondaryText))
-          .lineLimit(1)
-          .fixedSize()
-      }
-    }
-    .frame(height: 12 * scale)
+    WidgetHeader(
+      status: entry.status,
+      trailingText: headerTrailingText,
+      trailingWeight: usesMediumHeader ? .medium : .semibold,
+      scale: scale
+    )
   }
 
   @ViewBuilder
@@ -242,45 +231,6 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
-  private func guidance(_ text: String, scale: CGFloat) -> some View {
-    guidance(scale: scale) {
-      Text(text)
-        .font(.system(size: 10 * scale, weight: .medium))
-        .foregroundStyle(brand(.secondaryText))
-    }
-  }
-
-  private func removedServerGuidance(scale: CGFloat) -> some View {
-    guidance(scale: scale) {
-      VStack(spacing: 2 * scale) {
-        Text("Server removed")
-          .font(.system(size: 10 * scale, weight: .semibold))
-          .foregroundStyle(brand(.primaryText))
-        Text("Edit widget to choose another server")
-          .font(.system(size: 9 * scale, weight: .medium))
-          .foregroundStyle(brand(.secondaryText))
-      }
-    }
-  }
-
-  private func guidance<Content: View>(
-    scale: CGFloat,
-    @ViewBuilder content: () -> Content
-  ) -> some View {
-    VStack(spacing: 12 * scale) {
-      Image("holeberry-logo")
-        .resizable()
-        .scaledToFit()
-        .frame(width: 40 * scale, height: 40 * scale)
-        .accessibilityHidden(true)
-      content()
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(.horizontal, Self.contentInset * scale)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-  }
-
   func brand(_ color: WidgetBrandColor) -> Color {
     color.color(for: colorScheme)
   }
@@ -295,15 +245,6 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       return WidgetFooter.text(observedAt: lastCheckedAt, renderedAt: entry.date)
     }
     return entry.hasHealthyServer ? "24h" : nil
-  }
-
-  private var healthColor: Color {
-    switch entry.availability {
-    case .allAvailable: return ServerStatusColor.healthy.color
-    case .someAvailable: return ServerStatusColor.partial.color
-    case .noneAvailable: return ServerStatusColor.offline.color
-    case .notChecked: return ServerStatusColor.inactive.color
-    }
   }
 }
 

@@ -420,6 +420,71 @@ final class PiholeV6ServiceTests {
     }
   }
 
+  // MARK: - getTopBlockedDomains
+
+  @Test("getTopBlockedDomains requests blocked top domains")
+  func getTopBlockedDomainsRequest() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/stats/top_domains")
+        #expect(request.httpMethod == "GET")
+        let components = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)
+        let queryItems = try #require(components?.queryItems)
+        #expect(queryItems.map { "\($0.name)=\($0.value ?? "")" } == ["blocked=true", "count=100"])
+        let response = try #require(v6Response())
+        return (Data(#"{"domains":[]}"#.utf8), response)
+      }
+    ]
+    _ = try await makeService().getTopBlockedDomains(limit: 100)
+  }
+
+  @Test("getTopBlockedDomains ranks entries by count and domain")
+  func getTopBlockedDomainsRanksEntries() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"{"domains":[{"domain":"b.example.com","count":5},{"domain":"a.example.com","count":5},{"domain":"c.example.com","count":9},{"domain":"d.example.com","count":0}],"total_queries":50,"blocked_queries":19,"took":0.1}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.map(\.domain) == ["c.example.com", "a.example.com", "b.example.com"])
+    #expect(domains.map(\.count) == [9, 5, 5])
+  }
+
+  @Test("getTopBlockedDomains returns empty when domains are hidden")
+  func getTopBlockedDomainsHidden() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data(#"{"domains":[],"total_queries":-1,"blocked_queries":-1}"#.utf8), response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.isEmpty)
+  }
+
+  @Test("getTopBlockedDomains throws decoding on malformed response")
+  func getTopBlockedDomainsMalformed() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data("{}".utf8), response)
+      }
+    ]
+    await #expect {
+      try await makeService().getTopBlockedDomains(limit: 100)
+    } throws: { error in
+      guard case ServerError.decoding = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return true
+    }
+  }
+
   // MARK: - refreshBlocklists
 
   @Test("refreshBlocklists POSTs with a long timeout")

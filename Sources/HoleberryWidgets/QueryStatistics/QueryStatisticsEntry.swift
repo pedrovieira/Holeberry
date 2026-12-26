@@ -28,6 +28,10 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
   let base: QueryStatisticsSnapshot
   var queryIntervals: QueryCountIntervals?
 
+  var status: WidgetScopeStatus {
+    WidgetScopeStatus(snapshot: base, date: date)
+  }
+
   /// Joint counts from the servers that succeeded in this batch.
   var summary: QuerySummary? {
     base.summary
@@ -45,24 +49,22 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
 
   /// Completion time of this batch; nil before any check or during setup.
   var lastCheckedAt: Date? {
-    base.lastCheckedAt
+    status.lastCheckedAt
   }
 
   /// Availability for this entry's render date.
   var availability: QueryStatisticsAvailability {
-    base.availability(at: date)
+    status.availability
   }
 
   /// Whether this widget targets one selected server.
   var isScopedToServer: Bool {
-    if case .server = base.scope { return true }
-    return false
+    status.isScopedToServer
   }
 
   /// The selected server's current display name; nil for the aggregate scope.
   var selectedServerName: String? {
-    guard isScopedToServer else { return nil }
-    return base.servers.first?.displayName
+    status.selectedServerName
   }
 
   /// Whether the stored selection cannot name any server, so no server may be
@@ -72,39 +74,25 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
   }
 
   var content: Content {
-    // Editing the widget is the only remedy for an unreadable selection, so it
-    // outranks the setup guidance that storage alone would produce.
-    if hasUnreadableSelection { return .editWidget }
-    if base.setupRequired { return .setupRequired }
-    guard !base.observations.isEmpty else {
-      return isScopedToServer ? .serverRemoved : .noServers
+    if let guidance = status.guidance {
+      switch guidance {
+      case .editWidget: return .editWidget
+      case .setupRequired: return .setupRequired
+      case .noServers: return .noServers
+      case .serverRemoved: return .serverRemoved
+      }
     }
     return summary == nil ? .unavailable : .statistics
   }
 
   var statusText: String {
-    if hasUnreadableSelection { return "No server selected" }
-    if isScopedToServer {
-      if let selectedServerName { return selectedServerName }
-      return base.setupRequired ? "Server" : "Server removed"
-    }
-    switch availability {
-    case .allAvailable: return "All servers online"
-    case .someAvailable: return "Some servers unavailable"
-    case .noneAvailable: return "All servers unavailable"
-    case .notChecked: return "All servers"
-    }
+    status.statusText
   }
 
   /// Availability wording for accessibility. The aggregate header already
   /// describes availability, but a single server's name does not.
   var availabilityAccessibilityText: String {
-    switch availability {
-    case .allAvailable: return "Available"
-    case .someAvailable: return "Partially available"
-    case .noneAvailable: return "Unavailable"
-    case .notChecked: return "Availability not checked"
-    }
+    status.availabilityAccessibilityText
   }
 
   /// VoiceOver text for the widget's current content.
@@ -125,16 +113,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
       break
     }
 
-    var parts: [String] = []
-    if isScopedToServer {
-      if let selectedServerName { parts.append(selectedServerName) }
-      parts.append(availabilityAccessibilityText)
-    } else {
-      parts.append(statusText)
-    }
-    if hasHealthyServer {
-      parts.append("24 hours")
-    }
+    var parts = status.accessibilityParts
 
     if let summary, content == .statistics {
       let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
@@ -142,7 +121,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
       parts.append("\(summary.totalQueries.formatted(.number)) queries")
       parts.append("\(summary.totalBlocked.formatted(.number)) blocked")
       if let lastCheckedAt {
-        parts.append(Self.updatedText(for: lastCheckedAt))
+        parts.append(WidgetScopeStatus.updatedText(for: lastCheckedAt))
       }
     } else {
       parts.append("Statistics unavailable")
@@ -231,12 +210,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
 
   /// Whether at least one server answered in the latest check.
   var hasHealthyServer: Bool {
-    availability == .allAvailable || availability == .someAvailable
-  }
-
-  private static func updatedText(for date: Date) -> String {
-    let components = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-    return String(format: "Updated %02dh%02d", components.hour ?? 0, components.minute ?? 0)
+    status.hasHealthyServer
   }
 
   static func placeholder(

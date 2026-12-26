@@ -642,6 +642,27 @@ struct PiholeIntegrationTests {
     }
   }
 
+  @Test("top blocked domains", arguments: IntegrationEnvironment.selectedTargets)
+  func topBlockedDomains(_ target: IntegrationTarget) async throws {
+    try await assertTopBlockedDomains(target)
+  }
+
+  private func assertTopBlockedDomains(_ target: IntegrationTarget) async throws {
+    try await withContext(target) { context in
+      let denied = try await seedDenyDomain(context, prefix: "top-blocked")
+      try await waitForBlocked(denied, context: context)
+
+      var domains: [BlockedDomainCount] = []
+      try await pollUntil(timeout: .seconds(30), description: "top blocked domains contains this test's deny entry") {
+        domains = try await context.service.getTopBlockedDomains(limit: 1000)
+        return domains.contains {
+          $0.domain.caseInsensitiveCompare(denied) == .orderedSame && $0.count >= 1
+        }
+      }
+      #expect(domains.map(\.count) == domains.map(\.count).sorted(by: >))
+    }
+  }
+
   // MARK: - Prerequisites and helpers
 
   /// A no-op API update must fail even when DNS still has a cached blocked answer.

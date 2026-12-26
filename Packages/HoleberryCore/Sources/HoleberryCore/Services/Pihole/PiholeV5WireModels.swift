@@ -100,26 +100,43 @@ struct V5OverTimeResponse: Decodable {
 
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    domainsOverTime = try Self.decodeCounts(from: container, forKey: .domainsOverTime)
-    adsOverTime = try Self.decodeCounts(from: container, forKey: .adsOverTime)
+    domainsOverTime = try container.decodeCounts(forKey: .domainsOverTime)
+    adsOverTime = try container.decodeCounts(forKey: .adsOverTime)
   }
+}
 
-  private static func decodeCounts(
-    from container: KeyedDecodingContainer<CodingKeys>,
-    forKey key: CodingKeys
-  ) throws -> [String: Int] {
+extension KeyedDecodingContainer {
+  func decodeCounts(forKey key: Key) throws -> [String: Int] {
     do {
-      return try container.decode([String: Int].self, forKey: key)
+      return try decode([String: Int].self, forKey: key)
     } catch {
-      let array = try container.nestedUnkeyedContainer(forKey: key)
+      let array = try nestedUnkeyedContainer(forKey: key)
       guard array.isAtEnd else {
         throw DecodingError.dataCorruptedError(
           forKey: key,
-          in: container,
+          in: self,
           debugDescription: "Expected an object or an empty array")
       }
       return [:]
     }
+  }
+}
+
+/// `/admin/api.php?topItems=…` response. `top_ads` is an object keyed by domain,
+/// or an empty array when there is no data.
+struct V5TopItemsResponse: Decodable {
+  let topAds: [String: Int]?
+  let ftlNotRunning: Bool?
+
+  enum CodingKeys: String, CodingKey {
+    case topAds = "top_ads"
+    case ftlNotRunning = "FTLnotrunning"
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    ftlNotRunning = try container.decodeIfPresent(Bool.self, forKey: .ftlNotRunning)
+    topAds = container.contains(.topAds) ? try container.decodeCounts(forKey: .topAds) : nil
   }
 }
 

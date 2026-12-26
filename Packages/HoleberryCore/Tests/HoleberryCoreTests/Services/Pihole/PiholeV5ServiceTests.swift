@@ -112,6 +112,7 @@ final class PiholeV5ServiceTests {
     case verifyCredential
     case getQuerySummary
     case getQueryCountHistory
+    case getTopBlockedDomains
     case setBlockingEnabled
     case setBlockingDisabled
     case getRecentBlocked
@@ -126,6 +127,8 @@ final class PiholeV5ServiceTests {
         _ = try await service.getQuerySummary()
       case .getQueryCountHistory:
         _ = try await service.getQueryCountHistory()
+      case .getTopBlockedDomains:
+        _ = try await service.getTopBlockedDomains(limit: 100)
       case .setBlockingEnabled:
         try await service.setBlocking(enabled: true, duration: nil)
       case .setBlockingDisabled:
@@ -435,6 +438,96 @@ final class PiholeV5ServiceTests {
         return message.hasPrefix("Unexpected history format: ")
           && !message.contains("domains_over_time")
       }
+    }
+  }
+
+  // MARK: - getTopBlockedDomains
+
+  @Test("getTopBlockedDomains requests top items from v5")
+  func getTopBlockedDomainsRequest() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/admin/api.php")
+        #expect(request.url?.query?.contains("topItems=100") == true)
+        #expect(request.url?.query?.contains("auth=test-token") == true)
+        let response = try #require(v5Response())
+        return (Data(#"{"top_ads":{}}"#.utf8), response)
+      }
+    ]
+    _ = try await makeService().getTopBlockedDomains(limit: 100)
+  }
+
+  @Test("getTopBlockedDomains reads top_ads and ignores top_queries")
+  func getTopBlockedDomainsReadsTopAds() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let data = Data(
+          #"{"top_queries":{"ok.example.com":70},"top_ads":{"b.example.com":5,"a.example.com":5,"c.example.com":9}}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.map(\.domain) == ["c.example.com", "a.example.com", "b.example.com"])
+    #expect(domains.map(\.count) == [9, 5, 5])
+    #expect(!domains.map(\.domain).contains("ok.example.com"))
+  }
+
+  @Test(
+    "getTopBlockedDomains returns empty for empty v5 top ads",
+    arguments: [
+      #"{"top_queries":[],"top_ads":[]}"#,
+      #"{"top_queries":{},"top_ads":{}}"#
+    ]
+  )
+  func getTopBlockedDomainsEmpty(body: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.isEmpty)
+  }
+
+  @Test("getTopBlockedDomains reports a stopped FTL daemon as a server error")
+  func getTopBlockedDomainsFTLNotRunning() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(#"{"FTLnotrunning":true}"#.utf8), response)
+      }
+    ]
+    await #expect(throws: ServerError.server(200, "FTL not running")) {
+      try await makeService().getTopBlockedDomains(limit: 100)
+    }
+  }
+
+  @Test(
+    "getTopBlockedDomains throws decoding on malformed v5 responses",
+    arguments: [
+      #"{"top_queries":{}}"#,
+      #"{"top_ads":[3,1]}"#,
+      "{}"
+    ]
+  )
+  func getTopBlockedDomainsMalformed(body: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+    await #expect {
+      try await makeService().getTopBlockedDomains(limit: 100)
+    } throws: { error in
+      guard case ServerError.decoding = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return true
     }
   }
 

@@ -229,6 +229,28 @@ final class PiholeV6Service: DNSControlClient {
     return slots.sorted { $0.timestamp < $1.timestamp }
   }
 
+  // MARK: - Top blocked domains
+
+  func getTopBlockedDomains(limit: Int) async throws -> [BlockedDomainCount] {
+    let topDomainsURL = baseURL.appendingPathComponent("/api/stats/top_domains")
+    guard var components = URLComponents(url: topDomainsURL, resolvingAgainstBaseURL: false) else {
+      throw ServerError.unknown("Invalid base URL")
+    }
+    components.queryItems = [
+      URLQueryItem(name: "blocked", value: "true"),
+      URLQueryItem(name: "count", value: String(limit))
+    ]
+    guard let url = components.url else {
+      throw ServerError.unknown("Invalid URL for /api/stats/top_domains")
+    }
+    let response: V6TopDomainsResponse = try await send(
+      url: url,
+      context: "Top blocked domains",
+      decodingErrorPrefix: "Unexpected blocked domains format")
+    return BlockedDomainCount.ranked(
+      response.domains.map { BlockedDomainCount(domain: $0.domain, count: $0.count) })
+  }
+
   // MARK: - Summary
 
   func getQuerySummary() async throws -> QuerySummary {

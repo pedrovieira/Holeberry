@@ -502,6 +502,25 @@ final class PiholeV5Service: DNSControlClient {
   }
 }
 
+// MARK: - Top blocked domains
+
+extension PiholeV5Service {
+  func getTopBlockedDomains(limit: Int) async throws -> [BlockedDomainCount] {
+    let response: V5TopItemsResponse = try await send(
+      params: ["topItems": "\(limit)"],
+      context: "Top blocked domains",
+      decodingErrorPrefix: "Unexpected blocked domains format")
+    if response.ftlNotRunning == true {
+      throw ServerError.server(200, "FTL not running")
+    }
+    guard let topAds = response.topAds else {
+      throw ServerError.decoding("Unexpected blocked domains format: missing top_ads key")
+    }
+    return BlockedDomainCount.ranked(
+      topAds.map { BlockedDomainCount(domain: $0.key, count: $0.value) })
+  }
+}
+
 // MARK: - Query count slots
 
 extension PiholeV5Service {

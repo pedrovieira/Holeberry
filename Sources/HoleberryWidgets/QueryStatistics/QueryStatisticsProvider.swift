@@ -1,6 +1,5 @@
 import Foundation
 import HoleberryCore
-import OSLog
 import WidgetKit
 
 /// Fetches live query summaries for the widget's configured scope.
@@ -11,8 +10,6 @@ import WidgetKit
 struct QueryStatisticsProvider: AppIntentTimelineProvider {
   typealias Intent = ServerStatisticsConfigurationIntent
   typealias Entry = QueryStatisticsEntry
-
-  private static let logger = Logger(subsystem: Logger.appSubsystem, category: "Widget")
 
   func placeholder(in context: Context) -> QueryStatisticsEntry {
     .placeholder(family: context.family)
@@ -59,104 +56,23 @@ struct QueryStatisticsProvider: AppIntentTimelineProvider {
     scope: ServerScope,
     resolution: QueryCountIntervals.Resolution?
   ) async -> QueryStatisticsEntry {
-    let reader = SharedStorageReader()
-    let connections: any ConnectionReading
-    do {
-      connections = try reader.openConnectionReader()
-    } catch {
-      return setupRequiredEntry(now: now, scope: scope, error: error)
-    }
-    let client = OnDemandQueryStatisticsClient(connections: connections)
-    let batch = await client.fetchStatistics(scope: scope, includesHistory: resolution != nil)
-    // observedAt is stamped inside the client before it closes the transports.
-    logSummaryFailures(batch.results)
-    logHistoryFailures(batch.histories)
-
-    // Migration readiness can change during the fetch. Only the saved list is
-    // reread, so revalidation never opens the shared credential store again.
-    let current: [ServerConfig]
-    do {
-      current = scope.select(from: try reader.servers())
-    } catch {
-      return setupRequiredEntry(now: now, scope: scope, error: error, revalidating: true)
-    }
-    guard current.elementsEqual(batch.servers, by: { $0.hasSameConnection(as: $1) }) else {
-      return changedConfigurationEntry(servers: current, scope: scope)
-    }
-    guard !current.isEmpty else {
+    let detail: QueryStatisticsDetail = resolution == nil ? .none : .history
+    let outcome = await WidgetStatisticsLoader().load(scope: scope, detail: detail)
+    switch outcome {
+    case .setupRequired:
+      return .setupRequired(now: now, scope: scope)
+    case .noServers:
       return .empty(now: now, scope: scope)
-    }
-
-    return completedEntry(
-      servers: current,
-      results: batch.results,
-      queryIntervals: resolution.flatMap { batch.queryIntervals(resolution: $0) },
-      observedAt: batch.observedAt,
-      scope: scope
-    )
-  }
-
-  /// Logs the cause and shows guidance. Never logs credentials, response
-  /// bodies, server URLs, or server UUIDs.
-  @MainActor
-  private func setupRequiredEntry(
-    now: Date,
-    scope: ServerScope,
-    error: any Error,
-    revalidating: Bool = false
-  ) -> QueryStatisticsEntry {
-    let stage = revalidating ? "revalidation" : "setup"
-    Self.logger.error(
-      "Widget shared storage \(stage, privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
-    )
-    return .setupRequired(now: now, scope: scope)
-  }
-
-  /// Logs the coarse failure categories.
-  /// Never logs credentials, response bodies, server URLs, or server UUIDs.
-  private func logSummaryFailures(_ results: [UUID: Result<QuerySummary, ServerError>]) {
-    logFailures(results, message: "Summary fetch failed")
-  }
-
-  private func logHistoryFailures(_ results: [UUID: Result<[QueryCountSlot], ServerError>]) {
-    logFailures(results, message: "History fetch failed")
-  }
-
-  private func logFailures<Value>(
-    _ results: [UUID: Result<Value, ServerError>],
-    message: String
-  ) {
-    let failures = results.values.compactMap { result -> ServerError? in
-      guard case .failure(let error) = result else { return nil }
-      return error
-    }
-    guard !failures.isEmpty else { return }
-
-    let categories = Set(failures.map(Self.failureCategory)).sorted().joined(separator: ",")
-    let failureMessage = "\(message): failures=\(failures.count) categories=\(categories)"
-    Self.logger.error("\(failureMessage, privacy: .public)")
-  }
-
-  private static func failureCategory(_ error: ServerError) -> String {
-    switch error {
-    case .unauthorized, .invalidCredentials, .missingCredential:
-      return "credential"
-    case .server(let code, _):
-      return "server-\(code)"
-    case .network:
-      return "network"
-    case .tlsUntrusted:
-      return "tls"
-    case .decoding, .unexpectedResponse:
-      return "decoding"
-    case .totpRequired:
-      return "totpRequired"
-    case .rateLimited, .sessionLimitReached:
-      return "rateLimited"
-    case .reauthenticationFailed:
-      return "reauthenticationFailed"
-    case .invalidDomain, .invalidServerURL, .unknown, .unsupported:
-      return "other"
+    case .configurationChanged(let servers):
+      return changedConfigurationEntry(servers: servers, scope: scope)
+    case .completed(let servers, let batch):
+      return completedEntry(
+        servers: servers,
+        results: batch.results,
+        queryIntervals: resolution.flatMap { batch.queryIntervals(resolution: $0) },
+        observedAt: batch.observedAt,
+        scope: scope
+      )
     }
   }
 
