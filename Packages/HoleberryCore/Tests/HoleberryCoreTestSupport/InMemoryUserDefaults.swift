@@ -12,6 +12,8 @@ import Foundation
 open class InMemoryUserDefaults: UserDefaults {
   public let suiteName: String
   private let lock = NSLock()
+  // Recursive because an observer may write from its callback.
+  private let writeLock = NSRecursiveLock()
   private var values: [String: Any] = [:]
   private var registeredValues: [String: Any] = [:]
   private var hasPersistentDomain = false
@@ -190,26 +192,28 @@ open class InMemoryUserDefaults: UserDefaults {
   }
 
   private func update(_ newValue: Any?, forKey key: String) {
-    let (oldVisible, newVisible) = lock.withLock {
-      (
-        values[key] ?? registeredValues[key],
-        newValue ?? registeredValues[key]
-      )
-    }
-    let changed = !Self.valuesEqual(oldVisible, newVisible)
-    if changed {
-      willChangeValue(forKey: key)
-    }
-    lock.withLock {
-      if let newValue {
-        values[key] = newValue
-        hasPersistentDomain = true
-      } else if values.removeValue(forKey: key) != nil {
-        hasPersistentDomain = true
+    writeLock.withLock {
+      let (oldVisible, newVisible) = lock.withLock {
+        (
+          values[key] ?? registeredValues[key],
+          newValue ?? registeredValues[key]
+        )
       }
-    }
-    if changed {
-      didChangeValue(forKey: key)
+      let changed = !Self.valuesEqual(oldVisible, newVisible)
+      if changed {
+        willChangeValue(forKey: key)
+      }
+      lock.withLock {
+        if let newValue {
+          values[key] = newValue
+          hasPersistentDomain = true
+        } else if values.removeValue(forKey: key) != nil {
+          hasPersistentDomain = true
+        }
+      }
+      if changed {
+        didChangeValue(forKey: key)
+      }
     }
   }
 

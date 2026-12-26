@@ -19,6 +19,55 @@ enum UserDefaultsBackend: CaseIterable, Sendable {
   }
 }
 
+private final class WriteNotificationRecorder: NSObject {
+  private let lock = NSLock()
+  private let suite: UserDefaults
+  private let key: String
+  private var recordedValues: [Int] = []
+  private var didTimeOut = false
+  let backgroundWriteFinished = DispatchSemaphore(value: 0)
+
+  init(suite: UserDefaults, key: String) {
+    self.suite = suite
+    self.key = key
+  }
+
+  var newValues: [Int] {
+    lock.withLock { recordedValues }
+  }
+
+  var waitTimedOut: Bool {
+    lock.withLock { didTimeOut }
+  }
+
+  // KVO uses a runtime key path string, so the block-based API cannot observe it.
+  // swiftlint:disable:next block_based_kvo
+  override func observeValue(
+    forKeyPath keyPath: String?,
+    of object: Any?,
+    change: [NSKeyValueChangeKey: Any]?,
+    context: UnsafeMutableRawPointer?
+  ) {
+    guard let newValue = change?[.newKey] as? Int else { return }
+    let isFirstChange = lock.withLock {
+      recordedValues.append(newValue)
+      return recordedValues.count == 1
+    }
+    guard isFirstChange, newValue == 1 else { return }
+    nonisolated(unsafe) let suite = suite
+    let key = key
+    let finished = backgroundWriteFinished
+    DispatchQueue.global().async {
+      suite.set(2, forKey: key)
+      finished.signal()
+    }
+    let timedOut = finished.wait(timeout: .now() + 0.2) == .timedOut
+    lock.withLock {
+      didTimeOut = timedOut
+    }
+  }
+}
+
 private final class ChangeRecorder: NSObject {
   struct Change {
     let old: Any?
@@ -339,6 +388,21 @@ struct InMemoryUserDefaultsTests {
 
     key.reset()
     #expect(received == [7, 0])
+  }
+
+  @Test func writeFromAnotherThreadWaitsForNotification() throws {
+    let key = "k"
+    let suite = try #require(InMemoryUserDefaults(suiteName: "notification-\(UUID().uuidString)"))
+    let recorder = WriteNotificationRecorder(suite: suite, key: key)
+    suite.addObserver(recorder, forKeyPath: key, options: [.old, .new], context: nil)
+    defer { suite.removeObserver(recorder, forKeyPath: key) }
+
+    suite.set(1, forKey: key)
+
+    #expect(recorder.backgroundWriteFinished.wait(timeout: .now() + 5) == .success)
+    #expect(recorder.waitTimedOut)
+    #expect(recorder.newValues == [1, 2])
+    #expect(suite.integer(forKey: key) == 2)
   }
 
   @Test func concurrentWritesFromManyTasksLoseNothing() async throws {
