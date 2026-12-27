@@ -25,7 +25,7 @@ struct DNSReadOnlyClientTests {
     )
     let mock = MockPiholeAPI(url: "https://ro.local", version: .v5)
     mock.isPasswordless = true
-    mock.checkStatusStub = .success(.disabled(remainingSeconds: 30))
+    mock.checkStatusStub = .success(.disabled(.remaining(30)))
     mock.getQuerySummaryStub = .success(QuerySummary(totalQueries: 12, totalBlocked: 5))
     let slots = [QueryCountSlot(timestamp: blockedAt, duration: 600, totalQueries: 9, totalBlocked: 2)]
     mock.getQueryCountHistoryStub = .success(slots)
@@ -36,7 +36,7 @@ struct DNSReadOnlyClientTests {
 
     let passwordless = try await client.verifyCredential()
     #expect(passwordless == mock.isPasswordless)
-    #expect(try await client.checkStatus() == .disabled(remainingSeconds: 30))
+    #expect(try await client.checkStatus() == .disabled(.remaining(30)))
     #expect(try await client.getQuerySummary() == QuerySummary(totalQueries: 12, totalBlocked: 5))
     #expect(try await client.getQueryCountHistory() == slots)
     #expect(

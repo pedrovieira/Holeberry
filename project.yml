@@ -9,8 +9,8 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     HOLEBERRY_APP_BUNDLE_IDENTIFIER: me.pedrovieira.holeberry
-    MARKETING_VERSION: "1.4.0"
-    CURRENT_PROJECT_VERSION: "1.4.0"
+    MARKETING_VERSION: "1.6.0"
+    CURRENT_PROJECT_VERSION: "1.6.0"
     DEVELOPMENT_TEAM: "${HOLEBERRY_TEAM_ID}"
     "CODE_SIGN_IDENTITY[sdk=macosx*]": "${HOLEBERRY_CODE_SIGN_IDENTITY}"
     # Historical automatic DEVELOPMENT signing selected a wildcard profile that
@@ -41,12 +41,22 @@ targets:
       # Compiled into the app target so Xcode can preview the widget view.
       # Xcode does not support previews for macOS widget extensions.
       # The HOLEBERRY_APP_TARGET flag excludes the Widget configuration there.
-      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
-      - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
-      - path: Sources/HoleberryWidgets/WidgetFooter.swift
-      - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
-      - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
-      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsGlanceWidget.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntry.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetScopeStatus.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetHeader.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetGuidance.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetFooter.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetBrandColor.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryIntervalChart.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsGlanceWidgetEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsGlanceWidgetEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsWidget.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainRow.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/BlockedShareStrip.swift
     info:
       path: Sources/Holeberry/Support/Info.plist
       properties:
@@ -152,12 +162,18 @@ targets:
     sources:
       - path: Tests/HoleberryWidgetsTests
       # Test the entry, configuration, and footer without hosting the widget extension.
-      - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
-      - path: Sources/HoleberryWidgets/ServerStatisticsConfigurationIntent.swift
-      - path: Sources/HoleberryWidgets/WidgetFooter.swift
-      - path: Sources/HoleberryWidgets/QueryStatisticsProvider.swift
-      - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
-      - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsConfigurationIntent.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsProvider.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetScopeStatus.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetStatisticsLoader.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsConfigurationIntent.swift
+      - path: Sources/HoleberryWidgets/Common/ServerStatisticsServerEntity.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetFooter.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryStatisticsProvider.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetBrandColor.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryIntervalChart.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -179,12 +195,22 @@ targets:
           - "**/*.entitlements"
           - "Resources/**"
       # Same widget files as the app target; HOLEBERRY_APP_TARGET hides the Widget struct.
-      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidget.swift
-      - path: Sources/HoleberryWidgets/QueryStatisticsEntry.swift
-      - path: Sources/HoleberryWidgets/WidgetFooter.swift
-      - path: Sources/HoleberryWidgets/WidgetBrandColor.swift
-      - path: Sources/HoleberryWidgets/QueryIntervalChart.swift
-      - path: Sources/HoleberryWidgets/ServerStatisticsGlanceWidgetEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsGlanceWidget.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryStatisticsEntry.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntry.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetScopeStatus.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetHeader.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetGuidance.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetFooter.swift
+      - path: Sources/HoleberryWidgets/Common/WidgetBrandColor.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/QueryIntervalChart.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsGlanceWidgetEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/QueryStatistics/ServerStatisticsGlanceWidgetEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsWidget.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntryView+Medium.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainsEntryView+Large.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/TopBlockedDomainRow.swift
+      - path: Sources/HoleberryWidgets/TopBlockedDomains/BlockedShareStrip.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -32,6 +32,12 @@ public struct ServerQueryObservation: Equatable, Sendable {
     }
   }
 
+  /// The successful query summary, or nil for any other state.
+  public var summary: QuerySummary? {
+    guard case .success(let summary, _) = state else { return nil }
+    return summary
+  }
+
   /// Builds one observation per distinct configured server, in configuration order.
   ///
   /// Duplicate identifiers describe one server, so the first configuration wins.

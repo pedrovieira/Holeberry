@@ -7,7 +7,7 @@ enum StorageSetupNoticeCopy {
     case .legacy:
       return "Widgets are unavailable. Quit and reopen Holeberry to retry."
     case .recovery, .shared:
-      return "Connections could not be loaded. Quit and reopen Holeberry to retry."
+      return "Servers could not be loaded. Quit and reopen Holeberry to retry."
     }
   }
 

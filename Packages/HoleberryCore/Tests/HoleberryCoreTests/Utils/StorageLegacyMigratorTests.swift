@@ -38,7 +38,7 @@ private final class WriteOrderLog {
 }
 
 /// Labels writes by suite.
-private final class WriteOrderDefaults: UserDefaults {
+private final class WriteOrderDefaults: InMemoryUserDefaults {
   private let label: String
   private let log: WriteOrderLog
 
@@ -144,7 +144,7 @@ struct StorageLegacyMigratorTests {
       Defaults[.sharedStorageActivatedVersion(suite: legacy.suite)] = SharedStorageValidation.currentVersion
     }
 
-    func makeServer(_ label: String, version: ServerVersion = .v6) -> ServerConfig {
+    func makeServer(_ label: String, version: PiholeVersion = .v6) -> ServerConfig {
       ServerConfig(label: label, url: "http://\(label.lowercased()).local", version: version)
     }
 
@@ -511,6 +511,26 @@ struct StorageLegacyMigratorTests {
     #expect(cause as? SharedStorageReadinessError == .malformedServerConfiguration)
     #expect(rawDefaultsValue(for: key) as? [String] == malformed)
     #expect(fixture.activationRecord == 0)
+  }
+
+  @Test func unknownServerKindRequiresRecoveryWithoutRewritingTheList() throws {
+    let fixture = MigratorFixture()
+    fixture.markActivated()
+    let server = fixture.makeServer("Home")
+    let encoded = try #require([ServerConfig].bridge.serialize([server]))
+    let unknown =
+      #"{"id":"22222222-2222-3333-4444-555555555555","url":"http://unknown.local","version":"technitium"}"#
+    let saved = encoded + [unknown]
+    let key = Defaults.Keys.servers(suite: fixture.shared.suite)
+    setRawDefaultsValue(saved, for: key)
+    Defaults[.sharedStorageMigrationVersion(suite: fixture.shared.suite)] = SharedStorageValidation.currentVersion
+
+    guard case .recoveryRequired(let cause)? = fixture.failure(try fixture.migrator.runIfNeeded()) else {
+      Issue.record("Expected recovery for an unknown server kind")
+      return
+    }
+    #expect(cause as? SharedStorageReadinessError == .malformedServerConfiguration)
+    #expect(rawDefaultsValue(for: key) as? [String] == saved)
   }
 
   @Test func unsupportedSharedMarkerRequiresRecovery() {

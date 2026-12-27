@@ -24,7 +24,7 @@ struct DomainUnblockCoordinatorOfflineTests {
       connection: ServerConnection(client: service),
       reachability: reachability,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: service.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(service.version)),
       notificationCenter: notificationCenter,
       retrySleep: { _ in },
       sleep: sleep,

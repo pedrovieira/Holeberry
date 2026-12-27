@@ -8,13 +8,19 @@ import Testing
 
 /// Build a 200 auth response with the given SID.
 private func makeAuthResponse(sid: String = "test-sid", totp: Bool = false) -> Data {
-  let json = "{\"session\":{\"sid\":\"\(sid)\",\"csrf\":\"test-csrf\",\"validity\":3600},\"totp\":\(totp)}"
+  let json =
+    "{\"session\":{\"sid\":\"\(sid)\",\"csrf\":\"test-csrf\",\"validity\":3600,\"totp\":\(totp)}}"
   return Data(json.utf8)
 }
 
 /// Build the EMPTYPASS response FTL sends when no password is set (null SID).
 private func makeEmptyPassResponse() -> Data {
-  Data(#"{"session":{"sid":null,"csrf":null,"validity":-1},"totp":false}"#.utf8)
+  Data(#"{"session":{"sid":null,"csrf":null,"validity":-1,"totp":false}}"#.utf8)
+}
+
+/// The body FTL sends when the main password is correct but 2FA is on.
+private func makeTwoFactorRequiredResponse(message: String = "No 2FA token found in JSON payload") -> Data {
+  Data(#"{"error":{"key":"bad_request","message":"\#(message)","hint":null},"took":0.0003}"#.utf8)
 }
 
 /// Build an HTTPURLResponse with the given status code.
@@ -1348,24 +1354,72 @@ final class AuthV6SessionProviderTests {
 
   // MARK: - TOTP handling
 
-  @Test("TOTP required propagates immediately from authorizedRequest")
-  func totpRequiredPropagatesImmediately() async throws {
+  @Test(
+    "A 2FA reply throws totpRequired after one login",
+    arguments: ["No 2FA token found in JSON payload", "no 2fa token"]
+  )
+  func twoFactorReplyThrowsTotpRequired(message: String) async throws {
     mockSession.handlers = [
       { _ in
-        guard let response = makeHTTPResponse() else {
-          throw ServerError.unknown("Failed to create test response")
-        }
-        return (makeAuthResponse(totp: true), response)
+        (makeTwoFactorRequiredResponse(message: message), try requireHTTPResponse(statusCode: 400))
       }
     ]
 
     let session = makeSession()
+    await #expect(throws: ServerError.totpRequired) { try await session.authorizedRequest(Self.alwaysSucceed) }
+    #expect(mockSession.requests.count == 1)
+  }
 
-    await #expect(throws: ServerError.totpRequired) {
-      try await session.authorizedRequest(Self.alwaysSucceed)
-    }
+  @Test(
+    "Another 400 bad request stays a server error",
+    arguments: [
+      #"{"error":{"key":"bad_request","message":"No password found in JSON payload","hint":null},"took":0.0003}"#,
+      "<html>Bad Request</html>",
+      ""
+    ]
+  )
+  func otherBadRequestStaysServerError(body: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        (Data(body.utf8), try requireHTTPResponse(statusCode: 400))
+      }
+    ]
 
-    #expect(mockSession.requests.count == 1, "Should have only made the login request")
+    let session = makeSession()
+    await #expect(throws: ServerError.server(400, body)) { try await session.authorizedRequest(Self.alwaysSucceed) }
+  }
+
+  @Test("An app password login succeeds when 2FA is on")
+  func appPasswordLoginSucceedsWhenTwoFactorIsOn() async throws {
+    mockSession.handlers = [
+      { _ in
+        (makeAuthResponse(totp: true), try requireHTTPResponse())
+      }
+    ]
+
+    let session = makeSession()
+    let sid = try await session.authorizedRequest(Self.alwaysSucceed)
+    #expect(sid == "test-sid")
+  }
+
+  @Test("Re-login throws totpRequired when 2FA was turned on")
+  func reloginThrowsTotpRequiredWhenTwoFactorWasTurnedOn() async throws {
+    mockSession.handlers = [
+      { _ in
+        (makeAuthResponse(sid: "sid-1"), try requireHTTPResponse())
+      },
+      { _ in
+        (Data(), try requireHTTPResponse(statusCode: 401))
+      },
+      { _ in
+        (makeTwoFactorRequiredResponse(), try requireHTTPResponse(statusCode: 400))
+      }
+    ]
+
+    let session = makeSession()
+    let operation = Self.makeOperation(session: mockSession)
+    await #expect(throws: ServerError.totpRequired) { try await session.authorizedRequest(operation) }
+    #expect(mockSession.requests.count == 3)
   }
 
   // MARK: - Concurrency

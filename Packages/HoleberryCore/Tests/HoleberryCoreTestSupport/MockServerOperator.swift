@@ -25,6 +25,8 @@ public final class MockServerOperator: ServerOperating {
   public var setBlockingLastEnabled: Bool?
   public var setBlockingLastDuration: TimeInterval?
   public private(set) var setBlockingLastScope: ServerScope?
+  /// One-shot: the next `setBlocking()` awaits this before returning.
+  public var setBlockingGate: (@MainActor () async -> Void)?
 
   public var getQuerySummaryStub: [UUID: Result<QuerySummary, ServerError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
@@ -41,6 +43,8 @@ public final class MockServerOperator: ServerOperating {
   public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
   public private(set) var getRecentBlockedCallCount = 0
   public private(set) var getRecentBlockedLastClientIp: String?
+  /// One-shot: the next `getRecentBlocked()` awaits this before returning.
+  public var getRecentBlockedGate: (@MainActor () async -> Void)?
 
   public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, ServerError>] {
     getBlockingStatusCallCount += 1
@@ -72,6 +76,10 @@ public final class MockServerOperator: ServerOperating {
     setBlockingLastEnabled = enabled
     setBlockingLastDuration = duration
     setBlockingLastScope = scope
+    if let gate = setBlockingGate {
+      setBlockingGate = nil
+      await gate()
+    }
     return setBlockingStub
   }
 
@@ -120,6 +128,11 @@ public final class MockServerOperator: ServerOperating {
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     getRecentBlockedCallCount += 1
     getRecentBlockedLastClientIp = forClientIp
-    return try getRecentBlockedStub.get()
+    let stub = getRecentBlockedStub
+    if let gate = getRecentBlockedGate {
+      getRecentBlockedGate = nil
+      await gate()
+    }
+    return try stub.get()
   }
 }

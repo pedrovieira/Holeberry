@@ -33,7 +33,9 @@ public final class DomainUnblockService: DomainUnblocking {
     for (configId, result) in results {
       if case .failure(let error) = result {
         let label = registry.servers.first { $0.id == configId }?.label ?? configId.uuidString
-        logger.warning("Unblock failed on \(label): \(error.localizedDescription, privacy: .public)")
+        logger.warning(
+          "Unblock failed on \(label): \(ServerError.logDescription(for: error), privacy: .public)"
+        )
       }
     }
     return results

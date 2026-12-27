@@ -12,7 +12,7 @@ extension CertificateIssue {
     case .certificateUntrusted:
       return String(localized: "Certificate not trusted")
     case .insecureRedirect:
-      return String(localized: "Redirects to HTTPS with an untrusted certificate")
+      return String(localized: "HTTPS certificate not trusted")
     }
   }
 

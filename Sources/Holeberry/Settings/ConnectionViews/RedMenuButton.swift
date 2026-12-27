@@ -16,11 +16,11 @@ enum RedMenuSelectors {
 }
 
 /// Builds the NSMenu used by both the button and the right-click overlay.
-/// Gains state-aware recovery items: "Re-authenticate…" for auth errors,
-/// "Trust…” for certificate issues, and "Retry connection" for unreachable.
-/// The existing "Edit" item already covers the relabeled "Edit connection"
-/// button, so no second edit item is added. Menu items route via selectors to
-/// the coordinator's closures — no actions are passed in.
+/// Gains state-aware recovery items: "Sign In Again…" for auth errors,
+/// "Trust…” for certificate issues, and "Retry" for unreachable.
+/// The existing "Edit…" item already covers editing the server, so no second
+/// edit item is added. Menu items route via selectors to the coordinator's
+/// closures — no actions are passed in.
 enum RedMenuBuilder {
   static func makeMenu(
     config: ServerConfig,
@@ -31,13 +31,13 @@ enum RedMenuBuilder {
 
     if case .authError = state {
       let reauthItem = NSMenuItem(
-        title: "Re-authenticate…",
+        title: "Sign In Again…",
         action: RedMenuSelectors.reauthenticate,
         keyEquivalent: ""
       )
       reauthItem.target = target
       reauthItem.visibleImage = NSImage(
-        systemSymbolName: "lock.fill", accessibilityDescription: "Re-authenticate")
+        systemSymbolName: "lock.fill", accessibilityDescription: "Sign In Again")
       menu.addItem(reauthItem)
     }
 
@@ -49,18 +49,18 @@ enum RedMenuBuilder {
 
     if case .unreachable = state {
       let retryItem = NSMenuItem(
-        title: "Retry connection",
+        title: "Retry",
         action: RedMenuSelectors.retry,
         keyEquivalent: ""
       )
       retryItem.target = target
       retryItem.visibleImage = NSImage(
-        systemSymbolName: "arrow.clockwise", accessibilityDescription: "Retry connection")
+        systemSymbolName: "arrow.clockwise", accessibilityDescription: "Retry")
       menu.addItem(retryItem)
     }
 
     let editItem = NSMenuItem(
-      title: "Edit",
+      title: "Edit…",
       action: RedMenuSelectors.edit,
       keyEquivalent: ""
     )

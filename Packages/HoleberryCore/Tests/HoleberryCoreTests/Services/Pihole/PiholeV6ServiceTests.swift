@@ -80,7 +80,21 @@ final class PiholeV6ServiceTests {
       }
     ]
     let status = try await makeService().checkStatus()
-    #expect(status == .disabled(remainingSeconds: 180.0))
+    #expect(status == .disabled(.remaining(180.0)))
+  }
+
+  @Test("checkStatus keeps the timer value when blocking is not disabled")
+  func checkStatusKeepsTimerValueWhenNotDisabled() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        #expect(request.httpMethod == "GET")
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"failure","timer":30}"#.utf8), response)
+      }
+    ]
+    let status = try await makeService().checkStatus()
+    #expect(status == .disabled(.remaining(30)))
   }
 
   @Test("checkStatus returns disabled without timer when missing")
@@ -94,7 +108,39 @@ final class PiholeV6ServiceTests {
       }
     ]
     let status = try await makeService().checkStatus()
-    #expect(status == .disabled(remainingSeconds: nil))
+    #expect(status == .disabled(.indefinite))
+  }
+
+  @Test(
+    "checkStatus reports an unknown timer when blocking is not disabled",
+    arguments: [
+      #"{"blocking":"failure","timer":null}"#,
+      #"{"blocking":"unknown","timer":null}"#,
+      #"{"timer":null}"#
+    ]
+  )
+  func checkStatusUnknownTimerWhenNotDisabled(body: String) async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/dns/blocking")
+        let response = try #require(v6Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+    let status = try await makeService().checkStatus()
+    #expect(status == .disabled(.unknown))
+  }
+
+  @Test("checkStatus reports indefinite when blocking is disabled with a null timer")
+  func checkStatusNullTimerIsIndefinite() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data(#"{"blocking":"disabled","timer":null}"#.utf8), response)
+      }
+    ]
+    let status = try await makeService().checkStatus()
+    #expect(status == .disabled(.indefinite))
   }
 
   @Test("omits X-FTL-SID header when the session provides an empty SID (password-less)")
@@ -371,6 +417,71 @@ final class PiholeV6ServiceTests {
         return false
       }
       return message.hasPrefix("Unexpected history format: ")
+    }
+  }
+
+  // MARK: - getTopBlockedDomains
+
+  @Test("getTopBlockedDomains requests blocked top domains")
+  func getTopBlockedDomainsRequest() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/api/stats/top_domains")
+        #expect(request.httpMethod == "GET")
+        let components = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)
+        let queryItems = try #require(components?.queryItems)
+        #expect(queryItems.map { "\($0.name)=\($0.value ?? "")" } == ["blocked=true", "count=100"])
+        let response = try #require(v6Response())
+        return (Data(#"{"domains":[]}"#.utf8), response)
+      }
+    ]
+    _ = try await makeService().getTopBlockedDomains(limit: 100)
+  }
+
+  @Test("getTopBlockedDomains ranks entries by count and domain")
+  func getTopBlockedDomainsRanksEntries() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"{"domains":[{"domain":"b.example.com","count":5},{"domain":"a.example.com","count":5},{"domain":"c.example.com","count":9},{"domain":"d.example.com","count":0}],"total_queries":50,"blocked_queries":19,"took":0.1}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.map(\.domain) == ["c.example.com", "a.example.com", "b.example.com"])
+    #expect(domains.map(\.count) == [9, 5, 5])
+  }
+
+  @Test("getTopBlockedDomains returns empty when domains are hidden")
+  func getTopBlockedDomainsHidden() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data(#"{"domains":[],"total_queries":-1,"blocked_queries":-1}"#.utf8), response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.isEmpty)
+  }
+
+  @Test("getTopBlockedDomains throws decoding on malformed response")
+  func getTopBlockedDomainsMalformed() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        return (Data("{}".utf8), response)
+      }
+    ]
+    await #expect {
+      try await makeService().getTopBlockedDomains(limit: 100)
+    } throws: { error in
+      guard case ServerError.decoding = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return true
     }
   }
 
@@ -729,7 +840,9 @@ final class PiholeV6ServiceTests {
       { request in
         #expect(request.url?.path == "/api/queries")
         #expect(request.httpMethod == "GET")
-        #expect(request.url?.query?.contains("status=") == true)
+        let items = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems ?? []
+        #expect(items.contains(URLQueryItem(name: "upstream", value: "blocklist")))
+        #expect(!items.contains { $0.name == "status" })
         #expect(request.url?.query?.contains("length=") == true)
         #expect(request.url?.query?.contains("from=") == true)
         #expect(request.url?.query?.contains("until=") == true)
@@ -737,8 +850,8 @@ final class PiholeV6ServiceTests {
         let data = Data(
           #"""
           {"queries":[
-            {"domain":"doubleclick.net","time":1717200000.0,"client":{"ip":"192.168.1.5"}},
-            {"domain":"ads.com","time":1717200060.0,"client":{"ip":"192.168.1.10"}}
+            {"domain":"doubleclick.net","time":1717200000.0,"client":{"ip":"192.168.1.5"},"status":"GRAVITY"},
+            {"domain":"ads.com","time":1717200060.0,"client":{"ip":"192.168.1.10"},"status":"GRAVITY"}
           ]}
           """#.utf8)
         return (data, response)
@@ -751,6 +864,59 @@ final class PiholeV6ServiceTests {
     #expect(blocked.count == 2)
     #expect(blocked[0].domain == "doubleclick.net")
     #expect(blocked[1].domain == "ads.com")
+  }
+
+  @Test(
+    "getRecentBlocked lists only blocks from Pi-hole rules",
+    arguments: [
+      "GRAVITY", "REGEX", "DENYLIST", "GRAVITY_CNAME", "REGEX_CNAME", "DENYLIST_CNAME",
+      "EXTERNAL_BLOCKED_IP", "EXTERNAL_BLOCKED_NULL", "EXTERNAL_BLOCKED_NXRA", "EXTERNAL_BLOCKED_EDE15",
+      "DBBUSY", "SPECIAL_DOMAIN", "FORWARDED", "CACHE", "FUTURE_STATUS"
+    ]
+  )
+  func recentBlockedStatus(_ status: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"""
+          {"queries":[
+            {"domain":"example.com","time":1717200000.0,"client":{"ip":"192.168.1.5"},"status":"\#(status)"}
+          ]}
+          """#.utf8)
+        return (data, response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(
+      forClientIp: nil,
+      interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    )
+    let ruleBlocked = ["GRAVITY", "REGEX", "DENYLIST", "GRAVITY_CNAME", "REGEX_CNAME", "DENYLIST_CNAME"]
+    #expect(blocked.map(\.domain) == (ruleBlocked.contains(status) ? ["example.com"] : []))
+    #expect(mockSession.requests.count == 1)
+  }
+
+  @Test("getRecentBlocked drops rows without a rule block and keeps the others")
+  func recentBlockedMixedRows() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v6Response())
+        let data = Data(
+          #"""
+          {"queries":[
+            {"domain":"example.com","time":1717200000.0,"client":{"ip":"192.168.1.5"}},
+            {"domain":"example.com","time":1717200060.0,"client":{"ip":"192.168.1.5"},"status":"EXTERNAL_BLOCKED_IP"},
+            {"domain":"example.com","time":1717200120.0,"client":{"ip":"192.168.1.5"},"status":"DENYLIST"}
+          ]}
+          """#.utf8)
+        return (data, response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(
+      forClientIp: nil,
+      interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    )
+    #expect(blocked.map(\.domain) == ["example.com"])
   }
 
   @Test("getRecentBlocked returns empty for no results")
@@ -867,7 +1033,7 @@ final class PiholeV6ServiceTests {
     mockSession.asyncHandler = { request in
       if request.httpMethod == "POST" {
         await loginGate.wait()
-        let body = #"{"session":{"sid":"sid-1","csrf":"csrf","validity":3600},"totp":false}"#
+        let body = #"{"session":{"sid":"sid-1","csrf":"csrf","validity":3600,"totp":false}}"#
         return (Data(body.utf8), try #require(v6Response()))
       }
       if request.httpMethod == "DELETE" {

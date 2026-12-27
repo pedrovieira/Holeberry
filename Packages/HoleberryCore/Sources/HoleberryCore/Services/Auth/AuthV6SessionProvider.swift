@@ -236,6 +236,17 @@ actor AuthV6SessionProvider: AuthSessionProviding {
     return body.error?.key == "api_seats_exceeded"
   }
 
+  /// FTL reports a missing 2FA token as a 400 with `error.key == "bad_request"`
+  /// and a message that mentions 2FA.  `bad_request` is a general key, so the
+  /// message must match too.  An unreadable body returns false.
+  private static func isTwoFactorRequired(_ data: Data) -> Bool {
+    guard let body = try? decoder.decode(AuthErrorBody.self, from: data),
+      body.error?.key == "bad_request",
+      let message = body.error?.message
+    else { return false }
+    return message.localizedCaseInsensitiveContains("2FA")
+  }
+
   private static func makeDeleteRequest(host: URL, sid: String) -> URLRequest {
     let url = host.appendingPathComponent(apiAuthPath)
     var request = URLRequest(url: url)
@@ -274,6 +285,11 @@ actor AuthV6SessionProvider: AuthSessionProviding {
 
     guard httpResponse.isSuccess else {
       switch httpResponse.statusCode {
+      case 400:
+        if Self.isTwoFactorRequired(data) {
+          throw ServerError.totpRequired
+        }
+        throw ServerError.server(400, String(data: data, encoding: .utf8))
       case 401:
         throw ServerError.invalidCredentials
       case 429:
@@ -296,10 +312,6 @@ actor AuthV6SessionProvider: AuthSessionProviding {
       throw ServerError.decoding(error.localizedDescription)
     }
 
-    if authResponse.totp == true {
-      throw ServerError.totpRequired
-    }
-
     logger.debug("Authenticated successfully")
     return authResponse
   }
@@ -309,7 +321,6 @@ actor AuthV6SessionProvider: AuthSessionProviding {
 
 private struct AuthResponse: Decodable {
   let session: Session
-  let totp: Bool?
 
   struct Session: Decodable {
     /// `null` when the server has no password set (EMPTYPASS response).
@@ -319,11 +330,13 @@ private struct AuthResponse: Decodable {
   }
 }
 
-/// Error envelope from `/api/auth`; only the key is needed here.
+/// Error envelope from `/api/auth`. The key identifies a full session table; the key and message
+/// identify a 2FA login failure.
 private struct AuthErrorBody: Decodable {
   let error: BodyError?
 
   struct BodyError: Decodable {
     let key: String?
+    let message: String?
   }
 }

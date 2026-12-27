@@ -13,6 +13,9 @@ final class PiholeV5Service: DNSControlClient {
   private static let decoder = JSONDecoder()
   private var isMutatingDomains = false
   private var domainMutationWaiters: [CheckedContinuation<Void, Never>] = []
+  /// Set true once a positive deadline has been read. A later missing timer file
+  /// then means that the server deleted it.
+  private var hasReadDeadline = false
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`) and status, but we keep a large limit so v5.0–5.1 servers
   /// (which ignore those params) still bound their response.
@@ -23,7 +26,10 @@ final class PiholeV5Service: DNSControlClient {
   nonisolated static let blocklistRefreshUnsupportedReason = "Gravity updates via API are not supported by Pi-hole v5"
   /// What a v5 server can do; read through `ServerConfig.capabilities`, never from a live client.
   nonisolated static let capabilities = ServerCapabilities(
-    blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason), kindLabel: "v5")
+    blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason),
+    kindLabel: "v5",
+    webPagePath: "/admin",
+    domainUnblock: .available)
 
   init(
     baseURL: URL,
@@ -68,7 +74,7 @@ final class PiholeV5Service: DNSControlClient {
     if rawStatus == "enabled" {
       return .enabled
     }
-    return .disabled(remainingSeconds: try await disableTimerRemainingSeconds())
+    return .disabled(try await readDisableTimer())
   }
 
   // MARK: - Query count history
@@ -157,7 +163,7 @@ final class PiholeV5Service: DNSControlClient {
       "getAllQueries": String(Self.queryLimit),
       "from": String(Int(interval.start.timeIntervalSince1970)),
       "until": String(Int(interval.end.timeIntervalSince1970)),
-      "status": V5QueryStatus.allCases.map(\.rawValue).joined(separator: ",")
+      "status": V5QueryStatus.ruleBlocked.sorted().joined(separator: ",")
     ]
     if let forClientIp {
       params["client"] = forClientIp
@@ -174,7 +180,7 @@ final class PiholeV5Service: DNSControlClient {
     let fromTime = interval.start.timeIntervalSince1970
     let untilTime = interval.end.timeIntervalSince1970
     let inRange = response.rows.filter { row in
-      V5QueryStatus.blocked.contains(row.status)
+      V5QueryStatus.ruleBlocked.contains(row.status)
         && row.timestamp.timeIntervalSince1970 >= fromTime
         && row.timestamp.timeIntervalSince1970 <= untilTime
     }
@@ -213,8 +219,9 @@ final class PiholeV5Service: DNSControlClient {
       return response.clients
     } catch {
       if error.isTaskCancellation { throw CancellationError() }
+      let description = ServerError.logDescription(for: error)
       logger.warning(
-        "Recent blocked client-name lookup failed, matching by IP only: \(error.localizedDescription, privacy: .public)"
+        "Recent blocked client-name lookup failed, matching by IP only: \(description, privacy: .public)"
       )
       return []
     }
@@ -498,6 +505,25 @@ final class PiholeV5Service: DNSControlClient {
   }
 }
 
+// MARK: - Top blocked domains
+
+extension PiholeV5Service {
+  func getTopBlockedDomains(limit: Int) async throws -> [BlockedDomainCount] {
+    let response: V5TopItemsResponse = try await send(
+      params: ["topItems": "\(limit)"],
+      context: "Top blocked domains",
+      decodingErrorPrefix: "Unexpected blocked domains format")
+    if response.ftlNotRunning == true {
+      throw ServerError.server(200, "FTL not running")
+    }
+    guard let topAds = response.topAds else {
+      throw ServerError.decoding("Unexpected blocked domains format: missing top_ads key")
+    }
+    return BlockedDomainCount.ranked(
+      topAds.map { BlockedDomainCount(domain: $0.key, count: $0.value) })
+  }
+}
+
 // MARK: - Query count slots
 
 extension PiholeV5Service {
@@ -569,17 +595,18 @@ extension PiholeV5Service {
 
 // MARK: - Disable timer
 
-/// The optional remaining time behind a v5 disabled status.
+/// Reads the disable timer behind a v5 disabled status.
 extension PiholeV5Service {
-  /// v5 re-enables a few seconds after the deadline; inside this window report 0 instead of indefinite.
+  /// v5 re-enables a few seconds after the deadline; inside this window report 0 rather than a stale deadline.
   nonisolated static let disableTimerExpiryGrace: TimeInterval = 15
   /// The timer file only adds detail to `?status`, so its read must not stall the poll.
   nonisolated static let disableTimerTimeout: TimeInterval = 3
 
   /// Reads the static timer file that `api.php?disable=N` writes. Best effort
   /// except for task cancellation, which propagates: `?status` stays the source
-  /// of truth, and `nil` means an indefinite disable.
-  private func disableTimerRemainingSeconds() async throws -> TimeInterval? {
+  /// of truth. A missing file means indefinite only after an earlier deadline
+  /// proved that the server root is reachable; otherwise the timer is unknown.
+  private func readDisableTimer() async throws -> DisableTimer {
     var request = URLRequest(url: baseURL.appendingPathComponent("custom_disable_timer"))
     request.httpMethod = HTTPMethod.get.rawValue
     request.timeoutInterval = Self.disableTimerTimeout
@@ -596,20 +623,45 @@ extension PiholeV5Service {
       logger.debug(
         "Disable timer read failed: \(String(describing: error), privacy: .private)"
       )
-      return nil
+      return .unknown
     }
 
-    guard let httpResponse = response as? HTTPURLResponse, httpResponse.isSuccess else {
-      return nil
+    guard let httpResponse = response as? HTTPURLResponse else {
+      return .unknown
+    }
+    if httpResponse.statusCode == 404 {
+      return missingFileTimer
+    }
+    guard httpResponse.isSuccess else {
+      return .unknown
     }
     let body = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    // PHP truncates the timer file before it writes it, so an empty body is a partial read.
+    guard !body.isEmpty else {
+      return .unknown
+    }
     // Pi-hole writes integer epoch milliseconds; Int64 rejects `inf` and PHP's float overflow forms.
-    guard let deadline = Int64(body), deadline > 0 else {
-      return nil
+    guard let deadline = Int64(body) else {
+      return missingFileTimer
+    }
+    guard deadline > 0 else {
+      return .unknown
     }
 
+    hasReadDeadline = true
     let serverNow = httpResponse.serverDate ?? Date()
-    return Self.remainingSeconds(deadlineMilliseconds: Double(deadline), serverNow: serverNow)
+    guard let remaining = Self.remainingSeconds(deadlineMilliseconds: Double(deadline), serverNow: serverNow) else {
+      return .unknown
+    }
+    return .remaining(remaining)
+  }
+
+  /// A deadline read earlier proves that the server root is reachable, so a
+  /// missing file now means that `api.php` deleted it. Web v5.17 answers with
+  /// its splash page in place of a 404, so a non-integer body follows the same
+  /// rule. Without that proof, the deadline could not be learned.
+  private var missingFileTimer: DisableTimer {
+    hasReadDeadline ? .indefinite : .unknown
   }
 
   /// Seconds left until a timed disable expires; `nil` means the deadline is stale.

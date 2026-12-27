@@ -2,11 +2,11 @@ import Foundation
 
 extension ServerLifecycleCoordinator {
   /// Builds the unblock coordinator for a fresh connection, picking the
-  /// server's policy from its version. Internal so the coordinator and the
+  /// server's policy from its kind. Internal so the coordinator and the
   /// connection helpers can call it.
   func makeUnblockCoordinator(
     serverID: UUID,
-    version: ServerVersion,
+    kind: ServerKind,
     connection: ServerConnection
   ) -> DomainUnblockCoordinator {
     DomainUnblockCoordinator(
@@ -14,7 +14,7 @@ extension ServerLifecycleCoordinator {
       connection: connection,
       reachability: reachability,
       store: tempUnblockStore,
-      policy: unblockPolicyFactory.makePolicy(for: version),
+      policy: unblockPolicyFactory.makePolicy(for: kind),
       notificationCenter: unblockNotificationCenter,
       retrySleep: unblockRetrySleep,
       sleep: unblockSleep

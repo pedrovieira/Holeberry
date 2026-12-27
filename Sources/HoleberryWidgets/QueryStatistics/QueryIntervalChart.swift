@@ -16,7 +16,7 @@ struct QueryIntervalBar: Equatable {
     }
   }
 
-  private static func bar(
+  static func bar(
     for interval: QueryCountIntervals.Interval,
     peak: Int,
     chartHeight: CGFloat,

@@ -11,6 +11,7 @@ struct ServerStatusPollerOfflineTests {
     serverOperator: MockServerOperator,
     scheduler: any PollScheduler,
     reachability: MockNetworkReachabilityMonitor,
+    networkInterface: MockLocalIPAddressResolver = MockLocalIPAddressResolver(),
     timer: TimerManager = TimerManager(),
     sleep: @escaping (TimeInterval) async throws -> Void = { _ in },
     pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = {
@@ -19,7 +20,7 @@ struct ServerStatusPollerOfflineTests {
   ) -> ServerStatusPoller {
     ServerStatusPoller(
       serverOperator: serverOperator,
-      networkInterface: MockLocalIPAddressResolver(),
+      networkInterface: networkInterface,
       reachability: reachability,
       pollingInterval: 3600,
       defaultsSuite: TestDefaults.makeSuite(),
@@ -258,7 +259,7 @@ struct ServerStatusPollerOfflineTests {
     let serverOperator = MockServerOperator()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let timer = TimerManager()
     let reachability = MockNetworkReachabilityMonitor()
     let poller = makePoller(
@@ -284,7 +285,7 @@ struct ServerStatusPollerOfflineTests {
     let serverOperator = MockServerOperator()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.setBlockingStub = [id: true]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: 300))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
     let timer = TimerManager()
     let reachability = MockNetworkReachabilityMonitor()
     let poller = makePoller(
@@ -303,7 +304,7 @@ struct ServerStatusPollerOfflineTests {
     timer.countdownTick()
     await waitUntil { gate.waitingCount == 1 }
     gate.releaseAll()
-    await waitUntil { poller.blockingStatuses[id] == .disabled(remainingSeconds: 300) }
+    await waitUntil { poller.blockingStatuses[id] == .disabled(.remaining(300)) }
 
     #expect(timer.isRunning == false)
   }
@@ -365,17 +366,20 @@ struct ServerStatusPollerOfflineTests {
     let id = UUID()
     let serverOperator = MockServerOperator()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.disabled(remainingSeconds: nil))]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
     serverOperator.getRecentBlockedStub = .success([
       BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
     ])
     let timer = TimerManager()
     let scheduler = MockPollScheduler()
     let reachability = MockNetworkReachabilityMonitor()
+    let networkInterface = MockLocalIPAddressResolver()
+    networkInterface.stubbedIP = "192.168.1.67"
     let poller = makePoller(
       serverOperator: serverOperator,
       scheduler: scheduler,
       reachability: reachability,
+      networkInterface: networkInterface,
       timer: timer
     )
     poller.startPolling()
@@ -389,5 +393,46 @@ struct ServerStatusPollerOfflineTests {
     await waitUntil { poller.recentBlocked.isEmpty && !timer.isRunning }
     #expect(poller.recentBlocked.isEmpty)
     #expect(timer.isRunning == false)
+  }
+
+  @Test("losing the network keeps the recently blocked list")
+  func losingNetworkKeepsRecentlyBlockedList() async {
+    let id = UUID()
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+    ])
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let networkInterface = MockLocalIPAddressResolver()
+    networkInterface.stubbedIP = "192.168.1.67"
+    let poller = makePoller(
+      serverOperator: serverOperator,
+      scheduler: scheduler,
+      reachability: reachability,
+      networkInterface: networkInterface
+    )
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(poller.recentBlocked.map(\.domain) == ["ads.com"])
+
+    let gate = CallGate()
+    serverOperator.getQuerySummaryResponses = [
+      [id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))]
+    ]
+    serverOperator.getQuerySummaryGate = {
+      networkInterface.stubbedIP = nil
+      reachability.send(.lost)
+      await gate.wait()
+    }
+    let pollTask = Task { await scheduler.fireTick() }
+    await waitUntil { gate.waitingCount == 1 }
+    gate.releaseAll()
+    await pollTask.value
+
+    #expect(poller.recentBlocked.map(\.domain) == ["ads.com"])
+    #expect(serverOperator.getRecentBlockedCallCount == 1)
   }
 }

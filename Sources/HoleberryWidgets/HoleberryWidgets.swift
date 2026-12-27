@@ -5,5 +5,6 @@ import WidgetKit
 struct HoleberryWidgets: WidgetBundle {
   var body: some Widget {
     ServerStatisticsGlanceWidget()
+    TopBlockedDomainsWidget()
   }
 }

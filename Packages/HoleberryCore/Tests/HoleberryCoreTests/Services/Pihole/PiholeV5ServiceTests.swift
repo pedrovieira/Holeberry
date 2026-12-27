@@ -49,7 +49,7 @@ final class PiholeV5ServiceTests {
       }
     ]
     let status = try await makeService().checkStatus()
-    #expect(status == .disabled(remainingSeconds: nil))
+    #expect(status == .disabled(.unknown))
   }
 
   @Test("checkStatus throws on server error")
@@ -112,6 +112,7 @@ final class PiholeV5ServiceTests {
     case verifyCredential
     case getQuerySummary
     case getQueryCountHistory
+    case getTopBlockedDomains
     case setBlockingEnabled
     case setBlockingDisabled
     case getRecentBlocked
@@ -126,6 +127,8 @@ final class PiholeV5ServiceTests {
         _ = try await service.getQuerySummary()
       case .getQueryCountHistory:
         _ = try await service.getQueryCountHistory()
+      case .getTopBlockedDomains:
+        _ = try await service.getTopBlockedDomains(limit: 100)
       case .setBlockingEnabled:
         try await service.setBlocking(enabled: true, duration: nil)
       case .setBlockingDisabled:
@@ -438,6 +441,96 @@ final class PiholeV5ServiceTests {
     }
   }
 
+  // MARK: - getTopBlockedDomains
+
+  @Test("getTopBlockedDomains requests top items from v5")
+  func getTopBlockedDomainsRequest() async throws {
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/admin/api.php")
+        #expect(request.url?.query?.contains("topItems=100") == true)
+        #expect(request.url?.query?.contains("auth=test-token") == true)
+        let response = try #require(v5Response())
+        return (Data(#"{"top_ads":{}}"#.utf8), response)
+      }
+    ]
+    _ = try await makeService().getTopBlockedDomains(limit: 100)
+  }
+
+  @Test("getTopBlockedDomains reads top_ads and ignores top_queries")
+  func getTopBlockedDomainsReadsTopAds() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let data = Data(
+          #"{"top_queries":{"ok.example.com":70},"top_ads":{"b.example.com":5,"a.example.com":5,"c.example.com":9}}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.map(\.domain) == ["c.example.com", "a.example.com", "b.example.com"])
+    #expect(domains.map(\.count) == [9, 5, 5])
+    #expect(!domains.map(\.domain).contains("ok.example.com"))
+  }
+
+  @Test(
+    "getTopBlockedDomains returns empty for empty v5 top ads",
+    arguments: [
+      #"{"top_queries":[],"top_ads":[]}"#,
+      #"{"top_queries":{},"top_ads":{}}"#
+    ]
+  )
+  func getTopBlockedDomainsEmpty(body: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+    let domains = try await makeService().getTopBlockedDomains(limit: 100)
+    #expect(domains.isEmpty)
+  }
+
+  @Test("getTopBlockedDomains reports a stopped FTL daemon as a server error")
+  func getTopBlockedDomainsFTLNotRunning() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(#"{"FTLnotrunning":true}"#.utf8), response)
+      }
+    ]
+    await #expect(throws: ServerError.server(200, "FTL not running")) {
+      try await makeService().getTopBlockedDomains(limit: 100)
+    }
+  }
+
+  @Test(
+    "getTopBlockedDomains throws decoding on malformed v5 responses",
+    arguments: [
+      #"{"top_queries":{}}"#,
+      #"{"top_ads":[3,1]}"#,
+      "{}"
+    ]
+  )
+  func getTopBlockedDomainsMalformed(body: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+    await #expect {
+      try await makeService().getTopBlockedDomains(limit: 100)
+    } throws: { error in
+      guard case ServerError.decoding = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return true
+    }
+  }
+
   // MARK: - refreshBlocklists
 
   @Test("refreshBlocklists is unsupported on v5")
@@ -477,6 +570,64 @@ final class PiholeV5ServiceTests {
     #expect(blocked[0].domain == "blocked.com")
     #expect(blocked[0].timestamp == Date(timeIntervalSince1970: TimeInterval(timestamp1)))
     #expect(blocked[1].domain == "tracker.net")
+  }
+
+  @Test("getRecentBlocked lists only blocks from Pi-hole rules", arguments: 0...18)
+  func recentBlockedStatus(_ status: Int) async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"example.com\",\"192.168.1.5\"," + "\"\(status)\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ([1, 4, 5, 9, 10, 11].contains(status) ? ["example.com"] : []))
+  }
+
+  @Test("getRecentBlocked reads a numeric status")
+  func recentBlockedNumericStatus() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let timestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(timestamp)\",\"A\",\"example.com\",\"192.168.1.5\"," + "9,\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.map(\.domain) == ["example.com"])
+  }
+
+  @Test("getRecentBlocked drops the upstream block of a domain that a rule also blocks")
+  func recentBlockedMixedStatuses() async throws {
+    let now = Date()
+    let interval = DateInterval(start: now.addingTimeInterval(-3600), end: now)
+    let upstreamTimestamp = Int(now.addingTimeInterval(-1800).timeIntervalSince1970)
+    let ruleBlockedTimestamp = Int(now.addingTimeInterval(-600).timeIntervalSince1970)
+    let ruleBlockedTime = Date(timeIntervalSince1970: TimeInterval(ruleBlockedTimestamp))
+
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let json =
+          "{\"data\":[[\"\(upstreamTimestamp)\",\"A\",\"example.com\",\"192.168.1.5\"," + "\"6\",\"Blocked\",\"0\"],"
+          + "[\"\(ruleBlockedTimestamp)\",\"A\",\"example.com\",\"192.168.1.5\",\"5\",\"Blocked\",\"0\"]]}"
+        return (Data(json.utf8), response)
+      }
+    ]
+    let blocked = try await makeService().getRecentBlocked(forClientIp: nil, interval: interval)
+    #expect(blocked.count == 1)
+    #expect(blocked.first?.timestamp == ruleBlockedTime)
   }
 
   @Test("getRecentBlocked drops rows with a non-Unix timestamp")
@@ -713,7 +864,7 @@ final class PiholeV5ServiceTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(.v5)),
       sleep: { _ in })
     coordinator.start()
 
@@ -749,7 +900,7 @@ final class PiholeV5ServiceTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(.v5)),
       sleep: { duration in
         if duration < 10 { return }
         await waitUntil { releaseRetry }

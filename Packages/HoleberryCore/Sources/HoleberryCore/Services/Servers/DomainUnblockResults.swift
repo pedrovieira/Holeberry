@@ -1,10 +1,10 @@
 import Foundation
 
 extension Dictionary where Key == UUID, Value == Result<DomainUnblockOutcome, ServerError> {
-  /// Successful outcomes; throws when none succeeded: "No configured Pi-hole instance" when empty,
+  /// Successful outcomes; throws when none succeeded: "No configured Pi-hole server" when empty,
   /// otherwise the first failure in `order` (saved server order), else "Failed to unblock on all servers".
   public func successfulOutcomes(failureOrder order: [UUID]) throws -> [UUID: DomainUnblockOutcome] {
-    if isEmpty { throw ServerError.unknown("No configured Pi-hole instance") }
+    if isEmpty { throw ServerError.unknown("No configured Pi-hole server") }
     let outcomes = compactMapValues { try? $0.get() }
     guard outcomes.isEmpty else { return outcomes }
     // A server deleted mid-run still contributes its failure in saved order.

@@ -12,7 +12,7 @@ enum SettingsLinks {
     )
   }
 
-  /// Release notes for the exact version currently running (e.g.
+  /// Release Notes for the exact version currently running (e.g.
   /// `.../releases/tag/v1.1.1`), so users on an older build see that build's
   /// notes rather than the latest release's.
   static func releaseNotesURL(releaseVersion: String?) -> URL? {

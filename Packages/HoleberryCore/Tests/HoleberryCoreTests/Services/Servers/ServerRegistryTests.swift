@@ -21,7 +21,7 @@ struct ServerRegistryTests {
         serverID: api.id,
         connection: connection,
         store: MockTempUnblockStore(),
-        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version))
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(api.version)))
     )
   }
 
@@ -133,7 +133,7 @@ struct ServerRegistryTests {
               serverID: config.id,
               connection: firstConnection,
               store: MockTempUnblockStore(),
-              policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: firstAPI.version))
+              policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(firstAPI.version)))
           ))
         let secondAPI = MockPiholeAPI(id: config.id)
         let secondConnection = ServerConnection(client: secondAPI)
@@ -144,7 +144,7 @@ struct ServerRegistryTests {
               serverID: config.id,
               connection: secondConnection,
               store: MockTempUnblockStore(),
-              policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: secondAPI.version))
+              policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(secondAPI.version)))
           ),
           for: config.id
         )

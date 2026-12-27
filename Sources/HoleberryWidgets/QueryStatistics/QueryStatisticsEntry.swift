@@ -28,31 +28,43 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
   let base: QueryStatisticsSnapshot
   var queryIntervals: QueryCountIntervals?
 
+  var status: WidgetScopeStatus {
+    WidgetScopeStatus(snapshot: base, date: date)
+  }
+
   /// Joint counts from the servers that succeeded in this batch.
   var summary: QuerySummary? {
     base.summary
   }
 
+  /// One row per server when the widget shows more than one server.
+  var serverRows: [ServerQueryObservation] {
+    base.observations.count >= 2 ? base.observations : []
+  }
+
+  /// Highest query count among server rows that have a summary.
+  var busiestServerQueries: Int {
+    serverRows.compactMap { $0.summary?.totalQueries }.max() ?? 0
+  }
+
   /// Completion time of this batch; nil before any check or during setup.
   var lastCheckedAt: Date? {
-    base.lastCheckedAt
+    status.lastCheckedAt
   }
 
   /// Availability for this entry's render date.
   var availability: QueryStatisticsAvailability {
-    base.availability(at: date)
+    status.availability
   }
 
   /// Whether this widget targets one selected server.
   var isScopedToServer: Bool {
-    if case .server = base.scope { return true }
-    return false
+    status.isScopedToServer
   }
 
   /// The selected server's current display name; nil for the aggregate scope.
   var selectedServerName: String? {
-    guard isScopedToServer else { return nil }
-    return base.servers.first?.displayName
+    status.selectedServerName
   }
 
   /// Whether the stored selection cannot name any server, so no server may be
@@ -62,39 +74,25 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
   }
 
   var content: Content {
-    // Editing the widget is the only remedy for an unreadable selection, so it
-    // outranks the setup guidance that storage alone would produce.
-    if hasUnreadableSelection { return .editWidget }
-    if base.setupRequired { return .setupRequired }
-    guard !base.observations.isEmpty else {
-      return isScopedToServer ? .serverRemoved : .noServers
+    if let guidance = status.guidance {
+      switch guidance {
+      case .editWidget: return .editWidget
+      case .setupRequired: return .setupRequired
+      case .noServers: return .noServers
+      case .serverRemoved: return .serverRemoved
+      }
     }
     return summary == nil ? .unavailable : .statistics
   }
 
   var statusText: String {
-    if hasUnreadableSelection { return "No server selected" }
-    if isScopedToServer {
-      if let selectedServerName { return selectedServerName }
-      return base.setupRequired ? "Server" : "Server removed"
-    }
-    switch availability {
-    case .allAvailable: return "All servers online"
-    case .someAvailable: return "Some servers unavailable"
-    case .noneAvailable: return "All servers unavailable"
-    case .notChecked: return "All servers"
-    }
+    status.statusText
   }
 
   /// Availability wording for accessibility. The aggregate header already
   /// describes availability, but a single server's name does not.
   var availabilityAccessibilityText: String {
-    switch availability {
-    case .allAvailable: return "Available"
-    case .someAvailable: return "Partially available"
-    case .noneAvailable: return "Unavailable"
-    case .notChecked: return "Availability not checked"
-    }
+    status.availabilityAccessibilityText
   }
 
   /// VoiceOver text for the widget's current content.
@@ -115,16 +113,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
       break
     }
 
-    var parts: [String] = []
-    if isScopedToServer {
-      if let selectedServerName { parts.append(selectedServerName) }
-      parts.append(availabilityAccessibilityText)
-    } else {
-      parts.append(statusText)
-    }
-    if hasHealthyServer {
-      parts.append("24 hours")
-    }
+    var parts = status.accessibilityParts
 
     if let summary, content == .statistics {
       let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
@@ -132,7 +121,7 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
       parts.append("\(summary.totalQueries.formatted(.number)) queries")
       parts.append("\(summary.totalBlocked.formatted(.number)) blocked")
       if let lastCheckedAt {
-        parts.append(Self.updatedText(for: lastCheckedAt))
+        parts.append(WidgetScopeStatus.updatedText(for: lastCheckedAt))
       }
     } else {
       parts.append("Statistics unavailable")
@@ -149,9 +138,38 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     return accessibilityText + ". " + chartAccessibilityText
   }
 
+  /// VoiceOver text for the large widget: the summary, one part per server
+  /// row, and the chart description.
+  var largeAccessibilityText: String {
+    guard content == .statistics, summary != nil else {
+      return accessibilityText
+    }
+    var parts = [accessibilityText]
+    for row in serverRows {
+      parts.append(Self.rowAccessibilityText(for: row))
+    }
+    parts.append(chartAccessibilityText)
+    return parts.joined(separator: ". ")
+  }
+
   /// VoiceOver text for the widget family.
   func accessibilityText(for family: WidgetFamily) -> String {
-    family == .systemMedium ? mediumAccessibilityText : accessibilityText
+    switch family {
+    case .systemMedium: return mediumAccessibilityText
+    case .systemLarge: return largeAccessibilityText
+    default: return accessibilityText
+    }
+  }
+
+  private static func rowAccessibilityText(for observation: ServerQueryObservation) -> String {
+    let name = observation.server.displayName
+    guard let summary = observation.summary else {
+      return "\(name): unavailable"
+    }
+    let percentage = summary.blockedPercentage.formatted(summary.blockRateFormat)
+    let queries = summary.totalQueries.formatted(.number)
+    let blocked = summary.totalBlocked.formatted(.number)
+    return "\(name): \(percentage) percent block rate, \(queries) queries, \(blocked) blocked"
   }
 
   private var chartAccessibilityText: String {
@@ -171,42 +189,71 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
     guard let busiest, busiest.interval.totalQueries > 0 else {
       return "No queries in the chart"
     }
-    let intervalHours = 24 / Double(QueryCountIntervals.intervalCount)
-    let intervalMinutes = Int(intervalHours * 60)
-    let startAgeHours = Double(QueryCountIntervals.intervalCount - busiest.index) * intervalHours
+    let resolution = queryIntervals.resolution
+    let intervalCount = resolution.intervalCount
+    let intervalHours = resolution.intervalDuration / 3_600
+    let startAgeHours = Double(intervalCount - busiest.index) * intervalHours
     let queries = busiest.interval.totalQueries.formatted(.number)
     let blocked = busiest.interval.totalBlocked.formatted(.number)
     let startAge = startAgeHours.formatted(.number)
-    return "Busiest \(intervalMinutes) minutes: \(queries) queries, \(blocked) blocked, "
-      + "starting about \(startAge) hours before the last update"
+    switch resolution {
+    case .ninetyMinutes:
+      let intervalMinutes = Int(intervalHours * 60)
+      return "Busiest \(intervalMinutes) minutes: \(queries) queries, \(blocked) blocked, "
+        + "starting about \(startAge) hours before the last update"
+    case .hourly:
+      let hourUnit = startAgeHours == 1 ? "hour" : "hours"
+      return "Busiest hour: \(queries) queries, \(blocked) blocked, "
+        + "starting about \(startAge) \(hourUnit) before the last update"
+    }
   }
 
   /// Whether at least one server answered in the latest check.
   var hasHealthyServer: Bool {
-    availability == .allAvailable || availability == .someAvailable
-  }
-
-  private static func updatedText(for date: Date) -> String {
-    let components = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-    return String(format: "Updated %02dh%02d", components.hour ?? 0, components.minute ?? 0)
+    status.hasHealthyServer
   }
 
   static func placeholder(
     now: Date = Date(),
     scope: ServerScope = .all,
-    serverName: String? = nil
+    serverName: String? = nil,
+    family: WidgetFamily
   ) -> QueryStatisticsEntry {
-    let server = ServerConfig(
-      id: placeholderServerID(for: scope),
-      label: serverName,
-      url: "https://example.invalid",
-      version: .v6
-    )
-    let observations = ServerQueryObservation.make(
-      servers: [server],
-      results: [server.id: .success(QuerySummary(totalQueries: 184_200, totalBlocked: 31_200))],
-      checkedAt: now
-    )
+    let observations: [ServerQueryObservation]
+    if family == .systemLarge, scope == .all {
+      let livingRoom = ServerConfig(
+        id: UUID(),
+        label: "Living room",
+        url: "https://example.invalid",
+        kind: .pihole(.v6)
+      )
+      let office = ServerConfig(
+        id: UUID(),
+        label: "Office",
+        url: "https://example.invalid",
+        kind: .pihole(.v6)
+      )
+      observations = ServerQueryObservation.make(
+        servers: [livingRoom, office],
+        results: [
+          livingRoom.id: .success(QuerySummary(totalQueries: 121_600, totalBlocked: 20_900)),
+          office.id: .success(QuerySummary(totalQueries: 62_600, totalBlocked: 10_300))
+        ],
+        checkedAt: now
+      )
+    } else {
+      let server = ServerConfig(
+        id: placeholderServerID(for: scope),
+        label: serverName,
+        url: "https://example.invalid",
+        kind: .pihole(.v6)
+      )
+      observations = ServerQueryObservation.make(
+        servers: [server],
+        results: [server.id: .success(QuerySummary(totalQueries: 184_200, totalBlocked: 31_200))],
+        checkedAt: now
+      )
+    }
     return QueryStatisticsEntry(
       date: now,
       base: QueryStatisticsSnapshot(
@@ -214,7 +261,9 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         setupRequired: false,
         observations: observations
       ),
-      queryIntervals: Self.placeholderQueryIntervals
+      queryIntervals: family == .systemLarge
+        ? Self.placeholderHourlyQueryIntervals
+        : Self.placeholderQueryIntervals
     )
   }
 
@@ -252,6 +301,26 @@ struct QueryStatisticsEntry: TimelineEntry, Sendable {
         totalQueries: pair.0 * 100,
         totalBlocked: pair.1 * 100
       )
-    }
+    },
+    resolution: .ninetyMinutes
+  )
+
+  private static let placeholderHourlyQueryIntervals = QueryCountIntervals(
+    intervals: zip(
+      [
+        38, 30, 24, 20, 18, 22, 34, 52, 68, 78, 84, 90,
+        92, 88, 84, 86, 92, 98, 108, 122, 134, 138, 126, 116
+      ],
+      [
+        5, 4, 3, 2, 2, 3, 5, 8, 11, 13, 14, 15,
+        16, 14, 13, 14, 16, 17, 19, 22, 25, 27, 24, 20
+      ]
+    ).map { pair in
+      QueryCountIntervals.Interval(
+        totalQueries: pair.0 * 100,
+        totalBlocked: pair.1 * 100
+      )
+    },
+    resolution: .hourly
   )
 }

@@ -6,7 +6,7 @@ import HoleberryCore
 public class MockPiholeAPI: DNSControlClient {
   public let id: UUID
   public var url: String
-  public var version: ServerVersion
+  public var version: PiholeVersion
   /// Simulated password-less state returned by `verifyCredential()`.
   public var isPasswordless = false
 
@@ -45,6 +45,11 @@ public class MockPiholeAPI: DNSControlClient {
   public var getQueryCountHistoryStub: Result<[QueryCountSlot], any Error> = .success([])
   public var getQueryCountHistoryHandler: (() async throws -> [QueryCountSlot])?
   public private(set) var getQueryCountHistoryCallCount = 0
+
+  public var getTopBlockedDomainsStub: Result<[BlockedDomainCount], any Error> = .success([])
+  public var getTopBlockedDomainsHandler: ((Int) async throws -> [BlockedDomainCount])?
+  public private(set) var getTopBlockedDomainsCallCount = 0
+  public private(set) var getTopBlockedDomainsLastLimit: Int?
 
   public var refreshBlocklistsStub: Result<Void, any Error> = .success(())
   public private(set) var refreshBlocklistsCallCount = 0
@@ -85,7 +90,7 @@ public class MockPiholeAPI: DNSControlClient {
   public init(
     id: UUID = UUID(),
     url: String = "http://test.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) {
     self.id = id
     self.url = url
@@ -143,6 +148,13 @@ public class MockPiholeAPI: DNSControlClient {
     getQueryCountHistoryCallCount += 1
     if let getQueryCountHistoryHandler { return try await getQueryCountHistoryHandler() }
     return try getQueryCountHistoryStub.get()
+  }
+
+  public func getTopBlockedDomains(limit: Int) async throws -> [BlockedDomainCount] {
+    getTopBlockedDomainsCallCount += 1
+    getTopBlockedDomainsLastLimit = limit
+    if let getTopBlockedDomainsHandler { return try await getTopBlockedDomainsHandler(limit) }
+    return try getTopBlockedDomainsStub.get()
   }
 
   public func refreshBlocklists() async throws {

@@ -10,7 +10,7 @@ import Testing
 struct DomainUnblockCoordinatorTests {
   private func makeCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
   ) -> DomainUnblockCoordinator {
@@ -22,7 +22,7 @@ struct DomainUnblockCoordinatorTests {
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
@@ -40,7 +40,7 @@ struct DomainUnblockCoordinatorTests {
   /// decorator init that tests relied on.
   private func makeStartedCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     store: any TempUnblockStoring,
     notificationCenter: NotificationCenter = .default,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
@@ -52,7 +52,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: service.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       notificationCenter: notificationCenter,
       retrySleep: retrySleep,
       sleep: sleep,
@@ -77,7 +77,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: api.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(api.version)),
       sleep: { _ in })
 
     coordinator.start()
@@ -100,7 +100,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: api.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: api.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(api.version)),
       sleep: { _ in })
     await settle()
 
@@ -398,7 +398,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: ServerConnection(client: mock),
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       sleep: { _ in })
     coordinator.stop()
     coordinator.start()
@@ -662,7 +662,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       sleep: { _ in await gate.wait() })
     coordinator.start()
     await waitUntil { gate.waitingCount == 1 }
@@ -701,7 +701,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       sleep: { _ in })
     mock.getDomainsHandler = { _ in
       await gate.wait()
@@ -749,7 +749,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       sleep: { _ in await expiryGate.wait() })
     coordinator.start()
     defer {
@@ -784,7 +784,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: ServerConnection(client: restoredMock),
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: restoredMock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(restoredMock.version)),
       sleep: { _ in await restoredExpiryGate.wait() })
     restored.start()
     await waitUntil { restoredMock.getDomainsCallCount == 1 }
@@ -852,7 +852,7 @@ struct DomainUnblockCoordinatorTests {
       serverID: mock.id,
       connection: connection,
       store: store,
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       notificationCenter: center,
       sleep: { _ in }
     )
@@ -1123,9 +1123,9 @@ struct DomainUnblockCoordinatorTests {
   @Test(
     "Overlapping temporary and permanent requests skip a normalized domain",
     .timeLimit(.minutes(1)),
-    arguments: [ServerVersion.v5, .v6]
+    arguments: [PiholeVersion.v5, .v6]
   )
-  func overlappingRequests(version: ServerVersion) async throws {
+  func overlappingRequests(version: PiholeVersion) async throws {
     let api = MockPiholeAPI(version: version)
     let coordinator = makeCoordinator(service: api, version: version)
     var pending: CheckedContinuation<Void, Never>?

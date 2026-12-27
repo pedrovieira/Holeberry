@@ -13,7 +13,7 @@ struct QueryIntervalBarTests {
       QueryCountIntervals.Interval(totalQueries: 100, totalBlocked: 30)
     ]
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: intervals),
+      for: QueryCountIntervals(intervals: intervals, resolution: .ninetyMinutes),
       chartHeight: 100,
       minimumHeight: 1
     )
@@ -37,7 +37,7 @@ struct QueryIntervalBarTests {
       QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     ]
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: intervals),
+      for: QueryCountIntervals(intervals: intervals, resolution: .ninetyMinutes),
       chartHeight: 120,
       minimumHeight: 1
     )
@@ -51,13 +51,13 @@ struct QueryIntervalBarTests {
   @Test func intervalsStayOldestFirst() {
     var intervals = Array(
       repeating: QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0),
-      count: QueryCountIntervals.intervalCount
+      count: QueryCountIntervals.Resolution.ninetyMinutes.intervalCount
     )
     intervals[0] = QueryCountIntervals.Interval(totalQueries: 100, totalBlocked: 10)
     intervals[15] = QueryCountIntervals.Interval(totalQueries: 10, totalBlocked: 1)
 
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: intervals),
+      for: QueryCountIntervals(intervals: intervals, resolution: .ninetyMinutes),
       chartHeight: 100,
       minimumHeight: 1
     )
@@ -76,7 +76,7 @@ struct QueryIntervalBarTests {
       QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0)
     ]
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: intervals),
+      for: QueryCountIntervals(intervals: intervals, resolution: .ninetyMinutes),
       chartHeight: 100,
       minimumHeight: 1
     )
@@ -89,7 +89,7 @@ struct QueryIntervalBarTests {
 
   @Test func noTraffic() {
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: []),
+      for: QueryCountIntervals(intervals: [], resolution: .ninetyMinutes),
       chartHeight: 100,
       minimumHeight: 1
     )
@@ -101,7 +101,7 @@ struct QueryIntervalBarTests {
   @Test func blockedNeverExceedsTotal() {
     let intervals = [QueryCountIntervals.Interval(totalQueries: 10, totalBlocked: 20)]
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: intervals),
+      for: QueryCountIntervals(intervals: intervals, resolution: .ninetyMinutes),
       chartHeight: 100,
       minimumHeight: 1
     )
@@ -115,7 +115,7 @@ struct QueryIntervalBarTests {
       QueryCountIntervals.Interval(totalQueries: Int.max, totalBlocked: Int.max)
     ]
     let bars = QueryIntervalBar.bars(
-      for: QueryCountIntervals(intervals: intervals),
+      for: QueryCountIntervals(intervals: intervals, resolution: .ninetyMinutes),
       chartHeight: 100,
       minimumHeight: 1
     )
@@ -125,5 +125,17 @@ struct QueryIntervalBarTests {
     #expect(bars[14].blockedHeight == 100)
     #expect(bars[15].totalHeight == 100)
     #expect(bars[15].blockedHeight == 100)
+  }
+
+  @Test func zeroOfABusyPeakHasMinimumLength() {
+    let bar = QueryIntervalBar.bar(
+      for: QueryCountIntervals.Interval(totalQueries: 0, totalBlocked: 0),
+      peak: 100,
+      chartHeight: 100,
+      minimumHeight: 1
+    )
+
+    #expect(bar.totalHeight == 1)
+    #expect(bar.blockedHeight == 0)
   }
 }

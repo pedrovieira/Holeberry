@@ -9,11 +9,11 @@ struct MenuRecentlyBlockedTests {
   func baselineMenuHasEmptyRecentlyBlockedSubmenu() throws {
     let fixture = MenuFixture()
     let menu = fixture.buildMenu()
-    let item = try #require(menu.item(withTitle: "Recently Blocked..."))
+    let item = try #require(menu.item(withTitle: "Recently Blocked…"))
     let submenu = try #require(item.submenu)
 
     #expect(item.isEnabled)
-    #expect(MenuRenderer.renderRow(item) == "Recently Blocked...  ▸")
+    #expect(MenuRenderer.renderRow(item) == "Recently Blocked…  ▸")
     #expect(submenu.items.isEmpty)
   }
 
@@ -86,7 +86,7 @@ struct MenuRecentlyBlockedTests {
           1 minute 30 seconds  ⌘2  rep={domain="ads.example.com", duration=90.0, source=recentlyBlocked}  action=disableURLDurationAction:
           ---
           Add to allowlist  ⇧⌘A  rep={domain="ads.example.com", duration=nil, source=recentlyBlocked}  action=addToAllowlistAction:
-          Custom...  ⇧⌘C  rep={domain="ads.example.com", duration=nil, source=recentlyBlocked}  action=disableURLWithCustomTime:
+          Custom…  ⇧⌘C  rep={domain="ads.example.com", duration=nil, source=recentlyBlocked}  action=disableURLWithCustomTime:
           """
       )
     }
@@ -168,17 +168,17 @@ struct MenuRecentlyBlockedTests {
   func recentlyBlockedDisabledOfflineOrWithoutHealthyInstance() throws {
     var offline = MenuFixture()
     offline.isConnected = false
-    let offlineItem = try #require(offline.buildMenu().item(withTitle: "Recently Blocked..."))
-    #expect(MenuRenderer.renderRow(offlineItem) == "Recently Blocked...  disabled  ▸")
+    let offlineItem = try #require(offline.buildMenu().item(withTitle: "Recently Blocked…"))
+    #expect(MenuRenderer.renderRow(offlineItem) == "Recently Blocked…  disabled  ▸")
 
     var unhealthy = MenuFixture()
     unhealthy.connectionStatuses[MenuFixture.homeID] = .disconnected
-    let unhealthyItem = try #require(unhealthy.buildMenu().item(withTitle: "Recently Blocked..."))
-    #expect(MenuRenderer.renderRow(unhealthyItem) == "Recently Blocked...  disabled  ▸")
+    let unhealthyItem = try #require(unhealthy.buildMenu().item(withTitle: "Recently Blocked…"))
+    #expect(MenuRenderer.renderRow(unhealthyItem) == "Recently Blocked…  disabled  ▸")
   }
 
   private func recentlyBlockedSubmenu(in menu: NSMenu) throws -> RecentlyBlockedMenu {
-    let item = try #require(menu.item(withTitle: "Recently Blocked..."))
+    let item = try #require(menu.item(withTitle: "Recently Blocked…"))
     return try #require(item.submenu as? RecentlyBlockedMenu)
   }
 
@@ -200,7 +200,7 @@ struct MenuRecentlyBlockedTests {
         5 minutes  ⌘3  rep={domain="\(domain)", duration=300.0, source=recentlyBlocked}  action=disableURLDurationAction:
         ---
         Add to allowlist  ⇧⌘A  rep={domain="\(domain)", duration=nil, source=recentlyBlocked}  action=addToAllowlistAction:
-        Custom...  ⇧⌘C  rep={domain="\(domain)", duration=nil, source=recentlyBlocked}  action=disableURLWithCustomTime:
+        Custom…  ⇧⌘C  rep={domain="\(domain)", duration=nil, source=recentlyBlocked}  action=disableURLWithCustomTime:
         """
     )
 

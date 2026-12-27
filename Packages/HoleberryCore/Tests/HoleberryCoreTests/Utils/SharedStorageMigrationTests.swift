@@ -8,7 +8,7 @@ import Testing
 private struct SharedStorageTestError: Error, Equatable {}
 
 /// Returns successive domains to expose mixed snapshots.
-private final class SequencedDomainDefaults: UserDefaults {
+private final class SequencedDomainDefaults: InMemoryUserDefaults {
   var domains: [[String: Any]] = []
   private(set) var persistentDomainCallCount = 0
 
@@ -256,7 +256,7 @@ struct SharedStorageReadinessTests {
 @MainActor
 struct SharedStorageMigrationTests {
   @Test func launchArgumentCannotReplacePersistedLegacyServers() throws {
-    let legacy = TestDefaults.makeNamedSuite()
+    let legacy = TestDefaults.makeFileBackedNamedSuite()
     let fixture = makeFixture(legacy: legacy)
     let server = ServerConfig(id: UUID(), url: "http://saved.local", version: .v6)
     let key = Defaults.Keys.servers(suite: legacy.suite)

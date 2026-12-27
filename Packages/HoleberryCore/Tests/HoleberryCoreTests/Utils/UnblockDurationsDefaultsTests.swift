@@ -5,7 +5,7 @@ import Testing
 
 @testable import HoleberryCore
 
-@Suite("Unblock Durations Defaults")
+@Suite("Menu Durations Defaults")
 @MainActor
 struct UnblockDurationsDefaultsTests {
   @Test func defaultsToThreeStandardDurations() {

@@ -128,20 +128,20 @@ struct DomainListTypeTests {
   }
 }
 
-// MARK: - ServerVersion
+// MARK: - PiholeVersion
 
-@Suite("ServerVersion")
+@Suite("PiholeVersion")
 struct ServerVersionTests {
   @Test("allCases")
   func allCases() {
-    #expect(ServerVersion.allCases == [.v5, .v6])
+    #expect(PiholeVersion.allCases == [.v5, .v6])
   }
 
   @Test("Codable round-trip")
   func codableRoundTrip() throws {
-    for version in ServerVersion.allCases {
+    for version in PiholeVersion.allCases {
       let data = try TestJSON.encoder.encode(version)
-      let decoded = try TestJSON.decoder.decode(ServerVersion.self, from: data)
+      let decoded = try TestJSON.decoder.decode(PiholeVersion.self, from: data)
       #expect(decoded == version)
     }
   }

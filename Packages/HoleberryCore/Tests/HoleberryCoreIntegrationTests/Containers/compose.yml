@@ -86,6 +86,21 @@ services:
         condition: service_healthy
     restart: "no"
 
+  pihole-v6-2fa:
+    image: *pihole-v6-image
+    environment:
+      # Fixed public fixtures. The app password hash belongs to the app
+      # password in `IntegrationEnvironment`.
+      TZ: UTC
+      FTLCONF_webserver_api_password: holeberry-integration
+      FTLCONF_webserver_api_totp_secret: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+      FTLCONF_webserver_api_app_pwhash: '$$BALLOON-SHA256$$v=1$$s=1024,t=32$$zSqrnb9ExIdV/dIxL9tMlA==$$XllTbQL5lc08/Birii6tSwz8js45pUv9VfRnAn5qkME='
+    ports:
+      - "127.0.0.1:18090:80"
+    volumes:
+      - pihole-v6-2fa-data:/etc/pihole
+    restart: "no"
+
   pihole-v6-open:
     image: *pihole-v6-image
     environment:
@@ -135,4 +150,5 @@ volumes:
   pihole-v5-legacy-data:
   pihole-v6-data:
   pihole-v6-tls-data:
+  pihole-v6-2fa-data:
   pihole-v6-open-data:

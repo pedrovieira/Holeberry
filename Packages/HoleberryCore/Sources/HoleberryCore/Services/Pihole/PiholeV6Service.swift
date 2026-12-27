@@ -5,7 +5,6 @@ import OSLog
 
 /// Pi-hole v6 API implementation using session-based auth (X-FTL-SID) and JSON REST endpoints.
 final class PiholeV6Service: DNSControlClient {
-  private static let blockedStatus = "GRAVITY"
   private static let queryCountSlotDuration: TimeInterval = 600
   /// Safety cap on the number of rows the server returns. The real filter is the time
   /// range (`from`/`until`), but a large limit prevents unbounded responses.
@@ -29,7 +28,12 @@ final class PiholeV6Service: DNSControlClient {
   // MARK: - Capabilities
 
   /// What a v6 server can do; read through `ServerConfig.capabilities`, never from a live client.
-  nonisolated static let capabilities = ServerCapabilities(blocklistRefresh: .available, kindLabel: "v6")
+  nonisolated static let capabilities = ServerCapabilities(
+    blocklistRefresh: .available,
+    kindLabel: "v6",
+    webPagePath: "/admin",
+    domainUnblock: .available
+  )
 
   /// Creates a v6 service.
   ///
@@ -66,7 +70,13 @@ final class PiholeV6Service: DNSControlClient {
     if status.blocking == "enabled" {
       return .enabled
     }
-    return .disabled(remainingSeconds: status.timer)
+    if let timer = status.timer {
+      return .disabled(.remaining(timer))
+    }
+    if status.blocking == "disabled" {
+      return .disabled(.indefinite)
+    }
+    return .disabled(.unknown)
   }
 
   func setBlocking(enabled: Bool, duration: TimeInterval?) async throws {
@@ -86,7 +96,8 @@ final class PiholeV6Service: DNSControlClient {
       throw ServerError.unknown("Invalid base URL")
     }
     var queryItems: [URLQueryItem] = [
-      URLQueryItem(name: "status", value: Self.blockedStatus),
+      // `blocklist` is FTL's name for all blocked queries; it also returns upstream blocks.
+      URLQueryItem(name: "upstream", value: "blocklist"),
       URLQueryItem(name: "length", value: String(Self.queryLimit)),
       URLQueryItem(name: "from", value: String(Int(interval.start.timeIntervalSince1970))),
       URLQueryItem(name: "until", value: String(Int(interval.end.timeIntervalSince1970)))
@@ -102,7 +113,11 @@ final class PiholeV6Service: DNSControlClient {
     let result: V6QueriesResponse = try await send(
       url: url, context: "Recent blocked queries")
 
-    return result.queries.map { entry in
+    let ruleBlocked = result.queries.filter { entry in
+      guard let status = entry.status else { return false }
+      return V6QueryStatus.ruleBlocked.contains(status)
+    }
+    return ruleBlocked.map { entry in
       BlockedDomain(
         domain: entry.domain,
         timestamp: Date(timeIntervalSince1970: entry.time),
@@ -217,6 +232,28 @@ final class PiholeV6Service: DNSControlClient {
         totalBlocked: slot.blocked)
     }
     return slots.sorted { $0.timestamp < $1.timestamp }
+  }
+
+  // MARK: - Top blocked domains
+
+  func getTopBlockedDomains(limit: Int) async throws -> [BlockedDomainCount] {
+    let topDomainsURL = baseURL.appendingPathComponent("/api/stats/top_domains")
+    guard var components = URLComponents(url: topDomainsURL, resolvingAgainstBaseURL: false) else {
+      throw ServerError.unknown("Invalid base URL")
+    }
+    components.queryItems = [
+      URLQueryItem(name: "blocked", value: "true"),
+      URLQueryItem(name: "count", value: String(limit))
+    ]
+    guard let url = components.url else {
+      throw ServerError.unknown("Invalid URL for /api/stats/top_domains")
+    }
+    let response: V6TopDomainsResponse = try await send(
+      url: url,
+      context: "Top blocked domains",
+      decodingErrorPrefix: "Unexpected blocked domains format")
+    return BlockedDomainCount.ranked(
+      response.domains.map { BlockedDomainCount(domain: $0.domain, count: $0.count) })
   }
 
   // MARK: - Summary

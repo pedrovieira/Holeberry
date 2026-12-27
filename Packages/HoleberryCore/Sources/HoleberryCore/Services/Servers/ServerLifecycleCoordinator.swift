@@ -143,7 +143,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     for config in configs {
       // Build the client even without a stored credential (using an empty
       // one): the health check then fails as an auth error and the UI can
-      // offer a "Re-authenticate" affordance instead of "unreachable".
+      // offer a "Sign In Again…" affordance instead of "unreachable".
       let credential = (try? connections.readCredential(for: config.id)) ?? ""
       guard ServerConfig.validatedURL(config.url) != nil else { continue }
       if let client = try? builder.buildClient(using: clientFactory, config: config, credential: credential) {
@@ -152,7 +152,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
           connection: connection,
           unblocks: makeUnblockCoordinator(
             serverID: config.id,
-            version: config.version,
+            kind: config.kind,
             connection: connection)
         )
       }
@@ -204,7 +204,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       label: Self.normalizedLabel(label),
       icon: icon,
       url: normalizedURL,
-      version: version,
+      kind: .pihole(version),
       trust: resolvedTrust
     )
     let client = try builder.buildClient(using: clientFactory, config: config, credential: credential)
@@ -235,7 +235,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       connection: connection,
       unblocks: makeUnblockCoordinator(
         serverID: config.id,
-        version: config.version,
+        kind: config.kind,
         connection: connection)
     )
     registry.append(config, handle: handle)
@@ -246,7 +246,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     persistentChangeHandler()
   }
 
-  /// Returns false without changing anything if the URL is invalid, the version changes,
+  /// Returns false without changing anything if the URL is invalid, the kind changes,
   /// a changed HTTPS URL has no confirmed `trust`, a replacement build fails,
   /// credential persistence fails, or edits are unavailable.
   @discardableResult
@@ -256,7 +256,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     icon: String? = nil,
     url: String,
     credential: String?,
-    version: ServerVersion? = nil,
+    kind: ServerKind? = nil,
     trust: ServerTrust? = nil
   ) -> Bool {
     start()
@@ -266,8 +266,8 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       return false
     }
 
-    if let version, version != current.version {
-      logger.error("Server update refused: version change")
+    if let kind, kind != current.kind {
+      logger.error("Server update refused: kind change")
       return false
     }
 
@@ -298,7 +298,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       label: label == nil ? current.label : Self.normalizedLabel(label),
       icon: icon,
       url: resolvedURL,
-      version: version ?? current.version,
+      kind: kind ?? current.kind,
       connectionRevision: current.connectionRevision,
       trust: resolvedTrust
     )

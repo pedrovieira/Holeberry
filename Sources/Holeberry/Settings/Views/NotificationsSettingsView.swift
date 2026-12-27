@@ -30,10 +30,16 @@ struct NotificationsSettingsView: View {
         }
       }
 
-      Section("Notifications") {
-        Toggle("Notify when an unblock timer ends", isOn: $notifyWhenUnblockEnds)
-        Toggle("Notify when a domain unblock timer ends", isOn: $notifyWhenDomainUnblockEnds)
-        Toggle("Notify when an in-app Gravity update completes", isOn: $notifyGravityUpdateCompleted)
+      Section("Notify Me When") {
+        Toggle("Blocking turns back on automatically", isOn: $notifyWhenUnblockEnds)
+        Toggle("A site's temporary unblock ends", isOn: $notifyWhenDomainUnblockEnds)
+        VStack(alignment: .leading) {
+          Toggle("A Gravity update finishes", isOn: $notifyGravityUpdateCompleted)
+          Text("You're always notified if an update fails.")
+            .font(.callout)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       }
     }
     .task {

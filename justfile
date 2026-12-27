@@ -32,7 +32,7 @@ app-test:
 # Run core unit tests, then the app and widget test bundles.
 test-all: test app-test
 
-# Start one Pi-hole lane or all of them, wait for HTTP, and seed the local gravity fixture.
+# Start one Pi-hole lane or all of them, wait for HTTP, and seed gravity where needed.
 integration-up lane="all":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -125,9 +125,9 @@ integration-up lane="all":
       case "$1" in
         v5) echo pihole-v5 ;;
         v5-legacy) echo pihole-v5-legacy ;;
-        # The v6 scenarios include the TLS certificate tests, so this lane
-        # starts the dedicated certificate container as well.
-        v6) echo "pihole-v6 pihole-v6-tls" ;;
+        # The v6 scenarios include the TLS certificate tests and the 2FA login
+        # tests, so this lane starts the dedicated containers as well.
+        v6) echo "pihole-v6 pihole-v6-tls pihole-v6-2fa" ;;
         v6-open) echo pihole-v6-open ;;
       esac
     }
@@ -155,7 +155,7 @@ integration-up lane="all":
       case "$1" in
         v5) echo 18085 ;;
         v5-legacy) echo 18088 ;;
-        v6) echo "18086 18089" ;;
+        v6) echo "18086 18089 18090" ;;
         v6-open) echo 18087 ;;
       esac
     }
@@ -231,7 +231,7 @@ integration-up lane="all":
     Pi-hole integration containers are ready.
       v5:        http://127.0.0.1:18085
       v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)
-      v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration)
+      v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration), http://127.0.0.1:18090 (2FA)
       v6-open:   http://127.0.0.1:18087 (password: none)
     Run the suite:
       just integration-test
@@ -243,7 +243,7 @@ integration-up lane="all":
       case "$lane" in
         v5) echo "  v5:        http://127.0.0.1:18085" ;;
         v5-legacy) echo "  v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)" ;;
-        v6) echo "  v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration)" ;;
+        v6) echo "  v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration), http://127.0.0.1:18090 (2FA)" ;;
         v6-open) echo "  v6-open:   http://127.0.0.1:18087 (password: none)" ;;
       esac
       echo "Run the suite:"

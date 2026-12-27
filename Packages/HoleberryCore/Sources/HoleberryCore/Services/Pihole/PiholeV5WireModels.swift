@@ -1,13 +1,34 @@
 import Foundation
 
-enum V5QueryStatus: String, CaseIterable {
+enum V5QueryStatus: String {
   case gravity = "1"
   case wildcard = "4"
   case exactBlocklist = "5"
   case upstreamBlockedIP = "6"
+  case upstreamBlockedNull = "7"
+  case upstreamBlockedNXRA = "8"
+  case gravityCNAME = "9"
+  case regexCNAME = "10"
+  case exactBlocklistCNAME = "11"
+  case upstreamBlockedEDE15 = "18"
 
-  /// Status codes that indicate a query was blocked.
-  static let blocked: Set<String> = Set(V5QueryStatus.allCases.map(\.rawValue))
+  /// Status codes for blocks from Pi-hole's own rules. An allow entry can lift these blocks.
+  static let ruleBlocked: Set<String> = [
+    V5QueryStatus.gravity.rawValue,
+    V5QueryStatus.wildcard.rawValue,  // regex
+    V5QueryStatus.exactBlocklist.rawValue,
+    V5QueryStatus.gravityCNAME.rawValue,
+    V5QueryStatus.regexCNAME.rawValue,
+    V5QueryStatus.exactBlocklistCNAME.rawValue
+  ]
+
+  /// Status codes for upstream resolver blocks. An allow entry cannot lift these blocks.
+  static let upstreamBlocked: Set<String> = [
+    V5QueryStatus.upstreamBlockedIP.rawValue,
+    V5QueryStatus.upstreamBlockedNull.rawValue,
+    V5QueryStatus.upstreamBlockedNXRA.rawValue,
+    V5QueryStatus.upstreamBlockedEDE15.rawValue
+  ]
 }
 
 /// A v5 status reply. `FTLnotrunning` is the wire spelling for a stopped FTL daemon.
@@ -79,26 +100,43 @@ struct V5OverTimeResponse: Decodable {
 
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    domainsOverTime = try Self.decodeCounts(from: container, forKey: .domainsOverTime)
-    adsOverTime = try Self.decodeCounts(from: container, forKey: .adsOverTime)
+    domainsOverTime = try container.decodeCounts(forKey: .domainsOverTime)
+    adsOverTime = try container.decodeCounts(forKey: .adsOverTime)
   }
+}
 
-  private static func decodeCounts(
-    from container: KeyedDecodingContainer<CodingKeys>,
-    forKey key: CodingKeys
-  ) throws -> [String: Int] {
+extension KeyedDecodingContainer {
+  func decodeCounts(forKey key: Key) throws -> [String: Int] {
     do {
-      return try container.decode([String: Int].self, forKey: key)
+      return try decode([String: Int].self, forKey: key)
     } catch {
-      let array = try container.nestedUnkeyedContainer(forKey: key)
+      let array = try nestedUnkeyedContainer(forKey: key)
       guard array.isAtEnd else {
         throw DecodingError.dataCorruptedError(
           forKey: key,
-          in: container,
+          in: self,
           debugDescription: "Expected an object or an empty array")
       }
       return [:]
     }
+  }
+}
+
+/// `/admin/api.php?topItems=…` response. `top_ads` is an object keyed by domain,
+/// or an empty array when there is no data.
+struct V5TopItemsResponse: Decodable {
+  let topAds: [String: Int]?
+  let ftlNotRunning: Bool?
+
+  enum CodingKeys: String, CodingKey {
+    case topAds = "top_ads"
+    case ftlNotRunning = "FTLnotrunning"
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    ftlNotRunning = try container.decodeIfPresent(Bool.self, forKey: .ftlNotRunning)
+    topAds = container.contains(.topAds) ? try container.decodeCounts(forKey: .topAds) : nil
   }
 }
 
@@ -204,20 +242,6 @@ struct V5ClientName: Decodable {
 }
 
 struct V5DomainQueryRow: Decodable {
-  private static let ruleBlockedStatuses: Set<String> = [
-    V5QueryStatus.gravity.rawValue,
-    V5QueryStatus.wildcard.rawValue,  // regex
-    V5QueryStatus.exactBlocklist.rawValue,
-    "9",  // gravity CNAME
-    "10",  // regex CNAME
-    "11"  // denylist CNAME
-  ]
-  private static let upstreamBlockedStatuses: Set<String> = [
-    V5QueryStatus.upstreamBlockedIP.rawValue,
-    "7",  // external blocked NULL
-    "8",  // external blocked NXRA
-    "18"  // external blocked EDE15
-  ]
   private static let answeredStatuses: Set<String> = [
     "2",  // forwarded
     "3",  // cache
@@ -281,8 +305,8 @@ struct V5DomainQueryRow: Decodable {
   }
 
   private var handling: DomainQueryHandling {
-    if Self.ruleBlockedStatuses.contains(status) { return .ruleBlocked }
-    if Self.upstreamBlockedStatuses.contains(status) { return .upstreamBlocked }
+    if V5QueryStatus.ruleBlocked.contains(status) { return .ruleBlocked }
+    if V5QueryStatus.upstreamBlocked.contains(status) { return .upstreamBlocked }
     if Self.answeredStatuses.contains(status) {
       // Unknown/no reply and resolver failures cannot establish permitted processing.
       guard let reply, Self.permittedReplies.contains(reply) else {

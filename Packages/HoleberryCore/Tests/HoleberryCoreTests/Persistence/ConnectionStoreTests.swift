@@ -56,7 +56,7 @@ struct ConnectionStoreTests {
     label: String? = nil,
     icon: String? = nil,
     url: String,
-    version: ServerVersion,
+    version: PiholeVersion,
     connectionRevision: UUID? = UUID()
   ) -> ServerConfig {
     ServerConfig(
@@ -386,8 +386,8 @@ struct ConnectionStoreTests {
   /// The stores must read and write the exact keys and element encoding the
   /// previous adapter used, so an upgrade or downgrade is invisible on disk.
   @Test func onDiskFormatUnchanged() throws {
-    let serversSuite = TestDefaults.makeSuite()
-    let recordsSuite = TestDefaults.makeSuite()
+    let serversSuite = TestDefaults.makeFileBackedNamedSuite().suite
+    let recordsSuite = TestDefaults.makeFileBackedNamedSuite().suite
     let serverID = try #require(UUID(uuidString: "11111111-2222-3333-4444-555555555555"))
     let revision = try #require(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"))
     let server = makeConfig(

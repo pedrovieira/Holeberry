@@ -141,7 +141,7 @@ struct BrowserHostUnblockTests {
     let failure = result.failure(failureOrder: [])
 
     #expect(failure?.domains == ["example.com", "www.example.com"])
-    #expect(failure?.message == ServerError.unknown("No configured Pi-hole instance").localizedDescription)
+    #expect(failure?.message == ServerError.unknown("No configured Pi-hole server").localizedDescription)
   }
 
   @Test("All spellings accepted produce no failure")

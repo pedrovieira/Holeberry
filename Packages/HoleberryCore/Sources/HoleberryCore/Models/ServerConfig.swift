@@ -1,7 +1,7 @@
 import Defaults
 import Foundation
 
-public enum ServerVersion: String, Codable, Sendable, CaseIterable {
+public enum PiholeVersion: String, Codable, Sendable, CaseIterable {
   case v5
   case v6
 }
@@ -11,7 +11,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
   public var label: String?
   public var icon: String?
   public var url: String
-  public var version: ServerVersion
+  public var kind: ServerKind
   /// Non-secret credential revision used to reject stale fetches.
   /// Nil in configurations saved before revisions were added.
   public var connectionRevision: UUID?
@@ -19,12 +19,22 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
   /// servers and plain-HTTP servers stay nil.
   public var trust: ServerTrust?
 
+  private enum CodingKeys: String, CodingKey {
+    case id
+    case label
+    case icon
+    case url
+    case kind = "version"
+    case connectionRevision
+    case trust
+  }
+
   public init(
     id: UUID = UUID(),
     label: String? = nil,
     icon: String? = nil,
     url: String,
-    version: ServerVersion,
+    kind: ServerKind,
     connectionRevision: UUID? = nil,
     trust: ServerTrust? = nil
   ) {
@@ -32,7 +42,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
     self.label = label
     self.icon = icon
     self.url = url
-    self.version = version
+    self.kind = kind
     self.connectionRevision = connectionRevision
     self.trust = trust
   }
@@ -73,7 +83,7 @@ public struct ServerConfig: Codable, Identifiable, Equatable, Sendable {
   /// Compares connection settings, credential revision, and TLS trust state,
   /// ignoring display metadata.
   public func hasSameConnection(as other: ServerConfig) -> Bool {
-    id == other.id && url == other.url && version == other.version
+    id == other.id && url == other.url && kind == other.kind
       && connectionRevision == other.connectionRevision
       && trust == other.trust
   }

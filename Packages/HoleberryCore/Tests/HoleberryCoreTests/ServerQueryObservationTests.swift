@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -154,9 +155,22 @@ struct ServerQueryObservationConstructionTests {
     }
   }
 
+  @Test func summaryIsOnlySetForSuccess() {
+    let server = makeServer()
+    let checkedAt = Date(timeIntervalSince1970: 1_000)
+    let summary = QuerySummary(totalQueries: 10, totalBlocked: 5)
+    let success = ServerQueryObservation(server: server, state: .success(summary, checkedAt: checkedAt))
+    let failure = ServerQueryObservation(server: server, state: .failure(.network("offline"), checkedAt: checkedAt))
+    let notChecked = ServerQueryObservation(server: server, state: .notChecked)
+
+    #expect(success.summary == summary)
+    #expect(failure.summary == nil)
+    #expect(notChecked.summary == nil)
+  }
+
   private func makeServer(
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: UUID(), url: url, version: version)
   }
@@ -318,7 +332,7 @@ struct ServerQueryObservationAggregationTests {
 
   private func makeServer(
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: UUID(), url: url, version: version)
   }
@@ -467,7 +481,7 @@ struct ServerQueryObservationAvailabilityTests {
 
   private func makeServer(
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: UUID(), url: url, version: version)
   }

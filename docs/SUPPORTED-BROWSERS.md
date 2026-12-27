@@ -46,6 +46,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Helium | `net.imput.helium` |
 | Dew[^3] | `com.dewbrowser.macos` |
 | Cra[^4] | `dk.kildahl.cra` |
+| Melon[^5] | `surf.melon.browser` |
 
 ## Gecko (Firefox family)
 
@@ -70,6 +71,10 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 
   > **Note:** The URL is the one in the browser's last session save. Firefox saves at most every 15 seconds (Zen 60 seconds) and only when tab content changes, so a plain tab switch or window focus can stay unreported for minutes. Just after launch, before the first save, there is no URL. There is no URL when the top window was a private window at the last session save. Until the next save, the previous URL can still show. Firefox's "Never remember history" setting gives no URL.
 
+## History check before unblocking
+
+Before it unblocks the current tab, Holeberry checks the last 15 minutes of Pi-hole queries from this Mac. If Pi-hole allowed the site, Holeberry warns you first, and you can still choose **Unblock Anyway**. Holeberry skips this check when it cannot find the local IP address of this Mac. To turn this off, go to Settings → General → Browser Tab → "Warn when Pi-hole isn't blocking the site".
+
 ## Missing a browser?
 
 Holeberry is an independent, open-source project. If your browser is not listed, open an issue on GitHub — new browsers are easy to add.
@@ -81,3 +86,5 @@ Holeberry is an independent, open-source project. If your browser is not listed,
 [^3]: In Dew split view, Holeberry reads only the main page, not the side page. Use "Unblock Current Tab" only when the page you want is the main page.
 
 [^4]: Cra does not show Little Windows and Peeks to AppleScript, so Holeberry reads the page in the main window behind them. Use "Unblock Current Tab" only when the page you want is in a main Cra window.
+
+[^5]: Melon does not show private windows, Little Melon windows, and peeks to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Melon window. AppleScript support needs Melon 1.0.23 or later.

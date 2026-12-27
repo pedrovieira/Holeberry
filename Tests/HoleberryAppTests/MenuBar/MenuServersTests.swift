@@ -1,5 +1,6 @@
 import AppKit
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 @MainActor
@@ -24,9 +25,9 @@ struct MenuServersTests {
           5 minutes  disabled  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  disabled  action=toggleDisableBlocking:
-          Custom...  disabled  action=disableCustomDuration:
+          Custom…  disabled  action=disableCustomDuration:
         ---
-        Recently Blocked...  disabled  ▸
+        Recently Blocked…  disabled  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -49,7 +50,7 @@ struct MenuServersTests {
 
     #expect(
       rendered == """
-        No instances configured ⏎ Configure in Settings…  action=openAppSettings:  img
+        No servers configured ⏎ Configure in Settings…  action=openAppSettings:  img
         ---
         Disable Blocking  disabled  ▸
           10 seconds  disabled  rep=10.0  action=toggleDisableBlocking:
@@ -57,9 +58,9 @@ struct MenuServersTests {
           5 minutes  disabled  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  disabled  action=toggleDisableBlocking:
-          Custom...  disabled  action=disableCustomDuration:
+          Custom…  disabled  action=disableCustomDuration:
         ---
-        Recently Blocked...  disabled  ▸
+        Recently Blocked…  disabled  ▸
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -89,9 +90,9 @@ struct MenuServersTests {
           5 minutes  disabled  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  disabled  action=toggleDisableBlocking:
-          Custom...  disabled  action=disableCustomDuration:
+          Custom…  disabled  action=disableCustomDuration:
         ---
-        Recently Blocked...  disabled  ▸
+        Recently Blocked…  disabled  ▸
         ---
         Settings…  ⌘,  action=openAppSettings:
         Check for Updates…  action=checkForUpdates:
@@ -119,9 +120,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -153,9 +154,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -174,7 +175,7 @@ struct MenuServersTests {
 
     #expect(
       rendered == """
-        ◉ Instance Unreachable  disabled
+        ◉ Server Unreachable  disabled
         1.5K queries / 300 blocked · 20%  disabled
         ---
         INSTANCES  disabled
@@ -187,9 +188,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -218,9 +219,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -253,9 +254,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -288,9 +289,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -309,7 +310,7 @@ struct MenuServersTests {
 
     #expect(
       rendered == """
-        ◉ Instance Unreachable  disabled
+        ◉ Server Unreachable  disabled
         1K queries / 250 blocked · 25%  disabled
         ---
         INSTANCES  disabled
@@ -321,9 +322,9 @@ struct MenuServersTests {
           5 minutes  disabled  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  disabled  action=toggleDisableBlocking:
-          Custom...  disabled  action=disableCustomDuration:
+          Custom…  disabled  action=disableCustomDuration:
         ---
-        Recently Blocked...  disabled  ▸
+        Recently Blocked…  disabled  ▸
         ---
         Update Gravity  disabled  action=triggerGravityUpdate:
         ---
@@ -358,9 +359,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---
@@ -392,9 +393,9 @@ struct MenuServersTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
         ---
-        Recently Blocked...  ▸
+        Recently Blocked…  ▸
         ---
         Update Gravity ⏎ Updated 2 hr. ago  action=triggerGravityUpdate:
         ---

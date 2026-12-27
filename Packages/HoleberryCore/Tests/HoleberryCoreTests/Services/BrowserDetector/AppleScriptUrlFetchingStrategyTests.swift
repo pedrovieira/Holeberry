@@ -46,6 +46,7 @@ private let testCases: [AppleScriptStrategyCase] = [
   .chromium(.vivaldiSnapshot),
   .chromium(.dew),
   .chromium(.cra),
+  .chromium(.melon),
   .webkit(.safari),
   .webkit(.safariTechnologyPreview),
   .webkit(.orion),
@@ -91,8 +92,6 @@ struct AppleScriptUrlFetchingStrategyTests {
   @Test("Returns nil when AppleScript permission is denied (error -1743)")
   func permissionDeniedReturnsNil() {
     let mockExecutor = MockAppleScriptExecutor()
-    let descriptor = NSAppleEventDescriptor(string: "some value")
-    mockExecutor.stubbedResult = descriptor
     mockExecutor.stubbedError = [NSAppleScript.errorNumber: -1743]
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
@@ -104,8 +103,18 @@ struct AppleScriptUrlFetchingStrategyTests {
   @Test("Returns nil on AppleScript execution error")
   func executionErrorReturnsNil() {
     let mockExecutor = MockAppleScriptExecutor()
-    let descriptor = NSAppleEventDescriptor(string: "some value")
-    mockExecutor.stubbedResult = descriptor
+    mockExecutor.stubbedError = [NSAppleScript.errorNumber: -1753]
+    let strategy = ChromiumUrlFetchingStrategy(
+      browser: .chrome,
+      permissionChecker: MockPermissionChecker(),
+      scriptExecutor: mockExecutor)
+    #expect(strategy.getCurrentURL() == nil)
+  }
+
+  @Test("Returns nil when an error comes with a result")
+  func errorWithResultReturnsNil() {
+    let mockExecutor = MockAppleScriptExecutor()
+    mockExecutor.stubbedResult = NSAppleEventDescriptor(string: "https://example.com/page")
     mockExecutor.stubbedError = [NSAppleScript.errorNumber: -1753]
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,

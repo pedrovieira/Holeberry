@@ -182,7 +182,7 @@ struct ConnectionCardView: View {
     .controlSize(.small)
     // The action label must never truncate or wrap — the button keeps its
     // full width; the title truncates and the issue text wraps instead.
-    // Width is content-driven ("Retry" hugs, "Re-authenticate" is wider);
+    // Width is content-driven ("Retry" hugs, "Sign In Again…" is wider);
     // the spinner is narrower than every label, so the swap never reflows.
     .layoutPriority(2)
     .accessibilityLabel(Self.fixButtonAccessibilityLabel(title: title, name: model.displayName))
@@ -302,12 +302,12 @@ extension ConnectionCardView {
       }
     }
 
-    /// The Pi-hole web UI URL.
+    /// The server's web UI URL.
     ///
     /// The saved URL is used verbatim, so a trailing slash gives a double slash
     /// (row 62).
     var webUIURL: String {
-      config.url + "/admin"
+      config.url + config.capabilities.webPagePath
     }
 
     /// Whether a manual retry that returned `result` leaves the card in its
@@ -331,9 +331,9 @@ extension ConnectionCardView {
     case .retry:
       return String(localized: "Retry")
     case .edit:
-      return String(localized: "Fix")
+      return String(localized: "Edit…")
     case .reauthenticate:
-      return String(localized: "Re-authenticate")
+      return String(localized: "Sign In Again…")
     }
   }
 

@@ -10,6 +10,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   @Environment(\.colorScheme) private var colorScheme
 
   private static let nominalCardSide: CGFloat = 160
+  private static let largeNominalWidth: CGFloat = 342.5
   private static let contentInset: CGFloat = 17
   private static let bottomInset: CGFloat = 13
   private static let dividerSpacing: CGFloat = 5
@@ -30,8 +31,14 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   }
 
   private func scale(for size: CGSize) -> CGFloat {
-    let referenceSide = family == .systemMedium ? size.height : size.width
-    return max(referenceSide / Self.nominalCardSide, 0.1)
+    switch family {
+    case .systemMedium:
+      return max(size.height / Self.nominalCardSide, 0.1)
+    case .systemLarge:
+      return max(size.width / Self.largeNominalWidth, 0.1)
+    default:
+      return max(size.width / Self.nominalCardSide, 0.1)
+    }
   }
 
   @ViewBuilder
@@ -41,18 +48,18 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       statisticsBody(scale: scale)
         .padding(.horizontal, Self.contentInset * scale)
         .padding(.top, Self.contentInset * scale)
-        .padding(.bottom, Self.bottomInset * scale)
+        .padding(.bottom, (family == .systemLarge ? Self.contentInset : Self.bottomInset) * scale)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     case .setupRequired:
-      guidance("Open Holeberry to finish setup", scale: scale)
+      guidance(.setupRequired, scale: scale)
     case .noServers:
-      guidance("Add a server in Holeberry", scale: scale)
+      guidance(.noServers, scale: scale)
     case .serverRemoved:
-      removedServerGuidance(scale: scale)
+      guidance(.serverRemoved, scale: scale)
     case .editWidget:
-      guidance("Edit widget to choose a server", scale: scale)
+      guidance(.editWidget, scale: scale)
     case .unavailable:
-      guidance(Self.unavailableText, scale: scale)
+      WidgetGuidanceView(title: Self.unavailableText, detail: nil, scale: scale)
         .overlay(alignment: .topLeading) {
           header(scale: scale)
             .padding(.horizontal, Self.contentInset * scale)
@@ -61,11 +68,18 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
+  private func guidance(_ guidance: WidgetScopeStatus.Guidance, scale: CGFloat) -> some View {
+    WidgetGuidanceView(title: guidance.title, detail: guidance.detail, scale: scale)
+  }
+
   @ViewBuilder
   private func statisticsBody(scale: CGFloat) -> some View {
-    if family == .systemMedium {
+    switch family {
+    case .systemMedium:
       mediumContent(scale: scale)
-    } else {
+    case .systemLarge:
+      largeContent(scale: scale)
+    default:
       VStack(alignment: .leading, spacing: 0) {
         header(scale: scale)
         if let summary = entry.summary {
@@ -76,27 +90,12 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   }
 
   func header(scale: CGFloat) -> some View {
-    HStack(alignment: .center, spacing: 4 * scale) {
-      Circle()
-        .fill(healthColor)
-        .frame(width: 10 * scale, height: 10 * scale)
-      if entry.isScopedToServer || entry.availability != .noneAvailable {
-        Text(entry.statusText)
-          .font(.system(size: 9 * scale, weight: .semibold))
-          .foregroundStyle(brand(.primaryText))
-          .lineLimit(1)
-          .minimumScaleFactor(0.75)
-      }
-      Spacer(minLength: 4 * scale)
-      if let trailingText = headerTrailingText {
-        Text(verbatim: trailingText)
-          .font(.system(size: 9 * scale, weight: family == .systemMedium ? .medium : .semibold))
-          .foregroundStyle(brand(.secondaryText))
-          .lineLimit(1)
-          .fixedSize()
-      }
-    }
-    .frame(height: 12 * scale)
+    WidgetHeader(
+      status: entry.status,
+      trailingText: headerTrailingText,
+      trailingWeight: usesMediumHeader ? .medium : .semibold,
+      scale: scale
+    )
   }
 
   @ViewBuilder
@@ -114,10 +113,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       hero(summary, scale: scale)
-      Text("block rate")
-        .font(.system(size: 10 * scale, weight: .semibold))
-        .foregroundStyle(brand(.secondaryText))
-        .lineLimit(1)
+      blockRateCaption(scale: scale)
         .padding(.top, -1 * scale)
       if fillsHeight {
         Spacer(minLength: 0)
@@ -132,7 +128,14 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
-  private func hero(_ summary: QuerySummary, scale: CGFloat) -> some View {
+  func blockRateCaption(scale: CGFloat) -> some View {
+    Text("block rate")
+      .font(.system(size: 10 * scale, weight: .semibold))
+      .foregroundStyle(brand(.secondaryText))
+      .lineLimit(1)
+  }
+
+  func hero(_ summary: QuerySummary, scale: CGFloat) -> some View {
     HStack(alignment: .firstTextBaseline, spacing: 1 * scale) {
       Text(summary.blockedPercentage, format: summary.blockRateFormat)
         .font(.system(size: 42 * scale, weight: .regular))
@@ -210,7 +213,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       .lineLimit(1)
   }
 
-  private func horizontalSeparator(scale: CGFloat) -> some View {
+  func horizontalSeparator(scale: CGFloat) -> some View {
     Rectangle()
       .fill(brand(.divider))
       .frame(maxWidth: .infinity)
@@ -228,64 +231,20 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
     }
   }
 
-  private func guidance(_ text: String, scale: CGFloat) -> some View {
-    guidance(scale: scale) {
-      Text(text)
-        .font(.system(size: 10 * scale, weight: .medium))
-        .foregroundStyle(brand(.secondaryText))
-    }
-  }
-
-  private func removedServerGuidance(scale: CGFloat) -> some View {
-    guidance(scale: scale) {
-      VStack(spacing: 2 * scale) {
-        Text("Server removed")
-          .font(.system(size: 10 * scale, weight: .semibold))
-          .foregroundStyle(brand(.primaryText))
-        Text("Edit widget to choose another server")
-          .font(.system(size: 9 * scale, weight: .medium))
-          .foregroundStyle(brand(.secondaryText))
-      }
-    }
-  }
-
-  private func guidance<Content: View>(
-    scale: CGFloat,
-    @ViewBuilder content: () -> Content
-  ) -> some View {
-    VStack(spacing: 12 * scale) {
-      Image("holeberry-logo")
-        .resizable()
-        .scaledToFit()
-        .frame(width: 40 * scale, height: 40 * scale)
-        .accessibilityHidden(true)
-      content()
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-    .padding(.horizontal, Self.contentInset * scale)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-  }
-
   func brand(_ color: WidgetBrandColor) -> Color {
     color.color(for: colorScheme)
   }
 
+  private var usesMediumHeader: Bool {
+    family == .systemMedium || family == .systemLarge
+  }
+
   private var headerTrailingText: String? {
-    if family == .systemMedium {
+    if usesMediumHeader {
       guard let lastCheckedAt = entry.lastCheckedAt else { return nil }
       return WidgetFooter.text(observedAt: lastCheckedAt, renderedAt: entry.date)
     }
     return entry.hasHealthyServer ? "24h" : nil
-  }
-
-  private var healthColor: Color {
-    switch entry.availability {
-    case .allAvailable: return ServerStatusColor.healthy.color
-    case .someAvailable: return ServerStatusColor.partial.color
-    case .noneAvailable: return ServerStatusColor.offline.color
-    case .notChecked: return ServerStatusColor.inactive.color
-    }
   }
 }
 
@@ -317,7 +276,7 @@ struct ServerStatisticsGlanceWidgetEntryView: View {
       .description(
         "Block rate and query totals for the last 24 hours, for all Pi-hole servers or one selected server."
       )
-      .supportedFamilies([.systemSmall, .systemMedium])
+      .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
       .contentMarginsDisabled()
     }
   }

@@ -1,5 +1,6 @@
 import AppKit
 import HoleberryCore
+import HoleberryCoreTestSupport
 
 /// Builder for `MenuBuilder.buildMenu` inputs. The defaults are one connected v6 server
 /// with blocking enabled and no browser tab.
@@ -28,6 +29,7 @@ struct MenuFixture {
   var connectionStates: [UUID: ServerConnectionState] = [:]
   var blockingStatuses: [UUID: BlockingStatus] = [MenuFixture.homeID: .enabled]
   var gravityState: GravityMenuState = .ready(completedAt: [:])
+  var updateCheckState: UpdateCheckState = .ready
   var querySummaries: [UUID: QuerySummary] = [
     MenuFixture.homeID: QuerySummary(
       totalQueries: 1_000,
@@ -54,6 +56,7 @@ struct MenuFixture {
       connectionStates: connectionStates,
       blockingStatuses: blockingStatuses,
       gravityState: gravityState,
+      updateCheckState: updateCheckState,
       querySummaries: querySummaries,
       servers: servers,
       browserTabStatus: browserTabStatus,

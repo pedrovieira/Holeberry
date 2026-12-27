@@ -55,7 +55,7 @@ struct ServerConnectionTests {
     defer { gate.releaseAll() }
     fixture.oldClient.checkStatusHandler = {
       await gate.wait()
-      return .disabled(remainingSeconds: 5)
+      return .disabled(.remaining(5))
     }
 
     let read = Task { try await fixture.connection.checkStatus() }
@@ -64,7 +64,7 @@ struct ServerConnectionTests {
     #expect(fixture.oldClient.closeCallCount == 0)
 
     gate.releaseFirst()
-    #expect(try await read.value == .disabled(remainingSeconds: 5))
+    #expect(try await read.value == .disabled(.remaining(5)))
     await waitUntil { fixture.oldClient.closeCallCount == 1 }
 
     #expect(try await fixture.connection.checkStatus() == .enabled)

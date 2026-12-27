@@ -183,7 +183,7 @@ extension ServerLifecycleCoordinator {
         connection: connection,
         unblocks: makeUnblockCoordinator(
           serverID: id,
-          version: config.version,
+          kind: config.kind,
           connection: connection)
       )
     } catch {
@@ -193,11 +193,12 @@ extension ServerLifecycleCoordinator {
   }
 
   func logReconnectFailure(id: UUID, error: any Error) {
+    let description = ServerError.logDescription(for: error)
     logger.error(
-      "Reconnect failed for \(id.uuidString, privacy: .public): \(error.localizedDescription, privacy: .public)")
+      "Reconnect failed for \(id.uuidString, privacy: .public): \(description, privacy: .public)")
   }
 
-  func detectVersion(url urlString: String, pin: String?) async throws -> ServerVersion {
+  func detectVersion(url urlString: String, pin: String?) async throws -> PiholeVersion {
     guard let url = ServerConfig.validatedURL(urlString) else {
       throw ServerError.invalidServerURL
     }

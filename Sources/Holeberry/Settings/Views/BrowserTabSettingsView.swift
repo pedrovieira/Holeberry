@@ -8,25 +8,11 @@ struct BrowserTabSettingsView: View {
 
   @State private var showingBrowserInfo = false
 
-  /// The sentence about which permission browser tab unblocking may require.
-  /// The Files & Folders (app-data) part only exists on macOS 27 and later,
-  /// so older systems keep the original wording.
-  private var permissionRequirementText: String {
-    if #available(macOS 27.0, *) {
-      return BrowserTabSettingsCopy.permissionRequirementText(
-        filesAndFoldersPermissionApplies: true
-      )
-    }
-    return BrowserTabSettingsCopy.permissionRequirementText(
-      filesAndFoldersPermissionApplies: false
-    )
-  }
-
   var body: some View {
     Section("Browser Tab") {
       VStack(alignment: .leading) {
         HStack(spacing: 6) {
-          Text("Enable browser tab unblocking")
+          Text("Unblock sites from your browser tab")
 
           Button {
             showingBrowserInfo.toggle()
@@ -46,10 +32,10 @@ struct BrowserTabSettingsView: View {
 
           Toggle("", isOn: $isEnabled)
             .labelsHidden()
-            .accessibilityLabel("Enable browser tab unblocking")
+            .accessibilityLabel("Unblock sites from your browser tab")
         }
 
-        Text("Quickly unblock a URL from your browser. " + permissionRequirementText)
+        Text("Adds the current site to the menu. macOS may ask for permission to read the tab.")
           .font(.callout)
           .foregroundColor(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -67,21 +53,18 @@ struct BrowserTabSettingsView: View {
             .accessibilityLabel("Warn when Pi-hole isn't blocking the site")
         }
 
-        Text(
-          "Before unblocking a browser tab, Holeberry checks the last 15 minutes of queries "
-            + "from this Mac. If Pi-hole allowed the site, you'll see a warning instead."
-        )
-        .font(.callout)
-        .foregroundStyle(isEnabled ? .secondary : .tertiary)
-        .fixedSize(horizontal: false, vertical: true)
+        Text("Checks this Mac's last 15 minutes of queries before unblocking.")
+          .font(.callout)
+          .foregroundStyle(isEnabled ? .secondary : .tertiary)
+          .fixedSize(horizontal: false, vertical: true)
       }
       .disabled(!isEnabled)
     }
   }
 }
 
-/// Popover with details about browser tab unblocking: the supported engines,
-/// the experimental Firefox/Zen support, and a link to the full browser list.
+/// Popover with details about browser tab unblocking: supported browsers and
+/// a link to the full browser list.
 private struct BrowserTabInfoPopover: View {
   /// Called when the user opens the full browser list so the popover can close.
   let onOpenFullList: () -> Void
@@ -97,22 +80,13 @@ private struct BrowserTabInfoPopover: View {
       Text("Browser Tab Unblocking")
         .font(.system(size: 12, weight: .semibold))
 
-      Text("Holeberry can unblock the domain from your current browser tab. It supports:")
-        .font(.system(size: 11))
-        .foregroundColor(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-
-      VStack(alignment: .leading, spacing: 2) {
-        Text("• WebKit (Safari, Orion)")
-        Text("• Chromium (Chrome, etc.)")
-        Text("• Gecko (Firefox, Zen, etc.)")
-      }
+      Text(
+        "Works with Safari, Chrome, Firefox, and many related browsers. "
+          + "Support for Firefox-based browsers is experimental."
+      )
       .font(.system(size: 11))
-
-      Text("Support for Gecko-based browsers is experimental and not fully tested.")
-        .font(.system(size: 11))
-        .foregroundColor(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      .foregroundColor(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
 
       Button {
         onOpenFullList()

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Holeberry DMG background</title>
+<style>
+  @font-face {
+    font-family: "DM Sans";
+    src: url("fonts/DMSans.ttf") format("truetype");
+    font-weight: 100 1000;
+    font-style: normal;
+  }
+
+  @font-face {
+    font-family: "Inter";
+    src: url("fonts/Inter.ttf") format("truetype");
+    font-weight: 100 900;
+    font-style: normal;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    width: 680px;
+    height: 420px;
+    margin: 0;
+    overflow: hidden;
+    background: #fdf8ec;
+  }
+
+  .canvas {
+    position: relative;
+    width: 680px;
+    height: 420px;
+    overflow: hidden;
+    background: linear-gradient(155deg, #fffcf4 0%, #fdf8ec 50%, #faf1df 100%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Decorative circles: top-left centre (20, -20) r 170, bottom-right centre (690, 400) r 180 and 100. */
+  .circle {
+    position: absolute;
+    border-radius: 50%;
+  }
+
+  .circle-top {
+    left: -150px;
+    top: -190px;
+    width: 340px;
+    height: 340px;
+    background: radial-gradient(circle closest-side at 50% 50%, #d9b8f5 0%, #d9b8f5 30%, #ecc0e8 68%, #f9c9df 100%);
+    opacity: 0.66;
+    filter: blur(2px);
+  }
+
+  .circle-outer {
+    left: 510px;
+    top: 220px;
+    width: 360px;
+    height: 360px;
+    background: linear-gradient(135deg, #f6c6dc 0%, #e9a9dd 100%);
+  }
+
+  .circle-inner {
+    left: 590px;
+    top: 300px;
+    width: 200px;
+    height: 200px;
+    background: radial-gradient(circle closest-side at 50% 50%, #6a35dc 0%, #7f3cdb 24%, #a348d7 52%, #c657d3 78%, #d65fd0 100%);
+  }
+
+  .title,
+  .tagline {
+    position: absolute;
+    margin: 0;
+    line-height: 1;
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+
+  .title {
+    left: 339px;
+    top: 34px;
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #1d1826;
+  }
+
+  .tagline {
+    left: 340.5px;
+    top: 81.7px;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    color: #4a4356;
+  }
+
+  .arrow {
+    position: absolute;
+    left: 298px;
+    top: 209px;
+    display: block;
+  }
+</style>
+</head>
+<body>
+  <div class="canvas">
+    <div class="circle circle-top"></div>
+    <div class="circle circle-outer"></div>
+    <div class="circle circle-inner"></div>
+    <h1 class="title">Holeberry</h1>
+    <p class="tagline">A better way to manage your DNS.</p>
+    <svg class="arrow" width="84" height="26" viewBox="0 0 84 26" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="arrow-gradient" gradientUnits="userSpaceOnUse" x1="0" y1="13" x2="84" y2="13">
+          <stop offset="0" stop-color="#F072C6" stop-opacity="0"/>
+          <stop offset="0.45" stop-color="#F072C6"/>
+          <stop offset="0.86" stop-color="#7A2BE0"/>
+          <stop offset="1" stop-color="#7A2BE0"/>
+        </linearGradient>
+      </defs>
+      <path d="M1.5 13 H82.5 M66.5 2 L82.5 13 L66.5 24"
+            stroke="url(#arrow-gradient)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+</body>
+</html>

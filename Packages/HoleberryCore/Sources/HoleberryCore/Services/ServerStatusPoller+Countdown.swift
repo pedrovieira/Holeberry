@@ -11,35 +11,45 @@ extension ServerStatusPoller {
   }
 
   /// Keeps the countdown pill and the timer-end re-check tracking the server's
-  /// actual state: a running time-boxed countdown owns the pill; otherwise a
-  /// server-reported disable starts the countdown from its remaining time, or
-  /// the indefinite timer when none is reported, and an indefinite timer with
-  /// nothing left disabled is cancelled. Covers disables initiated outside the
-  /// app, relaunches mid-unblock, and server timer resets. An indefinite disable
-  /// wins over a time-boxed one: blocking stays off after the shorter timer
-  /// ends, so the pill must not promise a return. A running countdown is left to
-  /// finish.
+  /// state, covering disables initiated outside the app, relaunches mid-unblock,
+  /// and server timer resets:
+  ///
+  /// 1. An indefinite disable on any server shows the indefinite timer, even
+  ///    over a running time-boxed countdown: blocking stays off after the
+  ///    shorter timer ends, so the pill must not promise a return.
+  /// 2. A running time-boxed countdown is left to finish.
+  /// 3. An unknown timer shows the indefinite timer.
+  /// 4. A reported remaining time starts the countdown.
+  /// 5. An indefinite timer with nothing left disabled is cancelled.
   func syncCountdownWithServerRemaining() {
-    // A running time-boxed countdown ends itself and drives the expiry re-check.
-    if timerManager.isRunning, timerManager.totalDuration != nil {
-      return
-    }
     var remaining: TimeInterval = 0
     var hasIndefiniteDisable = false
+    var hasUnknownDisable = false
     for status in blockingStatuses.values {
       switch status {
       case .enabled:
         continue
-      case .disabled(let seconds?):
+      case .disabled(.remaining(let seconds)):
         remaining = max(remaining, seconds)
-      case .disabled(nil):
+      case .disabled(.indefinite):
         hasIndefiniteDisable = true
+      case .disabled(.unknown):
+        hasUnknownDisable = true
       }
     }
+    // An indefinite disable wins over a running time-boxed countdown.
     if hasIndefiniteDisable {
-      if !timerManager.isRunning {
-        timerManager.start(duration: nil)
-      }
+      startIndefiniteTimerIfNeeded()
+      return
+    }
+    // A running time-boxed countdown ends itself and drives the expiry re-check.
+    if timerManager.isRunning, timerManager.totalDuration != nil {
+      return
+    }
+    // A v5 server behind a proxy can hide its timer file, so an unknown report
+    // must not replace a running countdown; otherwise it shows the indefinite timer.
+    if hasUnknownDisable {
+      startIndefiniteTimerIfNeeded()
       return
     }
     // Ignore the last few seconds: the server's timer lags the local one, and the
@@ -53,6 +63,14 @@ extension ServerStatusPoller {
     if timerManager.isRunning, !hasDisabledServers() {
       timerManager.cancel()
     }
+  }
+
+  /// Starts the indefinite timer unless one already runs. A running time-boxed
+  /// countdown is replaced; restarting a running indefinite timer would publish
+  /// a needless change to the pill.
+  private func startIndefiniteTimerIfNeeded() {
+    guard !(timerManager.isRunning && timerManager.totalDuration == nil) else { return }
+    timerManager.start(duration: nil)
   }
 
   /// Fires `onBlockingRestoredAutomatically` once the last disabled server re-enables

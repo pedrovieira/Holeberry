@@ -18,7 +18,7 @@ struct MenuDurationsTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
           """
       )
     }
@@ -38,7 +38,7 @@ struct MenuDurationsTests {
           5 minutes  ⌘3  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  ⇧⌘A  action=toggleDisableBlocking:
-          Custom...  ⇧⌘C  action=disableCustomDuration:
+          Custom…  ⇧⌘C  action=disableCustomDuration:
           """
       )
     }
@@ -66,7 +66,7 @@ struct MenuDurationsTests {
           10 seconds  ⌘0  rep=10.0  action=toggleDisableBlocking:
           ---
           Indefinitely  ⇧⌘A  action=toggleDisableBlocking:
-          Custom...  ⇧⌘C  action=disableCustomDuration:
+          Custom…  ⇧⌘C  action=disableCustomDuration:
           """
       )
     }
@@ -84,7 +84,7 @@ struct MenuDurationsTests {
         MenuRenderer.render(submenu) == """
           ---
           Indefinitely  ⇧⌘A  action=toggleDisableBlocking:
-          Custom...  ⇧⌘C  action=disableCustomDuration:
+          Custom…  ⇧⌘C  action=disableCustomDuration:
           """
       )
     }
@@ -104,7 +104,7 @@ struct MenuDurationsTests {
           1 hour 1 minute 1 second  rep=3661.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
           """
       )
     }
@@ -126,7 +126,7 @@ struct MenuDurationsTests {
           1 minute 30 seconds  ⌘2  rep={domain="example.com", duration=90.0, source=browserTab}  action=disableURLDurationAction:
           ---
           Add to allowlist  ⇧⌘A  rep={domain="example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
-          Custom...  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+          Custom…  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
           """
       )
     }
@@ -151,7 +151,7 @@ struct MenuDurationsTests {
           5 minutes  ⌘3  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  ⇧⌘A  action=toggleDisableBlocking:
-          Custom...  ⇧⌘C  action=disableCustomDuration:
+          Custom…  ⇧⌘C  action=disableCustomDuration:
           """
       )
 
@@ -163,7 +163,7 @@ struct MenuDurationsTests {
           5 minutes  rep=300.0  action=toggleDisableBlocking:
           ---
           Indefinitely  action=toggleDisableBlocking:
-          Custom...  action=disableCustomDuration:
+          Custom…  action=disableCustomDuration:
           """
       )
       #expect(
@@ -173,7 +173,7 @@ struct MenuDurationsTests {
           5 minutes  ⌘3  rep={domain="example.com", duration=300.0, source=browserTab}  action=disableURLDurationAction:
           ---
           Add to allowlist  ⇧⌘A  rep={domain="example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
-          Custom...  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+          Custom…  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
           """
       )
 
@@ -185,7 +185,7 @@ struct MenuDurationsTests {
           5 minutes  rep={domain="example.com", duration=300.0, source=browserTab}  action=disableURLDurationAction:
           ---
           Add to allowlist  rep={domain="example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
-          Custom...  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+          Custom…  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
           """
       )
     }
@@ -207,7 +207,7 @@ struct MenuDurationsTests {
           5 minutes  ⌘3  rep={domain="example.com", duration=300.0, source=browserTab}  action=disableURLDurationAction:
           ---
           Add to allowlist  ⇧⌘A  rep={domain="example.com", duration=nil, source=browserTab}  action=addToAllowlistAction:
-          Custom...  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
+          Custom…  ⇧⌘C  rep={domain="example.com", duration=nil, source=browserTab}  action=disableURLWithCustomTime:
           """
       )
     }

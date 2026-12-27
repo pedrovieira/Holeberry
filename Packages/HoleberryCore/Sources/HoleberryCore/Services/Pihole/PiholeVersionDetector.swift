@@ -12,7 +12,7 @@ import OSLog
 /// The `PiholeVersionDetecting` protocol lets `ServerLifecycleCoordinator` and tests
 /// depend on the probe behavior without the concrete detector.
 public protocol PiholeVersionDetecting: Sendable {
-  func detect(baseURL: URL, session: any HTTPRequestable) async throws -> ServerVersion
+  func detect(baseURL: URL, session: any HTTPRequestable) async throws -> PiholeVersion
 }
 
 public struct PiholeVersionDetector: PiholeVersionDetecting {
@@ -34,7 +34,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
     return (json[Self.hintKey] as? String) ?? errorDict?[Self.hintKey] as? String
   }
 
-  public func detect(baseURL: URL, session: any HTTPRequestable) async throws -> ServerVersion {
+  public func detect(baseURL: URL, session: any HTTPRequestable) async throws -> PiholeVersion {
     var components = URLComponents(
       url: baseURL.appendingPathComponent("/admin/api.php"),
       resolvingAgainstBaseURL: false
@@ -66,7 +66,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
         json[Self.versionKey] != nil
       else {
         throw ServerError.unknown(
-          "Unexpected response from server. Verify the URL points to a Pi-hole instance."
+          "Unexpected response from server. Verify the URL points to a Pi-hole server."
         )
       }
       logger.debug("Detected Pi-hole v5 via /admin/api.php?version")
@@ -79,7 +79,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
         hint.contains("/api")
       else {
         throw ServerError.unknown(
-          "Unexpected response from server. Verify the URL points to a Pi-hole instance."
+          "Unexpected response from server. Verify the URL points to a Pi-hole server."
         )
       }
       logger.debug("Detected Pi-hole v6 via structured 400 from /admin/api.php?version")
@@ -87,7 +87,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
 
     default:
       throw ServerError.unknown(
-        "Server did not respond as a Pi-hole instance (HTTP \(httpResponse.statusCode))"
+        "Server did not respond as a Pi-hole server (HTTP \(httpResponse.statusCode))"
       )
     }
   }

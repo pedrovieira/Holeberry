@@ -42,7 +42,8 @@ public final class ServerStatusPoller: ObservableObject {
   private let gravityUpdater: any GravityUpdating
   /// Owns the countdown pill (start/cancel on blocking changes) so every
   /// caller — menu actions and shortcuts — behaves identically. The status
-  /// fetch also re-syncs it from the server's remaining time when idle.
+  /// fetch also re-syncs it from the servers' reported disable timers, and an
+  /// indefinite report replaces a running countdown.
   let timerManager: TimerManager
   private let scheduler: any PollScheduler
   private let pollingInterval: TimeInterval
@@ -57,9 +58,12 @@ public final class ServerStatusPoller: ObservableObject {
   // MARK: - Private state
 
   private var lastSuccessfulCheck: [UUID: Date] = [:]
-  /// Bumped by every manual `applyBlockingChange`; status fetches discard their
-  /// results when it changes mid-request.
+  /// Bumped after every manual `applyBlockingChange` request; status fetches
+  /// discard their results when it changes while they run.
   private var blockingChangeGeneration = 0
+  /// Count of manual `applyBlockingChange` requests still in flight; status
+  /// fetches discard their results while any is running.
+  private var blockingChangesInFlight = 0
   private var cancellables = Set<AnyCancellable>()
   private var isPolling = false
   /// Set when a structural server change arrives mid-poll; consumed by one
@@ -149,6 +153,23 @@ public final class ServerStatusPoller: ObservableObject {
         }
       }
       .store(in: &cancellables)
+
+    observeAllClientsSetting()
+  }
+
+  /// Follows the all-clients setting so turning it off clears the stale list and
+  /// polls again.
+  private func observeAllClientsSetting() {
+    Defaults.publisher(.showAllClientsRecentBlocked(suite: defaultsSuite), options: [])
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] change in
+        guard let self else { return }
+        if !change.newValue {
+          self.recentBlocked = []
+        }
+        self.pollNow()
+      }
+      .store(in: &cancellables)
   }
 
   // MARK: - Polling Control
@@ -196,15 +217,26 @@ public final class ServerStatusPoller: ObservableObject {
   /// - Returns: Per-server success/failure results (discardable).
   @discardableResult
   public func applyBlockingChange(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
-    // Invalidate any in-flight status fetch so a manual toggle can't be
+    // Hold off status fetches while the request runs so a manual toggle can't be
     // misattributed as an automatic re-enable.
-    blockingChangeGeneration += 1
+    blockingChangesInFlight += 1
     let pathGeneration = reachability.pathGeneration
     let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: .all)
     let wasInterrupted = reachability.wasInterrupted(since: pathGeneration)
+    // Discard fetches that overlapped the request: they can still hold the old
+    // server state and would overwrite this manual result.
+    blockingChangesInFlight -= 1
+    blockingChangeGeneration += 1
     for (id, success) in results {
       if success {
-        let status: BlockingStatus = enabled ? .enabled : .disabled(remainingSeconds: duration)
+        let status: BlockingStatus
+        if enabled {
+          status = .enabled
+        } else if let duration {
+          status = .disabled(.remaining(duration))
+        } else {
+          status = .disabled(.indefinite)
+        }
         blockingStatuses[id] = status
         connectionStatuses[id] = .connected
         connectionStates[id] = .healthy
@@ -386,17 +418,32 @@ public final class ServerStatusPoller: ObservableObject {
 
     // Fetch recent blocked domains across all servers
     guard !Task.isCancelled, reachability.isConnected else { return }
+    await refreshRecentBlocked()
+  }
+
+  /// Refreshes the recently blocked list for the current all-clients setting.
+  private func refreshRecentBlocked() async {
+    let clientIP = networkInterface.localIPAddress()
+    let showAll = Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)]
+    // A request with no client filter returns every client, so skip it when the
+    // menu must show only this Mac's rows.
+    if !showAll, clientIP == nil {
+      recentBlocked = []
+      return
+    }
     do {
-      let clientIP = networkInterface.localIPAddress()
-      let showAll = Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)]
       let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
       let blocked = try await serverOperator.getRecentBlocked(
         forClientIp: showAll ? nil : clientIP,
         interval: interval
       )
+      // The setting changed during the fetch, so the result describes the old scope.
+      guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
       recentBlocked = blocked
     } catch {
-      logger.warning("Failed to refresh recent blocked: \(error.localizedDescription, privacy: .public)")
+      logger.warning(
+        "Failed to refresh recent blocked: \(ServerError.logDescription(for: error), privacy: .public)"
+      )
     }
   }
 
@@ -449,10 +496,10 @@ public final class ServerStatusPoller: ObservableObject {
     // A cancelled request reports as a network failure; its results must not
     // flip a healthy row to unreachable.
     guard !Task.isCancelled else { return }
-    // A manual toggle landed mid-fetch: its local reflection is authoritative,
-    // and applying the stale results could misreport a manual re-enable as an
-    // automatic one.
-    guard generation == blockingChangeGeneration else { return }
+    // A manual toggle is in flight or landed mid-fetch: its local reflection is
+    // authoritative, and applying the stale results could misreport a manual
+    // re-enable as an automatic one.
+    guard blockingChangesInFlight == 0, generation == blockingChangeGeneration else { return }
     let wasInterrupted = reachability.wasInterrupted(since: pathGeneration)
     let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: servers)
     for (id, result) in blockingResults where unchangedIDs.contains(id) {
