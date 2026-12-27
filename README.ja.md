@@ -37,14 +37,14 @@ Pi-hole® **v6** と **v5**（*完全にはテストされていません*）、
 
 メニューを開くと Pi-hole® の健全性を確認でき、2 台構成ではサーバーごとの状態も表示されます。全サーバーの**総クエリ数とブロックされたクエリ数**もまとめて確認できます。
 
-## インストール
+### インストール
 
 1. [Releases](https://github.com/pedrovieira/Holeberry/releases) ページから最新の `Holeberry-<バージョン>.dmg` をダウンロードします。
 2. DMG を開き、**Holeberry** を `Applications` フォルダにドラッグします。
 
 Holeberry は Developer ID で署名され、Apple による完全な公証（notarization）を受けています。
 
-## 動作環境
+### 動作環境
 
 - **macOS 14（Sonoma）以降** —— Holeberry は Swift 6 で構築され、最新の macOS API を活用しています。
 - Mac からアクセスできる Pi-hole® サーバー（v6 または v5）。ローカルネットワーク上でも、その他の場所でも構いません。

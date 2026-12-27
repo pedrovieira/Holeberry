@@ -37,14 +37,14 @@ Holeberry 是一款轻量级 macOS 菜单栏应用，让你的 Pi-hole® 触手�
 
 打开菜单即可查看 Pi-hole® 的健康状况，两台服务器时还会分别显示各自的状态；同时汇总显示所有服务器的**总查询量与屏蔽查询数**。
 
-## 安装
+### 安装
 
 1. 从 [Releases](https://github.com/pedrovieira/Holeberry/releases) 页面下载最新的 `Holeberry-<版本号>.dmg`。
 2. 打开 DMG，将 **Holeberry** 拖入你的 `Applications` 文件夹。
 
 Holeberry 使用 Developer ID 签名，并已通过 Apple 完全公证（notarization）。
 
-## 系统要求
+### 系统要求
 
 - **macOS 14（Sonoma）或更高版本** —— Holeberry 基于 Swift 6 构建，充分利用了现代 macOS API。
 - 一台可从你的 Mac 访问的 Pi-hole® 服务器（v6 或 v5），位于本地网络或其他位置均可。

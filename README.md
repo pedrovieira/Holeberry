@@ -37,14 +37,14 @@ It supports Pi-hole® **v6** and **v5** (*not fully tested*), multiple servers, 
 
 Open the menu to see your Pi-hole®'s health, with per-server status when you have two, and the **total queries and blocked queries** across all your servers.
 
-## Installation
+### Installation
 
 1. Download the latest `Holeberry-<version>.dmg` from the [Releases](https://github.com/pedrovieira/Holeberry/releases) page.
 2. Open the DMG and drag **Holeberry** into your `Applications` folder.
 
 Holeberry is signed with a Developer ID and fully notarized by Apple.
 
-## Requirements
+### Requirements
 
 - **macOS 14 (Sonoma) or later** — Holeberry is built with Swift 6 and takes advantage of modern macOS APIs.
 - A Pi-hole® server (v6 or v5) reachable from your Mac, on your local network or elsewhere.
