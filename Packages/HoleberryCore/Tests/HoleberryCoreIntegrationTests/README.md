@@ -173,7 +173,7 @@ is git-ignored, so no private key is committed.
 `Containers/redirect/redirect.py`. It mounts `Containers/tls` read-only at
 `/tls` and loads `/tls/cert-a.pem`, so it serves the generated `cert-a` for
 `127.0.0.1` on `127.0.0.1:18445`. Every GET and POST gets a 302
-with `Location: https://localhost:18444` plus the request path and query, and
+with the fixed header `Location: https://localhost:18444/` and
 `Content-Length: 0`. The redirect scenario pins `cert-a.pem` for
 `https://127.0.0.1:18445`, adds it as a server, and expects
 `ServerError.tlsUntrusted(host: "localhost")`, because the redirect target's
