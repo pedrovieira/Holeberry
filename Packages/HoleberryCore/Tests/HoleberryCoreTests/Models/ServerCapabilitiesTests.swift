@@ -32,6 +32,13 @@ struct ServerCapabilitiesTests {
     #expect(capabilities == PiholeV6Service.capabilities)
   }
 
+  @Test(arguments: [PiholeVersion.v5, .v6])
+  func piholeServersUnblockDomainsAndServeTheAdminPage(version: PiholeVersion) {
+    let capabilities = ServerConfig(url: "http://pi.hole", kind: .pihole(version)).capabilities
+    #expect(capabilities.webPagePath == "/admin")
+    #expect(capabilities.domainUnblock == .available)
+  }
+
   @Test("v5 refresh error matches the capability reason")
   @MainActor
   func v5UnsupportedErrorMatchesCapabilityReason() async {

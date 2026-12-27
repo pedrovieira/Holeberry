@@ -68,7 +68,7 @@ struct PiholeV5DomainAddTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(.v5)),
       sleep: { _ in
         Issue.record("An unconfirmed add must not start an expiry timer")
       })

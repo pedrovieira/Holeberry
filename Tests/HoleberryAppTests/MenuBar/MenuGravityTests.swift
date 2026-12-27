@@ -1,5 +1,6 @@
 import AppKit
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 @MainActor
@@ -215,7 +216,7 @@ struct MenuGravityTests {
 
   private var fiveHoursAgo: Date { Date().addingTimeInterval(-(5 * 3600 + 300)) }
 
-  private func server(id: UUID, label: String, version: ServerVersion) -> ServerConfig {
+  private func server(id: UUID, label: String, version: PiholeVersion) -> ServerConfig {
     ServerConfig(id: id, label: label, url: "http://\(label.lowercased()).pihole", version: version)
   }
 

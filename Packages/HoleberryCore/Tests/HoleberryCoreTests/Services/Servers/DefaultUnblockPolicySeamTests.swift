@@ -9,9 +9,9 @@ import Testing
 struct DefaultUnblockPolicySeamTests {
   @Test(
     "The default seam picks the unblock policy by server version",
-    arguments: [ServerVersion.v5, .v6]
+    arguments: [PiholeVersion.v5, .v6]
   )
-  func defaultSeamPicksPolicyByVersion(version: ServerVersion) async throws {
+  func defaultSeamPicksPolicyByVersion(version: PiholeVersion) async throws {
     let config = ServerConfig(label: "Home", url: "http://home.local", version: version)
     let api = MockPiholeAPI(id: config.id, url: config.url, version: version)
     api.addDomainStub = .success(.added)

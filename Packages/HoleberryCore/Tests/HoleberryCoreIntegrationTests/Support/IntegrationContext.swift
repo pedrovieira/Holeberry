@@ -77,7 +77,7 @@ final class IntegrationContext {
   private var ownedDomains: [(domain: String, list: DomainListType)] = []
   private var isClosed = false
 
-  var version: ServerVersion {
+  var version: PiholeVersion {
     target.version
   }
 
@@ -158,7 +158,7 @@ final class IntegrationContext {
         serverID: config.id,
         connection: connection,
         store: ConcreteTempUnblockStore(suite: defaults),
-        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: config.version)
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: config.kind)
       )
       return IntegrationContext(
         target: target,

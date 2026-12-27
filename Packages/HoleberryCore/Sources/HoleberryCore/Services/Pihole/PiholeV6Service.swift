@@ -28,7 +28,12 @@ final class PiholeV6Service: DNSControlClient {
   // MARK: - Capabilities
 
   /// What a v6 server can do; read through `ServerConfig.capabilities`, never from a live client.
-  nonisolated static let capabilities = ServerCapabilities(blocklistRefresh: .available, kindLabel: "v6")
+  nonisolated static let capabilities = ServerCapabilities(
+    blocklistRefresh: .available,
+    kindLabel: "v6",
+    webPagePath: "/admin",
+    domainUnblock: .available
+  )
 
   /// Creates a v6 service.
   ///

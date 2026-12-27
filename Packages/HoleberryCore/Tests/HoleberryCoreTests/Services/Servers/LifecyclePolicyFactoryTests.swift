@@ -31,7 +31,7 @@ struct LifecyclePolicyFactoryTests {
     )
 
     #expect(
-      spy.requestedVersions == [.v5],
+      spy.requestedKinds == [.pihole(.v5)],
       "start asks for each server it builds a handle for")
     #expect(
       stack.registry.handle(for: v6.id) == nil,
@@ -40,7 +40,7 @@ struct LifecyclePolicyFactoryTests {
     #expect(stack.lifecycle.deleteServer(id: v5.id))
     try await stack.lifecycle.addServer(label: "Added", url: "http://added.local", credential: "")
     #expect(
-      spy.requestedVersions == [.v5, .v6],
+      spy.requestedKinds == [.pihole(.v5), .pihole(.v6)],
       "addServer asks for the added server's version")
 
     failHomeBuild = false
@@ -49,7 +49,7 @@ struct LifecyclePolicyFactoryTests {
         id: v6.id, label: nil, url: "http://home.local", credential: "replacement"),
       "the edit attaches a handle to the server that had none")
     #expect(
-      spy.requestedVersions == [.v5, .v6, .v6],
+      spy.requestedKinds == [.pihole(.v5), .pihole(.v6), .pihole(.v6)],
       "the rebuilt handle asks for that server's version again")
   }
 

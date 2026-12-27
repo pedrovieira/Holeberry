@@ -27,17 +27,17 @@ struct ConcreteDNSClientFactory: DNSClientFactory {
       throw ServerError.invalidServerURL
     }
 
-    switch config.version {
-    case .v6:
+    switch config.kind {
+    case .pihole(.v6):
       let authSession = try authSessionFactory.makeSession(
-        host: url, password: credential, urlSession: session, piHoleVersion: config.version
+        host: url, password: credential, urlSession: session, kind: config.kind
       )
       return PiholeV6Service(
         baseURL: url,
         urlSession: session,
         authSession: authSession
       )
-    case .v5:
+    case .pihole(.v5):
       return PiholeV5Service(
         baseURL: url,
         session: session,

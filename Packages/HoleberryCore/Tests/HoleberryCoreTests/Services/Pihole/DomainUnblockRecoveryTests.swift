@@ -10,7 +10,7 @@ import Testing
 struct DomainUnblockRecoveryTests {
   private func makeCoordinator(
     service: any DNSControlClient,
-    version: ServerVersion,
+    version: PiholeVersion,
     serverID: UUID,
     suite: UserDefaults,
     retrySleep: @escaping @Sendable (Duration) async throws -> Void = { _ in },
@@ -23,7 +23,7 @@ struct DomainUnblockRecoveryTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       retrySleep: retrySleep,
       sleep: sleep,
       spawner: spawner,
@@ -35,9 +35,9 @@ struct DomainUnblockRecoveryTests {
 
   @Test(
     "Short unblocks retain their full duration after slow adds and recovery",
-    arguments: [ServerVersion.v5, .v6], [false, true]
+    arguments: [PiholeVersion.v5, .v6], [false, true]
   )
-  func durationStartsAfterConfirmation(version: ServerVersion, recover: Bool) async throws {
+  func durationStartsAfterConfirmation(version: PiholeVersion, recover: Bool) async throws {
     let session = MockURLSession()
     let serverID = UUID()
     let service = makeService(version, session: session)
@@ -107,8 +107,8 @@ struct DomainUnblockRecoveryTests {
     withExtendedLifetime(coordinator) {}
   }
 
-  @Test("Lost add responses are recovered with one ownership lookup", arguments: [ServerVersion.v5, .v6])
-  func lostResponse(version: ServerVersion) async throws {
+  @Test("Lost add responses are recovered with one ownership lookup", arguments: [PiholeVersion.v5, .v6])
+  func lostResponse(version: PiholeVersion) async throws {
     let session = MockURLSession()
     let serverID = UUID()
     let service = makeService(version, session: session)
@@ -205,8 +205,8 @@ struct DomainUnblockRecoveryTests {
   }
 
   @Test(
-    "Restart keeps mixed-case and Unicode records", arguments: [ServerVersion.v5, .v6], ["Example.COM", "bücher.de"])
-  func restartIdentity(version: ServerVersion, domain: String) async throws {
+    "Restart keeps mixed-case and Unicode records", arguments: [PiholeVersion.v5, .v6], ["Example.COM", "bücher.de"])
+  func restartIdentity(version: PiholeVersion, domain: String) async throws {
     let session = MockURLSession()
     let serverID = UUID()
     let service = makeService(version, session: session)
@@ -248,7 +248,7 @@ struct DomainUnblockRecoveryTests {
     withExtendedLifetime(coordinator) {}
   }
 
-  private func makeService(_ version: ServerVersion, session: MockURLSession) -> any DNSControlClient {
+  private func makeService(_ version: PiholeVersion, session: MockURLSession) -> any DNSControlClient {
     let url = URL(string: "http://test.local")!
     if version == .v5 {
       return PiholeV5Service(
@@ -268,7 +268,7 @@ struct DomainUnblockRecoveryTests {
     (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
   }
 
-  private func listBody(_ version: ServerVersion, marker: String?, domain: String = "example.com") -> String {
+  private func listBody(_ version: PiholeVersion, marker: String?, domain: String = "example.com") -> String {
     guard let marker else { return version == .v5 ? #"{"data":[]}"# : #"{"domains":[]}"# }
     let row = "{\"id\":1,\"domain\":\"\(domain)\",\"type\":0,\"enabled\":true,\"comment\":\"\(marker)\"}"
     return "{\"\(version == .v5 ? "data" : "domains")\":[\(row)]}"

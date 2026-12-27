@@ -47,6 +47,20 @@ struct SharedStorageReaderTests {
     #expect(fixture.sharedStorage.keychainCallCount == 0)
   }
 
+  @Test func unknownServerKindFailsTheWholeList() throws {
+    let fixture = ReaderFixture()
+    let server = ServerConfig(label: "Valid", url: "http://valid.local", version: .v6)
+    let encoded = try #require([ServerConfig].bridge.serialize([server]))
+    let unknown =
+      #"{"id":"22222222-2222-3333-4444-555555555555","url":"http://unknown.local","version":"technitium"}"#
+    setRawDefaultsValue(encoded + [unknown], for: Defaults.Keys.servers(suite: fixture.sharedSuite))
+    Defaults[.sharedStorageMigrationVersion(suite: fixture.sharedSuite)] = SharedStorageValidation.currentVersion
+
+    #expect(throws: SharedStorageReadinessError.malformedServerConfiguration) {
+      try fixture.reader.servers()
+    }
+  }
+
   @Test func listsNoSharedServersWhenTheCompletionMarkerIsUnsupported() {
     let fixture = ReaderFixture()
     let version = SharedStorageValidation.currentVersion + 1

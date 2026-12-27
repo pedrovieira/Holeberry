@@ -244,7 +244,7 @@ struct DomainUnblockServiceTests {
           serverID: service.id,
           connection: connection,
           store: store,
-          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: service.version),
+          policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(service.version)),
           retrySleep: retrySleep,
           sleep: sleep
         ))
@@ -358,7 +358,7 @@ struct DomainUnblockServiceTests {
         serverID: busy.id,
         connection: busyConnection,
         store: store,
-        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: busy.version)))
+        policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(busy.version))))
     let configs = [
       ServerConfig(id: busy.id, url: busy.url, version: busy.version),
       ServerConfig(id: available.id, url: available.url, version: available.version)
@@ -382,7 +382,7 @@ struct DomainUnblockServiceTests {
             serverID: available.id,
             connection: availableConnection,
             store: store,
-            policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: available.version)))
+            policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(available.version))))
       ]
     )
     let duplicate = await scopedService.unblock(domain: "example.com", duration: 60)

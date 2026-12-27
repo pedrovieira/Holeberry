@@ -864,7 +864,7 @@ final class PiholeV5ServiceTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(.v5)),
       sleep: { _ in })
     coordinator.start()
 
@@ -900,7 +900,7 @@ final class PiholeV5ServiceTests {
       serverID: serverID,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .v5),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(.v5)),
       sleep: { duration in
         if duration < 10 { return }
         await waitUntil { releaseRetry }
