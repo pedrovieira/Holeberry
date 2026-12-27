@@ -29,7 +29,10 @@
 
 ## What is Holeberry?
 
-<img width="299" align="right" alt="The Holeberry menu, with two Pi-hole servers" src="Assets/menu.png"/>
+<picture>
+  <source media="(max-width: 600px)" srcset="Assets/menu.png" width="600">
+  <img width="299" align="right" alt="The Holeberry menu, with two Pi-hole servers" src="Assets/menu.png"/>
+</picture>
 
 Holeberry is a lightweight macOS menu bar app that puts your Pi-hole® at your fingertips. Check blocking status and query stats, disable blocking for a specific amount of time or indefinitely, unblock the domain in your current browser tab, and allowlist or unblock recently-blocked domains — all without opening the Pi-hole web interface.
 
