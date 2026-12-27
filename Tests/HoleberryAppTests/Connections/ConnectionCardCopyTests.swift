@@ -197,6 +197,28 @@ struct ConnectionCardCopyTests {
     )
   }
 
+  @Test("an untrusted redirect uses the redirect host copy and Edit action")
+  func untrustedRedirectCopy() {
+    let redirect = model(
+      url: "https://pi.hole",
+      trust: .pinned(sha256: "AB"),
+      state: .certificateRejected(lastSeen: nil, host: "proxy.home")
+    )
+    let issue: CertificateIssue = .untrustedRedirect(host: "proxy.home")
+    #expect(issue.cardSubtitle == "Untrusted redirect to proxy.home")
+    #expect(issue.cardActionTitle == "Edit…")
+    #expect(issue.menuBarActionTitle == "Untrusted Redirect — Open Settings…")
+    #expect(ConnectionCardView.fixButtonTitle(for: redirect, retryFailed: false) == "Edit…")
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: redirect, retryFailed: false)
+        == "Home, Untrusted redirect to proxy.home, button: Edit…"
+    )
+    #expect(
+      ConnectionCardView.accessibilityLabel(for: redirect, retryFailed: true)
+        == "Home, Untrusted redirect to proxy.home, button: Edit…"
+    )
+  }
+
   @Test("an HTTP redirect uses the issue copy")
   func insecureRedirectCopy() {
     let state = ServerConnectionState.certificateRejected(lastSeen: nil)

@@ -68,7 +68,7 @@ struct ServerOperatorTests {
 
   @Test("All-server reads retain independent results and exact errors")
   func mixedResults() async throws {
-    serviceB.checkStatusStub = .failure(ServerError.tlsUntrusted)
+    serviceB.checkStatusStub = .failure(ServerError.tlsUntrusted(host: nil))
     serviceB.getQuerySummaryStub = .failure(ServerError.decoding("bad summary"))
     let stack = makeStackWithTwoServers()
     let operations: any ServerOperating = stack.operations
@@ -77,7 +77,7 @@ struct ServerOperatorTests {
     let summaries = await operations.getQuerySummary(scope: .all)
 
     #expect(try statuses[serviceA.id]?.get() == .enabled)
-    #expect(statuses[serviceB.id] == .failure(.tlsUntrusted))
+    #expect(statuses[serviceB.id] == .failure(.tlsUntrusted(host: nil)))
     #expect(try summaries[serviceA.id]?.get().totalQueries == 0)
     if case .failure(.decoding("bad summary")) = summaries[serviceB.id] {
     } else {
@@ -109,13 +109,13 @@ struct ServerOperatorTests {
   @Test("Real and mock readers honor the same scope contract", arguments: [false, true])
   func scopedReaderContract(queuedSummaries: Bool) async throws {
     serviceA.getQuerySummaryStub = .success(QuerySummary(totalQueries: 100, totalBlocked: 20))
-    serviceB.checkStatusStub = .failure(ServerError.tlsUntrusted)
+    serviceB.checkStatusStub = .failure(ServerError.tlsUntrusted(host: nil))
     serviceB.getQuerySummaryStub = .failure(ServerError.decoding("bad summary"))
     let stack = makeStackWithTwoServers()
     let real = stack.operations
     let mock = MockServerOperator()
     mock.servers = real.servers
-    mock.getBlockingStatusStub = [serviceA.id: .success(.enabled), serviceB.id: .failure(.tlsUntrusted)]
+    mock.getBlockingStatusStub = [serviceA.id: .success(.enabled), serviceB.id: .failure(.tlsUntrusted(host: nil))]
     let summaries: [UUID: Result<QuerySummary, ServerError>] = [
       serviceA.id: .success(QuerySummary(totalQueries: 100, totalBlocked: 20)),
       serviceB.id: .failure(.decoding("bad summary"))
@@ -153,7 +153,7 @@ struct ServerOperatorTests {
       let allSummary = await reader.getQuerySummary(scope: .all)
       #expect(Set(allStatus.keys) == [serviceA.id, serviceB.id])
       #expect(Set(allSummary.keys) == [serviceA.id, serviceB.id])
-      #expect(allStatus[serviceB.id] == .failure(.tlsUntrusted))
+      #expect(allStatus[serviceB.id] == .failure(.tlsUntrusted(host: nil)))
       if case .failure(.decoding("bad summary")) = allSummary[serviceB.id] {
       } else {
         Issue.record("Summary failure must be preserved")

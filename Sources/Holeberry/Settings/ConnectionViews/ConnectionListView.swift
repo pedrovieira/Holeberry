@@ -82,6 +82,8 @@ struct ConnectionListView: View {
       }
     case .certificateChanged, .certificateUntrusted:
       probeCertificateAndPrompt(for: server)
+    case .untrustedRedirect:
+      sheetMode = .edit(server)
     case nil:
       break
     }

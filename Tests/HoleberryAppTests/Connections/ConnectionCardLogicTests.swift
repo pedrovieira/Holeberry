@@ -94,6 +94,18 @@ struct ConnectionCardLogicTests {
     #expect(rejected.fixAction(retryFailed: true) == .certificate)
   }
 
+  @Test("a rejection from another host offers Edit and names the redirect")
+  func untrustedRedirect() {
+    let redirect = model(
+      url: "https://pi.hole",
+      trust: .pinned(sha256: "AB"),
+      state: .certificateRejected(lastSeen: nil, host: "proxy.home")
+    )
+    #expect(redirect.fixAction(retryFailed: false) == .edit)
+    #expect(redirect.fixAction(retryFailed: true) == .edit)
+    #expect(redirect.subtitle == .certificate(.untrustedRedirect(host: "proxy.home")))
+  }
+
   @Test("healthy and unknown servers have no fix action")
   func fixActionNone() {
     #expect(model(state: .healthy).fixAction(retryFailed: false) == nil)

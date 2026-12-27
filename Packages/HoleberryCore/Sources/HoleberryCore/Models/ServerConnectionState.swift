@@ -6,8 +6,9 @@ public enum ServerConnectionState: Equatable, Sendable {
   case authError(reason: AuthFailureReason)
   case unreachable(lastSeen: Date?)
   /// The server's TLS certificate failed validation or no longer matches the
-  /// saved pin. Reaching the server needs a new trust decision.
-  case certificateRejected(lastSeen: Date?)
+  /// saved pin. Reaching the server needs a new trust decision. `host` is the
+  /// failing host when known.
+  case certificateRejected(lastSeen: Date?, host: String? = nil)
 
   /// True for rows that carry a more actionable diagnosis than a transient
   /// network failure. A plain poll failure must not erase them.

@@ -83,6 +83,7 @@ enum IntegrationEnvironment {
   static let v5LegacyBaseURL = URL(string: "http://127.0.0.1:18088")!
   static let v6BaseURL = URL(string: "http://127.0.0.1:18086")!
   static let v6HTTPSBaseURL = URL(string: "https://127.0.0.1:18444")!
+  static let v6RedirectBaseURL = URL(string: "https://127.0.0.1:18445")!
   static let v6OpenBaseURL = URL(string: "http://127.0.0.1:18087")!
   static let v6TwoFactorBaseURL = URL(string: "http://127.0.0.1:18090")!
   static let v6HTTPSURLKey = "HOLEBERRY_V6_HTTPS_URL"

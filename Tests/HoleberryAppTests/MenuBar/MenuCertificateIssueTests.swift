@@ -73,6 +73,32 @@ struct MenuCertificateIssueTests {
     )
   }
 
+  @Test("An untrusted redirect names the redirect host in the menu bar")
+  func untrustedRedirectMenuBar() throws {
+    var fixture = MenuFixture()
+    fixture.servers = [
+      ServerConfig(
+        id: MenuFixture.homeID,
+        label: "Home",
+        url: "https://pi.local",
+        version: .v6,
+        trust: .pinned(sha256: "AB")
+      )
+    ]
+    fixture.connectionStates = [
+      MenuFixture.homeID: .certificateRejected(lastSeen: nil, host: "proxy.home")
+    ]
+    let menu = fixture.buildMenu()
+    let item = try #require(menu.items.first { $0.title == "Untrusted Redirect — Open Settings…" })
+
+    #expect(item.isEnabled)
+    #expect(item.image?.accessibilityDescription == "Untrusted redirect to proxy.home")
+    #expect(
+      MenuRenderer.renderRow(item)
+        == "Untrusted Redirect — Open Settings…  action=openAppSettings:  img"
+    )
+  }
+
   @Test(
     "Non-certificate states leave only the instance row",
     arguments: NonIssueCase.allCases

@@ -3,15 +3,15 @@
 public enum ServerCheckFailure: Equatable, Sendable {
   case auth(AuthFailureReason)
   case unreachable
-  case certificateRejected
+  case certificateRejected(host: String?)
   case unsupported
 
   public static func classify(_ error: ServerError) -> ServerCheckFailure {
     switch error {
     case .unsupported:
       return .unsupported
-    case .tlsUntrusted:
-      return .certificateRejected
+    case .tlsUntrusted(let host):
+      return .certificateRejected(host: host)
     case .invalidCredentials, .reauthenticationFailed, .missingCredential, .unauthorized,
       .server(401, _), .totpRequired, .rateLimited, .sessionLimitReached:
       // `authReason` covers every case in this arm.

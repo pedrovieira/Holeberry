@@ -172,6 +172,31 @@ struct PiholeTLSTests {
     }
   }
 
+  /// The TLS redirect container serves `cert-a` on `127.0.0.1:18445` and sends
+  /// every request to the Pi-hole HTTPS endpoint on `localhost`.
+  @Test(
+    "a redirect to an untrusted host names that host",
+    .enabled(if: IntegrationEnvironment.usesGeneratedCertificates)
+  )
+  func redirectToUntrustedHostNamesHost() async throws {
+    let expected = try IntegrationEnvironment.certificateFingerprint(named: "cert-a.pem")
+    let url = IntegrationEnvironment.v6RedirectBaseURL.absoluteString
+
+    try await withIntegrationLifecycle { lifecycle, registry, _, _ in
+      let trust = try await lifecycle.checkCertificate(url: url)
+      #expect(trust == .pinned(sha256: expected))
+      await #expect(throws: ServerError.tlsUntrusted(host: "localhost")) {
+        try await lifecycle.addServer(
+          label: "redirect",
+          url: url,
+          credential: IntegrationEnvironment.v6Password,
+          trust: trust
+        )
+      }
+      #expect(registry.servers.isEmpty)
+    }
+  }
+
   /// Replacing the served certificate must reject the old pin, probe the new
   /// fingerprint, and accept it only after `replaceTrust` stores it.
   @Test(
@@ -221,8 +246,8 @@ struct PiholeTLSTests {
           Issue.record("a rotated certificate must fail a read pinned to the old one")
           return
         }
-        #expect(rejection == .tlsUntrusted)
-        #expect(ServerCheckFailure.classify(rejection) == .certificateRejected)
+        #expect(rejection == .tlsUntrusted(host: baseURL.host))
+        #expect(ServerCheckFailure.classify(rejection) == .certificateRejected(host: baseURL.host))
 
         let probed = try await lifecycle.checkCertificate(url: baseURL.absoluteString)
         #expect(probed == .pinned(sha256: fingerprintB))

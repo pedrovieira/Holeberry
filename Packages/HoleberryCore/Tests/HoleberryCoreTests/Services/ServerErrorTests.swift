@@ -12,7 +12,7 @@ struct ServerErrorTests {
     #expect(
       ServerError.server(500, "Internal Server Error").errorDescription
         == "Server error (500): Internal Server Error")
-    #expect(ServerError.tlsUntrusted.errorDescription == "Untrusted TLS certificate")
+    #expect(ServerError.tlsUntrusted(host: nil).errorDescription == "Untrusted TLS certificate")
     #expect(ServerError.invalidDomain("bad domain").errorDescription == "Not a valid domain: bad domain")
     #expect(ServerError.decoding("bad JSON").errorDescription == "Holeberry couldn't read the server's response.")
     #expect(
@@ -52,7 +52,7 @@ struct ServerErrorTests {
       .unauthorized,
       .network("timeout"),
       .server(500, nil),
-      .tlsUntrusted,
+      .tlsUntrusted(host: nil),
       .invalidDomain("bad domain"),
       .invalidServerURL,
       .totpRequired,

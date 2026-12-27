@@ -28,7 +28,7 @@ extension ServerLifecycleCoordinator {
     case .some(.system):
       return .system
     case .some(.pinned), nil:
-      throw ServerError.tlsUntrusted
+      throw ServerError.tlsUntrusted(host: url.host)
     }
   }
 

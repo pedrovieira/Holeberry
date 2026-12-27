@@ -44,7 +44,13 @@ enum RedMenuBuilder {
     if case .certificateRejected = state,
       let issue = CertificateIssue(config: config, state: state)
     {
-      menu.addItem(makeCertificateItem(issue: issue, target: target))
+      switch issue {
+      case .untrustedRedirect:
+        // The row menu's existing Edit… item is the action.
+        break
+      case .certificateChanged, .certificateUntrusted, .insecureRedirect:
+        menu.addItem(makeCertificateItem(issue: issue, target: target))
+      }
     }
 
     if case .unreachable = state {

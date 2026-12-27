@@ -13,6 +13,8 @@ extension CertificateIssue {
       return String(localized: "Certificate not trusted")
     case .insecureRedirect:
       return String(localized: "HTTPS certificate not trusted")
+    case .untrustedRedirect(let host):
+      return String(localized: "Untrusted redirect to \(host)")
     }
   }
 
@@ -25,6 +27,8 @@ extension CertificateIssue {
       return String(localized: "Trust Certificate…")
     case .insecureRedirect:
       return String(localized: "Use HTTPS…")
+    case .untrustedRedirect:
+      return String(localized: "Edit…")
     }
   }
 
@@ -37,6 +41,8 @@ extension CertificateIssue {
       return String(localized: "Certificate Not Trusted — Open Settings…")
     case .insecureRedirect:
       return String(localized: "Use HTTPS — Open Settings…")
+    case .untrustedRedirect:
+      return String(localized: "Untrusted Redirect — Open Settings…")
     }
   }
 }

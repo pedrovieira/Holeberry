@@ -58,7 +58,7 @@ struct ServerLifecycleCertificateTests {
     probe.untrustedCertificateSHA256Stub = .success("abc123")
     let stack = makeStack(certificateProbe: probe)
 
-    await #expect(throws: ServerError.tlsUntrusted) {
+    await #expect(throws: ServerError.tlsUntrusted(host: "test.local")) {
       try await stack.lifecycle.addServer(label: "Test", url: "https://test.local", credential: "secret")
     }
 
