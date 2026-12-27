@@ -29,7 +29,10 @@
 
 ## Holeberry とは？
 
-<img width="299" align="right" alt="2 台の Pi-hole サーバーを表示した Holeberry メニュー" src="Assets/menu.png"/>
+<picture>
+  <source media="(max-width: 600px)" srcset="Assets/menu.png" width="600">
+  <img width="299" align="right" alt="2 台の Pi-hole サーバーを表示した Holeberry メニュー" src="Assets/menu.png"/>
+</picture>
 
 Holeberry は、Pi-hole® をいつでも手元で操作できる軽量な macOS メニューバーアプリです。ブロッキングの状態やクエリ統計の確認、指定した時間だけ、または無期限でブロッキングを無効化、現在のブラウザタブのドメインをブロック解除、最近ブロックされたドメインの許可リストへの追加やブロック解除——すべて Pi-hole のウェブインターフェースを開かずに完結します。
 

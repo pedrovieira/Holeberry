@@ -29,7 +29,10 @@
 
 ## Holeberry 是什么？
 
-<img width="299" align="right" alt="Holeberry 菜单，显示两台 Pi-hole 服务器" src="Assets/menu.png"/>
+<picture>
+  <source media="(max-width: 600px)" srcset="Assets/menu.png" width="600">
+  <img width="299" align="right" alt="Holeberry 菜单，显示两台 Pi-hole 服务器" src="Assets/menu.png"/>
+</picture>
 
 Holeberry 是一款轻量级 macOS 菜单栏应用，让你的 Pi-hole® 触手可及。查看屏蔽状态与查询统计、按指定时长或无限期禁用屏蔽、解除当前浏览器标签页中域名的屏蔽，以及将最近被屏蔽的域名加入白名单或解除屏蔽——全程无需打开 Pi-hole 网页管理界面。
 
