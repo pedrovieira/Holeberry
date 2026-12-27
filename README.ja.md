@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/pedrovieira/Holeberry/releases">
-    <img height="40" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="総ダウンロード数" />
+    <img width="216" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="総ダウンロード数" />
   </a>
 </p>
 
@@ -29,15 +29,13 @@
 
 ## Holeberry とは？
 
+<img width="299" align="right" alt="2 台の Pi-hole サーバーを表示した Holeberry メニュー" src="Assets/menu.png"/>
+
 Holeberry は、Pi-hole® をいつでも手元で操作できる軽量な macOS メニューバーアプリです。ブロッキングの状態やクエリ統計の確認、指定した時間だけ、または無期限でブロッキングを無効化、現在のブラウザタブのドメインをブロック解除、最近ブロックされたドメインの許可リストへの追加やブロック解除——すべて Pi-hole のウェブインターフェースを開かずに完結します。
 
 Pi-hole® **v6** と **v5**（*完全にはテストされていません*）、複数サーバー、グローバルキーボードショートカットに対応しています。
 
-メニューを開くと Pi-hole® の健全性を確認でき、2 台構成ではサーバーごとの状態も表示されます。全サーバーの**総クエリ数とブロックされたドメイン数**もまとめて確認できます。
-
-<p align="center">
-  <img width="299" alt="2 台の Pi-hole サーバーを表示した Holeberry メニュー" src="Assets/menu.png"/>
-</p>
+メニューを開くと Pi-hole® の健全性を確認でき、2 台構成ではサーバーごとの状態も表示されます。全サーバーの**総クエリ数とブロックされたクエリ数**もまとめて確認できます。
 
 ## インストール
 

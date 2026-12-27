@@ -73,7 +73,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 
 ## History check before unblocking
 
-Before it unblocks the current tab, Holeberry checks the last 15 minutes of Pi-hole queries from this Mac. If Pi-hole allowed the site, Holeberry warns you first, and you can still choose **Unblock Anyway**. To turn this off, go to Settings → General → Browser Tab → "Warn when Pi-hole isn't blocking the site".
+Before it unblocks the current tab, Holeberry checks the last 15 minutes of Pi-hole queries from this Mac. If Pi-hole allowed the site, Holeberry warns you first, and you can still choose **Unblock Anyway**. Holeberry skips this check when it cannot find the local IP address of this Mac. To turn this off, go to Settings → General → Browser Tab → "Warn when Pi-hole isn't blocking the site".
 
 ## Missing a browser?
 

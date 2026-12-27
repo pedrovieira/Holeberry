@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/pedrovieira/Holeberry/releases">
-    <img height="40" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="总下载量" />
+    <img width="216" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="总下载量" />
   </a>
 </p>
 
@@ -29,15 +29,13 @@
 
 ## Holeberry 是什么？
 
+<img width="299" align="right" alt="Holeberry 菜单，显示两台 Pi-hole 服务器" src="Assets/menu.png"/>
+
 Holeberry 是一款轻量级 macOS 菜单栏应用，让你的 Pi-hole® 触手可及。查看屏蔽状态与查询统计、按指定时长或无限期禁用屏蔽、解除当前浏览器标签页中域名的屏蔽，以及将最近被屏蔽的域名加入白名单或解除屏蔽——全程无需打开 Pi-hole 网页管理界面。
 
 它支持 Pi-hole® **v6** 与 **v5**（*未经充分测试*）、多台服务器以及全局键盘快捷键。
 
-打开菜单即可查看 Pi-hole® 的健康状况，两台服务器时还会分别显示各自的状态；同时汇总显示所有服务器的**总查询量与屏蔽域名数**。
-
-<p align="center">
-  <img width="299" alt="Holeberry 菜单，显示两台 Pi-hole 服务器" src="Assets/menu.png"/>
-</p>
+打开菜单即可查看 Pi-hole® 的健康状况，两台服务器时还会分别显示各自的状态；同时汇总显示所有服务器的**总查询量与屏蔽查询数**。
 
 ## 安装
 

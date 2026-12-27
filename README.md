@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="https://github.com/pedrovieira/Holeberry/releases">
-    <img height="40" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="Total downloads" />
+    <img width="216" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="Total downloads" />
   </a>
 </p>
 
@@ -29,15 +29,13 @@
 
 ## What is Holeberry?
 
+<img width="299" align="right" alt="The Holeberry menu, with two Pi-hole servers" src="Assets/menu.png"/>
+
 Holeberry is a lightweight macOS menu bar app that puts your Pi-hole® at your fingertips. Check blocking status and query stats, disable blocking for a specific amount of time or indefinitely, unblock the domain in your current browser tab, and allowlist or unblock recently-blocked domains — all without opening the Pi-hole web interface.
 
 It supports Pi-hole® **v6** and **v5** (*not fully tested*), multiple servers, and global keyboard shortcuts.
 
-Open the menu to see your Pi-hole®'s health, with per-server status when you have two, and the **total queries and blocked domains** across all your servers.
-
-<p align="center">
-  <img width="299" alt="The Holeberry menu, with two Pi-hole servers" src="Assets/menu.png"/>
-</p>
+Open the menu to see your Pi-hole®'s health, with per-server status when you have two, and the **total queries and blocked queries** across all your servers.
 
 ## Installation
 
