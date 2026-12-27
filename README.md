@@ -1,8 +1,6 @@
 <p align="center">
-  <img width="1456" height="484" alt="desktop-app-banner" src="Assets/README header.png"/>
+  <img width="1456" height="484" alt="Holeberry" src="Assets/README header.png"/>
 </p>
-
-<h1 align="center">Holeberry</h1>
 
 <p align="center">
   <a href="README.md">English</a> ·
@@ -17,28 +15,36 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/pedrovieira/Holeberry/releases">
+    <img width="216" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="Total downloads" />
+  </a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white&style=flat-square" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Swift-6.2%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.2+" />
   <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/github/v/release/pedrovieira/Holeberry?style=flat-square" alt="Latest release" />
   <img src="https://img.shields.io/badge/Pi--hole-v5%20%26%20v6-96C93C.svg?style=flat-square" alt="Pi-hole v5 & v6" />
 </p>
 
-
 ## What is Holeberry?
+
+<img width="299" align="right" alt="The Holeberry menu, with two Pi-hole servers" src="Assets/menu.png"/>
 
 Holeberry is a lightweight macOS menu bar app that puts your Pi-hole® at your fingertips. Check blocking status and query stats, disable blocking for a specific amount of time or indefinitely, unblock the domain in your current browser tab, and allowlist or unblock recently-blocked domains — all without opening the Pi-hole web interface.
 
 It supports Pi-hole® **v6** and **v5** (*not fully tested*), multiple servers, and global keyboard shortcuts.
 
-## Installation
+Open the menu to see your Pi-hole®'s health, with per-server status when you have two, and the **total queries and blocked queries** across all your servers.
+
+### Installation
 
 1. Download the latest `Holeberry-<version>.dmg` from the [Releases](https://github.com/pedrovieira/Holeberry/releases) page.
 2. Open the DMG and drag **Holeberry** into your `Applications` folder.
 
 Holeberry is signed with a Developer ID and fully notarized by Apple.
 
-## Requirements
+### Requirements
 
 - **macOS 14 (Sonoma) or later** — Holeberry is built with Swift 6 and takes advantage of modern macOS APIs.
 - A Pi-hole® server (v6 or v5) reachable from your Mac, on your local network or elsewhere.
@@ -55,14 +61,6 @@ This matters because there's no guarantee your Mac only uses the first DNS serve
   <img width="700" height="351" src="Assets/max-connections.png"/>
 </p>
 
-### Status at a glance
-
-The menu bar icon reflects your Pi-hole®'s health at all times, with per-server status when you have two. The menu also shows **total queries and blocked domains** across all your servers.
-
-<p align="center">
-  <img width="250" height="175" src="Assets/instaces-status.png"/>
-</p>
-
 ### Disable blocking with a timer
 
 A quick way to disable blocking **globally** on all your Pi-hole® servers for a specific amount of time, or indefinitely. A **timer pill** in the menu bar shows the countdown, and blocking re-enables automatically when time's up.
@@ -73,11 +71,9 @@ A quick way to disable blocking **globally** on all your Pi-hole® servers for a
 
 ### Unblock the browser tab you're on
 
-Holeberry detects the current tab in **WebKit (Safari, Orion), Chrome/Chromium, Gecko (Firefox, Zen, etc...)** and unblocks that exact domain with one click — perfect when a page fails to load because Pi-hole blocked it. See the [full list of supported browsers](docs/SUPPORTED-BROWSERS.md).
+Holeberry detects the current tab in **WebKit (Safari, Orion), Chrome/Chromium, Gecko (Firefox, Zen, etc...)** and unblocks that domain and its `www.` version — perfect when a page fails to load because Pi-hole blocked it. The page loads while the rest of your network stays protected. You can also add the domain to your allowlist.
 
-- **History check:** before unblocking, Holeberry checks the last 15 minutes of Pi-hole queries from this Mac; if Pi-hole allowed the site, it warns you instead of adding an allowlist entry. Turn this off in Settings → General → Browser Tab → "Warn when Pi-hole isn't blocking the site".
-
-Unblocking a single domain beats a global disable: the page loads while the rest of your network stays protected. (Your smart TV would disagree — it sends so much traffic out into the world it would love a global unblock. Don't listen to it.) You can also add the domain to your allowlist.
+See the [supported browsers and how detection works](docs/SUPPORTED-BROWSERS.md).
 
 <p align="center">
   <img width="668" height="251" src="Assets/browser-unblock.png"/>
@@ -85,10 +81,7 @@ Unblocking a single domain beats a global disable: the page loads while the rest
 
 ### Gravity, right in your menu bar
 
-Keep Pi-hole's blocklists fresh without opening the web admin interface: trigger a **gravity update** right from the menu bar, on **all your servers simultaneously**. It's available from the main menu or via a global keyboard shortcut you can set in Settings.
-
-- **Automatic gravity updates** — update your Pi-hole's gravity on a schedule
-  (every 6/12 hours, daily, weekly, or never).
+Trigger a **gravity update** from the menu or with a global keyboard shortcut, on **all your servers simultaneously**. You can also schedule automatic updates: every 6 or 12 hours, daily, or weekly. Gravity updates need Pi-hole® **v6**.
 
 ### Glance the recently blocked domains
 
@@ -98,33 +91,49 @@ Browse the domains Pi-hole® blocked recently (from your Mac or all clients), an
   <img width="400" height="316" src="Assets/recently-blocked.png"/>
 </p>
 
+## Widgets
+
+Add Holeberry to your desktop or Notification Center. Each widget covers the last 24 hours, for all your servers or for one that you choose.
+
+### Query statistics
+
+Your block rate, total queries, and blocked queries. The medium and large sizes add a chart, and the large size also shows each server when you have two.
+
+<p align="center">
+  <img width="150" align="top" alt="Query statistics widget, small" src="Assets/widget-query-statistics-small.png"/>
+  <img width="315" align="top" alt="Query statistics widget, medium" src="Assets/widget-query-statistics-medium.png"/>
+  <img width="315" align="top" alt="Query statistics widget, large" src="Assets/widget-query-statistics-large.png"/>
+</p>
+
+### Top blocked domains
+
+The domains that Pi-hole® blocked most: the top 5 in the medium size and the top 10 in the large size.
+
+<p align="center">
+  <img width="315" align="top" alt="Top blocked domains widget, medium" src="Assets/widget-top-blocked-medium.png"/>
+  <img width="315" align="top" alt="Top blocked domains widget, large" src="Assets/widget-top-blocked-large.png"/>
+</p>
 
 ## What's next?
 
-Holeberry is a Pi-hole® app today, but the menu bar workflow doesn't have to stop there. If there's enough community interest, future versions could add:
+Future versions could support other DNS providers, such as AdGuard Home and Technitium, on their own or side by side with Pi-hole®.
 
-- **Support for other DNS providers** — AdGuard Home and Technitium are natural candidates, for people who don't run Pi-hole®.
-- **Mixed setups** — connect Pi-hole® and AdGuard Home (or any combination) side by side, with per-server status, aggregated stats, and the same one-click controls across providers.
-
-None of this is a commitment — it's a wishlist, and demand decides the order. If you'd like to see any of these, open an [issue](https://github.com/pedrovieira/Holeberry/issues).
+This is a wishlist, not a commitment, and demand decides the order. If you'd like to see any of these, open an [issue](https://github.com/pedrovieira/Holeberry/issues).
 
 ## FAQ
 
 ### Where are my Pi-hole credentials stored?
-In the macOS **Keychain** — the same secure storage used by Mail, Safari, and your system. Holeberry never writes passwords to disk.
+In the macOS **Keychain** — the same secure storage used by Mail, Safari, and your system. Holeberry never stores passwords in plain text.
 
 ### Can I use a Pi-hole without a password?
 Yes. Password-less servers (no web password set) are fully supported for both v5 and v6: just leave the Credential field empty when adding a server. Holeberry stores no credential at all for such servers.
 
 ### What permissions does Holeberry need, and why?
 - **Local Network**: required to connect to your Pi-hole servers.
-- **Automation** (browser access): optional, only used when browser-tab unblocking is enabled. You can disable it anytime in Settings → General.
+- **Automation**: optional, to read the current tab in WebKit/Chromium-based browsers. macOS asks on first use.
+- **Files & Folders** (macOS 27 and later): optional, to read the current tab in Firefox/Gecko-based browsers. Turn it on once under System Settings → Privacy & Security → Files & Folders (Holeberry → your browser). Holeberry links to that setting when access is blocked.
 
-### Does Holeberry replace the Pi-hole web interface?
-No, and it's not meant to. Holeberry is the remote control for the actions you take daily: status, toggling, and targeted unblocking. For deep configuration (adlists, DHCP), the web interface remains the tool — though you can now trigger gravity updates from the menu bar.
-
-### Why doesn't my browser tab appear?
-Browser-tab unblocking is on by default; check that it is still enabled in Settings → General. WebKit/Chromium-based browsers need Automation permission to read the current tab (macOS asks on first use). Firefox/Gecko-based browsers use saved session files and do not need Automation permission. On macOS 27 and later, access to those files needs a one-time toggle under System Settings → Privacy & Security → Files & Folders (Holeberry → your browser); Holeberry links to that setting when access is blocked.
+**Browser tab missing from the menu?** Check the permission for your browser, and check that browser-tab unblocking is on in Settings → General.
 
 ## Building from source
 
@@ -134,34 +143,19 @@ cd Holeberry
 open Holeberry.xcodeproj
 ```
 
-Select the **Holeberry** scheme and hit Run (⌘R).
-
-Notes for contributors:
-
-- Building the app needs Xcode 27 or later (it uses the macOS 27 SDK). The `HoleberryCore` package alone needs a Swift 6.2 or later toolchain.
-- The project uses [XcodeGen](https://github.com/yonaskolb/XcodeGen) — if you change `project.yml`, regenerate with `xcodegen generate`.
-- The app target has pre-build scripts running [SwiftLint](https://github.com/realm/SwiftLint) and `swift-format` in strict mode; install them or the build will warn.
-- Core logic lives in the `HoleberryCore` Swift package with its own test suite — `cd Packages/HoleberryCore && swift test`.
-- App and widget tests run with `just app-test` (needs Xcode, no signing certificate); `just test-all` runs core, app and widget tests.
-- Run `just` at the repository root to list test commands. Run real Pi-hole tests with the [integration test guide](Packages/HoleberryCore/Tests/HoleberryCoreIntegrationTests/README.md) (requires a Docker-compatible container runtime and `just`).
+Select the **Holeberry** scheme and hit Run (⌘R). You need Xcode 27 or later. For tests, lint, and project generation, see [CONTRIBUTING.md](CONTRIBUTING.md#build-and-test).
 
 ## Contributing
 
-Bug reports and feature requests are welcome via [issues](https://github.com/pedrovieira/Holeberry/issues). PRs should target the `main` branch, and the existing test suites should pass. AI-assisted contributions are welcome — if your PR was produced with AI assistance, please note it in the PR description and name the tool you used. Please open an issue first if you're planning something substantial — it saves both of us time.
+Bug reports and feature requests are welcome via [issues](https://github.com/pedrovieira/Holeberry/issues). PRs should target the `main` branch, and the existing test suites should pass. AI-assisted contributions are welcome — if your PR was produced with AI assistance, please note it in the PR description and name the tool and model you used. Please open an issue first if you're planning something substantial — it saves both of us time.
 
 ## AI-assisted development
 
-This project was primarily written by AI. I want to be upfront about that — but it was heavily guided by a human: me. AI generated and refined most of the code, but the architecture, the features, the scope, and the design decisions were directed and reviewed by me at every step. Treat the AI as an accelerator, not an author: the choices that make this codebase what it is are human choices. AI just made it faster to get there.
+AI wrote most of the code in this project, and I want to be upfront about that. I directed and reviewed the architecture, the features, the scope, and the design at every step. AI just made it faster to get there.
 
 ## Acknowledgements
 
-- [Sparkle](https://github.com/sparkle-project/Sparkle) — update framework
-- [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) — global shortcut recording
-- [Defaults](https://github.com/sindresorhus/Defaults) — typed user defaults
-- [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker) — server icon picker
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) — project generation
-- [SwiftLint](https://github.com/realm/SwiftLint) and `swift-format` — keeping the code honest
-
+Built with [Sparkle](https://github.com/sparkle-project/Sparkle), [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts), [Defaults](https://github.com/sindresorhus/Defaults), [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker), [XcodeGen](https://github.com/yonaskolb/XcodeGen), [SwiftLint](https://github.com/realm/SwiftLint), and `swift-format`.
 
 ---
 
