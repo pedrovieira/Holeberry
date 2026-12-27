@@ -15,15 +15,15 @@ struct TempUnblockDisabledEntryTests {
     let mock = MockPiholeAPI(version: version)
     let suite = TestDefaults.makeSuite()
     let connection = ServerConnection(client: mock)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
     let coordinator = DomainUnblockCoordinator(
       serverID: mock.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
       policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       retrySleep: { _ in },
-      sleep: { _ in
-        try await Task.sleep(for: .seconds(60))
-      })
+      sleep: sleeper.sleep)
     coordinator.start()
     _ = try await coordinator.unblockDomain("x.com", duration: 300)
     let original = try #require(Defaults[.tempUnblocks(for: mock.id, suite: suite)].first)
@@ -50,15 +50,15 @@ struct TempUnblockDisabledEntryTests {
       DomainEntry(id: 1, domain: domain, type: 0, comment: mock?.addDomainLastComment, enabled: false)
     }
     let connection = ServerConnection(client: mock)
+    let sleeper = SleepRecorder()
+    defer { sleeper.cancelAll() }
     let coordinator = DomainUnblockCoordinator(
       serverID: mock.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
       policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       retrySleep: { _ in },
-      sleep: { _ in
-        try await Task.sleep(for: .seconds(60))
-      })
+      sleep: sleeper.sleep)
     coordinator.start()
 
     let outcome = try await coordinator.unblockDomain("x.com", duration: 300)

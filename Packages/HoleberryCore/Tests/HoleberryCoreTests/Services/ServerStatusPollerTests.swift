@@ -6,6 +6,11 @@ import Testing
 
 @testable import HoleberryCore
 
+/// Default re-check sleeper: a test that reaches the re-check must inject its own.
+private func unexpectedRecheckSleep(_ duration: TimeInterval) async throws {
+  Issue.record("unexpected re-check sleep of \(duration) s; inject `sleep:` in this test")
+}
+
 @MainActor
 @Suite("ServerStatusPoller")
 struct ServerStatusPollerTests {
@@ -13,6 +18,7 @@ struct ServerStatusPollerTests {
   private let mockNetwork = MockLocalIPAddressResolver()
   private let scheduler = MockPollScheduler()
   private let testSuite = TestDefaults.makeSuite()
+  private let deadlineSleeper = SleepRecorder()
 
   /// Creates a poller wired to the mocks above.
   ///
@@ -22,7 +28,7 @@ struct ServerStatusPollerTests {
   private func makePoller(
     gravityUpdater: any GravityUpdating = MockGravityUpdater(),
     pollTimeout: TimeInterval = 60,
-    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
+    pollDeadlineSleep: ((TimeInterval) async throws -> Void)? = nil
   ) -> ServerStatusPoller {
     ServerStatusPoller(
       serverOperator: serverOperator,
@@ -32,8 +38,9 @@ struct ServerStatusPollerTests {
       scheduler: scheduler,
       timerManager: TimerManager(),
       gravityUpdater: gravityUpdater,
+      sleep: unexpectedRecheckSleep,
       pollTimeout: pollTimeout,
-      pollDeadlineSleep: pollDeadlineSleep
+      pollDeadlineSleep: pollDeadlineSleep ?? deadlineSleeper.sleep
     )
   }
 
@@ -884,15 +891,7 @@ struct ServerStatusPollerTests {
     serverOperator.setBlockingStub = [id: true]
 
     let timer = TimerManager()
-    let poller = ServerStatusPoller(
-      serverOperator: serverOperator,
-      networkInterface: mockNetwork,
-      pollingInterval: 3600,
-      defaultsSuite: testSuite,
-      scheduler: scheduler,
-      timerManager: timer,
-      gravityUpdater: MockGravityUpdater()
-    )
+    let poller = makePollerWithTimer(timer)
 
     // Time-boxed disable starts the countdown pill...
     await poller.applyBlockingChange(enabled: false, duration: 300)
@@ -1581,12 +1580,8 @@ struct ServerStatusPollerTests {
   /// Poller wired to a real (injectable) `TimerManager`, like the composition root.
   private func makePollerWithTimer(
     _ timer: TimerManager,
-    sleep: @escaping (TimeInterval) async throws -> Void = {
-      try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000))
-    },
-    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = {
-      try await sleepForSeconds($0)
-    }
+    sleep: @escaping (TimeInterval) async throws -> Void = unexpectedRecheckSleep,
+    pollDeadlineSleep: ((TimeInterval) async throws -> Void)? = nil
   ) -> ServerStatusPoller {
     ServerStatusPoller(
       serverOperator: serverOperator,
@@ -1597,7 +1592,7 @@ struct ServerStatusPollerTests {
       timerManager: timer,
       gravityUpdater: MockGravityUpdater(),
       sleep: sleep,
-      pollDeadlineSleep: pollDeadlineSleep
+      pollDeadlineSleep: pollDeadlineSleep ?? deadlineSleeper.sleep
     )
   }
 
@@ -2326,7 +2321,8 @@ struct ServerStatusPollerTests {
       ]
     ]
     serverOperator.refreshBlocklistsStub = [id: .success(())]
-    let poller = makePoller(gravityUpdater: LiveGravityUpdater(serverOperator: serverOperator))
+    let poller = makePoller(
+      gravityUpdater: LiveGravityUpdater(serverOperator: serverOperator, sleep: SleepRecorder().sleep))
     _ = await poller.applyGravityUpdate()
     #expect(poller.gravityCompletedAt[id] != nil)
 

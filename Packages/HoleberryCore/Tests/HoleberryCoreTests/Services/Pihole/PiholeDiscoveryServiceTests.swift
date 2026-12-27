@@ -104,21 +104,28 @@ struct PiholeDiscoveryServiceScanTests {
     let service = PiholeDiscoveryService(
       networkInterface: mockNetwork, dnsServerResolver: mockDNS, urlSession: mockSession)
 
-    // All 254 checks will throw, completing quickly
-    mockSession.handlers = unreachableHandlers()
+    let heldRequest = SleepRecorder()
+    var isFirstRequest = true
+    mockSession.asyncHandler = { _ in
+      if isFirstRequest {
+        isFirstRequest = false
+        try await heldRequest.sleep(0)
+      }
+      throw URLError(.notConnectedToInternet)
+    }
 
-    let task1 = Task { await service.scan() }
-    try? await Task.sleep(nanoseconds: UInt64(50 * 1_000_000))
+    let firstScan = Task { await service.scan() }
+    let held = await heldRequest.nextSleep()
+    #expect(service.isScanning)
 
-    let scanningDuring = service.isScanning
+    await service.scan()
+    #expect(service.isScanning, "the second scan must not run or end the first one")
 
-    let task2 = Task { await service.scan() }
-    try? await Task.sleep(nanoseconds: UInt64(50 * 1_000_000))
+    held.resume()
+    await firstScan.value
 
-    await task1.value
-    await task2.value
-
-    #expect(scanningDuring)
+    let urls = mockSession.requests.compactMap(\.url)
+    #expect(Set(urls).count == urls.count, "a second scan would request each host again")
     #expect(service.isScanning == false)
     #expect(service.discoveredInstances.isEmpty)
   }
