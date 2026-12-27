@@ -12,7 +12,7 @@ import OSLog
 /// The `PiholeVersionDetecting` protocol lets `ServerLifecycleCoordinator` and tests
 /// depend on the probe behavior without the concrete detector.
 public protocol PiholeVersionDetecting: Sendable {
-  func detect(baseURL: URL, session: any HTTPRequestable) async throws -> ServerVersion
+  func detect(baseURL: URL, session: any HTTPRequestable) async throws -> PiholeVersion
 }
 
 public struct PiholeVersionDetector: PiholeVersionDetecting {
@@ -34,7 +34,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
     return (json[Self.hintKey] as? String) ?? errorDict?[Self.hintKey] as? String
   }
 
-  public func detect(baseURL: URL, session: any HTTPRequestable) async throws -> ServerVersion {
+  public func detect(baseURL: URL, session: any HTTPRequestable) async throws -> PiholeVersion {
     var components = URLComponents(
       url: baseURL.appendingPathComponent("/admin/api.php"),
       resolvingAgainstBaseURL: false

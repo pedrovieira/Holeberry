@@ -23,7 +23,7 @@ struct ServerConfigTests {
 
   @Test func versionAfterDetection() {
     var server = ServerConfig(label: nil, url: "http://192.168.1.100", version: .v5)
-    server.version = .v6
+    server.kind = .pihole(.v6)
     #expect(server.version == .v6)
   }
 
@@ -34,14 +34,39 @@ struct ServerConfigTests {
     #expect(server1 == server2)  // equal by id
   }
 
-  @Test func connectionComparisonIncludesIDURLAndVersion() {
+  @Test func connectionComparisonIncludesIDURLAndKind() {
     let id = UUID()
-    let server = ServerConfig(id: id, url: "http://pihole.local", version: .v6)
+    let server = ServerConfig(id: id, url: "http://pihole.local", kind: .pihole(.v6))
 
     #expect(server.hasSameConnection(as: server))
-    #expect(!server.hasSameConnection(as: ServerConfig(url: server.url, version: .v6)))
-    #expect(!server.hasSameConnection(as: ServerConfig(id: id, url: "http://other.local", version: .v6)))
-    #expect(!server.hasSameConnection(as: ServerConfig(id: id, url: server.url, version: .v5)))
+    #expect(!server.hasSameConnection(as: ServerConfig(url: server.url, kind: .pihole(.v6))))
+    #expect(!server.hasSameConnection(as: ServerConfig(id: id, url: "http://other.local", kind: .pihole(.v6))))
+    #expect(!server.hasSameConnection(as: ServerConfig(id: id, url: server.url, kind: .pihole(.v5))))
+  }
+
+  @Test(arguments: [PiholeVersion.v5, .v6])
+  func savedPiholeServerKeepsItsJSON(version: PiholeVersion) throws {
+    let json =
+      #"{"id":"11111111-2222-3333-4444-555555555555","url":"http:\/\/pi.hole","version":"\#(version.rawValue)"}"#
+    let servers = try #require([ServerConfig].bridge.deserialize([json]))
+    #expect(servers.map(\.kind) == [.pihole(version)])
+    #expect([ServerConfig].bridge.serialize(servers) == [json])
+  }
+
+  @Test func savedTrustDecisionKeepsItsJSON() throws {
+    let json =
+      #"{"id":"11111111-2222-3333-4444-555555555555","trust":{"kind":"pinned","sha256":"abc123"},"url":"https:\/\/pi.hole","version":"v6"}"#
+    let servers = try #require([ServerConfig].bridge.deserialize([json]))
+    #expect(servers.map(\.trust) == [.pinned(sha256: "abc123")])
+    #expect([ServerConfig].bridge.serialize(servers) == [json])
+  }
+
+  @Test(arguments: [#","version":"technitium""#, ""])
+  func unknownOrMissingKindIsRefused(field: String) {
+    let json = #"{"id":"11111111-2222-3333-4444-555555555555","url":"http://dns.lan"\#(field)}"#
+    #expect(throws: DecodingError.self) {
+      try TestJSON.decoder.decode(ServerConfig.self, from: Data(json.utf8))
+    }
   }
 
   @Test func connectionComparisonIgnoresLabelAndIcon() {

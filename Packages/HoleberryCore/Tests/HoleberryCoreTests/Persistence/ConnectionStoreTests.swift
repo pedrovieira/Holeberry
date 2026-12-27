@@ -56,7 +56,7 @@ struct ConnectionStoreTests {
     label: String? = nil,
     icon: String? = nil,
     url: String,
-    version: ServerVersion,
+    version: PiholeVersion,
     connectionRevision: UUID? = UUID()
   ) -> ServerConfig {
     ServerConfig(

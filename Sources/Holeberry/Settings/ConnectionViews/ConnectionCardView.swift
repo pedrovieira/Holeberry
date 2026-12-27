@@ -302,12 +302,12 @@ extension ConnectionCardView {
       }
     }
 
-    /// The Pi-hole web UI URL.
+    /// The server's web UI URL.
     ///
     /// The saved URL is used verbatim, so a trailing slash gives a double slash
     /// (row 62).
     var webUIURL: String {
-      config.url + "/admin"
+      config.url + config.capabilities.webPagePath
     }
 
     /// Whether a manual retry that returned `result` leaves the card in its

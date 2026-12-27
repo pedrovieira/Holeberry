@@ -215,7 +215,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerCallCount == 1)
     #expect(mock.updateServerLastArgs?.id == server.id)
     #expect(mock.updateServerLastArgs?.credential == nil)
-    #expect(mock.updateServerLastArgs?.version == nil)
+    #expect(mock.updateServerLastArgs?.kind == nil)
     #expect(mock.updateServerLastArgs?.trust == nil)
     #expect(mock.updateServerLastArgs?.url == server.url)
     #expect(mock.verifyCredentialCallCount == 0)
@@ -271,7 +271,7 @@ struct ConnectionSubmitterTests {
     #expect(mock.updateServerLastArgs?.id == server.id)
     #expect(mock.updateServerLastArgs?.url == "https://10.0.0.5")
     #expect(mock.updateServerLastArgs?.trust == .system)
-    #expect(mock.updateServerLastArgs?.version == nil)
+    #expect(mock.updateServerLastArgs?.kind == nil)
     #expect(mock.verifyCredentialCallCount == 0)
   }
 

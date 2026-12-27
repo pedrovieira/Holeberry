@@ -1,5 +1,6 @@
 import AppKit
 import HoleberryCore
+import HoleberryCoreTestSupport
 
 /// Builder for `MenuBuilder.buildMenu` inputs. The defaults are one connected v6 server
 /// with blocking enabled and no browser tab.

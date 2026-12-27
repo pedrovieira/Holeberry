@@ -1,6 +1,7 @@
 import AppIntents
 import Foundation
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 @Suite("Server statistics configuration")

@@ -10,7 +10,7 @@ import Testing
 struct TempUnblockOwnershipTests {
   private func makeCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite(),
     notificationCenter: NotificationCenter = .default
@@ -20,7 +20,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       notificationCenter: notificationCenter,
       retrySleep: { _ in },
       sleep: { _ in },
@@ -34,7 +34,7 @@ struct TempUnblockOwnershipTests {
   /// scheduled records can be observed before any expiry side effect.
   private func makeParkingCoordinator(
     service: MockPiholeAPI,
-    version: ServerVersion,
+    version: PiholeVersion,
     sleeper: SleepRecorder,
     spawner: any BackgroundTaskSpawning = LiveBackgroundTaskSpawner(),
     suite: UserDefaults = TestDefaults.makeSuite()
@@ -44,7 +44,7 @@ struct TempUnblockOwnershipTests {
       serverID: service.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(version)),
       retrySleep: { _ in },
       sleep: sleeper.sleep,
       spawner: spawner

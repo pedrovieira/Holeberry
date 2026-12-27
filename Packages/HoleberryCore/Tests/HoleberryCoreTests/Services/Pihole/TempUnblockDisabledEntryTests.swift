@@ -10,8 +10,8 @@ import Testing
 struct TempUnblockDisabledEntryTests {
   @Test(
     "Disabled owned entries neither renew nor promote",
-    arguments: [TimeInterval?.none, .some(3600)], [ServerVersion.v5, .v6])
-  func disabledOwnedEntry(duration: TimeInterval?, version: ServerVersion) async throws {
+    arguments: [TimeInterval?.none, .some(3600)], [PiholeVersion.v5, .v6])
+  func disabledOwnedEntry(duration: TimeInterval?, version: PiholeVersion) async throws {
     let mock = MockPiholeAPI(version: version)
     let suite = TestDefaults.makeSuite()
     let connection = ServerConnection(client: mock)
@@ -19,7 +19,7 @@ struct TempUnblockDisabledEntryTests {
       serverID: mock.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       retrySleep: { _ in },
       sleep: { _ in
         try await Task.sleep(for: .seconds(60))
@@ -54,7 +54,7 @@ struct TempUnblockDisabledEntryTests {
       serverID: mock.id,
       connection: connection,
       store: makeTestTempUnblockStore(suite: suite),
-      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: mock.version),
+      policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(mock.version)),
       retrySleep: { _ in },
       sleep: { _ in
         try await Task.sleep(for: .seconds(60))

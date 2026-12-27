@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -169,7 +170,7 @@ struct ServerQueryObservationConstructionTests {
 
   private func makeServer(
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: UUID(), url: url, version: version)
   }
@@ -331,7 +332,7 @@ struct ServerQueryObservationAggregationTests {
 
   private func makeServer(
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: UUID(), url: url, version: version)
   }
@@ -480,7 +481,7 @@ struct ServerQueryObservationAvailabilityTests {
 
   private func makeServer(
     url: String = "http://pihole.local",
-    version: ServerVersion = .v6
+    version: PiholeVersion = .v6
   ) -> ServerConfig {
     ServerConfig(id: UUID(), url: url, version: version)
   }

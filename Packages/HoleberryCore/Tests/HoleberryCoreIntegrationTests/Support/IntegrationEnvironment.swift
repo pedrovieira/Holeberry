@@ -10,7 +10,7 @@ enum IntegrationTarget: String, CaseIterable, Sendable {
   case v6
   case v6Open = "v6-open"
 
-  var version: ServerVersion {
+  var version: PiholeVersion {
     isV5 ? .v5 : .v6
   }
 

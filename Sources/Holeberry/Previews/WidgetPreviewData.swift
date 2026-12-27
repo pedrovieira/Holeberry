@@ -21,8 +21,8 @@ enum WidgetPreviewData {
 
   private static func aggregateServers() -> (livingRoom: ServerConfig, office: ServerConfig) {
     (
-      ServerConfig(label: livingRoomName, url: "https://living.example", version: .v6),
-      ServerConfig(label: officeName, url: "https://office.example", version: .v6)
+      ServerConfig(label: livingRoomName, url: "https://living.example", kind: .pihole(.v6)),
+      ServerConfig(label: officeName, url: "https://office.example", kind: .pihole(.v6))
     )
   }
 
@@ -178,12 +178,12 @@ enum WidgetPreviewData {
     let livingRoom = ServerConfig(
       label: "Downstairs living room Pi-hole server with a very long name",
       url: "https://living.example",
-      version: .v6
+      kind: .pihole(.v6)
     )
     let office = ServerConfig(
       label: "Upstairs office Pi-hole server with a very long name",
       url: "https://office.example",
-      version: .v6
+      kind: .pihole(.v6)
     )
     return entry(
       now: .now,
@@ -197,7 +197,7 @@ enum WidgetPreviewData {
   }
 
   static func oneSavedServer(family: WidgetFamily) -> QueryStatisticsEntry {
-    let server = ServerConfig(label: "Home Pi-hole", url: "https://pihole.example", version: .v6)
+    let server = ServerConfig(label: "Home Pi-hole", url: "https://pihole.example", kind: .pihole(.v6))
     return entry(
       now: .now,
       servers: [server],
@@ -207,7 +207,7 @@ enum WidgetPreviewData {
   }
 
   static func individual(family: WidgetFamily) -> QueryStatisticsEntry {
-    let server = ServerConfig(label: "Home Pi-hole", url: "https://pihole.example", version: .v6)
+    let server = ServerConfig(label: "Home Pi-hole", url: "https://pihole.example", kind: .pihole(.v6))
     return entry(
       now: .now,
       scope: .server(server.id),
@@ -221,7 +221,7 @@ enum WidgetPreviewData {
     let server = ServerConfig(
       label: "Downstairs living room Pi-hole",
       url: "https://pihole.example",
-      version: .v6
+      kind: .pihole(.v6)
     )
     return entry(
       now: .now,
@@ -233,7 +233,7 @@ enum WidgetPreviewData {
   }
 
   static func individualUnavailable() -> QueryStatisticsEntry {
-    let server = ServerConfig(label: "Home Pi-hole", url: "https://pihole.example", version: .v6)
+    let server = ServerConfig(label: "Home Pi-hole", url: "https://pihole.example", kind: .pihole(.v6))
     return entry(
       now: .now,
       scope: .server(server.id),

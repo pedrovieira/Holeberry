@@ -1,5 +1,6 @@
 import Foundation
 import HoleberryCore
+import HoleberryCoreTestSupport
 import Testing
 
 @Suite("Connection card model")
@@ -7,7 +8,7 @@ struct ConnectionCardLogicTests {
   private func config(
     label: String? = "Home",
     url: String = "http://pi.hole",
-    version: ServerVersion = .v6,
+    version: PiholeVersion = .v6,
     trust: ServerTrust? = nil
   ) -> ServerConfig {
     ServerConfig(label: label, url: url, version: version, trust: trust)
@@ -16,7 +17,7 @@ struct ConnectionCardLogicTests {
   private func model(
     label: String? = "Home",
     url: String = "http://pi.hole",
-    version: ServerVersion = .v6,
+    version: PiholeVersion = .v6,
     trust: ServerTrust? = nil,
     state: ServerConnectionState?
   ) -> ConnectionCardView.Model {
