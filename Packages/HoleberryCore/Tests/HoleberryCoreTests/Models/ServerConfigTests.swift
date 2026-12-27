@@ -53,6 +53,14 @@ struct ServerConfigTests {
     #expect([ServerConfig].bridge.serialize(servers) == [json])
   }
 
+  @Test func savedTrustDecisionKeepsItsJSON() throws {
+    let json =
+      #"{"id":"11111111-2222-3333-4444-555555555555","trust":{"kind":"pinned","sha256":"abc123"},"url":"https:\/\/pi.hole","version":"v6"}"#
+    let servers = try #require([ServerConfig].bridge.deserialize([json]))
+    #expect(servers.map(\.trust) == [.pinned(sha256: "abc123")])
+    #expect([ServerConfig].bridge.serialize(servers) == [json])
+  }
+
   @Test(arguments: [#","version":"technitium""#, ""])
   func unknownOrMissingKindIsRefused(field: String) {
     let json = #"{"id":"11111111-2222-3333-4444-555555555555","url":"http://dns.lan"\#(field)}"#
