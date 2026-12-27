@@ -54,6 +54,7 @@
         <string>com.dewbrowser.macos</string>
         <string>dk.kildahl.cra</string>
         <string>surf.melon.browser</string>
+        <string>in.krishkalaria.bay</string>
     </array>
 
     <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>

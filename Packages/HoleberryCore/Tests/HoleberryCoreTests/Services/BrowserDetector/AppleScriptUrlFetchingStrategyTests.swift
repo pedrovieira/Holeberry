@@ -47,6 +47,7 @@ private let testCases: [AppleScriptStrategyCase] = [
   .chromium(.dew),
   .chromium(.cra),
   .chromium(.melon),
+  .chromium(.bay),
   .webkit(.safari),
   .webkit(.safariTechnologyPreview),
   .webkit(.orion),

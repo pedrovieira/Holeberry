@@ -47,6 +47,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Dew[^3] | `com.dewbrowser.macos` |
 | Cra[^4] | `dk.kildahl.cra` |
 | Melon[^5] | `surf.melon.browser` |
+| Bay[^6] | `in.krishkalaria.bay` |
 
 ## Gecko (Firefox family)
 
@@ -88,3 +89,5 @@ Holeberry is an independent, open-source project. If your browser is not listed,
 [^4]: Cra does not show Little Windows and Peeks to AppleScript, so Holeberry reads the page in the main window behind them. Use "Unblock Current Tab" only when the page you want is in a main Cra window.
 
 [^5]: Melon does not show private windows, Little Melon windows, and peeks to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Melon window. AppleScript support needs Melon 1.0.23 or later.
+
+[^6]: Bay does not show peeks and pop-up windows to AppleScript, so Holeberry reads the page in the main window behind them. Use "Unblock Current Tab" only when the page you want is in a main Bay window. Holeberry cannot read tabs in Bay Nightly, because it uses the same bundle ID as Bay but a different application name.

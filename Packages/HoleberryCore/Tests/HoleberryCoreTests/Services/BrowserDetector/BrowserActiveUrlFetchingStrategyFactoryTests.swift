@@ -96,6 +96,13 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     #expect(strategy.browser == .melon)
   }
 
+  @Test("Bay uses ChromiumUrlFetchingStrategy")
+  func bayStrategy() {
+    let strategy = factory.strategy(for: .fixture(.bay))
+    #expect(strategy is ChromiumUrlFetchingStrategy)
+    #expect(strategy.browser == .bay)
+  }
+
   @Test("Arc uses ChromiumUrlFetchingStrategy")
   func arcStrategy() {
     let strategy = factory.strategy(for: .fixture(.arc))
