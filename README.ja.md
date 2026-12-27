@@ -33,6 +33,12 @@ Holeberry は、Pi-hole® をいつでも手元で操作できる軽量な macOS
 
 Pi-hole® **v6** と **v5**（*完全にはテストされていません*）、複数サーバー、グローバルキーボードショートカットに対応しています。
 
+メニューを開くと Pi-hole® の健全性を確認でき、2 台構成ではサーバーごとの状態も表示されます。全サーバーの**総クエリ数とブロックされたドメイン数**もまとめて確認できます。
+
+<p align="center">
+  <img width="299" alt="2 台の Pi-hole サーバーを表示した Holeberry メニュー" src="Assets/menu.png"/>
+</p>
+
 ## インストール
 
 1. [Releases](https://github.com/pedrovieira/Holeberry/releases) ページから最新の `Holeberry-<バージョン>.dmg` をダウンロードします。
@@ -55,14 +61,6 @@ Holeberry は Developer ID で署名され、Apple による完全な公証（no
 
 <p align="center">
   <img width="700" height="351" alt="desktop-app-banner" src="Assets/max-connections.png"/>
-</p>
-
-### ステータスをひと目で
-
-メニューを開くと Pi-hole® の健全性を確認でき、2 台構成ではサーバーごとの状態も表示されます。全サーバーの**総クエリ数とブロックされたドメイン数**もまとめて確認できます。
-
-<p align="center">
-  <img width="250" height="175" alt="desktop-app-banner" src="Assets/instaces-status.png"/>
 </p>
 
 ### タイマー付きでブロッキングを無効化

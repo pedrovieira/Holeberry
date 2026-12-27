@@ -33,6 +33,12 @@ Holeberry is a lightweight macOS menu bar app that puts your Pi-hole® at your f
 
 It supports Pi-hole® **v6** and **v5** (*not fully tested*), multiple servers, and global keyboard shortcuts.
 
+Open the menu to see your Pi-hole®'s health, with per-server status when you have two, and the **total queries and blocked domains** across all your servers.
+
+<p align="center">
+  <img width="299" alt="The Holeberry menu, with two Pi-hole servers" src="Assets/menu.png"/>
+</p>
+
 ## Installation
 
 1. Download the latest `Holeberry-<version>.dmg` from the [Releases](https://github.com/pedrovieira/Holeberry/releases) page.
@@ -55,14 +61,6 @@ This matters because there's no guarantee your Mac only uses the first DNS serve
 
 <p align="center">
   <img width="700" height="351" src="Assets/max-connections.png"/>
-</p>
-
-### Status at a glance
-
-Open the menu to see your Pi-hole®'s health, with per-server status when you have two, and the **total queries and blocked domains** across all your servers.
-
-<p align="center">
-  <img width="250" height="175" src="Assets/instaces-status.png"/>
 </p>
 
 ### Disable blocking with a timer

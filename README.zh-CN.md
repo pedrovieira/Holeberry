@@ -33,6 +33,12 @@ Holeberry 是一款轻量级 macOS 菜单栏应用，让你的 Pi-hole® 触手�
 
 它支持 Pi-hole® **v6** 与 **v5**（*未经充分测试*）、多台服务器以及全局键盘快捷键。
 
+打开菜单即可查看 Pi-hole® 的健康状况，两台服务器时还会分别显示各自的状态；同时汇总显示所有服务器的**总查询量与屏蔽域名数**。
+
+<p align="center">
+  <img width="299" alt="Holeberry 菜单，显示两台 Pi-hole 服务器" src="Assets/menu.png"/>
+</p>
+
 ## 安装
 
 1. 从 [Releases](https://github.com/pedrovieira/Holeberry/releases) 页面下载最新的 `Holeberry-<版本号>.dmg`。
@@ -55,14 +61,6 @@ Holeberry 使用 Developer ID 签名，并已通过 Apple 完全公证（notariz
 
 <p align="center">
   <img width="700" height="351" alt="desktop-app-banner" src="Assets/max-connections.png"/>
-</p>
-
-### 状态一目了然
-
-打开菜单即可查看 Pi-hole® 的健康状况，两台服务器时还会分别显示各自的状态；同时汇总显示所有服务器的**总查询量与屏蔽域名数**。
-
-<p align="center">
-  <img width="250" height="175" alt="desktop-app-banner" src="Assets/instaces-status.png"/>
 </p>
 
 ### 定时关闭屏蔽
