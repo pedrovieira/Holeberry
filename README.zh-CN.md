@@ -1,8 +1,6 @@
 <p align="center">
-  <img width="1456" height="484" alt="desktop-app-banner" src="Assets/README header.png"/>
+  <img width="1456" height="484" alt="Holeberry" src="Assets/README header.png"/>
 </p>
-
-<h1 align="center">Holeberry</h1>
 
 <p align="center">
   <a href="README.md">English</a> ·
