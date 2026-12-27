@@ -38,6 +38,36 @@ struct MenuServersTests {
     )
   }
 
+  @Test("Server dots are gray while the Mac is offline")
+  func offlineServerDotsAreGray() {
+    let gray = MenuItemFactory.dotAttachment(color: ServerStatusColor.inactive.nsColor)
+      .image?.tiffRepresentation
+    let green = MenuItemFactory.dotAttachment(color: ServerStatusColor.healthy.nsColor)
+      .image?.tiffRepresentation
+    #expect(gray != nil)
+    #expect(green != nil)
+
+    let lastKnownStates: [(ConnectionStatus, BlockingStatus)] = [
+      (.connected, .enabled),
+      (.connected, .disabled(.indefinite)),
+      (.disconnected, .enabled)
+    ]
+    for (connectionStatus, blockingStatus) in lastKnownStates {
+      var fixture = MenuFixture()
+      fixture.isConnected = false
+      fixture.connectionStatuses = [MenuFixture.homeID: connectionStatus]
+      fixture.blockingStatuses = [MenuFixture.homeID: blockingStatus]
+      let dot = homeDotImage(in: fixture.buildMenu())?.tiffRepresentation
+
+      #expect(dot == gray, "\(connectionStatus), \(blockingStatus)")
+    }
+
+    let onlineDot = homeDotImage(in: MenuFixture().buildMenu())?.tiffRepresentation
+
+    #expect(onlineDot == green)
+    #expect(onlineDot != gray)
+  }
+
   @Test("No servers show the configuration prompt")
   func noServersConnectedShowsConfigurationStatus() {
     var fixture = MenuFixture()
@@ -404,6 +434,15 @@ struct MenuServersTests {
         Quit  ⌘Q  action=terminate:
         """
     )
+  }
+
+  private func homeDotImage(in menu: NSMenu) -> NSImage? {
+    guard
+      let row = menu.items.first(where: { $0.attributedTitle?.string.contains("Home") == true }),
+      let title = row.attributedTitle,
+      let attachment = title.attribute(.attachment, at: 0, effectiveRange: nil) as? NSTextAttachment
+    else { return nil }
+    return attachment.image
   }
 
   private func makeTwoServerFixture() -> MenuFixture {

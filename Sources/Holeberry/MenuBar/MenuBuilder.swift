@@ -49,6 +49,7 @@ struct MenuBuilder {
 
     addInstancesSection(
       to: menu,
+      isConnected: isConnected,
       connectionStatuses: connectionStatuses,
       connectionStates: connectionStates,
       blockingStatuses: blockingStatuses,
@@ -197,6 +198,7 @@ struct MenuBuilder {
   // swiftlint:disable:next function_parameter_count
   private func addInstancesSection(
     to menu: NSMenu,
+    isConnected: Bool,
     connectionStatuses: [UUID: ConnectionStatus],
     connectionStates: [UUID: ServerConnectionState],
     blockingStatuses: [UUID: BlockingStatus],
@@ -221,7 +223,10 @@ struct MenuBuilder {
       let connected = connectionStatuses[config.id] == .connected
       let blocking = .enabled == blockingStatuses[config.id]
       let dotColor: NSColor
-      if !connected {
+      if !isConnected {
+        // With no network the last known status is unconfirmed; show gray.
+        dotColor = ServerStatusColor.inactive.nsColor
+      } else if !connected {
         dotColor = ServerStatusColor.offline.nsColor
       } else if blocking {
         dotColor = ServerStatusColor.healthy.nsColor
