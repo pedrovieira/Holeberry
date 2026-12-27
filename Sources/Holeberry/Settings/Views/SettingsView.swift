@@ -3,7 +3,6 @@ import Defaults
 import HoleberryCore
 import KeyboardShortcuts
 import OSLog
-import ServiceManagement
 import Sparkle
 import SwiftUI
 
@@ -40,8 +39,6 @@ struct SettingsView: View {
   @Default var durations: [UnblockDurationEntry]
   @Default var unblockCurrentTabDuration: UnblockCurrentTabDurationSelection
 
-  @State private var isToggling = false
-  @State private var requiresApproval = false
   @State private var selectedTab: SettingsTab
 
   let serverLifecycle: any ServerLifecycleManaging
@@ -167,32 +164,17 @@ struct SettingsView: View {
       guard (notification.object as? NSWindow)?.identifier?.rawValue == "Settings" else { return }
       syncLaunchAtLoginFromSystem()
     }
-    .onChange(of: launchAtLogin) { _, newValue in
-      guard !isToggling else { return }
-      isToggling = true
-      defer { isToggling = false }
-      let result = LaunchAtLoginRules.toggle(on: newValue, service: loginItemService)
-      if let error = result.error {
-        logger.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
-        launchAtLogin = result.state.isOn
-      }
-      requiresApproval = result.state.requiresApproval
-    }
   }
 
   @ViewBuilder private var generalSection: some View {
     Section {
-      Toggle("Open at login", isOn: $launchAtLogin)
-        .disabled(isToggling)
-
-      if requiresApproval {
-        Button("Approve in System Settings…") {
-          SMAppService.openSystemSettingsLoginItems()
-        }
-        .buttonStyle(.plain)
-        .controlSize(.small)
-        .foregroundColor(.accentColor)
-      }
+      Toggle(
+        "Open at login",
+        isOn: Binding(
+          get: { launchAtLogin },
+          set: { setLaunchAtLogin($0) }
+        )
+      )
 
       VStack(alignment: .leading) {
         Toggle("Show statistics for each server", isOn: $showPerInstanceStats)
@@ -438,10 +420,16 @@ struct SettingsView: View {
     .buttonStyle(PlainButtonStyle())
   }
 
+  private func setLaunchAtLogin(_ isOn: Bool) {
+    let result = LaunchAtLoginRules.toggle(on: isOn, service: loginItemService)
+    if let error = result.error {
+      logger.error("Failed to update login item: \(error.localizedDescription, privacy: .public)")
+    }
+    launchAtLogin = result.isOn
+  }
+
   private func syncLaunchAtLoginFromSystem() {
-    let state = LaunchAtLoginRules.sync(status: loginItemService.status)
-    launchAtLogin = state.isOn
-    requiresApproval = state.requiresApproval
+    launchAtLogin = LaunchAtLoginRules.isOn(for: loginItemService.status)
   }
 }
 

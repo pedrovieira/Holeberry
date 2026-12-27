@@ -12,6 +12,7 @@ final class MockLoginItemService: LoginItemServicing {
   var statusAfterUnregister: LoginItemStatus?
   private(set) var registerCallCount = 0
   private(set) var unregisterCallCount = 0
+  private(set) var openLoginItemsSettingsCallCount = 0
 
   init() {}
 
@@ -37,5 +38,9 @@ final class MockLoginItemService: LoginItemServicing {
       }
     }
     try unregisterStub.get()
+  }
+
+  func openLoginItemsSettings() {
+    openLoginItemsSettingsCallCount += 1
   }
 }
