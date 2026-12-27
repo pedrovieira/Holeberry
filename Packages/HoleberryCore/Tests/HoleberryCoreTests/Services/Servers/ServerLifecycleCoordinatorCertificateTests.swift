@@ -481,18 +481,20 @@ struct ServerLifecycleCertificateTests {
     let probe = MockCertificateProbe()
     let scheduler = MockPollScheduler()
     let reachability = MockNetworkReachabilityMonitor()
-    _ = makeStack(
+    let stack = makeStack(
       certificateProbe: probe,
       reachability: reachability,
       trustScheduler: scheduler
     )
 
-    reachability.send(.lost)
-    reachability.send(.available)
+    withExtendedLifetime(stack) {
+      reachability.send(.lost)
+      reachability.send(.available)
 
-    #expect(scheduler.startCount == 0)
-    #expect(!scheduler.isRunning)
-    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+      #expect(scheduler.startCount == 0)
+      #expect(!scheduler.isRunning)
+      #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    }
   }
 
   @Test("the network returning after closeAll does not start the backfill")

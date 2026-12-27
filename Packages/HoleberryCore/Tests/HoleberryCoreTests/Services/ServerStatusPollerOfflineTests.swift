@@ -129,19 +129,23 @@ struct ServerStatusPollerOfflineTests {
 
   @Test("the network returning does not start a poller that was never started")
   func networkReturningDoesNotStartPollerNeverStarted() {
+    let id = UUID()
     let serverOperator = MockServerOperator()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let scheduler = MockPollScheduler()
     let reachability = MockNetworkReachabilityMonitor()
-    _ = makePoller(
+    let poller = makePoller(
       serverOperator: serverOperator,
       scheduler: scheduler,
       reachability: reachability
     )
 
-    reachability.send(.lost)
-    reachability.send(.available)
+    withExtendedLifetime(poller) {
+      reachability.send(.lost)
+      reachability.send(.available)
 
-    #expect(scheduler.startCount == 0)
+      #expect(scheduler.startCount == 0)
+    }
   }
 
   @Test("a failure during a network loss keeps the row")
@@ -335,6 +339,44 @@ struct ServerStatusPollerOfflineTests {
     #expect(poller.blockingStatuses[id] == .enabled)
   }
 
+  @Test("an interrupted manual re-enable is not reported as automatic")
+  func interruptedManualReenableIsNotReportedAsAutomatic() async {
+    let id = UUID()
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.indefinite))]
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let poller = makePoller(
+      serverOperator: serverOperator,
+      scheduler: scheduler,
+      reachability: reachability
+    )
+    var fired = false
+    poller.onBlockingRestoredAutomatically = { _ in fired = true }
+    poller.startPolling()
+
+    await poller.applyBlockingChange(enabled: false, duration: nil)
+    #expect(poller.blockingStatuses[id] == .disabled(.indefinite))
+
+    serverOperator.setBlockingStub = [id: false]
+    serverOperator.setBlockingGate = {
+      reachability.send(.lost)
+    }
+    await poller.applyBlockingChange(enabled: true, duration: nil)
+
+    #expect(poller.connectionStates[id] == .healthy)
+    #expect(poller.blockingStatuses[id] == nil)
+
+    reachability.send(.available)
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+
+    #expect(fired == false)
+    #expect(poller.blockingStatuses[id] == .enabled)
+  }
+
   @Test("refreshServer keeps the row while offline")
   func refreshServerKeepsRowWhileOffline() async {
     let id = UUID()
@@ -434,5 +476,37 @@ struct ServerStatusPollerOfflineTests {
 
     #expect(poller.recentBlocked.map(\.domain) == ["ads.com"])
     #expect(serverOperator.getRecentBlockedCallCount == 1)
+  }
+
+  @Test("a network loss during the recently blocked request keeps the list")
+  func networkLossDuringRecentBlockedKeepsList() async {
+    let id = UUID()
+    let serverOperator = MockServerOperator()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    serverOperator.getRecentBlockedStub = .success([
+      BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+    ])
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let networkInterface = MockLocalIPAddressResolver()
+    networkInterface.stubbedIP = "192.168.1.67"
+    let poller = makePoller(
+      serverOperator: serverOperator,
+      scheduler: scheduler,
+      reachability: reachability,
+      networkInterface: networkInterface
+    )
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(poller.recentBlocked.map(\.domain) == ["ads.com"])
+
+    serverOperator.getRecentBlockedStub = .success([])
+    serverOperator.getRecentBlockedGate = {
+      reachability.send(.lost)
+    }
+    await scheduler.fireTick()
+
+    #expect(poller.recentBlocked.map(\.domain) == ["ads.com"])
   }
 }

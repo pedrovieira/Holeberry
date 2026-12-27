@@ -243,6 +243,10 @@ public final class ServerStatusPoller: ObservableObject {
       } else if !wasInterrupted {
         connectionStatuses[id] = .disconnected
         blockingStatuses.removeValue(forKey: id)
+      } else if enabled, let status = blockingStatuses[id], case .disabled = status {
+        // The server may have applied the re-enable, so the next poll must not
+        // report it as an automatic one.
+        blockingStatuses.removeValue(forKey: id)
       }
     }
 
@@ -431,6 +435,7 @@ public final class ServerStatusPoller: ObservableObject {
       recentBlocked = []
       return
     }
+    let pathGeneration = reachability.pathGeneration
     do {
       let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
       let blocked = try await serverOperator.getRecentBlocked(
@@ -439,6 +444,8 @@ public final class ServerStatusPoller: ObservableObject {
       )
       // The setting changed during the fetch, so the result describes the old scope.
       guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
+      // A network loss during the fetch reads as an empty list; keep the last known rows.
+      guard !reachability.wasInterrupted(since: pathGeneration) else { return }
       recentBlocked = blocked
     } catch {
       logger.warning(
