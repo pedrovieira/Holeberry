@@ -31,6 +31,15 @@ Holeberry is an independent, open-source project. Bug reports, feature requests,
 - Holeberry supports Pi-hole only. For problems with Holeberry and Pi-hole, use the bug report form.
 - If a request for your provider already exists, add a 👍 to it.
 
+## Build and test
+
+- Building the app needs Xcode 27 or later (it uses the macOS 27 SDK). The `HoleberryCore` package alone needs a Swift 6.2 or later toolchain.
+- The project uses [XcodeGen](https://github.com/yonaskolb/XcodeGen). If you change `project.yml`, regenerate the project with the command under [Pull requests](#pull-requests).
+- The app target has pre-build scripts that run [SwiftLint](https://github.com/realm/SwiftLint) and `swift-format` in strict mode. If they are not installed, the build warns. If they find a violation, the build fails.
+- Run the core tests with `cd Packages/HoleberryCore && swift test`.
+- Run the app and widget tests with `just app-test` (needs Xcode, no signing certificate). `just test-all` runs all unit tests.
+- Run `just` at the repository root to list the test commands. For tests against a real Pi-hole, read the [integration test guide](Packages/HoleberryCore/Tests/HoleberryCoreIntegrationTests/README.md) (needs a Docker-compatible container runtime and `just`).
+
 ## Pull requests
 
 - Open an issue first for large changes. Small fixes can go straight to a PR.

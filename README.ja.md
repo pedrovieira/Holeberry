@@ -17,8 +17,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/pedrovieira/Holeberry/releases">
+    <img height="40" src="https://img.shields.io/github/downloads/pedrovieira/Holeberry/total?style=for-the-badge&label=Downloads&labelColor=2A0E52&color=C2318F" alt="総ダウンロード数" />
+  </a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white&style=flat-square" alt="macOS 14+" />
-  <img src="https://img.shields.io/badge/Swift-6.2%2B-orange?logo=swift&logoColor=white&style=flat-square" alt="Swift 6.2+" />
   <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" alt="MIT License" />
   <img src="https://img.shields.io/github/v/release/pedrovieira/Holeberry?style=flat-square" alt="Latest release" />
   <img src="https://img.shields.io/badge/Pi--hole-v5%20%26%20v6-96C93C.svg?style=flat-square" alt="Pi-hole v5 & v6" />
@@ -56,7 +61,7 @@ Holeberry は Developer ID で署名され、Apple による完全な公証（no
 
 ### ステータスをひと目で
 
-メニューバーのアイコンは Pi-hole® の健全性を常に反映し、2 台構成ではサーバーごとの状態も表示されます。メニューには全サーバーの**総クエリ数とブロックされたドメイン数**も表示されます。
+メニューを開くと Pi-hole® の健全性を確認でき、2 台構成ではサーバーごとの状態も表示されます。全サーバーの**総クエリ数とブロックされたドメイン数**もまとめて確認できます。
 
 <p align="center">
   <img width="250" height="175" alt="desktop-app-banner" src="Assets/instaces-status.png"/>
@@ -72,11 +77,9 @@ Holeberry は Developer ID で署名され、Apple による完全な公証（no
 
 ### 今見ているブラウザタブをブロック解除
 
-Holeberry は **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Firefox、Zen など）**の現在のタブを検出し、そのドメインをワンクリックでブロック解除します——Pi-hole のブロッキングでページが読み込めないときにぴったりです。[対応ブラウザの完全なリスト](docs/SUPPORTED-BROWSERS.md)を参照してください。
+Holeberry は **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Firefox、Zen など）**の現在のタブを検出し、そのドメインと `www.` 版のブロックを解除します——Pi-hole のブロッキングでページが読み込めないときにぴったりです。ページは読み込まれ、ネットワークの他の部分は保護されたままです。ドメインを許可リストに追加することもできます。
 
-- **クエリ履歴チェック：**ブラウザタブのブロックを解除する前に、Holeberry はこの Mac から過去 15 分間に送信された Pi-hole クエリを確認します。Pi-hole がそのサイトを許可していた場合は、許可リストに追加せずに警告を表示します。「設定 → 一般 → ブラウザタブ」の「Pi-hole がサイトをブロックしていないときに警告」でオフにできます。(translation pending review)
-
-単一ドメインのブロック解除はグローバルな無効化より優れています：ページは読み込まれ、ネットワークの他の部分は保護されたままです。（スマート TV は同意しないでしょう——外の世界に大量のトラフィックを送るので、グローバルなブロック解除を喜ぶに違いありません。話を聞いてはいけません。）ドメインを許可リストに追加することもできます。
+[対応ブラウザと検出の仕組み](docs/SUPPORTED-BROWSERS.md)を参照してください。
 
 <p align="center">
   <img width="668" height="251" alt="desktop-app-banner" src="Assets/browser-unblock.png"/>
@@ -84,9 +87,7 @@ Holeberry は **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Firefox�
 
 ### Gravity が、メニューバーに。
 
-ウェブ管理画面を開かずに Pi-hole のブロックリストを最新に保てます：メニューバーから直接 **gravity 更新**を実行でき、**すべてのサーバーに同時に**適用されます。メインメニューから実行するか、設定で登録したグローバルキーボードショートカットで実行できます。
-
-- **自動 gravity 更新** —— スケジュールに従って Pi-hole の gravity を更新します（6/12 時間ごと、毎日、毎週、または更新しない）。
+メニューから、またはグローバルキーボードショートカットで、**すべてのサーバーに同時に** **gravity 更新**を実行できます。自動更新をスケジュールすることもできます：6 時間または 12 時間ごと、毎日、または毎週。Gravity 更新には Pi-hole® **v6** が必要です。
 
 ### 最近ブロックされたドメインをひと目で
 
@@ -96,32 +97,49 @@ Pi-hole® が最近ブロックしたドメイン（この Mac または全ク�
   <img width="400" height="316" src="Assets/recently-blocked.png"/>
 </p>
 
+## ウィジェット
+
+Holeberry をデスクトップまたは通知センターに追加できます。各ウィジェットは過去 24 時間のデータを表示し、すべてのサーバーまたは選択した 1 台のサーバーを対象にできます。
+
+### Query statistics（クエリ統計）
+
+ブロック率、総クエリ数、ブロックされたクエリ数を表示します。中サイズと大サイズにはグラフが追加され、大サイズでは 2 台構成の場合にサーバーごとのデータも表示します。
+
+<p align="center">
+  <img width="150" align="top" alt="クエリ統計ウィジェット（小）" src="Assets/widget-query-statistics-small.png"/>
+  <img width="315" align="top" alt="クエリ統計ウィジェット（中）" src="Assets/widget-query-statistics-medium.png"/>
+  <img width="315" align="top" alt="クエリ統計ウィジェット（大）" src="Assets/widget-query-statistics-large.png"/>
+</p>
+
+### Top blocked domains（ブロックされたドメインの上位）
+
+Pi-hole® が最も多くブロックしたドメイン：中サイズでは上位 5 件、大サイズでは上位 10 件を表示します。
+
+<p align="center">
+  <img width="315" align="top" alt="ブロックされたドメイン上位ウィジェット（中）" src="Assets/widget-top-blocked-medium.png"/>
+  <img width="315" align="top" alt="ブロックされたドメイン上位ウィジェット（大）" src="Assets/widget-top-blocked-large.png"/>
+</p>
+
 ## 今後の予定
 
-Holeberry は現在 Pi-hole® 専用のアプリですが、メニューバーのワークフローはそれだけにとどまる必要はありません。コミュニティからの要望が十分にあれば、将来のバージョンでは以下が追加される可能性があります：
+将来のバージョンでは、AdGuard Home や Technitium など他の DNS プロバイダーを、単独で、または Pi-hole® と並行してサポートする可能性があります。
 
-- **他の DNS プロバイダーのサポート** —— AdGuard Home や Technitium が候補です。Pi-hole® を使っていない人向けに、同じ体験を提供します。
-- **混在構成** —— Pi-hole® と AdGuard Home（または任意の組み合わせ）を並行して接続し、サーバーごとのステータス、集計統計、プロバイダーをまたいだ同じワンクリック操作を提供します。
-
-これは約束ではありません——優先順位はコミュニティの声で決まる要望リストです。実現してほしい機能があれば、[issue](https://github.com/pedrovieira/Holeberry/issues) を開いてください。
+これは約束ではなく願望リストであり、優先順位は需要によって決まります。実現してほしいものがあれば、[issue](https://github.com/pedrovieira/Holeberry/issues) を開いてください。
 
 ## FAQ
 
 ### Pi-hole の認証情報はどこに保存されますか？
-macOS **キーチェーン** に保存されます——メールや Safari、システムが使うのと同じ安全なストレージです。Holeberry がパスワードをディスクに書き込むことはありません。
+macOS **キーチェーン** に保存されます——メールや Safari、システムが使うのと同じ安全なストレージです。Holeberry がパスワードを平文で保存することはありません。
 
 ### パスワードなしの Pi-hole は使えますか？
 使えます。パスワード未設定のサーバー（v5・v6 とも）を完全にサポートしています——サーバーを追加するときは Credential 欄を空のままにしてください。そのようなサーバーには認証情報は一切保存されません。
 
 ### Holeberry にはどの権限が必要ですか？ なぜですか？
 - **ローカルネットワーク**：Pi-hole サーバーへの接続に必要です。
-- **Automation（ブラウザアクセス）**：任意。ブラウザタブのブロック解除を有効にした場合のみ使用します。設定 → 一般でいつでも無効化できます。
+- **Automation**：任意。WebKit/Chromium ベースのブラウザで現在のタブを読み取るために使用します。初回使用時に macOS が確認します。
+- **ファイルとフォルダ**（macOS 27 以降）：任意。Firefox/Gecko ベースのブラウザで現在のタブを読み取るために使用します。「システム設定 → プライバシーとセキュリティ → ファイルとフォルダ」で一度オンにしてください（Holeberry → 使用するブラウザ）。アクセスがブロックされている場合、Holeberry がこの設定へのリンクを表示します。
 
-### Holeberry は Pi-hole のウェブインターフェースを置き換えますか？
-いいえ——置き換えるものではありません。Holeberry は日常の操作（ステータス確認、オン/オフ切り替え、ピンポイントのブロック解除）のリモコンです。詳細な設定（adlist、DHCP など）には引き続きウェブインターフェースを使います——ただし、gravity の更新はメニューバーから直接実行できます。
-
-### ブラウザタブが表示されないのはなぜですか？
-ブラウザタブのブロック解除はデフォルトでオンです。「設定 → 一般」で有効になっているか確認してください。WebKit/Chromium ベースのブラウザでは、現在のタブを読み取るために Automation 権限が必要です（初回使用時に macOS が確認します）。Firefox/Gecko ベースのブラウザでは、保存されたセッションファイルを読み取るため、Automation 権限は不要です。macOS 27 以降では、これらのファイルへのアクセスを「システム設定 → プライバシーとセキュリティ → ファイルとフォルダ」で Holeberry の該当ブラウザに一度許可する必要があります。アクセスがブロックされている場合、Holeberry がこの設定へのリンクを表示します。
+**メニューにブラウザタブが表示されない場合は？** 使用するブラウザの権限を確認し、「設定 → 一般」でブラウザタブのブロック解除がオンになっていることを確認してください。
 
 ## ソースからビルド
 
@@ -131,33 +149,19 @@ cd Holeberry
 open Holeberry.xcodeproj
 ```
 
-**Holeberry** scheme を選択し、実行（⌘R）します。
-
-コントリビューター向けの注意：
-
-- アプリのビルドには Xcode 27 以降が必要です（macOS 27 SDK を使用するため）。`HoleberryCore` パッケージ単体のビルドには Swift 6.2 以降のツールチェーンが必要です。
-- このプロジェクトは [XcodeGen](https://github.com/yonaskolb/XcodeGen) を使用しています——`project.yml` を変更したら `xcodegen generate` で再生成してください。
-- アプリターゲットには [SwiftLint](https://github.com/realm/SwiftLint) と `swift-format` を strict モードで実行するプリビルドスクリプトがあります。インストールしていないとビルドが警告を出します。
-- コアロジックは `HoleberryCore` Swift パッケージにあり、独自のテストスイートがあります——`cd Packages/HoleberryCore && swift test`。
-- App と widget のテストは `just app-test` で実行します（Xcode が必要で、署名証明書は不要）。`just test-all` はコア、App、widget のテストをすべて実行します。
-- リポジトリのルートで `just` を実行するとテストコマンドを一覧表示できます。実際の Pi-hole を使うテストは[統合テストガイド](Packages/HoleberryCore/Tests/HoleberryCoreIntegrationTests/README.md)を参照してください（英語、Docker 互換のコンテナランタイムと `just` が必要）。
+**Holeberry** scheme を選択し、実行（⌘R）します。Xcode 27 以降が必要です。テスト、lint、プロジェクト生成については [CONTRIBUTING.md](CONTRIBUTING.md#build-and-test) を参照してください。
 
 ## コントリビュート
 
-バグ報告や機能リクエストは [issues](https://github.com/pedrovieira/Holeberry/issues) へお寄せください。PR は `main` ブランチをターゲットにし、既存のテストスイートが通るようにしてください。AI を利用したコントリビューションも歓迎します——AI 支援で作成した PR には、その旨と使用したツールを PR の説明に明記してください。大きな変更を計画している場合は、まず issue を開いてください——お互いの時間の節約になります。
+バグ報告や機能リクエストは [issues](https://github.com/pedrovieira/Holeberry/issues) へお寄せください。PR は `main` ブランチをターゲットにし、既存のテストスイートが通るようにしてください。AI を利用したコントリビューションも歓迎します——AI 支援で作成した PR には、その旨と使用したツールとモデルを PR の説明に明記してください。大きな変更を計画している場合は、まず issue を開いてください——お互いの時間の節約になります。
 
 ## AI 支援による開発
 
-このプロジェクトは主に AI によって書かれました。そのことを率直に伝えておきたいと思います——ただし、すべての段階で人間による強い指導を受けています：私です。コードの大半は AI が生成・洗練しましたが、アーキテクチャ、機能、スコープ、設計上の決定は、すべて私が指示しレビューしたものです。AI は加速装置であって、作者ではありません。このコードベースを今の形にしている選択は、すべて人間の選択です。AI はそこに到達するのを速くしただけです。
+このプロジェクトのコードの大部分は AI が書いたもので、そのことは率直に伝えておきたいと思います。アーキテクチャ、機能、スコープ、そして設計は、すべての段階で私が指示しレビューしました。AI はそこに到達するのを速くしただけです。
 
 ## 謝辞
 
-- [Sparkle](https://github.com/sparkle-project/Sparkle) —— アップデートフレームワーク
-- [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) —— グローバルショートカットの記録
-- [Defaults](https://github.com/sindresorhus/Defaults) —— 型付きユーザーデフォルト
-- [SymbolPicker](https://github.com/SzpakKamil/SymbolPicker) —— サーバーアイコンの選択
-- [XcodeGen](https://github.com/yonaskolb/XcodeGen) —— プロジェクト生成
-- [SwiftLint](https://github.com/realm/SwiftLint) と `swift-format` —— コードの品質を保つために
+[Sparkle](https://github.com/sparkle-project/Sparkle)、[KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts)、[Defaults](https://github.com/sindresorhus/Defaults)、[SymbolPicker](https://github.com/SzpakKamil/SymbolPicker)、[XcodeGen](https://github.com/yonaskolb/XcodeGen)、[SwiftLint](https://github.com/realm/SwiftLint)、および `swift-format` を使って構築しています。
 
 ---
 
