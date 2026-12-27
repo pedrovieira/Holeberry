@@ -1,42 +1,37 @@
-@preconcurrency import Combine
+import Combine
 import Foundation
 import Network
 
-/// Monitors network reachability using NWPathMonitor. Publishes `isConnected` for reactive UI updates.
-public final class ReachabilityMonitor: ObservableObject {
-  @Published public var isConnected = true
+/// Monitors network reachability using NWPathMonitor.
+@MainActor
+public final class ReachabilityMonitor: NetworkReachabilityMonitoring {
+  public var isConnected: Bool { tracker.isConnected }
+  public private(set) var pathGeneration = 0
+
+  public var events: AnyPublisher<NetworkPathEvent, Never> { eventSubject.eraseToAnyPublisher() }
 
   private let monitor = NWPathMonitor()
-  private let queue = DispatchQueue(label: "me.pedrovieira.holeberry.reachability", qos: .background)
-  private var cancellables = Set<AnyCancellable>()
-
-  public var onConnect: (() -> Void)?
+  private let eventSubject = PassthroughSubject<NetworkPathEvent, Never>()
+  private var tracker = NetworkPathTracker<NWPath>()
 
   public init() {
-    let pathSubject = PassthroughSubject<Bool, Never>()
-
-    monitor.pathUpdateHandler = { path in
-      pathSubject.send(path.status == .satisfied)
-    }
-    monitor.start(queue: DispatchQueue.global(qos: .background))
-
-    pathSubject
-      .receive(on: DispatchQueue.main)
-      .sink { [weak self] connected in
-        let wasDisconnected = !(self?.isConnected ?? true)
-        self?.isConnected = connected
-        if connected && wasDisconnected {
-          self?.onConnect?()
-        }
+    monitor.pathUpdateHandler = { [weak self] path in
+      MainActor.assumeIsolated {
+        self?.handle(path)
       }
-      .store(in: &cancellables)
+    }
+    monitor.start(queue: DispatchQueue.main)
   }
 
   deinit {
     monitor.cancel()
   }
 
-  public func stop() {
-    monitor.cancel()
+  private func handle(_ path: NWPath) {
+    guard let event = tracker.update(isSatisfied: path.status == .satisfied, path: path) else {
+      return
+    }
+    pathGeneration += 1
+    eventSubject.send(event)
   }
 }

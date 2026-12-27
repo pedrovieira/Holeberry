@@ -14,12 +14,14 @@ struct ServerLifecycleCertificateTests {
   private func makeStack(
     urlSessionFactory: any URLSessionFactory = MockURLSessionFactory(),
     certificateProbe: any CertificateProbing,
+    reachability: any NetworkReachabilityMonitoring = MockNetworkReachabilityMonitor(),
     allowsServerChanges: Bool = true,
     trustScheduler: MockPollScheduler = MockPollScheduler()
   ) -> ServerStack {
     makeServerStack(
       connections: storage,
       clientFactory: clientFactory,
+      reachability: reachability,
       versionDetector: versionDetector,
       urlSessionFactory: urlSessionFactory,
       certificateProbe: certificateProbe,
@@ -390,6 +392,128 @@ struct ServerLifecycleCertificateTests {
     #expect(!scheduler.isRunning)
     #expect(probe.untrustedCertificateSHA256CallCount == 0)
     #expect(stack.registry.servers.first?.trust == nil)
+  }
+
+  @Test("losing the network stops the backfill loop")
+  func losingNetworkStopsBackfillLoop() {
+    storage.servers = [ServerConfig(label: "Test", url: "https://test.local", version: .v6)]
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let stack = makeStack(
+      certificateProbe: MockCertificateProbe(),
+      reachability: reachability,
+      trustScheduler: scheduler
+    )
+    stack.lifecycle.startTrustBackfill()
+    #expect(scheduler.isRunning)
+
+    reachability.send(.lost)
+
+    #expect(!scheduler.isRunning)
+  }
+
+  @Test("startTrustBackfill does nothing while offline")
+  func startTrustBackfillDoesNothingWhileOffline() {
+    storage.servers = [ServerConfig(label: "Test", url: "https://test.local", version: .v6)]
+    let probe = MockCertificateProbe()
+    let scheduler = MockPollScheduler()
+    let stack = makeStack(
+      certificateProbe: probe,
+      reachability: MockNetworkReachabilityMonitor(isConnected: false),
+      trustScheduler: scheduler
+    )
+
+    stack.lifecycle.startTrustBackfill()
+
+    #expect(scheduler.startCount == 0)
+    #expect(!scheduler.isRunning)
+    #expect(probe.untrustedCertificateSHA256CallCount == 0)
+  }
+
+  @Test("the network returning restarts the backfill for an undecided server")
+  func networkReturningRestartsBackfillForUndecidedServer() async {
+    storage.servers = [ServerConfig(label: "Test", url: "https://test.local", version: .v6)]
+    let probe = MockCertificateProbe()
+    probe.untrustedCertificateSHA256Stub = .success("new-pin")
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let stack = makeStack(
+      certificateProbe: probe,
+      reachability: reachability,
+      trustScheduler: scheduler
+    )
+    stack.lifecycle.startTrustBackfill()
+    reachability.send(.lost)
+
+    reachability.send(.available)
+
+    #expect(scheduler.isRunning)
+    await scheduler.fireTick()
+    #expect(probe.untrustedCertificateSHA256CallCount == 1)
+  }
+
+  @Test("a path change restarts a running backfill")
+  func pathChangeRestartsRunningBackfill() {
+    storage.servers = [ServerConfig(label: "Test", url: "https://test.local", version: .v6)]
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let stack = makeStack(
+      certificateProbe: MockCertificateProbe(),
+      reachability: reachability,
+      trustScheduler: scheduler
+    )
+    stack.lifecycle.startTrustBackfill()
+    #expect(scheduler.startCount == 1)
+
+    reachability.send(.available)
+
+    #expect(scheduler.startCount == 2)
+    #expect(scheduler.isRunning)
+  }
+
+  @Test("the network returning does not start the backfill when every server is decided")
+  func networkReturningDoesNotStartWhenAllDecided() {
+    storage.servers = [
+      ServerConfig(label: "System", url: "https://system.local", version: .v6, trust: .system),
+      ServerConfig(label: "Pinned", url: "https://pinned.local", version: .v6, trust: .pinned(sha256: "pin")),
+      ServerConfig(label: "Plain", url: "http://plain.local", version: .v6)
+    ]
+    let probe = MockCertificateProbe()
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let stack = makeStack(
+      certificateProbe: probe,
+      reachability: reachability,
+      trustScheduler: scheduler
+    )
+
+    withExtendedLifetime(stack) {
+      reachability.send(.lost)
+      reachability.send(.available)
+
+      #expect(scheduler.startCount == 0)
+      #expect(!scheduler.isRunning)
+      #expect(probe.untrustedCertificateSHA256CallCount == 0)
+    }
+  }
+
+  @Test("the network returning after closeAll does not start the backfill")
+  func networkReturningAfterCloseAllDoesNotStartBackfill() async {
+    storage.servers = [ServerConfig(label: "Test", url: "https://test.local", version: .v6)]
+    let scheduler = MockPollScheduler()
+    let reachability = MockNetworkReachabilityMonitor()
+    let stack = makeStack(
+      certificateProbe: MockCertificateProbe(),
+      reachability: reachability,
+      trustScheduler: scheduler
+    )
+    stack.lifecycle.startTrustBackfill()
+    await stack.lifecycle.closeAll()
+    #expect(!scheduler.isRunning)
+
+    reachability.send(.available)
+
+    #expect(!scheduler.isRunning)
   }
 
   // MARK: - updateServer

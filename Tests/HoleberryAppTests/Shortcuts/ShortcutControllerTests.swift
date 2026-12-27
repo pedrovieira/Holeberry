@@ -16,6 +16,7 @@ import Testing
     let statusMonitor = ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: MockLocalIPAddressResolver(),
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: defaultsSuite,
       scheduler: MockPollScheduler(),

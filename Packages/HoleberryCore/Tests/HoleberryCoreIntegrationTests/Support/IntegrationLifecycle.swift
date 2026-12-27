@@ -27,6 +27,7 @@ func withIntegrationLifecycle(
       serversSuite: defaults,
       keychain: keychain
     ),
+    reachability: ReachabilityMonitor(),
     clientFactory: ConcreteDNSClientFactory(
       authSessionFactory: ConcreteAuthSessionFactory()
     ),

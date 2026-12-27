@@ -63,10 +63,19 @@ extension DomainUnblockCoordinator {
     await acquireDomain(record.domain)
     defer { releaseDomain(record.domain) }
     guard !stopped, !Task.isCancelled else { return }
+    // The record waits with no timer and no used retry step; the network returning removes it.
+    guard reachability.isConnected else {
+      if let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) {
+        activeRecords[index].pendingRemoval = true
+        saveRecords()
+      }
+      return
+    }
     // Keep the gate through both network awaits and local updates. A renewal
     // must wait for any DELETE already sent, then inspect the resulting entry.
     activeRemovals.insert(record.uuid)
     defer { activeRemovals.remove(record.uuid) }
+    let pathGeneration = reachability.pathGeneration
     let outcome = await attemptRemoval(record)
     switch outcome {
     case .removed, .alreadyGone:
@@ -75,8 +84,14 @@ extension DomainUnblockCoordinator {
       finalizeExpiry(uuid: record.uuid, domain: record.domain, notify: false)
     case .retry:
       logger.warning("Expiry cleanup failed, will retry: \(record.domain)")
-      if let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) {
-        activeRecords[index].pendingRemoval = true
+      guard let index = activeRecords.firstIndex(where: { $0.uuid == record.uuid }) else { return }
+      activeRecords[index].pendingRemoval = true
+      if reachability.wasInterrupted(since: pathGeneration) {
+        saveRecords()
+        if reachability.isConnected {
+          removeNow(activeRecords[index])
+        }
+      } else {
         activeRecords[index].retryCount += 1
         saveRecords()
         scheduleRetry(for: activeRecords[index])
@@ -84,8 +99,24 @@ extension DomainUnblockCoordinator {
     }
   }
 
-  func scheduleRetry(for record: TempUnblockRecord) {
+  /// Removes without a backoff, and replaces a sleeping retry.
+  func removeNow(_ record: TempUnblockRecord) {
     guard !stopped else { return }
+    retryTasks.removeValue(forKey: record.uuid)?.cancel()
+    retryTasks[record.uuid] = spawner.spawn { [weak self] in
+      await self?.removeExpired(record)
+    }
+  }
+
+  /// Called when the network returns or changes; a removal that is already running handles its own result.
+  func retryPendingRemovals() {
+    for record in activeRecords where record.pendingRemoval && !activeRemovals.contains(record.uuid) {
+      removeNow(record)
+    }
+  }
+
+  func scheduleRetry(for record: TempUnblockRecord) {
+    guard !stopped, reachability.isConnected else { return }
     retryTasks.removeValue(forKey: record.uuid)?.cancel()
     retryTasks[record.uuid] = spawner.spawn { [weak self] in
       guard let self else { return }

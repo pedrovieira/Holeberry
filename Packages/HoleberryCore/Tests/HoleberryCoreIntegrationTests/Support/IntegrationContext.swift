@@ -157,6 +157,7 @@ final class IntegrationContext {
       let unblocks = DomainUnblockCoordinator(
         serverID: config.id,
         connection: connection,
+        reachability: ReachabilityMonitor(),
         store: ConcreteTempUnblockStore(suite: defaults),
         policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: config.kind)
       )

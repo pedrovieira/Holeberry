@@ -51,6 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     return ServerLifecycleCoordinator(
       registry: serverRegistry,
       connections: connectionStore,
+      reachability: reachability,
       tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {
@@ -73,6 +74,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var statusPoller = ServerStatusPoller(
     serverOperator: serverOperator,
     networkInterface: localIPResolver,
+    reachability: reachability,
     pollingInterval: 30,
     scheduler: pollScheduler,
     timerManager: timerManager,
@@ -144,6 +146,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
 
     let gravityCadenceScheduler = LiveGravityCadenceScheduler(
+      reachability: reachability,
       triggerUpdate: { [statusPoller] in await statusPoller.applyGravityUpdate() },
       onOutcomes: { [gravityOutcomeNotifier] outcomes in gravityOutcomeNotifier.notify(outcomes) }
     )

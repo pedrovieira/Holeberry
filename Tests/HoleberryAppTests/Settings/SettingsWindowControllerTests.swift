@@ -15,6 +15,7 @@ struct SettingsWindowControllerTests {
     let poller = ServerStatusPoller(
       serverOperator: MockServerOperator(),
       networkInterface: MockLocalIPAddressResolver(),
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: suite,
       scheduler: MockPollScheduler(),
@@ -64,6 +65,7 @@ struct SettingsViewTests {
     let poller = ServerStatusPoller(
       serverOperator: MockServerOperator(),
       networkInterface: MockLocalIPAddressResolver(),
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: suite,
       scheduler: MockPollScheduler(),

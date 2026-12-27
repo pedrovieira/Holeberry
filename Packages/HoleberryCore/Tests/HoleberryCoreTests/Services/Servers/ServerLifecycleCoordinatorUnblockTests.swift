@@ -25,10 +25,14 @@ struct ServerLifecycleCoordinatorUnblockTests {
     clientFactory.buildClientHandler = { [api] _ in api }
   }
 
-  private func makeStack(start: Bool = false) -> ServerStack {
+  private func makeStack(
+    reachability: any NetworkReachabilityMonitoring = MockNetworkReachabilityMonitor(),
+    start: Bool = false
+  ) -> ServerStack {
     makeServerStack(
       connections: storage,
       clientFactory: clientFactory,
+      reachability: reachability,
       tempUnblockStore: tempStore,
       unblockNotificationCenter: notificationCenter,
       unblockRetrySleep: { _ in await retryGate.wait() },
@@ -207,6 +211,15 @@ struct ServerLifecycleCoordinatorUnblockTests {
     #expect(newAPI.deleteDomainCallCount == 1)
     #expect(api.getDomainCallCount == 0, "the revert must not reach the retired client")
     #expect(api.deleteDomainCallCount == 0)
+  }
+
+  @Test("the lifecycle passes its network monitor to each unblock coordinator")
+  func lifecyclePassesNetworkMonitorToUnblockCoordinator() {
+    let monitor = MockNetworkReachabilityMonitor()
+    let stack = makeStack(reachability: monitor, start: true)
+
+    let handle = stack.registry.handle(for: config.id)
+    #expect(handle?.unblocks.reachability === monitor)
   }
 
   @Test("A server added at runtime has a started coordinator")

@@ -1,3 +1,4 @@
+import Combine
 import Defaults
 import Foundation
 
@@ -19,12 +20,14 @@ public protocol GravityCadenceScheduling: AnyObject {
 @MainActor
 public final class LiveGravityCadenceScheduler: GravityCadenceScheduling {
   private let defaultsSuite: UserDefaults
+  private let reachability: any NetworkReachabilityMonitoring
   private let now: () -> Date
   private let sleep: (TimeInterval) async throws -> Void
   private let triggerUpdate: @MainActor () async -> [UUID: GravityUpdateOutcome]
   private let onOutcomes: @MainActor ([UUID: GravityUpdateOutcome]) -> Void
 
   private var pendingTask: Task<Void, Never>?
+  private var reachabilitySubscription: AnyCancellable?
   private var checkInFlight = false
 
   /// Minimum re-fire distance; prevents wake + timer racing into a tight loop.
@@ -32,12 +35,14 @@ public final class LiveGravityCadenceScheduler: GravityCadenceScheduling {
 
   public init(
     defaultsSuite: UserDefaults = .standard,
+    reachability: any NetworkReachabilityMonitoring,
     now: @escaping () -> Date = { Date() },
     sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
     triggerUpdate: @escaping @MainActor () async -> [UUID: GravityUpdateOutcome],
     onOutcomes: @escaping @MainActor ([UUID: GravityUpdateOutcome]) -> Void
   ) {
     self.defaultsSuite = defaultsSuite
+    self.reachability = reachability
     self.now = now
     self.sleep = sleep
     self.triggerUpdate = triggerUpdate
@@ -45,6 +50,13 @@ public final class LiveGravityCadenceScheduler: GravityCadenceScheduling {
   }
 
   public func start() {
+    if reachabilitySubscription == nil {
+      reachabilitySubscription = reachability.events
+        .sink { [weak self] event in
+          guard let self, event == .available else { return }
+          self.checkNow()
+        }
+    }
     checkNow()
   }
 
@@ -70,6 +82,7 @@ public final class LiveGravityCadenceScheduler: GravityCadenceScheduling {
       armTimer(interval: interval)
       return
     }
+    guard reachability.isConnected else { return }
     runUpdate(cadence: cadence, interval: interval)
   }
 
@@ -80,7 +93,14 @@ public final class LiveGravityCadenceScheduler: GravityCadenceScheduling {
     Task { [weak self] in
       guard let self else { return }
       defer { self.checkInFlight = false }
+      let pathGeneration = self.reachability.pathGeneration
       let outcomes = await self.triggerUpdate()
+      if self.wasInterruptedAndEveryServerFailed(since: pathGeneration, outcomes: outcomes) {
+        if Defaults[.gravityUpdateCadence(suite: self.defaultsSuite)] == cadence {
+          self.armTimer(interval: interval)
+        }
+        return
+      }
       if Defaults[.gravityUpdateCadence(suite: self.defaultsSuite)] == cadence {
         Defaults[.gravityUpdateNextDue(suite: self.defaultsSuite)] =
           self.now().addingTimeInterval(interval)
@@ -88,6 +108,18 @@ public final class LiveGravityCadenceScheduler: GravityCadenceScheduling {
       }
       // Failure also advances nextDue — avoids hammering an unreachable server.
       self.onOutcomes(outcomes)
+    }
+  }
+
+  /// The servers did not get a fair attempt, so the update stays due.
+  private func wasInterruptedAndEveryServerFailed(
+    since pathGeneration: Int,
+    outcomes: [UUID: GravityUpdateOutcome]
+  ) -> Bool {
+    guard reachability.wasInterrupted(since: pathGeneration), !outcomes.isEmpty else { return false }
+    return outcomes.values.allSatisfy { outcome in
+      if case .failed = outcome { return true }
+      return false
     }
   }
 

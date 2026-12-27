@@ -82,6 +82,7 @@ struct DefaultsPersistenceTests {
         serversSuite: suite,
         keychain: MockKeychainManager()
       ),
+      reachability: MockNetworkReachabilityMonitor(),
       clientFactory: mockFactory,
       urlSessionFactory: MockURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),

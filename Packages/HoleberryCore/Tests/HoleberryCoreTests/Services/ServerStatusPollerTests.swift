@@ -27,6 +27,7 @@ struct ServerStatusPollerTests {
     ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: mockNetwork,
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: testSuite,
       scheduler: scheduler,
@@ -887,6 +888,7 @@ struct ServerStatusPollerTests {
     let poller = ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: mockNetwork,
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: testSuite,
       scheduler: scheduler,
@@ -1591,6 +1593,7 @@ struct ServerStatusPollerTests {
     ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: mockNetwork,
+      reachability: MockNetworkReachabilityMonitor(),
       pollingInterval: 3600,
       defaultsSuite: testSuite,
       scheduler: scheduler,

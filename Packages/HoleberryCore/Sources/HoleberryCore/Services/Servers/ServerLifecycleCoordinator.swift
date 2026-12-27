@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import OSLog
 
@@ -11,6 +12,7 @@ import OSLog
 public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   let registry: ServerRegistry
   let connections: any ConnectionStoring
+  let reachability: any NetworkReachabilityMonitoring
   let clientFactory: any DNSClientFactory
   let builder: ClientBuilder
   let versionDetector: any PiholeVersionDetecting
@@ -33,6 +35,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   /// In-memory trust-probe generations, one per server. A URL edit bumps the
   /// value so a probe started before the edit cannot persist its result.
   private(set) var trustGenerations: [UUID: Int] = [:]
+  private var cancellables = Set<AnyCancellable>()
   private var started = false
   /// Set by `closeAll()`. Shutdown is final: no mutator may attach or build a handle.
   private var isClosing = false
@@ -52,6 +55,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
+    reachability: any NetworkReachabilityMonitoring,
     clientFactory: any DNSClientFactory,
     urlSessionFactory: any URLSessionFactory,
     versionDetector: any PiholeVersionDetecting,
@@ -71,6 +75,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   ) {
     self.registry = registry
     self.connections = connections
+    self.reachability = reachability
     self.clientFactory = clientFactory
     self.builder = ClientBuilder(urlSessionFactory: urlSessionFactory)
     self.versionDetector = versionDetector
@@ -91,6 +96,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
   public convenience init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
+    reachability: any NetworkReachabilityMonitoring,
     tempUnblockStore: any TempUnblockStoring,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
@@ -99,6 +105,7 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.init(
       registry: registry,
       connections: connections,
+      reachability: reachability,
       clientFactory: ConcreteDNSClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
       urlSessionFactory: ConcreteURLSessionFactory(),
       versionDetector: PiholeVersionDetector(),
@@ -112,25 +119,6 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     )
   }
 
-  /// Builds the unblock coordinator for a fresh connection, picking the
-  /// server's policy from its kind. Internal so the connection helpers in
-  /// the extension can call it.
-  func makeUnblockCoordinator(
-    serverID: UUID,
-    kind: ServerKind,
-    connection: ServerConnection
-  ) -> DomainUnblockCoordinator {
-    DomainUnblockCoordinator(
-      serverID: serverID,
-      connection: connection,
-      store: tempUnblockStore,
-      policy: unblockPolicyFactory.makePolicy(for: kind),
-      notificationCenter: unblockNotificationCenter,
-      retrySleep: unblockRetrySleep,
-      sleep: unblockSleep
-    )
-  }
-
   /// Loads the saved servers and builds one connection and one coordinator per
   /// server. It sends no requests and restores no temporary unblocks;
   /// `DomainUnblockService.start()` does that.
@@ -138,6 +126,12 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     guard !isClosing else { return }
     guard !started else { return }
     started = true
+
+    reachability.events
+      .sink { [weak self] event in
+        self?.handleNetworkPathEvent(event)
+      }
+      .store(in: &cancellables)
 
     let configs = connections.loadServers()
     logger.debug("loadServers: found \(configs.count) configs")
