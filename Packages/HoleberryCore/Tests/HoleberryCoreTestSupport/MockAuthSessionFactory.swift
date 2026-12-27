@@ -14,7 +14,7 @@ public final class MockAuthSessionFactory: AuthSessionFactory, @unchecked Sendab
     host: URL,
     password: String,
     urlSession: any HTTPRequestable,
-    piHoleVersion: PiholeVersion
+    kind: ServerKind
   ) throws -> any AuthSessionProviding {
     if let stubbedError { throw stubbedError }
     return stubbedProvider ?? MockAuthSessionProvider()

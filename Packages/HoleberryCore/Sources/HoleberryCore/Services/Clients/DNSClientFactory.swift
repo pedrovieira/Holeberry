@@ -28,24 +28,21 @@ struct ConcreteDNSClientFactory: DNSClientFactory {
     }
 
     switch config.kind {
-    case .pihole(let version):
-      switch version {
-      case .v6:
-        let authSession = try authSessionFactory.makeSession(
-          host: url, password: credential, urlSession: session, piHoleVersion: version
-        )
-        return PiholeV6Service(
-          baseURL: url,
-          urlSession: session,
-          authSession: authSession
-        )
-      case .v5:
-        return PiholeV5Service(
-          baseURL: url,
-          session: session,
-          apiToken: credential
-        )
-      }
+    case .pihole(.v6):
+      let authSession = try authSessionFactory.makeSession(
+        host: url, password: credential, urlSession: session, kind: config.kind
+      )
+      return PiholeV6Service(
+        baseURL: url,
+        urlSession: session,
+        authSession: authSession
+      )
+    case .pihole(.v5):
+      return PiholeV5Service(
+        baseURL: url,
+        session: session,
+        apiToken: credential
+      )
     }
   }
 }

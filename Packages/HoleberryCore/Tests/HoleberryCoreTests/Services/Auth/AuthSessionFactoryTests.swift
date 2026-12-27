@@ -13,7 +13,7 @@ struct ConcreteAuthSessionFactoryTests {
         host: URL(string: "http://test.local")!,
         password: "pass",
         urlSession: URLSession.shared,
-        piHoleVersion: .v5
+        kind: .pihole(.v5)
       )
     }
   }
@@ -25,7 +25,7 @@ struct ConcreteAuthSessionFactoryTests {
       host: URL(string: "http://test.local")!,
       password: "pass",
       urlSession: URLSession.shared,
-      piHoleVersion: .v6
+      kind: .pihole(.v6)
     )
     #expect(provider is AuthV6SessionProvider)
   }
