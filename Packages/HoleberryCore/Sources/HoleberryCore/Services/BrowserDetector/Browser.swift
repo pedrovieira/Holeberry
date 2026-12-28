@@ -56,6 +56,13 @@ public enum Browser: String, CaseIterable, Sendable {
   case melon = "surf.melon.browser"
   // Bay
   case bay = "in.krishkalaria.bay"
+  // Aside
+  case aside = "at.studio.AsideBrowser"
+  // Phi
+  case phi = "com.phibrowser.Mac"
+  case phiCanary = "com.phibrowser.canary.Mac"
+  // Zigzag (WebKit, with the Chromium active-tab AppleScript command)
+  case zigzag = "wang.zigao.zigzag"
   // Firefox
   case firefox = "org.mozilla.firefox"
   case firefoxDeveloperEdition = "org.mozilla.firefoxdeveloperedition"
@@ -114,6 +121,10 @@ public enum Browser: String, CaseIterable, Sendable {
     case .cra: return "Cra"
     case .melon: return "Melon"
     case .bay: return "Bay"
+    case .aside: return "Aside"
+    case .phi: return "Phi"
+    case .phiCanary: return "Phi Canary"
+    case .zigzag: return "Zigzag"
     case .firefox: return "Firefox"
     case .firefoxDeveloperEdition: return "Firefox Developer Edition"
     case .firefoxNightly: return "Firefox Nightly"
