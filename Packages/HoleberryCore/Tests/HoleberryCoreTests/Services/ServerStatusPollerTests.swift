@@ -121,10 +121,10 @@ struct ServerStatusPollerTests {
     await scheduler.fireTick()
     let afterSuccess = Date()
 
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     await scheduler.fireTick()
 
-    guard case .certificateRejected(let lastSeen)? = poller.connectionStates[id] else {
+    guard case .certificateRejected(let lastSeen, _)? = poller.connectionStates[id] else {
       Issue.record("expected certificateRejected after a TLS failure")
       return
     }
@@ -132,6 +132,89 @@ struct ServerStatusPollerTests {
     #expect(seen >= beforeSuccess && seen <= afterSuccess, "lastSeen is the last successful check time")
     #expect(poller.connectionStatuses[id] == .disconnected)
     #expect(poller.blockingStatuses[id] == nil)
+  }
+
+  @Test("a rejection keeps the failing host")
+  func rejectionKeepsFailingHost() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: "proxy.home"))]
+    await scheduler.fireTick()
+
+    guard case .certificateRejected(_, let host)? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected with the failing host")
+      return
+    }
+    #expect(host == "proxy.home")
+  }
+
+  @Test("a network failure keeps the failing host")
+  func networkFailureKeepsFailingHost() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: "proxy.home"))]
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+    await scheduler.fireTick()
+
+    guard case .certificateRejected(_, let host)? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected to keep the failing host")
+      return
+    }
+    #expect(host == "proxy.home")
+  }
+
+  @Test("a new rejection replaces the failing host")
+  func newRejectionReplacesFailingHost() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: "proxy.home"))]
+    await scheduler.fireTick()
+
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: "a.local"))]
+    await scheduler.fireTick()
+
+    guard case .certificateRejected(_, let host)? = poller.connectionStates[id] else {
+      Issue.record("expected certificateRejected with the new failing host")
+      return
+    }
+    #expect(host == "a.local")
+  }
+
+  @Test("a manual check keeps the failing host")
+  func manualCheckKeepsFailingHost() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+
+    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted(host: "proxy.home"))]
+    let result = await poller.refreshServer(id: id)
+
+    guard case .certificateRejected(_, let host) = result else {
+      Issue.record("expected certificateRejected with the failing host")
+      return
+    }
+    #expect(host == "proxy.home")
+    #expect(poller.connectionStates[id] == result)
   }
 
   @Test("a certificate rejection replaces an authError")
@@ -148,7 +231,7 @@ struct ServerStatusPollerTests {
     #expect(poller.connectionStates[id] == .authError(reason: .passwordMayHaveChanged))
 
     // TLS fails before authentication, so the rejection is the stronger signal.
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     await scheduler.fireTick()
     guard case .certificateRejected? = poller.connectionStates[id] else {
       Issue.record("expected certificateRejected to replace the authError")
@@ -283,7 +366,7 @@ struct ServerStatusPollerTests {
     poller.startPolling()
     await scheduler.fireTick()
 
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     await scheduler.fireTick()
     guard case .certificateRejected? = poller.connectionStates[id] else {
       Issue.record("expected certificateRejected first")
@@ -386,10 +469,10 @@ struct ServerStatusPollerTests {
     poller.startPolling()
     await scheduler.fireTick()
 
-    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted(host: nil))]
     let result = await poller.refreshServer(id: id)
 
-    guard case .certificateRejected(let lastSeen) = result else {
+    guard case .certificateRejected(let lastSeen, _) = result else {
       Issue.record("expected certificateRejected, got \(result)")
       return
     }
@@ -403,7 +486,7 @@ struct ServerStatusPollerTests {
   func refreshServerKeepsStrongerDiagnosisOnNetworkFailure() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -487,7 +570,7 @@ struct ServerStatusPollerTests {
         resumeCheck = { continuation.resume() }
       }
     }
-    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.checkServerStub = [id: .failure(.tlsUntrusted(host: nil))]
     let refreshTask = Task { await poller.refreshServer(id: id) }
     await waitUntil { serverOperator.checkServerCallCount == 1 }
 
@@ -1136,7 +1219,7 @@ struct ServerStatusPollerTests {
   func connectionChangeClearsPreviousDiagnosis() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -1172,7 +1255,7 @@ struct ServerStatusPollerTests {
   func labelOnlyChangeKeepsDiagnosis() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     let poller = makePoller()
     poller.startPolling()
     await scheduler.fireTick()
@@ -1213,7 +1296,7 @@ struct ServerStatusPollerTests {
 
     // The old connection's check now fails with a TLS rejection while the
     // user repoints the server; the sink clears the old diagnosis.
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     var resumeSecond: (() -> Void)?
     serverOperator.getBlockingStatusGate = {
       await withCheckedContinuation { continuation in
@@ -1282,7 +1365,7 @@ struct ServerStatusPollerTests {
   func inFlightPollRecordsUnchangedConnectionResult() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted(host: nil))]
     let poller = makePoller()
     poller.startPolling()
 

@@ -329,7 +329,11 @@ extension ConnectionCardView {
     /// A healthy or unknown server has no fix action.
     func fixAction(retryFailed: Bool) -> FixAction? {
       switch state {
-      case .certificateRejected: return .certificate
+      case .certificateRejected:
+        if case .untrustedRedirect = CertificateIssue(config: config, state: state) {
+          return .edit
+        }
+        return .certificate
       case .unreachable where retryFailed: return .edit
       case .unreachable: return .retry
       case .authError: return .reauthenticate

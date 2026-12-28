@@ -11,7 +11,7 @@ struct GravityErrorCategoryTests {
       (.invalidCredentials, "authentication"),
       (.network("x"), "network"),
       (.server(500, nil), "server error"),
-      (.tlsUntrusted, "untrusted certificate"),
+      (.tlsUntrusted(host: nil), "untrusted certificate"),
       (.invalidDomain("x"), "invalid domain"),
       (.invalidServerURL, "invalid server URL"),
       (.decoding("x"), "response parsing"),

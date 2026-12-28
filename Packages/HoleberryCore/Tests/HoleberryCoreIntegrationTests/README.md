@@ -1,8 +1,8 @@
 # Pi-hole integration tests
 
 End-to-end tests for the production service layer against disposable Pi-hole v5,
-pre-v5.18 v5, v6, dedicated v6 TLS and 2FA containers, and password-less v6
-containers. The container suite runs only when
+pre-v5.18 v5, v6, dedicated v6 TLS, 2FA and redirect containers, and password-less
+v6 containers. The container suite runs only when
 `HOLEBERRY_INTEGRATION=1` is set, regardless of Docker availability. A plain
 `swift test` compiles it and skips the container scenarios; support-helper tests
 still run without Docker.
@@ -28,10 +28,12 @@ lane has no password. Do not reuse their volumes for a real Pi-hole.
 just
 
 # Start all six Pi-hole containers, generate the TLS certificates, wait for
-# HTTP (and HTTPS on the v6 lane), and build gravity from the local fixture
+# HTTP (and HTTPS on the v6 lane, including the redirect service), and build
+# gravity from the local fixture
 just integration-up
 
-# Start one lane only (v5, v5-legacy, v6 or v6-open); v6 also starts pihole-v6-tls and pihole-v6-2fa
+# Start one lane only (v5, v5-legacy, v6 or v6-open); v6 also starts
+# pihole-v6-tls, pihole-v6-2fa and tls-redirect
 just integration-up v5
 
 # Run the opt-in cases (TZ=UTC keeps v5 timestamps aligned with the containers)
@@ -45,19 +47,21 @@ just integration-down
 ```
 
 `lane` defaults to `all`. Each lane starts only its own containers; the `v6`
-lane also starts `pihole-v6-tls` and `pihole-v6-2fa`. The TLS scenarios need the
-replaceable certificate, and the 2FA scenarios need a server with 2FA on.
-`pihole-v6-2fa` has no fixture dependency because only logins are tested. The
-other Pi-hole containers start the fixture adlist server through `depends_on`.
+lane also starts `pihole-v6-tls`, `pihole-v6-2fa` and `tls-redirect`. The TLS
+scenarios need the replaceable certificate, and the redirect scenario needs the
+redirect service. The 2FA scenarios need a server with 2FA on. `pihole-v6-2fa`
+has no fixture dependency because only logins are tested, and `tls-redirect`
+has none because it serves no adlist. The other Pi-hole containers start the
+fixture adlist server through `depends_on`.
 The seed step rebuilds gravity from that fixture on the seeded containers.
 
 | Lane | Service | Port | Seed |
 | --- | --- | --- | --- |
 | `v5` | `pihole-v5` | `18085` | `sqlite3` + `pihole -g` + `pihole restartdns` |
 | `v5-legacy` | `pihole-v5-legacy` | `18088` | `sqlite3` + `pihole -g` + `pihole restartdns` |
-| `v6` | `pihole-v6`, `pihole-v6-tls`, `pihole-v6-2fa` | `18086`, `18089` (HTTP), `18444` (HTTPS), `18090` (2FA) | `pihole-FTL sqlite3` + `pihole -g` on `pihole-v6` and `pihole-v6-tls`; no seed on `pihole-v6-2fa` |
+| `v6` | `pihole-v6`, `pihole-v6-tls`, `pihole-v6-2fa`, `tls-redirect` | `18086`, `18089` (HTTP), `18444` (HTTPS), `18090` (2FA), `18445` (redirect) | `pihole-FTL sqlite3` + `pihole -g` on `pihole-v6` and `pihole-v6-tls`; no seed on `pihole-v6-2fa` and `tls-redirect` |
 | `v6-open` | `pihole-v6-open` | `18087` | `pihole-FTL sqlite3` + `pihole -g` |
-| `all` (default) | all six | all six | each lane's seed |
+| `all` (default) | all seven | all seven | each lane's seed |
 
 `swift test list` shows test functions, not lanes. Use `just --list` and this
 README to discover the lanes.
@@ -85,7 +89,8 @@ list of valid lanes; it does not crash the runner.
 Compose publishes fixed URLs: `http://127.0.0.1:18085` (v5),
 `http://127.0.0.1:18088` (pre-v5.18 v5), `http://127.0.0.1:18086` (v6),
 `http://127.0.0.1:18089` (TLS lane readiness), `https://127.0.0.1:18444` (v6,
-self-signed generated certificate), `http://127.0.0.1:18090` (2FA) and
+self-signed generated certificate), `http://127.0.0.1:18090` (2FA),
+`https://127.0.0.1:18445` (TLS redirect, same generated certificate) and
 `http://127.0.0.1:18087` (password-less v6). These ports must be free before
 running `just integration-up`.
 
@@ -107,8 +112,9 @@ a minimal environment can still find it.
 Shared scenarios run against all four targets. The `close` and `query count
 history` scenarios run against authenticated and password-less v6. Session
 recovery runs against authenticated v6. The TLS certificate scenarios run
-against the dedicated TLS lane. The 2FA login scenarios run against the
-dedicated 2FA container. The credential scenarios and the v5 disable-timer
+against the dedicated TLS lane, and the TLS redirect scenario runs against its
+redirect container. The 2FA login scenarios run against the dedicated 2FA
+container. The credential scenarios and the v5 disable-timer
 scenarios run against both v5 lanes. The v6 disable-timer scenario runs against
 both v6 lanes. The browser-history scenarios run against all four targets.
 
@@ -130,6 +136,7 @@ both v6 lanes. The browser-history scenarios run against all four targets.
 | `top blocked domains` | CLI deny entry for a unique domain | The deny domain resolves to `0.0.0.0` and appears in the top blocked domains list with a count of at least 1; counts never increase down the returned list |
 | `query count history` (v6 only) | `dig example.com`; `dig gravity.holeberry.test` | Both totals go up after the test's own queries; slot timestamps are oldest first with no duplicates, there are at most 145 slots, and `totalBlocked` never exceeds `totalQueries` in any slot. v5 is left out because it can hide a new query from the history for up to 5 minutes |
 | `v6 HTTPS` (v6 only) | Generated `cert-a.pem` served by `pihole-v6-tls` on `18444`; `FTLCONF_debug_api` on that container | The probe returns a 64-character lowercase hex fingerprint that matches `cert-a.pem`; a matching pin accepts `/api/info/login`; a wrong or missing pin is rejected; `addServer` stores the confirmed pin and `verifyCredential` succeeds; rotating to `cert-b.pem` rejects the old pin, probes the new fingerprint, and succeeds after `replaceTrust`; a real API request adds an `ACCESS:` line to `webserver.log` while a probe adds none; 20 consecutive probes return the same non-nil fingerprint |
+| `v6 HTTPS redirect` (v6 only) | Generated `cert-a.pem` served by `tls-redirect` on `18445`; redirects to `https://localhost:18444` | `checkCertificate` pins `cert-a.pem` for `https://127.0.0.1:18445`; `addServer` throws `.tlsUntrusted(host: "localhost")` and stores no server |
 | `2FA login` (v6 only) | `pihole-v6-2fa` with 2FA on; main password and fixed app password | The main password makes `addServer` throw `.totpRequired` and stores no server or credential; the app password adds the server and stores one credential, `verifyCredential` with the main password throws `.totpRequired` and with the app password returns `false`; a wrong password throws `.invalidCredentials` and stores no server |
 
 The split is deliberate:
@@ -143,12 +150,13 @@ The split is deliberate:
 
 ## How the fixtures work
 
-`Containers/compose.yml` runs six Pi-hole containers plus a `python:3.13-alpine`
-server that serves `Containers/fixtures/hosts`, which contains
-`0.0.0.0 gravity.holeberry.test`. `just integration-up` registers that URL as the
-only enabled adlist and rebuilds gravity on every lane, so the gravity test does
-not depend on public blocklists. DNS queries are generated inside the
-containers; no DNS port is published.
+`Containers/compose.yml` runs six Pi-hole containers plus two
+`python:3.13-alpine` servers: one serves `Containers/fixtures/hosts`, which
+contains `0.0.0.0 gravity.holeberry.test`, and the other is the TLS redirect
+server on the v6 lane. `just integration-up` registers that URL as the only
+enabled adlist and rebuilds gravity on every lane, so the gravity test does not
+depend on public blocklists. DNS queries are generated inside the containers;
+no DNS port is published.
 
 ### TLS lane
 
@@ -160,6 +168,17 @@ the `v6` lane starts, it copies `cert-a.pem` to the active `tls.pem` and restart
 `pihole-v6-tls`, so another lane never touches that container. FTL reads that
 file through `FTLCONF_webserver_tls_cert=/etc/pihole-tls/tls.pem`. The directory
 is git-ignored, so no private key is committed.
+
+`tls-redirect` is a `python:3.13-alpine` container that runs
+`Containers/redirect/redirect.py`. It mounts `Containers/tls` read-only at
+`/tls` and loads `/tls/cert-a.pem`, so it serves the generated `cert-a` for
+`127.0.0.1` on `127.0.0.1:18445`. Every GET and POST gets a 302
+with the fixed header `Location: https://localhost:18444/` and
+`Content-Length: 0`. The redirect scenario pins `cert-a.pem` for
+`https://127.0.0.1:18445`, adds it as a server, and expects
+`ServerError.tlsUntrusted(host: "localhost")`, because the redirect target's
+certificate is not trusted for `localhost`. Like the exact-fingerprint and
+rotation scenarios, it runs only when `HOLEBERRY_V6_HTTPS_URL` is not set.
 
 The rotation scenario copies `cert-b.pem` over `tls.pem`, restarts
 `pihole-v6-tls` through Docker Compose, and polls the certificate probe for up to

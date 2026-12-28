@@ -42,4 +42,15 @@ struct ServerURLUtilsTests {
     #expect(ServerURLUtils.httpsURL(for: "ftp://test.local") == nil)
     #expect(ServerURLUtils.httpsURL(for: "not a url") == nil)
   }
+
+  @Test("differentHost returns a non-empty host only when it differs, ignoring case and port")
+  func differentHostIgnoresCasePortAndIPv6Brackets() {
+    #expect(ServerURLUtils.differentHost("proxy.home", from: "https://pi.hole") == "proxy.home")
+    #expect(ServerURLUtils.differentHost("PI.hole", from: "https://pi.hole") == nil)
+    #expect(ServerURLUtils.differentHost("pi.hole", from: "https://pi.hole:8443") == nil)
+    #expect(ServerURLUtils.differentHost("fd00::1", from: "https://[fd00::1]") == nil)
+    #expect(ServerURLUtils.differentHost(nil, from: "https://pi.hole") == nil)
+    #expect(ServerURLUtils.differentHost("", from: "https://pi.hole") == nil)
+    #expect(ServerURLUtils.differentHost("proxy.home", from: "not a url") == nil)
+  }
 }

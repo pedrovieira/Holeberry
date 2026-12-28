@@ -86,6 +86,20 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # Answers every request with a redirect to the Pi-hole v6 HTTPS endpoint on
+  # `localhost`, serving the generated cert-a.pem.
+  tls-redirect:
+    image: python:3.13-alpine
+    command:
+      - python
+      - /redirect/redirect.py
+    ports:
+      - "127.0.0.1:18445:8443"
+    volumes:
+      - ./tls:/tls:ro
+      - ./redirect:/redirect:ro
+    restart: "no"
+
   pihole-v6-2fa:
     image: *pihole-v6-image
     environment:

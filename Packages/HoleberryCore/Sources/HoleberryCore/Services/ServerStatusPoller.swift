@@ -273,9 +273,9 @@ public final class ServerStatusPoller: ObservableObject {
         // A network blip must not erase a stronger, actionable diagnosis.
         if let current = connectionStates[id], current.isActionable { return current }
         return recordFailedCheck(.unreachable(lastSeen: lastSuccessfulCheck[id]), for: id)
-      case .certificateRejected:
+      case .certificateRejected(let host):
         // TLS failed before authentication, so this replaces an authError.
-        return recordFailedCheck(.certificateRejected(lastSeen: lastSuccessfulCheck[id]), for: id)
+        return recordFailedCheck(.certificateRejected(lastSeen: lastSuccessfulCheck[id], host: host), for: id)
       case .unsupported:
         // The server responded, it just can't do the requested operation —
         // not an auth or connectivity failure, so leave the row as-is.
@@ -479,8 +479,8 @@ public final class ServerStatusPoller: ObservableObject {
         connectionStates[id] = .authError(reason: reason)
       case .unreachable:
         connectionStates[id] = .unreachable(lastSeen: lastSuccessfulCheck[id])
-      case .certificateRejected:
-        connectionStates[id] = .certificateRejected(lastSeen: lastSuccessfulCheck[id])
+      case .certificateRejected(let host):
+        connectionStates[id] = .certificateRejected(lastSeen: lastSuccessfulCheck[id], host: host)
       case .unsupported:
         // Server responded but can't do the operation — not a connectivity
         // or auth failure, so leave the row as-is.

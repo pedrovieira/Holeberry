@@ -86,7 +86,7 @@ final class PiholeVersionDetectorTests {
         throw URLError(.serverCertificateUntrusted)
       }
     ]
-    await #expect(throws: ServerError.tlsUntrusted) {
+    await #expect(throws: ServerError.tlsUntrusted(host: nil)) {
       try await detector.detect(baseURL: Self.baseURL, session: mockSession)
     }
   }

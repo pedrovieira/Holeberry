@@ -127,7 +127,7 @@ integration-up lane="all":
         v5-legacy) echo pihole-v5-legacy ;;
         # The v6 scenarios include the TLS certificate tests and the 2FA login
         # tests, so this lane starts the dedicated containers as well.
-        v6) echo "pihole-v6 pihole-v6-tls pihole-v6-2fa" ;;
+        v6) echo "pihole-v6 pihole-v6-tls pihole-v6-2fa tls-redirect" ;;
         v6-open) echo pihole-v6-open ;;
       esac
     }
@@ -135,15 +135,16 @@ integration-up lane="all":
     start_lane() {
       case "$1" in
         v6)
-          # FTL reads tls.pem only at startup. Always start from cert-a and
-          # restart the TLS container, because a crashed rotation test can
-          # leave cert-b loaded in a running container.
+          # FTL reads tls.pem and the redirect server reads cert-a.pem, both only
+          # at startup. Always start from cert-a and restart both containers,
+          # because a crashed rotation test can leave cert-b loaded in a running
+          # container.
           mkdir -p "$tls_dir" || return 1
           generate_tls_certificate cert-a || return 1
           generate_tls_certificate cert-b || return 1
           cp "$tls_dir/cert-a.pem" "$tls_dir/tls.pem" || return 1
           {{ compose }} up -d $(lane_services v6) || return 1
-          {{ compose }} restart pihole-v6-tls || return 1
+          {{ compose }} restart pihole-v6-tls tls-redirect || return 1
           ;;
         *)
           {{ compose }} up -d $(lane_services "$1")
@@ -197,10 +198,12 @@ integration-up lane="all":
           break
         fi
       done
-      # The v6 lane's TLS container must also answer before the TLS tests run.
-      if [[ "$lane_started" == true && "$current_lane" == "v6" ]] \
-        && ! wait_for_https "https://127.0.0.1:18444"; then
-        lane_started=false
+      # The v6 lane's TLS and redirect containers must also answer before the TLS tests run.
+      if [[ "$lane_started" == true && "$current_lane" == "v6" ]]; then
+        if ! wait_for_https "https://127.0.0.1:18444" \
+          || ! wait_for_https "https://127.0.0.1:18445"; then
+          lane_started=false
+        fi
       fi
       if [[ "$lane_started" != true ]]; then
         echo "Lane $current_lane failed at wait" >&2
@@ -231,7 +234,7 @@ integration-up lane="all":
     Pi-hole integration containers are ready.
       v5:        http://127.0.0.1:18085
       v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)
-      v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration), http://127.0.0.1:18090 (2FA)
+      v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration), http://127.0.0.1:18090 (2FA), https://127.0.0.1:18445 (redirect)
       v6-open:   http://127.0.0.1:18087 (password: none)
     Run the suite:
       just integration-test
@@ -243,7 +246,7 @@ integration-up lane="all":
       case "$lane" in
         v5) echo "  v5:        http://127.0.0.1:18085" ;;
         v5-legacy) echo "  v5-legacy: http://127.0.0.1:18088 (password: holeberry-integration)" ;;
-        v6) echo "  v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration), http://127.0.0.1:18090 (2FA)" ;;
+        v6) echo "  v6:        http://127.0.0.1:18086, https://127.0.0.1:18444 (password: holeberry-integration), http://127.0.0.1:18090 (2FA), https://127.0.0.1:18445 (redirect)" ;;
         v6-open) echo "  v6-open:   http://127.0.0.1:18087 (password: none)" ;;
       esac
       echo "Run the suite:"

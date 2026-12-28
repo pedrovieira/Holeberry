@@ -12,7 +12,7 @@ extension ServerError {
       .serverCertificateHasBadDate,
       .serverCertificateHasUnknownRoot,
       .serverCertificateNotYetValid:
-      return .tlsUntrusted
+      return .tlsUntrusted(host: urlError.failingURL?.host)
     default:
       return .network(error.localizedDescription)
     }

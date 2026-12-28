@@ -37,7 +37,10 @@ struct ServerCheckFailureTests {
 
   @Test("a rejected certificate is its own classification")
   func certificateRejectedIsDistinct() {
-    #expect(ServerCheckFailure.classify(.tlsUntrusted) == .certificateRejected)
+    #expect(
+      ServerCheckFailure.classify(.tlsUntrusted(host: "proxy.home")) == .certificateRejected(host: "proxy.home")
+    )
+    #expect(ServerCheckFailure.classify(.tlsUntrusted(host: nil)) == .certificateRejected(host: nil))
   }
 
   @Test("unsupported is its own classification, not unreachable")

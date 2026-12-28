@@ -50,7 +50,7 @@ final class PiholeV6ServiceTests {
         throw URLError(.serverCertificateUntrusted)
       }
     ]
-    await #expect(throws: ServerError.tlsUntrusted) {
+    await #expect(throws: ServerError.tlsUntrusted(host: nil)) {
       try await makeService().checkStatus()
     }
   }

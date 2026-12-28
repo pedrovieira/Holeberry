@@ -38,7 +38,7 @@ struct ConnectionSheetCopyTests {
   func addTLSUntrustedHTTP() {
     #expect(
       ConnectionSheet.failureMessage(
-        for: .failure(.tlsUntrusted),
+        for: .failure(.tlsUntrusted(host: nil)),
         mode: addMode,
         url: "http://pi.hole"
       )
@@ -50,10 +50,36 @@ struct ConnectionSheetCopyTests {
   func addTLSUntrustedHTTPS() {
     #expect(
       ConnectionSheet.failureMessage(
-        for: .failure(.tlsUntrusted),
+        for: .failure(.tlsUntrusted(host: nil)),
         mode: addMode,
         url: "https://pi.hole"
       ) == "The server certificate changed while adding. Try again."
+    )
+  }
+
+  @Test("a TLS failure during add names a redirect host")
+  func addTLSUntrustedRedirectHost() {
+    let redirectMessage = "This address redirects to proxy.home, whose certificate isn't trusted."
+    #expect(
+      ConnectionSheet.failureMessage(
+        for: .failure(.tlsUntrusted(host: "proxy.home")),
+        mode: addMode,
+        url: "https://pi.hole"
+      ) == redirectMessage
+    )
+    #expect(
+      ConnectionSheet.failureMessage(
+        for: .failure(.tlsUntrusted(host: "proxy.home")),
+        mode: addMode,
+        url: "http://pi.hole"
+      ) == redirectMessage
+    )
+    #expect(
+      ConnectionSheet.failureMessage(
+        for: .failure(.tlsUntrusted(host: "pi.hole")),
+        mode: addMode,
+        url: "http://pi.hole"
+      ) == "This server requires HTTPS. Enter its https:// address."
     )
   }
 

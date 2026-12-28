@@ -191,11 +191,12 @@ struct ConnectionSubmitterTests {
   func addTLSUntrusted() async {
     let mock = MockServerLifecycleManaging()
     mock.checkCertificateStub = .success(ServerTrust.system)
-    mock.addServerStub = .failure(ServerError.tlsUntrusted)
+    mock.addServerStub = .failure(ServerError.tlsUntrusted(host: "proxy.home"))
 
     let outcome = await submit(makeSubmitter(mock))
 
     #expect(isTLSUntrusted(outcome))
+    #expect(tlsHost(outcome) == "proxy.home")
     #expect(mock.addServerCallCount == 1)
   }
 
@@ -707,6 +708,11 @@ private func isUpdateFailed(_ outcome: ConnectionSubmitOutcome) -> Bool {
 private func isTLSUntrusted(_ outcome: ConnectionSubmitOutcome) -> Bool {
   if case .failure(.tlsUntrusted) = outcome { return true }
   return false
+}
+
+private func tlsHost(_ outcome: ConnectionSubmitOutcome) -> String? {
+  guard case .failure(.tlsUntrusted(let host)) = outcome else { return nil }
+  return host
 }
 
 private func isFailed(_ outcome: ConnectionSubmitOutcome, with expected: ServerError) -> Bool {

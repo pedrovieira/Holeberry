@@ -29,4 +29,13 @@ public enum ServerURLUtils {
     components.scheme = "https"
     return components.string
   }
+
+  /// Returns `host` when it is non-empty and differs from the host of
+  /// `urlString`, ignoring case; otherwise nil. An invalid URL yields nil.
+  public static func differentHost(_ host: String?, from urlString: String) -> String? {
+    guard let host, !host.isEmpty else { return nil }
+    let normalizedURL = ServerConfig.normalizedURL(urlString)
+    guard let url = ServerConfig.validatedURL(normalizedURL), let urlHost = url.host else { return nil }
+    return host.caseInsensitiveCompare(urlHost) == .orderedSame ? nil : host
+  }
 }

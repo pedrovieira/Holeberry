@@ -14,8 +14,12 @@ struct ServerErrorTransportTests {
       URLError.Code.serverCertificateNotYetValid
     ]
   )
-  func certificateErrorsMapToTLSUntrusted(code: URLError.Code) {
-    #expect(ServerError.transport(URLError(code)) == .tlsUntrusted)
+  func certificateErrorsMapToTLSUntrusted(code: URLError.Code) throws {
+    let url = try #require(URL(string: "https://proxy.home/admin/api.php?auth=secret"))
+    let error = URLError(code, userInfo: [NSURLErrorFailingURLErrorKey: url])
+
+    #expect(ServerError.transport(error) == .tlsUntrusted(host: "proxy.home"))
+    #expect(ServerError.transport(URLError(code)) == .tlsUntrusted(host: nil))
   }
 
   @Test("Other URL errors map to network")

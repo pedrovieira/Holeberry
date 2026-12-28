@@ -91,7 +91,7 @@ struct CertificateProbeTests {
 
   @Test("Without a recorded outcome a TLS failure maps to tlsUntrusted")
   func tlsFailureWithoutOutcomeThrows() {
-    #expect(throws: ServerError.tlsUntrusted) {
+    #expect(throws: ServerError.tlsUntrusted(host: nil)) {
       try CertificateProbeResult.fingerprint(
         outcome: nil,
         transportError: URLError(.serverCertificateUntrusted)

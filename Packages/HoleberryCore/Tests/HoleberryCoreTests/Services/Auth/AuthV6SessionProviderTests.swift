@@ -83,7 +83,7 @@ final class AuthV6SessionProviderTests {
       }
     ]
 
-    await #expect(throws: ServerError.tlsUntrusted) {
+    await #expect(throws: ServerError.tlsUntrusted(host: nil)) {
       _ = try await makeSession().authorizedRequest(Self.alwaysSucceed)
     }
   }

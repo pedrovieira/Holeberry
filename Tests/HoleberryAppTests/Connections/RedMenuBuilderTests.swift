@@ -138,6 +138,16 @@ struct RedMenuBuilderTests {
     }
   }
 
+  @Test("an untrusted redirect adds no certificate item")
+  func untrustedRedirectMenu() {
+    let menu = RedMenuBuilder.makeMenu(
+      config: changedConfig,
+      state: .certificateRejected(lastSeen: nil, host: "proxy.home"),
+      target: NSObject()
+    )
+    #expect(titles(menu) == ["Edit…", "—", "Delete"])
+  }
+
   @Test("Delete keeps its red attributed title")
   func deleteTitleIsRed() {
     let menu = RedMenuBuilder.makeMenu(config: httpConfig, state: .healthy, target: NSObject())

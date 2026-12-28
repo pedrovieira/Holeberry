@@ -6,7 +6,7 @@ enum ConnectionSubmitFailure {
   case timedOut
   case probeTimedOut
   case totpRequired
-  case tlsUntrusted
+  case tlsUntrusted(host: String?)
   case updateFailed
   case failed(any Error)
 }
@@ -134,8 +134,8 @@ struct ConnectionSubmitter {
       return .cancelled
     } catch is TimeoutError {
       return .failure(.timedOut)
-    } catch ServerError.tlsUntrusted {
-      return .failure(.tlsUntrusted)
+    } catch ServerError.tlsUntrusted(let host) {
+      return .failure(.tlsUntrusted(host: host))
     } catch ServerError.totpRequired {
       return .failure(.totpRequired)
     } catch {

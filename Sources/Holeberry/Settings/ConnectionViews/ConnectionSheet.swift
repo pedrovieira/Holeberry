@@ -595,8 +595,8 @@ extension ConnectionSheet {
     case .totpRequired:
       return "This Pi-hole uses two-factor authentication. Create an app password in its web interface "
         + "and enter it here."
-    case .tlsUntrusted:
-      return tlsMessage(for: url)
+    case .tlsUntrusted(let host):
+      return tlsMessage(for: url, host: host)
     case .updateFailed:
       return "Couldn't save your changes. Try again."
     case .failed(let error):
@@ -617,7 +617,10 @@ extension ConnectionSheet {
     }
   }
 
-  private static func tlsMessage(for url: String) -> String {
+  private static func tlsMessage(for url: String, host: String?) -> String {
+    if let redirectHost = ServerURLUtils.differentHost(host, from: url) {
+      return "This address redirects to \(redirectHost), whose certificate isn't trusted."
+    }
     if ServerConfig.validatedURL(ServerConfig.normalizedURL(url))?.scheme?.lowercased() == "http" {
       return "This server requires HTTPS. Enter its https:// address."
     }

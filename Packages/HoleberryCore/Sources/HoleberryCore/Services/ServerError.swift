@@ -5,7 +5,7 @@ public enum ServerError: Error, LocalizedError, Equatable {
   case unauthorized
   case network(String)
   case server(Int, String?)
-  case tlsUntrusted
+  case tlsUntrusted(host: String?)
   case invalidDomain(String)
   case invalidServerURL
   case decoding(String)
