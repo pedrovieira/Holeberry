@@ -299,7 +299,12 @@ If stdout is closed early, for example in `holeberry clients | head -1`, the com
 6. Release builds read the peer's audit token again, before they look at the reply. If it cannot be read, or differs from the token of step 3, end with `untrustedReply` (exit 3) and print nothing from the reply. Test builds skip this check.
 7. Check the reply as described above, then print the result and exit with the code from the tables.
 
-The audit token names the process that used the socket last. A program of the same user can start the listener and let the real Holeberry pass the check of step 3. Step 6 then refuses its reply, but that program can still read the request. The request holds no secret: a command name, a server ID, a domain and a duration.
+The audit token names the process that used the socket last. These checks refuse other users and programs that only listen on the socket, but they do not stop every program of the same user. A process keeps its process ID when it becomes another program, so such a program can prepare the socket and then become the real Holeberry. It can then:
+
+- Read the request. The request holds no secret: a command name, a server ID, a domain and a duration.
+- Send a false reply, if it writes the reply first and becomes Holeberry before the check of step 3. For that, it must pause the command between connect and step 3. Step 6 refuses a reply that another process writes later.
+
+This limit is accepted: a program of the same user can also replace the command itself.
 
 The command ignores `SIGPIPE` for socket writes.
 
