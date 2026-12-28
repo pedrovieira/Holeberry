@@ -100,6 +100,16 @@ public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
     }
   }
 
+  /// Reads recent blocked queries from the selected servers. Results are keyed
+  /// by server and not merged, so a failed server stays visible.
+  public func getRecentBlockedResults(
+    forClientIp: String?, interval: DateInterval, scope: ServerScope
+  ) async -> [UUID: Result<[BlockedDomain], ServerError>] {
+    await executor.run(scope) { connection in
+      try await connection.getRecentBlocked(forClientIp: forClientIp, interval: interval)
+    }
+  }
+
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     let configs = registry.servers
     let log = logger

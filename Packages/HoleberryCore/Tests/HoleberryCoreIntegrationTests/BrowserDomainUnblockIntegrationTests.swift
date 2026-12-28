@@ -204,7 +204,7 @@ private final class ContextUnblocking: DomainUnblocking {
   }
 
   func unblock(
-    domain: String, duration: TimeInterval?
+    domain: String, duration: TimeInterval?, scope: ServerScope
   ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
     do {
       return [context.config.id: .success(try await context.unblocks.unblockDomain(domain, duration: duration))]

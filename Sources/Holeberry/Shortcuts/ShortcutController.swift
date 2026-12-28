@@ -164,7 +164,7 @@ final class ShortcutController {
     // Route through the same funnel as the menu so the menu-bar dot and
     // countdown pill reflect the change immediately instead of at the next
     // poll (up to 30s later). Timer management is the poller's job.
-    let results = await statusMonitor.applyBlockingChange(enabled: enabled, duration: duration)
+    let results = await statusMonitor.applyBlockingChange(enabled: enabled, duration: duration, scope: .all)
     if let firstFailure = results.first(where: { !$0.value }) {
       let label = serverLabels[firstFailure.key] ?? "Pi-hole"
       logger.warning("Shortcut setBlocking failed for \(label)")

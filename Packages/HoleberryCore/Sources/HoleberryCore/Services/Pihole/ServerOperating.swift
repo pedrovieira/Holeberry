@@ -13,5 +13,11 @@ public protocol ServerOperating: ServerCatalog, Sendable {
 
   /// Triggers a blocklist refresh (gravity) on the selected servers; unsupported ones are skipped.
   func refreshBlocklists(scope: ServerScope) async -> [UUID: Result<Void, ServerError>]
+
+  /// Reads recent blocked queries from the selected servers without merging, so a failed server
+  /// stays visible.
+  func getRecentBlockedResults(
+    forClientIp: String?, interval: DateInterval, scope: ServerScope
+  ) async -> [UUID: Result<[BlockedDomain], ServerError>]
   func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain]
 }

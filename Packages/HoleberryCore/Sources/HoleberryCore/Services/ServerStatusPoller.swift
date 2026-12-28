@@ -181,53 +181,65 @@ public final class ServerStatusPoller: ObservableObject {
 
   // MARK: - Blocking Operations
 
-  /// Applies a blocking toggle to all servers and reflects the new state
-  /// locally, so the menu dot doesn't wait for the next poll.
+  /// Applies a blocking toggle to the servers in `scope` and reflects the new
+  /// state locally, so the menu dot doesn't wait for the next poll.
   ///
   /// The funnel for all blocking changes — prefer this over calling
-  /// `serverOperator.setBlocking(...)` directly. Also starts/cancels the timer
-  /// that drives the menu's disable state: a time-boxed disable shows a countdown,
-  /// an indefinite disable runs with no countdown.
+  /// `serverOperator.setBlocking(...)` directly. An all-servers change drives
+  /// the timer directly: a time-boxed disable shows a countdown, an indefinite
+  /// disable runs with no countdown, and a re-enable cancels it. A change to one
+  /// server re-reads every server's status and recalculates the shared countdown.
   /// - Returns: Per-server success/failure results (discardable).
   @discardableResult
-  public func applyBlockingChange(enabled: Bool, duration: TimeInterval?) async -> [UUID: Bool] {
+  public func applyBlockingChange(
+    enabled: Bool,
+    duration: TimeInterval?,
+    scope: ServerScope
+  ) async -> [UUID: Bool] {
+    switch scope {
+    case .server(let id):
+      guard serverOperator.servers.contains(where: { $0.id == id }) else {
+        return [id: false]
+      }
+    case .noTarget:
+      return [:]
+    case .all:
+      break
+    }
+
     // Hold off status fetches while the request runs so a manual toggle can't be
     // misattributed as an automatic re-enable.
     blockingChangesInFlight += 1
-    let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: .all)
+    let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: scope)
     // Discard fetches that overlapped the request: they can still hold the old
     // server state and would overwrite this manual result.
     blockingChangesInFlight -= 1
     blockingChangeGeneration += 1
-    for (id, success) in results {
-      if success {
-        let status: BlockingStatus
-        if enabled {
-          status = .enabled
-        } else if let duration {
-          status = .disabled(.remaining(duration))
-        } else {
-          status = .disabled(.indefinite)
-        }
-        blockingStatuses[id] = status
-        connectionStatuses[id] = .connected
-        connectionStates[id] = .healthy
-      } else {
-        connectionStatuses[id] = .disconnected
-        blockingStatuses.removeValue(forKey: id)
-      }
+    let activeIDs = Set(serverOperator.servers.map(\.id))
+    let activeResults = results.filter { activeIDs.contains($0.key) }
+    let pausedBefore = pausedServerIDs()
+    applyLocalBlockingResults(enabled: enabled, duration: duration, results: activeResults)
+
+    guard scope != .all else {
+      updateTimerAfterAllServersChange(enabled: enabled, duration: duration, results: activeResults)
+      return results
     }
 
-    // Cancel on re-enable. Otherwise run the timer for the disable: time-boxed
-    // disables show a countdown, indefinite ones run with no countdown (duration
-    // nil). Nothing starts when every server failed to apply the change.
-    if enabled {
-      timerManager.cancel()
-    } else if results.values.contains(true) {
-      timerManager.start(duration: duration)
+    let confirmed = confirmedBlockingStatuses(enabled: enabled, duration: duration, results: activeResults)
+    let generation = blockingChangeGeneration
+    await fetchBlockingStatuses(confirmed: confirmed, syncsCountdown: false)
+    guard blockingChangeGeneration == generation, blockingChangesInFlight == 0 else {
+      return results
     }
-
+    let pausedBeforeChange = pausedBefore.intersection(Set(serverOperator.servers.map(\.id)))
+    recalculateCountdown(pausedBefore: pausedBeforeChange)
     return results
+  }
+
+  /// Starts a gravity update for the servers in `scope` via the injected
+  /// `gravityUpdater`.
+  public func beginGravityUpdate(scope: ServerScope) -> GravityUpdateStart {
+    gravityUpdater.beginUpdate(scope: scope)
   }
 
   /// Triggers a gravity update on all servers via the injected
@@ -235,7 +247,7 @@ public final class ServerStatusPoller: ObservableObject {
   /// updates — prefer this over calling `serverOperator.refreshBlocklists(scope:)` directly.
   @discardableResult
   public func applyGravityUpdate() async -> [UUID: GravityUpdateOutcome] {
-    await gravityUpdater.applyUpdate()
+    await gravityUpdater.applyUpdate(scope: .all)
   }
 
   /// Manual retry: one authoritative check for a single server, applied
@@ -428,18 +440,17 @@ public final class ServerStatusPoller: ObservableObject {
   }
 
   /// Fetches blocking status for all servers, firing `onBlockingRestoredAutomatically`
-  /// on a poll-observed disabled→enabled transition.
-  private func fetchBlockingStatuses() async {
+  /// on a poll-observed disabled→enabled transition. A confirmed status replaces
+  /// the fresh result for that server. When `syncsCountdown` is false the caller
+  /// recalculates the countdown from the fresh states itself.
+  private func fetchBlockingStatuses(
+    confirmed: [UUID: BlockingStatus] = [:],
+    syncsCountdown: Bool = true
+  ) async {
     let generation = blockingChangeGeneration
     // Results for a server whose connection changes mid-fetch describe the old
     // connection; the sink already cleared that id's state.
     let connectionSnapshot = servers
-    // Snapshot pre-poll state to detect servers that re-enabled on their own.
-    let previouslyDisabledIDs = Set(
-      blockingStatuses.compactMap { id, status in
-        if case .disabled = status { return id }
-        return nil
-      })
     let blockingResults = await serverOperator.getBlockingStatus(scope: .all)
     // A cancelled request reports as a network failure; its results must not
     // flip a healthy row to unreachable.
@@ -448,13 +459,24 @@ public final class ServerStatusPoller: ObservableObject {
     // authoritative, and applying the stale results could misreport a manual
     // re-enable as an automatic one.
     guard blockingChangesInFlight == 0, generation == blockingChangeGeneration else { return }
+    let activeIDs = Set(serverOperator.servers.map(\.id))
     let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: servers)
-    for (id, result) in blockingResults where unchangedIDs.contains(id) {
+      .intersection(activeIDs)
+    var effectiveResults = blockingResults
+    for (id, status) in confirmed where unchangedIDs.contains(id) {
+      effectiveResults[id] = .success(status)
+    }
+    // Snapshot after the await so an overlapping read cannot report the same
+    // automatic re-enable again; confirmed servers are handled explicitly.
+    let previouslyDisabledIDs = pausedServerIDs().subtracting(confirmed.keys)
+    for (id, result) in effectiveResults where unchangedIDs.contains(id) {
       applyBlockingResult(result, for: id)
     }
     syncConnectionStatusesFromStates()
     notifyIfAutoReenabled(previousDisabledIDs: previouslyDisabledIDs)
-    syncCountdownWithServerRemaining()
+    if syncsCountdown {
+      syncCountdownWithServerRemaining()
+    }
   }
 
   /// Applies one status result to its row.
@@ -501,5 +523,75 @@ public final class ServerStatusPoller: ObservableObject {
         connectionStatuses[id] = .disconnected
       }
     }
+  }
+}
+
+extension ServerStatusPoller {
+  /// Applies the timer side of an all-servers blocking change.
+  private func updateTimerAfterAllServersChange(
+    enabled: Bool,
+    duration: TimeInterval?,
+    results: [UUID: Bool]
+  ) {
+    // Cancel on re-enable. Otherwise run the timer for the disable: time-boxed
+    // disables show a countdown, indefinite ones run with no countdown (duration
+    // nil). Nothing starts when every server failed to apply the change.
+    if enabled {
+      timerManager.cancel()
+    } else if results.values.contains(true) {
+      timerManager.start(duration: duration)
+    }
+  }
+
+  /// Returns the status a successful blocking change confirms for one server.
+  private func blockingStatus(enabled: Bool, duration: TimeInterval?) -> BlockingStatus {
+    if enabled {
+      return .enabled
+    }
+    if let duration {
+      return .disabled(.remaining(duration))
+    }
+    return .disabled(.indefinite)
+  }
+
+  /// Reflects a blocking change in the local server state.
+  private func applyLocalBlockingResults(
+    enabled: Bool,
+    duration: TimeInterval?,
+    results: [UUID: Bool]
+  ) {
+    for (id, success) in results {
+      if success {
+        blockingStatuses[id] = blockingStatus(enabled: enabled, duration: duration)
+        connectionStatuses[id] = .connected
+        connectionStates[id] = .healthy
+      } else {
+        connectionStatuses[id] = .disconnected
+        blockingStatuses.removeValue(forKey: id)
+      }
+    }
+  }
+
+  /// Statuses confirmed by a successful change, keyed by server id.
+  private func confirmedBlockingStatuses(
+    enabled: Bool,
+    duration: TimeInterval?,
+    results: [UUID: Bool]
+  ) -> [UUID: BlockingStatus] {
+    let status = blockingStatus(enabled: enabled, duration: duration)
+    var confirmed: [UUID: BlockingStatus] = [:]
+    for (id, success) in results where success {
+      confirmed[id] = status
+    }
+    return confirmed
+  }
+
+  /// IDs whose current status reports a disabled state.
+  private func pausedServerIDs() -> Set<UUID> {
+    Set(
+      blockingStatuses.compactMap { id, status in
+        if case .disabled = status { return id }
+        return nil
+      })
   }
 }

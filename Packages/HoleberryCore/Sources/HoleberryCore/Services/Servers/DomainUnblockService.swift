@@ -3,9 +3,9 @@ import OSLog
 
 /// Multi-server domain unblocking over the configured servers.
 ///
-/// Applies a domain change to every configured server and reports a per-server
-/// outcome, so one failing server does not hide the others' results. Each
-/// server's work runs through its `DomainUnblockCoordinator`.
+/// Applies a domain change to the servers in the requested scope and reports
+/// a per-server outcome, so one failing server does not hide the others'
+/// results. Each server's work runs through its `DomainUnblockCoordinator`.
 @MainActor
 public final class DomainUnblockService: DomainUnblocking {
   private let registry: ServerRegistry
@@ -25,9 +25,9 @@ public final class DomainUnblockService: DomainUnblocking {
   }
 
   public func unblock(
-    domain: String, duration: TimeInterval?
+    domain: String, duration: TimeInterval?, scope: ServerScope
   ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
-    let results = await executor.runOnHandles(.all) { handle in
+    let results = await executor.runOnHandles(scope) { handle in
       try await handle.unblocks.unblockDomain(domain, duration: duration)
     }
     for (configId, result) in results {

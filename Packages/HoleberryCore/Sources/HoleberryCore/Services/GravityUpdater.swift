@@ -12,6 +12,16 @@ public enum GravityUpdateOutcome: Equatable, Sendable {
   case failed(ServerError)
 }
 
+/// The result of asking to start a gravity update.
+public enum GravityUpdateStart: Equatable, Sendable {
+  /// A new update started; await its task for per-server outcomes.
+  case started(Task<[UUID: GravityUpdateOutcome], Never>)
+  /// The running update covers every requested server.
+  case alreadyRunning
+  /// The running update does not cover every requested server.
+  case busy
+}
+
 /// Owns the gravity update state machine (trigger → verify → re-check →
 /// watchdog) and its observed completion times.
 @MainActor
@@ -19,13 +29,22 @@ public protocol GravityUpdating: AnyObject {
   /// True while an update runs (trigger + verification).
   var isUpdating: Bool { get }
 
+  /// Servers the running update covers; empty when no update runs.
+  var updatingServerIDs: Set<UUID> { get }
+
   /// App-observed completion times; display clamps to these.
   var completedAt: [UUID: Date] { get }
 
-  /// Triggers a gravity update on all servers, verifies timestamps moved;
-  /// unsupported servers are ignored. Concurrent triggers are ignored.
+  /// Starts a gravity update on the servers in `scope`, reserving them before
+  /// returning. `.alreadyRunning` means the running update covers every
+  /// requested server; `.busy` means it does not.
+  func beginUpdate(scope: ServerScope) -> GravityUpdateStart
+
+  /// Triggers a gravity update on the servers in `scope` and verifies timestamps
+  /// moved; unsupported servers are ignored. A request covered by the running
+  /// update returns no results; one it does not cover waits, then tries again.
   @discardableResult
-  func applyUpdate() async -> [UUID: GravityUpdateOutcome]
+  func applyUpdate(scope: ServerScope) async -> [UUID: GravityUpdateOutcome]
 
   /// Drops recorded state for servers that no longer exist.
   func prune(keeping serverIDs: Set<UUID>)
@@ -35,10 +54,12 @@ public protocol GravityUpdating: AnyObject {
 @MainActor
 public final class LiveGravityUpdater: GravityUpdating {
   public private(set) var isUpdating = false
+  public private(set) var updatingServerIDs: Set<UUID> = []
   public private(set) var completedAt: [UUID: Date] = [:]
 
-  /// Re-entrancy guard for the whole update; separate from the user-visible `isUpdating`.
-  private var operationInFlight = false
+  /// The update that reserves `updatingServerIDs`, cleared by its task before
+  /// the task returns its result.
+  private var runningUpdate: Task<[UUID: GravityUpdateOutcome], Never>?
 
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "gravity")
   private let serverOperator: any ServerOperating
@@ -59,22 +80,54 @@ public final class LiveGravityUpdater: GravityUpdating {
     self.gravityTriggerTimeout = gravityTriggerTimeout
   }
 
+  public func beginUpdate(scope: ServerScope) -> GravityUpdateStart {
+    let serverIDs = Set(scope.select(from: serverOperator.servers).map(\.id))
+    guard !serverIDs.isEmpty else {
+      return .started(Task<[UUID: GravityUpdateOutcome], Never> { [:] })
+    }
+    if !updatingServerIDs.isEmpty {
+      return updatingServerIDs.isSuperset(of: serverIDs) ? .alreadyRunning : .busy
+    }
+    updatingServerIDs = serverIDs
+    let task: Task<[UUID: GravityUpdateOutcome], Never> = Task { [weak self] in
+      guard let self else { return [:] }
+      let outcomes = await self.performUpdate(scope: scope, serverIDs: serverIDs)
+      self.updatingServerIDs = []
+      self.runningUpdate = nil
+      return outcomes
+    }
+    runningUpdate = task
+    return .started(task)
+  }
+
   @discardableResult
-  public func applyUpdate() async -> [UUID: GravityUpdateOutcome] {
-    guard !operationInFlight else { return [:] }
-    operationInFlight = true
-    defer { operationInFlight = false }
+  public func applyUpdate(scope: ServerScope) async -> [UUID: GravityUpdateOutcome] {
+    while true {
+      switch beginUpdate(scope: scope) {
+      case .started(let task):
+        return await task.value
+      case .alreadyRunning:
+        return [:]
+      case .busy:
+        guard let runningUpdate else { return [:] }
+        _ = await runningUpdate.value
+      }
+    }
+  }
 
-    let serverIDs = Set(serverOperator.servers.map(\.id))
-    guard !serverIDs.isEmpty else { return [:] }
-
+  private func performUpdate(
+    scope: ServerScope,
+    serverIDs: Set<UUID>
+  ) async -> [UUID: GravityUpdateOutcome] {
     // Fresh before-snapshot
-    let beforeSummaries = (await serverOperator.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
+    let beforeSummaries =
+      (await serverOperator.getQuerySummary(scope: scope)).compactMapValues { try? $0.get() }
 
     isUpdating = true
     defer { isUpdating = false }
 
-    let results = await triggerGravityWithWatchdog(serverIDs: serverIDs, timeout: gravityTriggerTimeout)
+    let results = await triggerGravityWithWatchdog(
+      serverIDs: serverIDs, scope: scope, timeout: gravityTriggerTimeout)
 
     // Unsupported servers must never be reported as failures.
     let actionableResults = results.filter { _, result in
@@ -98,7 +151,8 @@ public final class LiveGravityUpdater: GravityUpdating {
     }
 
     // Re-fetch summaries so outcomes compare against post-run data.
-    var afterSummaries = (await serverOperator.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
+    var afterSummaries =
+      (await serverOperator.getQuerySummary(scope: scope)).compactMapValues { try? $0.get() }
 
     // FTL can lag; re-check once after a short delay when movement isn't confirmed.
     if needsGravityRecheck(
@@ -107,7 +161,8 @@ public final class LiveGravityUpdater: GravityUpdating {
       afterSummaries: afterSummaries
     ) {
       try? await sleep(Self.gravityVerificationDelay)
-      let refreshed = (await serverOperator.getQuerySummary(scope: .all)).compactMapValues { try? $0.get() }
+      let refreshed =
+        (await serverOperator.getQuerySummary(scope: scope)).compactMapValues { try? $0.get() }
       for (id, summary) in refreshed {
         afterSummaries[id] = summary
       }
@@ -171,12 +226,13 @@ public final class LiveGravityUpdater: GravityUpdating {
   /// Runs the trigger against the watchdog; on timeout the request is cancelled and every server fails.
   private func triggerGravityWithWatchdog(
     serverIDs: Set<UUID>,
+    scope: ServerScope,
     timeout: TimeInterval
   ) async -> [UUID: Result<Void, ServerError>] {
     do {
       return try await withThrowingTaskGroup(of: [UUID: Result<Void, ServerError>].self) { group in
         // Via `self` so the non-Sendable operations object stays off the `@Sendable` child.
-        group.addTask { await self.serverOperator.refreshBlocklists(scope: .all) }
+        group.addTask { await self.serverOperator.refreshBlocklists(scope: scope) }
         group.addTask {
           try await self.sleepForGravityTimeout(timeout)
           throw ServerError.unknown(

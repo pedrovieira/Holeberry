@@ -72,7 +72,7 @@ struct LifecyclePolicyFactoryTests {
     )
     stack.unblocks.start()
 
-    let outcomes = await stack.unblocks.unblock(domain: "x.com", duration: 300)
+    let outcomes = await stack.unblocks.unblock(domain: "x.com", duration: 300, scope: .all)
     #expect(outcomes[config.id] == .success(.added))
 
     // The entry no longer carries the record's token. The production v6 policy

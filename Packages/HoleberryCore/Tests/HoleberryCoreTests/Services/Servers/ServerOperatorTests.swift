@@ -305,6 +305,51 @@ struct ServerOperatorTests {
 
   // MARK: - Recent blocked
 
+  @Test("Recent blocked results keep a failed server visible")
+  func recentBlockedResultsKeepFailedServerVisible() async {
+    let ads = BlockedDomain(
+      domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    serviceA.getRecentBlockedStub = .success([ads])
+    serviceB.getRecentBlockedStub = .failure(ServerError.network("down"))
+    let stack = makeStackWithTwoServers()
+    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+
+    let results = await stack.operations.getRecentBlockedResults(
+      forClientIp: nil, interval: interval, scope: .all)
+
+    #expect(results[serviceA.id] == .success([ads]))
+    #expect(results[serviceB.id] == .failure(.network("down")))
+  }
+
+  @Test("Recent blocked results for one server read that server only")
+  func recentBlockedResultsReadSelectedServerOnly() async {
+    let ads = BlockedDomain(
+      domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    serviceA.getRecentBlockedStub = .success([ads])
+    let stack = makeStackWithTwoServers()
+    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+
+    let results = await stack.operations.getRecentBlockedResults(
+      forClientIp: nil, interval: interval, scope: .server(serviceA.id))
+
+    #expect(Array(results.keys) == [serviceA.id])
+    #expect(serviceB.getRecentBlockedCallCount == 0)
+  }
+
+  @Test("The merged recent blocked list still skips a failed server")
+  func mergedRecentBlockedStillSkipsFailedServer() async throws {
+    let ads = BlockedDomain(
+      domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    serviceA.getRecentBlockedStub = .success([ads])
+    serviceB.getRecentBlockedStub = .failure(ServerError.network("down"))
+    let stack = makeStackWithTwoServers()
+    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+
+    let merged = try await stack.operations.getRecentBlocked(forClientIp: nil, interval: interval)
+
+    #expect(merged == [ads])
+  }
+
   @Test("getRecentBlocked deduplicates by domain")
   func getRecentBlockedDeduplicates() async throws {
     let date = Date()

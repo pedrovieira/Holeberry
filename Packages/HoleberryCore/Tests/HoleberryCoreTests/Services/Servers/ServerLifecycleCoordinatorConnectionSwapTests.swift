@@ -309,7 +309,7 @@ struct ServerLifecycleConnectionSwapTests {
     defer { fixture.expiryGate.releaseAll() }
     fixture.oldHost.addDomainStub = .success(.added)
 
-    let outcomes = await fixture.stack.unblocks.unblock(domain: "timer.com", duration: 300)
+    let outcomes = await fixture.stack.unblocks.unblock(domain: "timer.com", duration: 300, scope: .all)
     #expect(outcomes[fixture.server.id] == .success(.added))
     let record = try #require(fixture.records.first)
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
@@ -341,7 +341,7 @@ struct ServerLifecycleConnectionSwapTests {
       return .added
     }
 
-    let unblock = Task { await fixture.stack.unblocks.unblock(domain: "flight.com", duration: 300) }
+    let unblock = Task { await fixture.stack.unblocks.unblock(domain: "flight.com", duration: 300, scope: .all) }
     await waitUntil { addGate.waitingCount == 1 }
     #expect(
       fixture.stack.lifecycle.updateServer(
@@ -375,7 +375,7 @@ struct ServerLifecycleConnectionSwapTests {
       fixture.retryGate.releaseAll()
     }
     fixture.oldHost.addDomainStub = .success(.added)
-    let outcomes = await fixture.stack.unblocks.unblock(domain: "probe.com", duration: 300)
+    let outcomes = await fixture.stack.unblocks.unblock(domain: "probe.com", duration: 300, scope: .all)
     #expect(outcomes[fixture.server.id] == .success(.added))
     await waitUntil { fixture.expiryGate.waitingCount == 1 }
     let before = fixture.records

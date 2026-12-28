@@ -30,6 +30,7 @@ public final class MockServerOperator: ServerOperating {
 
   public var getQuerySummaryStub: [UUID: Result<QuerySummary, ServerError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
+  public private(set) var getQuerySummaryLastScope: ServerScope?
   public var getQuerySummaryResponses: [[UUID: Result<QuerySummary, ServerError>]] = []
   /// One-shot: runs inside `getQuerySummary()` after the last queued response.
   public var getQuerySummaryGate: (@MainActor () async -> Void)?
@@ -43,6 +44,11 @@ public final class MockServerOperator: ServerOperating {
   public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
   public private(set) var getRecentBlockedCallCount = 0
   public private(set) var getRecentBlockedLastClientIp: String?
+
+  public var getRecentBlockedResultsStub: [UUID: Result<[BlockedDomain], ServerError>] = [:]
+  public private(set) var getRecentBlockedResultsCallCount = 0
+  public private(set) var getRecentBlockedResultsLastScope: ServerScope?
+
   /// One-shot: the next `getRecentBlocked()` awaits this before returning.
   public var getRecentBlockedGate: (@MainActor () async -> Void)?
 
@@ -85,6 +91,7 @@ public final class MockServerOperator: ServerOperating {
 
   public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, ServerError>] {
     getQuerySummaryCallCount += 1
+    getQuerySummaryLastScope = scope
     if !getQuerySummaryResponses.isEmpty {
       let result = getQuerySummaryResponses.removeFirst()
       if getQuerySummaryResponses.isEmpty {
@@ -123,6 +130,14 @@ public final class MockServerOperator: ServerOperating {
       await gate()
     }
     return refreshBlocklistsStub
+  }
+
+  public func getRecentBlockedResults(
+    forClientIp: String?, interval: DateInterval, scope: ServerScope
+  ) async -> [UUID: Result<[BlockedDomain], ServerError>] {
+    getRecentBlockedResultsCallCount += 1
+    getRecentBlockedResultsLastScope = scope
+    return scoped(getRecentBlockedResultsStub, to: scope)
   }
 
   public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
