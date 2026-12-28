@@ -65,6 +65,29 @@ struct BrowserTests {
     #expect(Browser(rawValue: "in.krishkalaria.bay") == .bay)
   }
 
+  @Test("Bay Nightly uses its bundle file name as the scripting name")
+  func bayNightlyScriptingName() {
+    let bundleURL = URL(fileURLWithPath: "/Applications/Bay Nightly.app")
+    #expect(Browser.bay.scriptingName(bundleURL: bundleURL) == "Bay Nightly")
+  }
+
+  @Test("Bay uses Bay as the scripting name")
+  func bayScriptingName() {
+    let bundleURL = URL(fileURLWithPath: "/Applications/Bay.app")
+    #expect(Browser.bay.scriptingName(bundleURL: bundleURL) == "Bay")
+  }
+
+  @Test("Bay without a bundle URL uses Bay as the scripting name")
+  func bayWithoutBundleURLScriptingName() {
+    #expect(Browser.bay.scriptingName(bundleURL: nil) == "Bay")
+  }
+
+  @Test("Other browsers ignore a bundle file name of Bay Nightly.app")
+  func otherBrowserScriptingName() {
+    let bundleURL = URL(fileURLWithPath: "/Applications/Bay Nightly.app")
+    #expect(Browser.chrome.scriptingName(bundleURL: bundleURL) == "Google Chrome")
+  }
+
   @Test("LibreWolf, Pale Moon, and SeaMonkey are recognized by their bundle IDs")
   func newGeckoIdentities() {
     #expect(Browser(rawValue: "net.librewolf.librewolf") == .librewolf)

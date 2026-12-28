@@ -37,6 +37,7 @@ public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactor
     case .safari, .safariTechnologyPreview, .orion, .orionRC:
       return WebKitUrlFetchingStrategy(
         browser: browser,
+        applicationName: browser.scriptingName(bundleURL: process.application.bundleURL),
         permissionChecker: permissionChecker,
         scriptExecutor: scriptExecutor
       )
@@ -62,6 +63,7 @@ public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactor
       .chrome, .chromeBeta, .chromeDev, .chromeCanary:
       return ChromiumUrlFetchingStrategy(
         browser: browser,
+        applicationName: browser.scriptingName(bundleURL: process.application.bundleURL),
         permissionChecker: permissionChecker,
         scriptExecutor: scriptExecutor
       )

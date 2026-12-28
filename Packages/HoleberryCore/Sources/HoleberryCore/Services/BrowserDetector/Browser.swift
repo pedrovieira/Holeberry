@@ -125,4 +125,13 @@ public enum Browser: String, CaseIterable, Sendable {
     case .seamonkey: return "SeaMonkey"
     }
   }
+
+  /// The application name that AppleScript uses to reach the app at `bundleURL`.
+  public func scriptingName(bundleURL: URL?) -> String {
+    // Bay and Bay Nightly share a bundle ID, so only the file name tells them apart.
+    if self == .bay, bundleURL?.lastPathComponent == "Bay Nightly.app" {
+      return "Bay Nightly"
+    }
+    return appName
+  }
 }
