@@ -31,6 +31,9 @@ cd Packages/HoleberryCore && swift test
 # App + widget test bundles, unsigned (needs Xcode; no signing certificate)
 just app-test
 
+# Build the app and sync String Catalogs after a user-facing text change
+just strings
+
 # All unit tests: core, then the app and widget bundles
 just test-all
 
@@ -60,6 +63,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 - **Updates** — Sparkle; `appcast.xml` is generated in CI, committed to `main` via the owner PAT (`RELEASE_PAT` secret — the branch ruleset only allows pushes from the owner, so `GITHUB_TOKEN` can't push), and still attached to the release as a transition fallback for existing installs. Feed URL (set in `project.yml`, regenerated into `Info.plist` by XcodeGen): `https://raw.githubusercontent.com/pedrovieira/Holeberry/main/Updates/appcast.xml`. The app uses `SPUStandardUpdaterController` with the standard update window; the release-notes box is disabled via `SUShowReleaseNotes: false` in `project.yml` — notes live on the GitHub release page only.
 - **Release pipeline** — tag push `v*` → `release.yml` builds/notarizes, shows the appcast diff in the run summary, and creates a **draft** release (DMG only); the `publish` job is gated on the `release` environment (required reviewers) and only then commits the appcast to `main`, attaches it to the release, and publishes as latest; a `verify` job compares the published DMG/appcast against the build. `gh release create` must always pass `--draft`; re-runs may upload assets only to an existing draft and must fail for a published release. `--latest` is set at publish, never on the draft. Draft-stage fixes are free (`gh release delete <tag> --cleanup-tag --yes`, delete the local tag, retag, re-run); never re-create a tag whose release was published — bump the version instead.
 - **Server limits** — max 2 servers (`ServerLifecycleCoordinator`).
+- **Localization** — each target has one String Catalog set; the English text is the key. Run `just strings` after a change to user-facing text. Translations come only from Crowdin pull requests. A pull request that adds a language needs one project regeneration, because XcodeGen adds the language to `knownRegions`. Merge a language only when it is complete and reviewed by a speaker. Most menu, alert, notification, widget, and Core text is still plain `String`, not in the catalogs yet.
 
 ## Conventions
 
