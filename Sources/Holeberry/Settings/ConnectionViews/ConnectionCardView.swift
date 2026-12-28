@@ -227,7 +227,10 @@ private struct HintHelp: ViewModifier {
   @ViewBuilder
   func body(content: Content) -> some View {
     if let tooltip {
-      content.help(tooltip)
+      content
+        .help(tooltip)
+        // The row's label already has the full text.
+        .accessibilityHidden(true)
     } else {
       content
     }
