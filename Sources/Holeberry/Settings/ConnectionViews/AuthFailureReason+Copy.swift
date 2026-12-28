@@ -19,4 +19,17 @@ extension AuthFailureReason {
       return String(localized: "Session limit reached — sign out elsewhere")
     }
   }
+
+  var shortSubtitleText: String {
+    switch self {
+    case .totpRequired:
+      return String(localized: "Use an app password")
+    case .rateLimited:
+      return String(localized: "Too many attempts. Try later")
+    case .sessionLimitReached:
+      return String(localized: "Session limit reached")
+    case .passwordMayHaveChanged, .missingCredential, .authenticationFailed:
+      return subtitleText
+    }
+  }
 }

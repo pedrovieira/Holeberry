@@ -15,6 +15,28 @@ struct ConnectionCardView: View {
 
   @State private var manualRetryFailed = false
 
+  init(
+    config: ServerConfig,
+    state: ServerConnectionState?,
+    isChecking: Bool,
+    onEdit: @escaping () -> Void,
+    onDelete: @escaping () -> Void,
+    onReauthenticate: @escaping () -> Void,
+    onCertificateAction: @escaping () -> Void,
+    onRetry: @escaping () async -> ServerConnectionState,
+    initialRetryFailed: Bool = false
+  ) {
+    self.config = config
+    self.state = state
+    self.isChecking = isChecking
+    self.onEdit = onEdit
+    self.onDelete = onDelete
+    self.onReauthenticate = onReauthenticate
+    self.onCertificateAction = onCertificateAction
+    self.onRetry = onRetry
+    _manualRetryFailed = State(initialValue: initialRetryFailed)
+  }
+
   private var model: Model {
     Model(config: config, state: state)
   }
@@ -42,7 +64,7 @@ struct ConnectionCardView: View {
       Spacer()
 
       HStack(spacing: 6) {
-        if let title = Self.fixButtonTitle(for: model, retryFailed: manualRetryFailed) {
+        if let title = Self.fixButtonShortTitle(for: model, retryFailed: manualRetryFailed) {
           fixButton(title: title)
         } else {
           Text(model.versionLabel)
@@ -66,6 +88,7 @@ struct ConnectionCardView: View {
         .frame(width: 22, height: 22)
         .fixedSize()
       }
+      .fixedSize(horizontal: true, vertical: false)
     }
     .padding(.vertical, 4)
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -110,16 +133,21 @@ struct ConnectionCardView: View {
     case .authFailure(let reason):
       subtitleRow(
         systemImage: "lock.fill",
-        text: reason.subtitleText,
+        text: reason.shortSubtitleText,
         color: .red.opacity(0.85),
-        textOffset: 1
+        textOffset: 1,
+        tooltip: Self.hintTooltip(full: reason.subtitleText, short: reason.shortSubtitleText)
       )
     case .certificate(let issue):
       subtitleRow(
         systemImage: "lock.trianglebadge.exclamationmark",
-        text: Self.certificateSubtitleText(issue),
+        text: Self.certificateShortSubtitleText(issue),
         color: .red.opacity(0.85),
-        textOffset: 1
+        textOffset: 1,
+        tooltip: Self.hintTooltip(
+          full: Self.certificateSubtitleText(issue),
+          short: Self.certificateShortSubtitleText(issue)
+        )
       )
     case .unreachable(let lastSeen):
       subtitleRow(
@@ -152,7 +180,8 @@ struct ConnectionCardView: View {
     systemImage: String,
     text: String,
     color: Color,
-    textOffset: CGFloat = 0
+    textOffset: CGFloat = 0,
+    tooltip: String? = nil
   ) -> some View {
     HStack(spacing: 4) {
       Image(systemName: systemImage)
@@ -164,6 +193,7 @@ struct ConnectionCardView: View {
         .lineLimit(2)
         .offset(y: textOffset)
     }
+    .modifier(HintHelp(tooltip: tooltip))
   }
 
   private func fixButton(title: String) -> some View {
@@ -180,12 +210,27 @@ struct ConnectionCardView: View {
     }
     .buttonStyle(.bordered)
     .controlSize(.small)
-    // The action label must never truncate or wrap — the button keeps its
-    // full width; the title truncates and the issue text wraps instead.
-    // Width is content-driven ("Retry" hugs, "Sign In Again…" is wider);
-    // the spinner is narrower than every label, so the swap never reflows.
-    .layoutPriority(2)
-    .accessibilityLabel(Self.fixButtonAccessibilityLabel(title: title, name: model.displayName))
+    // Width is content-driven ("Retry" hugs, "Sign In…" is wider); the
+    // trailing group keeps its fixed width, so the title never truncates.
+    .accessibilityLabel(
+      Self.fixButtonAccessibilityLabel(
+        title: Self.fixButtonTitle(for: model, retryFailed: manualRetryFailed) ?? title,
+        name: model.displayName
+      )
+    )
+  }
+}
+
+private struct HintHelp: ViewModifier {
+  let tooltip: String?
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let tooltip {
+      content.help(tooltip)
+    } else {
+      content
+    }
   }
 }
 
@@ -337,6 +382,22 @@ extension ConnectionCardView {
     }
   }
 
+  static func fixButtonShortTitle(for model: Model, retryFailed: Bool) -> String? {
+    guard let title = fixButtonTitle(for: model, retryFailed: retryFailed) else { return nil }
+    switch model.fixAction(retryFailed: retryFailed) {
+    case .certificate:
+      return certificateIssue(for: model)?.shortCardActionTitle ?? title
+    case .reauthenticate:
+      return String(localized: "Sign In…")
+    default:
+      return title
+    }
+  }
+
+  static func hintTooltip(full: String, short: String) -> String? {
+    full == short ? nil : full
+  }
+
   /// The unreachable row's text. `now` keeps the relative age deterministic.
   static func unreachableSubtitle(
     lastSeen: Date?,
@@ -406,6 +467,10 @@ extension ConnectionCardView {
       return issue
     }
     return nil
+  }
+
+  private static func certificateShortSubtitleText(_ issue: CertificateIssue?) -> String {
+    issue?.shortCardSubtitle ?? certificateSubtitleText(nil)
   }
 }
 
