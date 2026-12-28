@@ -523,6 +523,42 @@ struct ServerStatusPollerTests {
     }
   }
 
+  @Test("refreshServer discards a result that overlapped a manual toggle")
+  func refreshServerDiscardsResultAfterManualToggle() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.setBlockingStub = [id: true]
+    serverOperator.getBlockingStatusStub = [id: .success(.disabled(.remaining(300)))]
+    let poller = makePoller()
+    var fired = false
+    poller.onBlockingRestoredAutomatically = { _ in fired = true }
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(poller.blockingStatuses[id] == .disabled(.remaining(300)))
+
+    var resumeCheck: (() -> Void)?
+    serverOperator.checkServerGate = {
+      await withCheckedContinuation { continuation in
+        resumeCheck = { continuation.resume() }
+      }
+    }
+    serverOperator.checkServerStub = [id: .success(.disabled(.remaining(300)))]
+    let refreshTask = Task { await poller.refreshServer(id: id) }
+    await waitUntil { serverOperator.checkServerCallCount == 1 }
+
+    await poller.applyBlockingChange(enabled: true, duration: nil)
+    resumeCheck?()
+    let result = await refreshTask.value
+
+    #expect(result == .healthy)
+    #expect(poller.blockingStatuses[id] == .enabled)
+    #expect(poller.connectionStates[id] == .healthy)
+
+    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
+    await scheduler.fireTick()
+    #expect(fired == false, "a manual re-enable must not be reported as automatic")
+  }
+
   @Test("startPolling while running is a no-op; stopPolling allows restart")
   func startPollingIdempotentAndRestartable() async {
     let id = UUID()
@@ -1333,6 +1369,31 @@ struct ServerStatusPollerTests {
 
     #expect(serverOperator.getBlockingStatusCallCount == 2, "one extra poll, no loop")
     #expect(poller.blockingStatuses[id] == .enabled, "the new connection is described")
+  }
+
+  @Test("a connection change that lands as a poll ends clears the old diagnosis and polls again")
+  func connectionChangeAsPollEndsTriggersRepoll() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "https://a.local", version: .v6)]
+    serverOperator.getBlockingStatusStub = [id: .failure(.tlsUntrusted)]
+    serverOperator.getQuerySummaryResponses = [[id: .failure(.network("blip"))]]
+    let poller = makePoller()
+    poller.startPolling()
+
+    serverOperator.getQuerySummaryGate = {
+      // The change lands before the poll resumes, so the sink has not run yet.
+      serverOperator.getBlockingStatusStub = [id: .failure(.network("blip"))]
+      serverOperator.servers = [ServerConfig(id: id, url: "https://b.local", version: .v6)]
+    }
+    await scheduler.fireTick()
+    await settle()
+
+    #expect(serverOperator.getBlockingStatusCallCount == 2, "the new connection is polled at once")
+    #expect(poller.servers.first?.url == "https://b.local")
+    guard case .unreachable? = poller.connectionStates[id] else {
+      Issue.record("the old TLS diagnosis must not describe the new connection")
+      return
+    }
   }
 
   // MARK: - Recent Blocked Refresh

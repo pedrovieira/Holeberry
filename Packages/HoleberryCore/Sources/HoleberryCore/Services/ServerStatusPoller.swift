@@ -9,6 +9,8 @@ import OSLog
 public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
 
+  /// Written only by `init` and the `serversPublisher` sink, which compares it
+  /// with the new list to find connection changes.
   @Published public private(set) var servers: [ServerConfig] = []
   @Published public private(set) var connectionStatuses: [UUID: ConnectionStatus] = [:]
   @Published public private(set) var blockingStatuses: [UUID: BlockingStatus] = [:]
@@ -58,7 +60,7 @@ public final class ServerStatusPoller: ObservableObject {
 
   private var lastSuccessfulCheck: [UUID: Date] = [:]
   /// Bumped after every manual `applyBlockingChange` request; status fetches
-  /// discard their results when it changes while they run.
+  /// and manual refreshes discard their results when it changes while they run.
   private var blockingChangeGeneration = 0
   /// Count of manual `applyBlockingChange` requests still in flight; status
   /// fetches discard their results while any is running.
@@ -249,12 +251,18 @@ public final class ServerStatusPoller: ObservableObject {
     defer { checkingServerIDs.remove(id) }
 
     let connectionSnapshot = servers
+    let generation = blockingChangeGeneration
     guard let result = await serverOperator.checkServer(id: id) else {
       return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
     }
-    // The connection changed while the check was in flight. The sink already
-    // cleared this id's state, so the old result must not be written back.
-    guard Self.unchangedIDs(from: connectionSnapshot, current: servers).contains(id) else {
+    // The connection changed or a manual toggle landed while the check was in
+    // flight, so the old result must not be written back. The sink or the toggle
+    // already updated the state, except that a failed toggle leaves
+    // `connectionStates` as it was until the next poll.
+    guard
+      Self.unchangedIDs(from: connectionSnapshot, current: servers).contains(id),
+      generation == blockingChangeGeneration
+    else {
       return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
     }
 
@@ -362,8 +370,6 @@ public final class ServerStatusPoller: ObservableObject {
         querySummaries.removeValue(forKey: id)
       }
     }
-
-    servers = serverOperator.servers
 
     // Fetch recent blocked domains across all servers
     guard !Task.isCancelled else { return }
