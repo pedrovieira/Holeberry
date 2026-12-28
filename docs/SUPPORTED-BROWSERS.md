@@ -10,6 +10,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Safari Technology Preview | `com.apple.SafariTechnologyPreview` |
 | Orion | `com.kagi.kagimacOS` |
 | Orion RC | `com.kagi.kagimacOS.RC` |
+| Zigzag[^8] | `wang.zigao.zigzag` |
 
 ## Chromium (Blink)
 
@@ -48,6 +49,9 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Cra[^4] | `dk.kildahl.cra` |
 | Melon[^5] | `surf.melon.browser` |
 | Bay / Bay Nightly[^6] | `in.krishkalaria.bay` |
+| Aside | `at.studio.AsideBrowser` |
+| Phi[^7] | `com.phibrowser.Mac` |
+| Phi Canary[^7] | `com.phibrowser.canary.Mac` |
 
 ## Gecko (Firefox family)
 
@@ -65,7 +69,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 
 ## How tab detection works
 
-- **WebKit (Safari, Orion) and Chromium-based browsers** — Holeberry uses AppleScript to ask the browser for its active tab URL. macOS asks for Automation permission on first use (System Settings → Privacy & Security → Automation); without it, tab detection is unavailable for that browser.
+- **WebKit (Safari, Orion, Zigzag) and Chromium-based browsers** — Holeberry uses AppleScript to ask the browser for its active tab URL. macOS asks for Automation permission on first use (System Settings → Privacy & Security → Automation); without it, tab detection is unavailable for that browser.
 - **Firefox, Zen Browser, Waterfox, Floorp, LibreWolf, Pale Moon, and SeaMonkey** — Holeberry reads the browser's last saved session file from its profile folder directly (`sessionstore-backups/recovery.jsonlz4`, then `sessionstore-backups/recovery.baklz4` for the Firefox family; `sessionstore.js` for Pale Moon and `sessionstore.json` for SeaMonkey, both at the profile root), so no Automation permission is needed. Holeberry reads the profile of the browser process that was last activated, found from the profile lock file that process holds open, so separate profiles and Firefox's profile manager work. If Holeberry cannot read that process's open files, or finds no profile lock in them, it falls back to the default profile in `profiles.ini`. In that case, with more than one profile open, Holeberry can report the URL from the default profile instead of the activated one. This method is **experimental and not fully tested** and may break with future browser versions.
 
   > **Note:** On macOS 27 and later, access to those files needs a one-time toggle under System Settings → Privacy & Security → Files & Folders (Holeberry → your browser); Holeberry links to that setting when access is blocked.
@@ -91,3 +95,7 @@ Holeberry is an independent, open-source project. If your browser is not listed,
 [^5]: Melon does not show private windows, Little Melon windows, and peeks to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Melon window. AppleScript support needs Melon 1.0.23 or later.
 
 [^6]: Bay and Bay Nightly do not show peeks and pop-up windows to AppleScript, so Holeberry reads the page in the main window behind them. Use "Unblock Current Tab" only when the page you want is in a main Bay or Bay Nightly window. The two apps use the same bundle ID, so Holeberry tells them apart by the app's file name. Keep the name `Bay Nightly.app`.
+
+[^7]: Phi and Phi Canary do not show Incognito Spaces, Kiosk windows, and Peeks to AppleScript. In an Incognito Space, Holeberry gets no URL. With a Kiosk window or a Peek in front, Holeberry reads the page in the regular window behind it. Use "Unblock Current Tab" only when the page you want is in a regular Phi tab.
+
+[^8]: Zigzag does not show private windows and Zigzag Mini to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Zigzag window.
