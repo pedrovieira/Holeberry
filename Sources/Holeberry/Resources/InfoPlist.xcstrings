@@ -9,6 +9,30 @@
             "state" : "translated",
             "value" : "Holeberry needs to read the current tab URL from your browser to unblock it."
           }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs to read the current tab URL from your browser to unblock it."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs to read the current tab URL from your browser to unblock it."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs to read the current tab URL from your browser to unblock it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs to read the current tab URL from your browser to unblock it."
+          }
         }
       }
     },
@@ -18,6 +42,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
+            "value" : "Holeberry needs local network access to connect to your Pi-hole instances."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs local network access to connect to your Pi-hole instances."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs local network access to connect to your Pi-hole instances."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Holeberry needs local network access to connect to your Pi-hole instances."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
             "value" : "Holeberry needs local network access to connect to your Pi-hole instances."
           }
         }
