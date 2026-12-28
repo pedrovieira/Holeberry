@@ -1,0 +1,22 @@
+{
+  "name": "resume json",
+  "args": [
+    "resume",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "resume"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Blocking is resumed."
+  },
+  "stdout": "{\"version\":1,\"ok\":true,\"complete\":true,\"problems\":[],\"message\":\"Blocking is resumed.\"}\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

@@ -1,0 +1,22 @@
+{
+  "name": "error confirmationbusy text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "confirmationBusy",
+      "message": "Another request is waiting for confirmation."
+    }
+  },
+  "stdout": "",
+  "stderr": "Another request is waiting for confirmation.\n",
+  "exit": 1,
+  "stand_in": true
+}

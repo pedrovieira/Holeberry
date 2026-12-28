@@ -1,0 +1,11 @@
+{
+  "name": "not running text",
+  "args": [
+    "servers"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "",
+  "stderr": "Holeberry is not running. Open it with: open -a Holeberry\n",
+  "exit": 3
+}

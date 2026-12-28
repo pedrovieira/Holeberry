@@ -1,0 +1,22 @@
+{
+  "name": "error badrequest text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "badRequest",
+      "message": "The request was not valid."
+    }
+  },
+  "stdout": "",
+  "stderr": "The request was not valid.\n",
+  "exit": 1,
+  "stand_in": true
+}

@@ -1,0 +1,11 @@
+{
+  "name": "version",
+  "args": [
+    "--version"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "holeberry {MARKETING_VERSION}\n",
+  "stderr": "",
+  "exit": 0
+}

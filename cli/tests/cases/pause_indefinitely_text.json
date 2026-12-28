@@ -1,0 +1,23 @@
+{
+  "name": "pause indefinitely text",
+  "args": [
+    "pause",
+    "--indefinitely"
+  ],
+  "request": {
+    "version": 1,
+    "command": "pause",
+    "noEnd": true
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Blocking is paused."
+  },
+  "stdout": "Blocking is paused.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

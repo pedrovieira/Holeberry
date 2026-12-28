@@ -1,0 +1,23 @@
+{
+  "name": "hostile reply over 4 mib",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "reply_exact_bytes": 4194305,
+  "stand_in": true
+}

@@ -1,0 +1,23 @@
+{
+  "name": "error unknown json",
+  "args": [
+    "servers",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "futureError",
+      "message": "Something new happened."
+    }
+  },
+  "stdout": "{\"version\":1,\"ok\":false,\"error\":{\"code\":\"futureError\",\"message\":\"Something new happened.\"}}\n",
+  "stderr": "",
+  "exit": 1,
+  "stand_in": true
+}

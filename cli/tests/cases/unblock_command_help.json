@@ -1,0 +1,24 @@
+{
+  "name": "unblock command help",
+  "args": [
+    "unblock",
+    "--help"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "stdout_contains": [
+    "Allow one domain",
+    "Exact domain name, such as example.com",
+    "Use one server only, by its ID from \"holeberry servers\"",
+    "How long, such as 30s, 20m or 1h30m, up to 24h",
+    "No end time; the user must confirm in Holeberry within 60 seconds",
+    "Print the result as JSON",
+    "--server",
+    "--for",
+    "--permanently",
+    "--json"
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "hostile deep nesting",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": null,
+  "stderr": null,
+  "exit": 0,
+  "exit_in": [
+    0,
+    1
+  ],
+  "mode": "reply",
+  "reply_nesting": 100000,
+  "stand_in": true
+}

@@ -1,0 +1,23 @@
+{
+  "name": "status paused null seconds text",
+  "args": [
+    "status"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "state": "paused",
+    "remainingSeconds": null,
+    "paused": []
+  },
+  "stdout": "Blocking is paused. Time left is unknown.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

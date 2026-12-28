@@ -1,0 +1,22 @@
+{
+  "name": "error invaliddomain text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "invalidDomain",
+      "message": "That domain name is not valid."
+    }
+  },
+  "stdout": "",
+  "stderr": "That domain name is not valid.\n",
+  "exit": 1,
+  "stand_in": true
+}

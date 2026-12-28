@@ -1,0 +1,22 @@
+{
+  "name": "error actionnotallowed text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "actionNotAllowed",
+      "message": "This action is not allowed in Holeberry Settings > AI."
+    }
+  },
+  "stdout": "",
+  "stderr": "This action is not allowed in Holeberry Settings > AI.\n",
+  "exit": 4,
+  "stand_in": true
+}

@@ -1,0 +1,26 @@
+{
+  "name": "unblock for text",
+  "args": [
+    "unblock",
+    "example.com",
+    "--for",
+    "5m"
+  ],
+  "request": {
+    "version": 1,
+    "command": "unblock",
+    "domain": "example.com",
+    "seconds": 300
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Unblocked example.com for 5 minutes."
+  },
+  "stdout": "Unblocked example.com for 5 minutes.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

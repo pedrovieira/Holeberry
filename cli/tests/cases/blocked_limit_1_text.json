@@ -1,0 +1,32 @@
+{
+  "name": "blocked limit 1 text",
+  "args": [
+    "blocked",
+    "--limit",
+    "1"
+  ],
+  "request": {
+    "version": 1,
+    "command": "blocked",
+    "limit": 1
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "1h",
+    "blocked": [
+      {
+        "domain": "ads.example.com",
+        "lastBlocked": "2026-12-28T14:03:11+01:00",
+        "count": 42,
+        "lastDevice": "LGwebOSTV.lan"
+      }
+    ]
+  },
+  "stdout": "LAST BLOCKED      COUNT  DOMAIN           DEVICE\n2026-12-28 14:03  42     ads.example.com  LGwebOSTV.lan\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

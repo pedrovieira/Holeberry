@@ -1,0 +1,20 @@
+{
+  "name": "home unset",
+  "args": [
+    "servers"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "",
+  "stderr": null,
+  "exit": 3,
+  "exit_in": [
+    3,
+    4
+  ],
+  "stderr_in": [
+    "Holeberry is not running. Open it with: open -a Holeberry\n",
+    "Agent access is off. Turn it on in Holeberry Settings > AI.\n"
+  ],
+  "unset_home": true
+}

@@ -1,0 +1,23 @@
+{
+  "name": "gravity update json",
+  "args": [
+    "gravity",
+    "update",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "updateGravity"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Gravity update started."
+  },
+  "stdout": "{\"version\":1,\"ok\":true,\"complete\":true,\"problems\":[],\"message\":\"Gravity update started.\"}\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

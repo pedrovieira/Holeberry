@@ -1,0 +1,22 @@
+{
+  "name": "error failed text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "failed",
+      "message": "The request failed."
+    }
+  },
+  "stdout": "",
+  "stderr": "The request failed.\n",
+  "exit": 1,
+  "stand_in": true
+}

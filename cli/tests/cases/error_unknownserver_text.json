@@ -1,0 +1,22 @@
+{
+  "name": "error unknownserver text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "unknownServer",
+      "message": "That server was not found."
+    }
+  },
+  "stdout": "",
+  "stderr": "That server was not found.\n",
+  "exit": 1,
+  "stand_in": true
+}

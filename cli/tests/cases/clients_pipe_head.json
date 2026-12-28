@@ -1,0 +1,21 @@
+{
+  "name": "clients pipe head",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "allow_sigpipe": true,
+  "exit_any": true,
+  "generate_clients": 5000,
+  "mode": "reply",
+  "pipe_head": true,
+  "stand_in": true,
+  "stdout_first_line": "Last 24 hours\n"
+}

@@ -1,0 +1,21 @@
+{
+  "name": "connection refused text",
+  "args": [
+    "servers"
+  ],
+  "request": null,
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": "The system refused the connection. The agent's sandbox may block it.\n",
+  "exit": 3,
+  "mode": "reply",
+  "no_connection": true,
+  "socket_mode": "000",
+  "stand_in": true
+}

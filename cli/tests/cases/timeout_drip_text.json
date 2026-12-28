@@ -1,0 +1,24 @@
+{
+  "name": "timeout drip text",
+  "args": [
+    "status"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "state": "active",
+    "paused": []
+  },
+  "stdout": "",
+  "stderr": "Holeberry did not reply in time.\n",
+  "exit": 1,
+  "mode": "drip",
+  "stand_in": true,
+  "timeout_ms": 1000
+}
