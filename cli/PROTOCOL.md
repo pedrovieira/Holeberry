@@ -302,7 +302,7 @@ If stdout is closed early, for example in `holeberry clients | head -1`, the com
 The audit token names the process that used the socket last. These checks refuse other users and programs that only listen on the socket, but they do not stop every program of the same user. A process keeps its process ID when it becomes another program, so such a program can prepare the socket and then become the real Holeberry. It can then:
 
 - Read the request. The request holds no secret: a command name, a server ID, a domain and a duration.
-- Send a false reply, if it writes the reply first and becomes Holeberry before the check of step 3. For that, it must pause the command between connect and step 3. Step 6 refuses a reply that another process writes later.
+- Send a false reply, if it writes the reply first and becomes Holeberry before the check of step 3. For that, it must win a race: all of this must happen between connect and step 3, for example because it paused the command there. Step 6 refuses a reply that another process writes later.
 
 This limit is accepted: a program of the same user can also replace the command itself.
 

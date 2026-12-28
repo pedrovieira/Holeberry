@@ -15,6 +15,10 @@ from stand_in_app import StandInApp
 ACCESS_OFF_MESSAGE = "Agent access is off. Turn it on in Holeberry Settings > AI."
 BAD_REQUEST_MESSAGE = "The request was not valid."
 UNKNOWN_SERVER_MESSAGE = "That server was not found."
+GRAVITY_UNSUPPORTED_MESSAGE = (
+    "Gravity updates via API are not supported by Pi-hole v5"
+)
+MAX_REQUEST_LINE_BYTES = 65536
 
 SERVER_HOME_ID = "9B2D7C11-0000-4000-8000-000000000001"
 SERVER_OFFICE_ID = "9B2D7C11-0000-4000-8000-000000000002"
@@ -33,7 +37,7 @@ SERVERS = [
         "label": "Office",
         "type": "Pi-hole v5",
         "url": "http://10.0.0.3",
-        "canUpdateGravity": True,
+        "canUpdateGravity": False,
         "canUnblockDomains": True,
     },
 ]
@@ -190,8 +194,13 @@ def error_reply(code, message):
     )
 
 
-def ok_reply(fields):
-    value = {"version": 1, "ok": True, "complete": True, "problems": []}
+def ok_reply(fields, problems=None):
+    value = {
+        "version": 1,
+        "ok": True,
+        "complete": True,
+        "problems": [] if problems is None else problems,
+    }
     for key in fields:
         value[key] = fields[key]
     return compact_json(value)
@@ -235,6 +244,8 @@ class ServeState:
             return error_reply(error.code, error.message)
 
     def parse_request(self, request_data):
+        if len(request_data) > MAX_REQUEST_LINE_BYTES:
+            return None
         try:
             text = request_data.decode("utf-8")
             value = json.loads(text)
@@ -453,11 +464,27 @@ class ServeState:
         return ok_reply({"message": message})
 
     def handle_update_gravity(self, request):
-        self.selected_servers(request)
+        selected = self.selected_servers(request)
+        problems = []
+        supported = False
+        for server in selected:
+            if server["canUpdateGravity"]:
+                supported = True
+                continue
+            problems.append(
+                {
+                    "server": server["label"],
+                    "serverID": server["id"],
+                    "message": GRAVITY_UNSUPPORTED_MESSAGE,
+                    "skipped": True,
+                }
+            )
+        if not supported:
+            raise RequestError("unsupported", GRAVITY_UNSUPPORTED_MESSAGE)
         self.gravity_updated = datetime.now().astimezone().replace(
             microsecond=0
         ).isoformat()
-        return ok_reply({"message": "Gravity update started."})
+        return ok_reply({"message": "Gravity update started."}, problems)
 
 
 def write_wrapper(directory, binary, socket_path):
