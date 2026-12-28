@@ -42,6 +42,14 @@ Open the menu to see your Pi-hole®'s health, with per-server status when you ha
 
 ### Installation
 
+Install with [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask holeberry
+```
+
+Or install it manually:
+
 1. Download the latest `Holeberry-<version>.dmg` from the [Releases](https://github.com/pedrovieira/Holeberry/releases) page.
 2. Open the DMG and drag **Holeberry** into your `Applications` folder.
 
