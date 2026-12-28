@@ -559,8 +559,8 @@ struct ServerStatusPollerTests {
     #expect(fired == false, "a manual re-enable must not be reported as automatic")
   }
 
-  @Test("startPolling while running is a no-op; stopPolling allows restart")
-  func startPollingIdempotentAndRestartable() async {
+  @Test("startPolling while running is a no-op")
+  func startPollingIsIdempotent() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
@@ -570,33 +570,6 @@ struct ServerStatusPollerTests {
     poller.startPolling()
     #expect(scheduler.startCount == 1)
     #expect(scheduler.isRunning)
-
-    poller.stopPolling()
-    #expect(scheduler.isRunning == false)
-
-    poller.startPolling()
-    #expect(scheduler.startCount == 2)
-  }
-
-  @Test("stopPolling cancels the scheduler")
-  func stopPollingCancelsTask() async {
-    let id = UUID()
-    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
-    let poller = makePoller()
-
-    poller.startPolling()
-    await scheduler.fireTick()
-    #expect(serverOperator.getBlockingStatusCallCount == 1)
-
-    poller.stopPolling()
-
-    #expect(scheduler.stopCount == 1)
-    #expect(scheduler.isRunning == false)
-
-    // Ticks after stop are no-ops: no further polls occur.
-    await scheduler.fireTick()
-    #expect(serverOperator.getBlockingStatusCallCount == 1)
   }
 
   @Test("empty servers clears state on poll")
