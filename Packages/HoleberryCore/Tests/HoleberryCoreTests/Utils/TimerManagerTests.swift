@@ -3,6 +3,8 @@ import Testing
 
 @testable import HoleberryCore
 
+/// The countdown timer ticks on the main run loop, so main-actor tests cannot overlap a tick.
+@MainActor
 @Suite("TimerManager")
 struct TimerManagerTests {
   @Test("starts not running")
@@ -86,9 +88,29 @@ struct TimerManagerTests {
     #expect(manager.isRunning == false)
   }
 
+  @Test("the countdown follows the injected clock and ends exactly at zero")
+  func countdownFollowsInjectedClock() {
+    var now = ContinuousClock.now
+    let manager = TimerManager(now: { now })
+    var fired = false
+    manager.onEnded = { fired = true }
+
+    manager.start(duration: 300)
+    now += .seconds(120)
+    manager.countdownTick()
+    #expect(manager.remainingSeconds == 180)
+    #expect(fired == false)
+
+    now += .seconds(180)
+    manager.countdownTick()
+    #expect(fired)
+    #expect(manager.isRunning == false)
+  }
+
   @Test("onEnded does not fire on cancel or while counting down")
   func onEndedDoesNotFireOnCancelOrWhileRunning() {
-    let manager = TimerManager()
+    var now = ContinuousClock.now
+    let manager = TimerManager(now: { now })
     var fired = false
     manager.onEnded = { fired = true }
 
@@ -100,9 +122,10 @@ struct TimerManagerTests {
 
     // Still counting down: the tick only updates the remaining time.
     manager.start(duration: 300)
+    now += .seconds(1)
     manager.countdownTick()
     #expect(fired == false)
     #expect(manager.isRunning)
-    #expect(manager.remainingSeconds < 300)
+    #expect(manager.remainingSeconds == 299)
   }
 }

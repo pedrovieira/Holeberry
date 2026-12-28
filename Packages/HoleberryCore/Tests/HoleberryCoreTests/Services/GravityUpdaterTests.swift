@@ -5,18 +5,31 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
+private final class RecheckLog {
+  var delays: [TimeInterval] = []
+}
+
+@MainActor
 @Suite("LiveGravityUpdater")
 struct GravityUpdaterTests {
+  private static let triggerTimeout: TimeInterval = 15 * 60
   private let serverOperator = MockServerOperator()
+  private let watchdog = SleepRecorder()
+  private let recheck = RecheckLog()
 
-  /// Small real sleep: the watchdog can't outrun the instant mock trigger; verification stays ~100ms.
-  private func makeUpdater(
-    timeout: TimeInterval = 15 * 60,
-    sleep: @escaping (TimeInterval) async throws -> Void = { _ in
-      try? await Task.sleep(nanoseconds: 100_000_000)
-    }
-  ) -> LiveGravityUpdater {
-    LiveGravityUpdater(serverOperator: serverOperator, sleep: sleep, gravityTriggerTimeout: timeout)
+  /// The watchdog parks in `SleepRecorder`; the re-check returns at once.
+  private func makeUpdater() -> LiveGravityUpdater {
+    LiveGravityUpdater(
+      serverOperator: serverOperator,
+      sleep: { [watchdog, recheck] duration in
+        if duration == Self.triggerTimeout {
+          try await watchdog.sleep(duration)
+        } else {
+          recheck.delays.append(duration)
+        }
+      },
+      gravityTriggerTimeout: Self.triggerTimeout
+    )
   }
 
   // MARK: - applyUpdate()
@@ -40,6 +53,7 @@ struct GravityUpdaterTests {
     #expect(serverOperator.refreshBlocklistsCallCount == 1)
     #expect(updater.isUpdating == false)
     #expect(updater.completedAt[id] != nil)
+    #expect(recheck.delays.isEmpty)
   }
 
   @Test("isUpdating stays true until applyUpdate finishes")
@@ -91,6 +105,7 @@ struct GravityUpdaterTests {
     }
     #expect(error == .network("Could not verify gravity update. Check the Pi-hole web interface"))
     #expect(updater.completedAt[id] == nil)
+    #expect(recheck.delays == [2])
   }
 
   @Test("applyUpdate does not report noChange when both fetches fail")
@@ -111,24 +126,30 @@ struct GravityUpdaterTests {
       Issue.record("expected a verification failure, got \(String(describing: outcomes[id]))")
       return
     }
+    #expect(recheck.delays == [2])
   }
 
   @Test("applyUpdate aborts a hung trigger at the watchdog deadline")
   func watchdogTimeout() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    // Simulate a trigger that never returns until cancelled.
-    serverOperator.refreshBlocklistsGate = {
-      try? await Task.sleep(nanoseconds: UInt64(60 * 1_000_000_000))
-    }
-    let updater = makeUpdater(timeout: 0.05)
+    let hungTrigger = SleepRecorder()
+    serverOperator.refreshBlocklistsGate = { try? await hungTrigger.sleep(0) }
+    let updater = makeUpdater()
 
-    let outcomes = await updater.applyUpdate()
+    let update = Task { await updater.applyUpdate() }
+    _ = await hungTrigger.nextSleep()
+    let deadline = await watchdog.nextSleep()
+    #expect(deadline.duration == 900)
+    deadline.resume()
+    let outcomes = await update.value
 
-    guard case .failed = outcomes[id] else {
+    guard case .failed(.unknown(let message)) = outcomes[id] else {
       Issue.record("expected a timeout failure, got \(String(describing: outcomes[id]))")
       return
     }
+    #expect(message.hasPrefix("timed out after 15 minutes"))
+    #expect(recheck.delays.isEmpty)
     #expect(updater.isUpdating == false)
     #expect(updater.completedAt[id] == nil)
   }
@@ -151,6 +172,7 @@ struct GravityUpdaterTests {
 
     #expect(outcomes == [id: .noChange])
     #expect(updater.completedAt[id] == nil)
+    #expect(recheck.delays == [2])
   }
 
   @Test("applyUpdate re-checks a stale after-fetch and succeeds on retry")
@@ -173,6 +195,7 @@ struct GravityUpdaterTests {
     #expect(outcomes == [id: .succeeded])
     #expect(serverOperator.getQuerySummaryCallCount == 3)
     #expect(updater.completedAt[id] != nil)
+    #expect(recheck.delays == [2])
   }
 
   @Test("applyUpdate reports failure")

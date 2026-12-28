@@ -2,7 +2,11 @@ import Combine
 import Foundation
 
 public final class TimerManager: ObservableObject {
-  public init() {}
+  private let now: () -> ContinuousClock.Instant
+
+  public init(now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }) {
+    self.now = now
+  }
 
   @Published public var isRunning = false
   @Published public var remainingSeconds: TimeInterval = 0
@@ -29,7 +33,7 @@ public final class TimerManager: ObservableObject {
     totalDuration = duration
     stopCountdown()
     if let duration {
-      endTime = ContinuousClock.now + .seconds(duration)
+      endTime = now() + .seconds(duration)
       remainingSeconds = duration
       startCountdown()
     } else {
@@ -59,9 +63,9 @@ public final class TimerManager: ObservableObject {
   /// tests can trigger expiry without real time.
   internal func countdownTick() {
     guard let endTime else { return }
-    let now = ContinuousClock.now
-    if endTime > now {
-      remainingSeconds = (endTime - now) / .seconds(1)
+    let currentTime = now()
+    if endTime > currentTime {
+      remainingSeconds = (endTime - currentTime) / .seconds(1)
     } else {
       cancel()
       onEnded?()
