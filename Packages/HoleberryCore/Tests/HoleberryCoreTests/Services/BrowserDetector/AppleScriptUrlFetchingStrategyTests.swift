@@ -29,10 +29,15 @@ private enum AppleScriptStrategyCase: Sendable {
     case .chromium(let browser):
       ChromiumUrlFetchingStrategy(
         browser: browser,
+        applicationName: browser.appName,
         permissionChecker: permissionChecker,
         scriptExecutor: scriptExecutor)
     case .webkit(let browser):
-      WebKitUrlFetchingStrategy(browser: browser, permissionChecker: permissionChecker, scriptExecutor: scriptExecutor)
+      WebKitUrlFetchingStrategy(
+        browser: browser,
+        applicationName: browser.appName,
+        permissionChecker: permissionChecker,
+        scriptExecutor: scriptExecutor)
     }
   }
 }
@@ -47,6 +52,7 @@ private let testCases: [AppleScriptStrategyCase] = [
   .chromium(.dew),
   .chromium(.cra),
   .chromium(.melon),
+  .chromium(.bay),
   .webkit(.safari),
   .webkit(.safariTechnologyPreview),
   .webkit(.orion),
@@ -84,6 +90,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     let mockExecutor = MockAppleScriptExecutor()
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: MockPermissionChecker(),
       scriptExecutor: mockExecutor)
     #expect(strategy.getCurrentURL() == nil)
@@ -95,6 +102,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockExecutor.stubbedError = [NSAppleScript.errorNumber: -1743]
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: MockPermissionChecker(),
       scriptExecutor: mockExecutor)
     #expect(strategy.getCurrentURL() == nil)
@@ -106,6 +114,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockExecutor.stubbedError = [NSAppleScript.errorNumber: -1753]
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: MockPermissionChecker(),
       scriptExecutor: mockExecutor)
     #expect(strategy.getCurrentURL() == nil)
@@ -118,6 +127,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockExecutor.stubbedError = [NSAppleScript.errorNumber: -1753]
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: MockPermissionChecker(),
       scriptExecutor: mockExecutor)
     #expect(strategy.getCurrentURL() == nil)
@@ -129,6 +139,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockExecutor.stubbedResult = NSAppleEventDescriptor(string: "https://example.com/page")
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: MockPermissionChecker(),
       scriptExecutor: mockExecutor)
     #expect(strategy.getCurrentURL() == URL(string: "https://example.com/page"))
@@ -141,6 +152,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockExecutor.stubbedResult = NSAppleEventDescriptor.list()
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: MockPermissionChecker(),
       scriptExecutor: mockExecutor)
     #expect(strategy.getCurrentURL() == nil)
@@ -154,6 +166,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockChecker.stubbedPermission = .allowed
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
     #expect(strategy.accessState() == .allowed)
@@ -165,6 +178,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockChecker.stubbedPermission = .denied
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
     #expect(strategy.accessState() == .denied(.automation))
@@ -176,6 +190,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     mockChecker.stubbedPermission = .notDetermined
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
     #expect(strategy.accessState() == .notDetermined)
@@ -186,6 +201,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     let mockChecker = MockPermissionChecker()
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
     _ = strategy.accessState()
@@ -198,6 +214,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     let mockChecker = MockPermissionChecker()
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
     _ = strategy.accessState()
@@ -209,6 +226,7 @@ struct AppleScriptUrlFetchingStrategyTests {
     let mockChecker = MockPermissionChecker()
     let strategy = ChromiumUrlFetchingStrategy(
       browser: .chrome,
+      applicationName: Browser.chrome.appName,
       permissionChecker: mockChecker,
       scriptExecutor: MockAppleScriptExecutor())
     await strategy.requestAccess()

@@ -10,6 +10,9 @@ public protocol AppleScriptUrlFetchingStrategy: BrowserActiveUrlFetchingStrategy
   /// `"get URL of front document"`.
   var scriptCommand: String { get }
 
+  /// The application name used in the AppleScript tell block.
+  var applicationName: String { get }
+
   /// The permission checker used to determine Automation access.
   var permissionChecker: any PermissionChecker { get }
 
@@ -26,7 +29,7 @@ extension AppleScriptUrlFetchingStrategy {
 
   public func getCurrentURL() -> URL? {
     let script = """
-      tell application "\(browser.appName)"
+      tell application "\(applicationName)"
         if (count of windows) > 0 then
           \(scriptCommand)
         end if
