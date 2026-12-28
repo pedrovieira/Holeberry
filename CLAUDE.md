@@ -37,6 +37,13 @@ just strings
 # All unit tests: core, then the app and widget bundles
 just test-all
 
+# The holeberry command in cli/: test build, Rust unit tests and command tests.
+# The first run downloads Rust into cli/build/ (about 1.2 GB). Not part of test-all.
+just cli-test
+
+# Release build of the command (Apple silicon and Intel) and its release check
+just cli-build
+
 # Lint + format (also run by pre-build scripts in strict mode; violations FAIL the build)
 swiftlint --strict Sources/ Packages/HoleberryCore/Sources/
 swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
