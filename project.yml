@@ -18,6 +18,8 @@ settings:
     # provisioning explicit for local/automatic signing. It was not verified to
     # change manual Developer ID profile selection.
     REGISTER_APP_GROUPS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 
 packages:
   HoleberryCore:
@@ -64,6 +66,8 @@ targets:
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSUIElement: true
         CFBundleIconFile: AppIcon
+        # Keep these two texts the same as in Sources/Holeberry/Resources/InfoPlist.xcstrings,
+        # because the catalog text wins at runtime.
         NSLocalNetworkUsageDescription: Holeberry needs local network access to connect to your Pi-hole instances.
         NSAppleEventsUsageDescription: Holeberry needs to read the current tab URL from your browser to unblock it.
         # Allow cleartext HTTP to user-entered hosts (e.g. Pi-hole over Tailscale or another VPN).

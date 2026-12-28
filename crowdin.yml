@@ -1,0 +1,13 @@
+preserve_hierarchy: true
+
+files:
+  - source: /Sources/Holeberry/Resources/Localizable.xcstrings
+    translation: /Sources/Holeberry/Resources/Localizable.xcstrings
+    multilingual: true
+  - source: /Sources/Holeberry/Resources/InfoPlist.xcstrings
+    translation: /Sources/Holeberry/Resources/InfoPlist.xcstrings
+    multilingual: true
+  - source: /Sources/HoleberryWidgets/Resources/Localizable.xcstrings
+    translation: /Sources/HoleberryWidgets/Resources/Localizable.xcstrings
+    multilingual: true
+# The widget InfoPlist.xcstrings is not listed: it has only the app name.
