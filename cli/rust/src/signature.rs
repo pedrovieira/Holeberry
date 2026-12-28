@@ -11,9 +11,12 @@ use security_framework::os::macos::code_signing::{
     Flags, GuestAttributes, SecCode, SecRequirement,
 };
 
+use crate::messages::CommandError;
+
 const SOL_LOCAL: libc::c_int = 0;
 const LOCAL_PEERTOKEN: libc::c_int = 6;
 const AUDIT_TOKEN_SIZE: usize = 32;
+pub type PeerToken = [u8; AUDIT_TOKEN_SIZE];
 const SIGNING_INFORMATION: u32 = 1 << 1;
 const APP_IDENTIFIER: &str = "me.pedrovieira.holeberry";
 
@@ -26,27 +29,41 @@ extern "C" {
     ) -> i32;
 }
 
-pub fn verify_peer(stream: &UnixStream) -> bool {
+pub fn verify_peer(stream: &UnixStream) -> Result<Option<PeerToken>, CommandError> {
     if cfg!(feature = "test-build") {
-        return true;
+        return Ok(None);
     }
     verify_peer_release(stream)
+        .map(Some)
+        .ok_or(CommandError::UntrustedApp)
 }
 
-fn verify_peer_release(stream: &UnixStream) -> bool {
+fn verify_peer_release(stream: &UnixStream) -> Option<PeerToken> {
     let fd = stream.as_raw_fd();
     if !peer_is_same_user(fd) {
-        return false;
+        return None;
     }
-    let token = match peer_audit_token(fd) {
-        Some(token) => token,
-        None => return false,
-    };
-    let team = match own_team_identifier() {
-        Some(team) => team,
-        None => return false,
-    };
-    check_guest(&token, &team)
+    let token = peer_audit_token(fd)?;
+    let team = own_team_identifier()?;
+    if check_guest(&token, &team) {
+        Some(token)
+    } else {
+        None
+    }
+}
+
+pub fn verify_peer_after_reply(
+    stream: &UnixStream,
+    expected: Option<&PeerToken>,
+) -> Result<(), CommandError> {
+    if cfg!(feature = "test-build") {
+        return Ok(());
+    }
+    let expected = expected.ok_or(CommandError::UntrustedReply)?;
+    match peer_audit_token(stream.as_raw_fd()) {
+        Some(token) if token == *expected => Ok(()),
+        _ => Err(CommandError::UntrustedReply),
+    }
 }
 
 fn peer_is_same_user(fd: i32) -> bool {
@@ -61,7 +78,7 @@ fn peer_is_same_user(fd: i32) -> bool {
     uid == unsafe { libc::getuid() }
 }
 
-fn peer_audit_token(fd: i32) -> Option<[u8; AUDIT_TOKEN_SIZE]> {
+fn peer_audit_token(fd: i32) -> Option<PeerToken> {
     let mut token = [0u8; AUDIT_TOKEN_SIZE];
     let mut length = AUDIT_TOKEN_SIZE as libc::socklen_t;
     // SAFETY: fd is open, the token buffer is writable, and length is valid.
@@ -110,7 +127,7 @@ fn own_team_identifier() -> Option<String> {
     Some(team)
 }
 
-fn check_guest(token: &[u8; AUDIT_TOKEN_SIZE], team: &str) -> bool {
+fn check_guest(token: &PeerToken, team: &str) -> bool {
     let token_data = CFData::from_buffer(token);
     let mut attributes = GuestAttributes::new();
     attributes.set_audit_token(token_data.as_concrete_TypeRef());

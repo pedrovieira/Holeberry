@@ -19,15 +19,10 @@
         "serverID": "9B2D7C11-0000-4000-8000-000000000001",
         "remainingSeconds": 720,
         "noEnd": false
-      },
-      {
-        "server": "Office",
-        "serverID": "9B2D7C11-0000-4000-8000-000000000002",
-        "noEnd": true
       }
     ]
   },
-  "stdout": "Blocking is partially active. Paused: Home (12m left), Office (no end time).\n",
+  "stdout": "Blocking is partially active. Paused: Home (12m left).\n",
   "stderr": "",
   "exit": 0,
   "stand_in": true

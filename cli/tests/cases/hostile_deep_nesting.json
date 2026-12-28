@@ -14,13 +14,9 @@
     "problems": [],
     "servers": []
   },
-  "stdout": null,
-  "stderr": null,
-  "exit": 0,
-  "exit_in": [
-    0,
-    1
-  ],
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
   "mode": "reply",
   "reply_nesting": 100000,
   "stand_in": true

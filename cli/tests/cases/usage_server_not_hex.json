@@ -1,0 +1,16 @@
+{
+  "name": "usage server not hex",
+  "args": [
+    "status",
+    "--server",
+    "9B2D7C11-0000-4000-8000-00000000000G"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "",
+  "stderr": null,
+  "exit": 64,
+  "no_connection": true,
+  "stand_in": true,
+  "stderr_nonempty": true
+}

@@ -1,0 +1,21 @@
+{
+  "name": "hostile missing problems",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "stand_in": true
+}

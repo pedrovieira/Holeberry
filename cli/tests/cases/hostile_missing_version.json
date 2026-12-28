@@ -1,0 +1,22 @@
+{
+  "name": "hostile missing version",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "ok": false,
+    "error": {
+      "code": "accessOff",
+      "message": "Agent access is off. Turn it on in Holeberry Settings > AI."
+    }
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "stand_in": true
+}

@@ -84,36 +84,42 @@ CLIENTS = [
 
 BLOCKED_ITEMS = [
     {
+        "server": "Home",
         "domain": "ads.example.com",
         "minutes_ago": 2,
         "count": 42,
         "lastDevice": "LGwebOSTV.lan",
     },
     {
+        "server": "Home",
         "domain": "tracker.example.net",
         "minutes_ago": 8,
         "count": 17,
         "lastDevice": "192.168.1.42",
     },
     {
+        "server": "Office",
         "domain": "telemetry.example.org",
         "minutes_ago": 14,
         "count": 9,
         "lastDevice": "iPhone",
     },
     {
+        "server": "Home",
         "domain": "doubleclick.example.com",
         "minutes_ago": 21,
         "count": 26,
         "lastDevice": "LGwebOSTV.lan",
     },
     {
+        "server": "Office",
         "domain": "metrics.example.io",
         "minutes_ago": 33,
         "count": 5,
         "lastDevice": "Office-Printer",
     },
     {
+        "server": "Office",
         "domain": "cdn-ads.example.com",
         "minutes_ago": 47,
         "count": 12,
@@ -141,7 +147,7 @@ def positive_seconds(text):
     try:
         value = float(text)
     except ValueError:
-        raise argparse.ArgumentTypeError("must be a number")
+        raise argparse.ArgumentTypeError("must be a number") from None
     if not math.isfinite(value) or value <= 0:
         raise argparse.ArgumentTypeError("must be greater than 0")
     return value
@@ -267,8 +273,9 @@ class ServeState:
         raise RequestError("badRequest", BAD_REQUEST_MESSAGE)
 
     def find_server(self, server_id):
+        wanted = server_id.lower()
         for server in SERVERS:
-            if server["id"] == server_id:
+            if server["id"].lower() == wanted:
                 return server
         return None
 
@@ -333,18 +340,18 @@ class ServeState:
                 paused_entries.append(entry)
         if all(state is None for state in states):
             return ok_reply({"state": "active", "paused": []})
-        if all(state is not None and state["no_end"] for state in states):
+        if any(state is None for state in states):
+            return ok_reply({"state": "partial", "paused": paused_entries})
+        if any(state["no_end"] for state in states):
             return ok_reply({"state": "pausedNoEnd", "paused": paused_entries})
-        if all(state is not None and not state["no_end"] for state in states):
-            remaining = max(state["remaining"] for state in states)
-            return ok_reply(
-                {
-                    "state": "paused",
-                    "remainingSeconds": remaining,
-                    "paused": paused_entries,
-                }
-            )
-        return ok_reply({"state": "partial", "paused": paused_entries})
+        remaining = max(state["remaining"] for state in states)
+        return ok_reply(
+            {
+                "state": "paused",
+                "remainingSeconds": remaining,
+                "paused": paused_entries,
+            }
+        )
 
     def handle_stats(self, request):
         selected = self.selected_servers(request)
@@ -370,13 +377,18 @@ class ServeState:
         )
 
     def handle_blocked(self, request):
-        self.selected_servers(request)
+        selected = self.selected_servers(request)
+        labels = {server["label"] for server in selected}
         limit = request.get("limit", 20)
         if not is_int(limit) or limit < 1 or limit > 100:
             raise RequestError("badRequest", BAD_REQUEST_MESSAGE)
         now = datetime.now().astimezone().replace(microsecond=0)
         items = []
-        for item in BLOCKED_ITEMS[:limit]:
+        for item in BLOCKED_ITEMS:
+            if item["server"] not in labels:
+                continue
+            if len(items) >= limit:
+                break
             moment = now - timedelta(minutes=item["minutes_ago"])
             items.append(
                 {

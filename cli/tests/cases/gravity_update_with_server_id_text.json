@@ -1,0 +1,25 @@
+{
+  "name": "gravity update with server id text",
+  "args": [
+    "gravity",
+    "update",
+    "--server",
+    "9b2D7C11-0000-4000-8000-00000000000A"
+  ],
+  "request": {
+    "version": 1,
+    "command": "updateGravity",
+    "serverID": "9b2D7C11-0000-4000-8000-00000000000A"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Gravity update started."
+  },
+  "stdout": "Gravity update started.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

@@ -11,7 +11,7 @@ def positive_int(text):
     try:
         value = int(text)
     except ValueError:
-        raise argparse.ArgumentTypeError("must be an integer")
+        raise argparse.ArgumentTypeError("must be an integer") from None
     if value < 1:
         raise argparse.ArgumentTypeError("must be 1 or more")
     return value

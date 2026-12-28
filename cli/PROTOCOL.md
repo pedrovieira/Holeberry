@@ -5,7 +5,7 @@
 ## Command line
 
 ```
-holeberry servers
+holeberry servers         [--json]
 holeberry status          [--server <id>] [--json]
 holeberry stats           [--server <id>] [--json]
 holeberry blocked         [--server <id>] [--limit <n>] [--json]
@@ -21,12 +21,13 @@ holeberry --version
 
 Flags come after the command name, in any order. `--json` is accepted by every command.
 
-- `--server <id>` takes a UUID. The text must have the form `8-4-4-4-12` hex digits, in either letter case. Keep the text exactly as typed in the request. Any other text is a usage error. `servers` does not take `--server`.
+- `--server <id>` takes a UUID. The text must have the form `8-4-4-4-12` hex digits, in either letter case. Keep the text exactly as typed in the request. The app compares server IDs without regard to letter case. Any other text is a usage error. `servers` does not take `--server`.
 - `--limit <n>` is for `blocked` only. It is an integer from 1 to 100. The default is 20.
 - `--for <duration>` is for `pause` and `unblock` only. A duration has `h`, `m` and `s` parts, in that order, each at most once. A part is decimal digits followed by its unit. The total must be from 1 second to 24 hours (86400 seconds). Examples: `30s`, `90m`, `1h30m`, `24h`, `86400s`.
 - `--indefinitely` is for `pause` only. `--permanently` is for `unblock` only.
 - `pause` and `unblock` need exactly one of the duration flag and the no-end flag. Neither, or both, is a usage error.
 - `unblock` needs exactly one `<domain>` argument. Keep the domain text unchanged, including non-ASCII letters, quotes and backslashes.
+- Arguments that make the request line longer than 65536 bytes are a usage error.
 - `--help` and `--version` work without the running app. `--version` prints `holeberry <version>` and a newline. `<version>` is `MARKETING_VERSION` from `project.yml`, for example `holeberry 1.6.0`.
 - `--help` prints usage help. It must contain this text, ignoring line wrapping: `Holeberry treats all your Pi-hole servers as one. Run commands without --server unless the user asks about one specific server.` It must also say that agents can see server addresses, blocked domains and device names.
 
@@ -118,7 +119,23 @@ Fields for each command, next to the common fields when `ok` is true:
 | `clients` | `window`: string; `clients`: array of objects with optional string `name`, string `ip`, non-negative integer `queries`, non-negative integer `blocked`, optional string `server` |
 | `pause`, `resume`, `unblock`, `updateGravity` | `message`: string |
 
-`?` means the field can be absent. `null` in an optional field means the same as absent. Any other value must have the stated type. Unknown fields in the reply and in its nested objects are ignored, so a later app can add fields.
+`?` means the field can be absent. `null` in an optional field means the same as absent. Any other value must have the stated type. Unknown fields in the reply and in its nested objects are ignored, so a later app can add fields. The app must not nest a reply more than 100 levels deep: a deeper reply can be `badReply`.
+
+An array in place of an object, or an object in place of a string such as `state`, is a wrong type.
+
+`state` describes the servers that answered, or the one server from `--server`:
+
+| `state` | When |
+| --- | --- |
+| `active` | No server is paused |
+| `partial` | At least one server is active and at least one is paused |
+| `pausedNoEnd` | Every server is paused, and at least one has no end time |
+| `pausedUnknownEnd` | Every server is paused, none is known to have no end time, and the time left of at least one is unknown |
+| `paused` | Every server is paused with a known time left. `remainingSeconds` is the longest one |
+
+`paused` lists every paused server in every state.
+
+The app escapes U+007F to U+009F as `\u00XX` in JSON strings, because `--json` prints the line unchanged and a terminal can act on these characters.
 
 Dates are ISO 8601 strings with the Mac's own UTC offset, for example `2026-12-28T14:03:11+01:00`.
 
@@ -138,7 +155,7 @@ Examples:
 
 ```json
 {"version":1,"ok":true,"complete":true,"problems":[],"servers":[{"id":"9B2D7C11-0000-4000-8000-000000000001","label":"Home","type":"Pi-hole v6","url":"https://192.168.1.2","canUpdateGravity":true,"canUnblockDomains":true}]}
-{"version":1,"ok":true,"complete":true,"problems":[],"state":"partial","paused":[{"server":"Home","serverID":"9B2D7C11-0000-4000-8000-000000000001","remainingSeconds":720,"noEnd":false},{"server":"Office","serverID":"9B2D7C11-0000-4000-8000-000000000002","noEnd":true}]}
+{"version":1,"ok":true,"complete":true,"problems":[],"state":"partial","paused":[{"server":"Home","serverID":"9B2D7C11-0000-4000-8000-000000000001","remainingSeconds":720,"noEnd":false}]}
 {"version":1,"ok":true,"complete":true,"problems":[],"window":"24h","queries":400,"blocked":100,"blockedPercentage":25.0,"gravityLastUpdated":"2026-12-20T03:14:25+01:00"}
 {"version":1,"ok":true,"complete":true,"problems":[],"window":"1h","blocked":[{"domain":"ads.example.com","lastBlocked":"2026-12-28T14:03:11+01:00","count":42,"lastDevice":"LGwebOSTV.lan"}]}
 {"version":1,"ok":true,"complete":true,"problems":[],"window":"24h","clients":[{"name":"LGwebOSTV.lan","ip":"192.168.1.40","queries":6240,"blocked":2410}]}
@@ -156,7 +173,7 @@ Examples:
 | 0 | `ok` is true and `complete` is true |
 | 1 | An error code not named below, including an unknown code; no reply in time; a reply that is not valid |
 | 2 | `ok` is true and `complete` is false |
-| 3 | Holeberry is not running, the system refused the connection, `versionMismatch`, or the signature check failed |
+| 3 | Holeberry is not running, the system refused the connection, `versionMismatch`, or a signature check failed |
 | 4 | `accessOff`, `actionNotAllowed`, or nothing listens while Holeberry runs |
 | 5 | `declined` |
 | 64 | Wrong arguments |
@@ -183,7 +200,7 @@ Blocking is active.
 Blocking is paused. 20m left.
 Blocking is paused with no end time.
 Blocking is paused. Time left is unknown.
-Blocking is partially active. Paused: Home (12m left), Office (no end time).
+Blocking is partially active. Paused: Home (12m left).
 ```
 
 State mapping:
@@ -192,7 +209,7 @@ State mapping:
 - `paused`: `Blocking is paused. <time> left.` when `remainingSeconds` is present. Without `remainingSeconds`: `Blocking is paused. Time left is unknown.`
 - `pausedNoEnd`: `Blocking is paused with no end time.`
 - `pausedUnknownEnd`: `Blocking is paused. Time left is unknown.`
-- `partial`: `Blocking is partially active. Paused: ` followed by the paused entries joined with `, `, then `.`. An entry is `<server> (<time> left)` when `noEnd` is false and `remainingSeconds` is present, `<server> (no end time)` when `noEnd` is true, and `<server> (time left unknown)` when `noEnd` is false and `remainingSeconds` is missing.
+- `partial`: `Blocking is partially active. Paused: ` followed by the paused entries joined with `, `, then `.`, for example `Paused: Home (12m left), Office (no end time).` with a third server active. An entry is `<server> (<time> left)` when `noEnd` is false and `remainingSeconds` is present, `<server> (no end time)` when `noEnd` is true, and `<server> (time left unknown)` when `noEnd` is false and `remainingSeconds` is missing.
 
 Time left:
 
@@ -211,7 +228,7 @@ The first line uses the window text. The percentage is `blockedPercentage` with 
 
 ### Tables
 
-Tables are left-aligned. There are two spaces between columns. Column width is counted in Unicode scalars. Do not put spaces at the end of a line. The header is a normal first row. There is no separator row.
+Tables are left-aligned. There are two spaces between columns. Column width is counted in Unicode scalars and is at most 64. A longer cell is printed whole and moves the rest of its row to the right, so one long name cannot fill the memory with spaces. Do not put spaces at the end of a line. The header is a normal first row. There is no separator row.
 
 | Command | Columns | When empty |
 | --- | --- | --- |
@@ -245,6 +262,7 @@ With `--json`, a valid reply line is written even when it is an error reply with
 | `accessOff` | `Agent access is off. Turn it on in Holeberry Settings > AI.` | 4 |
 | `connectionRefused` | `The system refused the connection. The agent's sandbox may block it.` | 3 |
 | `untrustedApp` | `The program that answered is not Holeberry. Nothing was sent.` | 3 |
+| `untrustedReply` | `The reply did not come from Holeberry. The result is unknown.` | 3 |
 | `versionMismatch` | `Holeberry and this command are different versions. Restart Holeberry.` | 3 |
 | `timedOut` | `Holeberry did not reply in time.` | 1 |
 | `badReply` | `Holeberry sent a reply that this command cannot read.` | 1 |
@@ -257,13 +275,15 @@ In text mode, print the text on stderr and nothing on stdout. With `--json`, pri
 
 The keys are in that order, there are no spaces, and the line ends with one newline.
 
+`untrustedReply`, `timedOut` and `badReply` come after the request was sent. The app can have done the action, so the result of `pause`, `resume`, `unblock` and `gravity update` is unknown.
+
 If stdout is closed early, for example in `holeberry clients | head -1`, the command must end without an abort or a trap, with empty stderr. Ending by `SIGPIPE` or with any exit code is allowed.
 
 ## Limits
 
-- Request: one UTF-8 JSON line ending in one newline.
+- Request: one UTF-8 JSON line ending in one newline, at most 65536 bytes including the newline.
 - Reply line: at most 4 MiB (4194304 bytes), including the newline. Extra bytes after the first newline are ignored.
-- Reply time: 100 seconds in total for the whole reply, not per read. The limit starts when reading starts.
+- Time: 100 seconds in total for sending the request and reading the whole reply, not per read or write. The limit starts when sending starts.
 - Duration: 1 second to 24 hours (86400 seconds).
 - `--limit`: 1 to 100, default 20.
 
@@ -273,12 +293,22 @@ If stdout is closed early, for example in `holeberry clients | head -1`, the com
 2. Connect to the socket. Release builds use `~/Library/Application Support/Holeberry/agent.sock`. Resolve the home directory from the user database when `HOME` is not set. If no home directory can be found, end with `notRunning` (exit 3).
    - If connect fails with `ENOENT` or `ECONNREFUSED`, nothing is listening. Look for a process with the name `Holeberry` of the same user, using `libproc`. If found, end with `accessOff` (exit 4). If not found, end with `notRunning` (exit 3).
    - Any other connect error ends with `connectionRefused` (exit 3).
-3. Release builds check the app before sending anything. The peer must have the same user ID and a valid code signature with identifier `me.pedrovieira.holeberry` and the command's own team ID. If the command has no team ID, or any check fails, end with `untrustedApp` (exit 3). Nothing is sent before this check passes. Test builds skip this check.
+3. Release builds check the app before sending anything. The peer must have the same user ID and a valid code signature with identifier `me.pedrovieira.holeberry` and the command's own team ID. If the command has no team ID, or any check fails, end with `untrustedApp` (exit 3). Nothing is sent before this check passes. Keep the peer's audit token for step 6. Test builds skip this check.
 4. Send the request as one line ending in one newline. `SIGPIPE` must not stop the command.
-5. Read until the first newline, up to the time and size limits. If a send or read fails after connect (EOF, reset, closed socket), end with `badReply` (exit 1). If the time limit is reached, end with `timedOut` (exit 1). If no newline arrives within 4 MiB, or the line is not UTF-8 or not valid JSON, end with `badReply` (exit 1).
-6. Check the reply as described above, then print the result and exit with the code from the tables.
+5. Read until the first newline, up to the time and size limits. If a send or read fails after connect (EOF, reset, closed socket), end with `badReply` (exit 1). If the time limit is reached, end with `timedOut` (exit 1). If no newline arrives within 4 MiB, end with `badReply` (exit 1).
+6. Release builds read the peer's audit token again, before they look at the reply. If it cannot be read, or differs from the token of step 3, end with `untrustedReply` (exit 3) and print nothing from the reply. Test builds skip this check.
+7. Check the reply as described above, then print the result and exit with the code from the tables.
+
+The audit token names the process that used the socket last. A program of the same user can start the listener and let the real Holeberry pass the check of step 3. Step 6 then refuses its reply, but that program can still read the request. The request holds no secret: a command name, a server ID, a domain and a duration.
 
 The command ignores `SIGPIPE` for socket writes.
+
+## Rules for the app
+
+- Keep the connection open after the reply, until the command closes it or 5 seconds pass. Without this, step 6 cannot read the token.
+- Listen with a queue of `SOMAXCONN`. macOS answers `ECONNREFUSED` when the queue is full, and the command then reports `accessOff`.
+- Refuse a request line longer than 65536 bytes with `badRequest`.
+- Send no action result before the action is done, except for `updateGravity`, which replies when the update starts.
 
 ## Test-build variables
 

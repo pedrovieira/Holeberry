@@ -1,0 +1,18 @@
+{
+  "name": "timeout no read text",
+  "args": [
+    "unblock",
+    "{LONG_DOMAIN}",
+    "--for",
+    "1s"
+  ],
+  "domain_length": 65400,
+  "request": null,
+  "reply": null,
+  "stdout": "",
+  "stderr": "Holeberry did not reply in time.\n",
+  "exit": 1,
+  "mode": "no_read",
+  "stand_in": true,
+  "timeout_ms": 1000
+}

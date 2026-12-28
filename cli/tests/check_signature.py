@@ -7,6 +7,7 @@ Usage: check_signature.py <release-binary> [--identity <codesigning identity>]
 import argparse
 import concurrent.futures
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -19,18 +20,22 @@ CLI_IDENTIFIER = "me.pedrovieira.holeberry.cli"
 OTHER_IDENTIFIER = "com.example.other"
 REQUEST = b'{"version":1,"command":"servers"}\n'
 UNTRUSTED_MESSAGE = "The program that answered is not Holeberry. Nothing was sent.\n"
-ARCHES = ["arm64", "x86_64"]
+UNTRUSTED_REPLY_MESSAGE = "The reply did not come from Holeberry. The result is unknown.\n"
+ARCHES = ["x86_64"] if platform.machine() == "x86_64" else ["arm64", "x86_64"]
 READY_SECONDS = 5.0
 CLIENT_SECONDS = 15.0
 LISTENER_SECONDS = 10.0
 CODESIGN_SECONDS = 30.0
 
+# A listener with the right identifier and another team is not tested: it
+# needs a second team certificate.
 ROWS = [
-    ("developer-id-right", 0, len(REQUEST), True),
-    ("developer-id-other-identifier", 3, 0, False),
-    ("ad-hoc-listener", 3, 0, False),
-    ("unsigned-listener", 3, 0, False),
-    ("ad-hoc-command", 3, 0, False),
+    ("developer-id-right", 0, len(REQUEST), True, ""),
+    ("developer-id-other-identifier", 3, 0, False, UNTRUSTED_MESSAGE),
+    ("ad-hoc-listener", 3, 0, False, UNTRUSTED_MESSAGE),
+    ("unsigned-listener", 3, 0, False, UNTRUSTED_MESSAGE),
+    ("ad-hoc-command", 3, 0, False, UNTRUSTED_MESSAGE),
+    ("adhoc-parent-replies", 3, len(REQUEST), False, UNTRUSTED_REPLY_MESSAGE),
 ]
 
 
@@ -82,7 +87,7 @@ def sign_file(path, identity, identifier, hardened):
     except subprocess.TimeoutExpired:
         raise RuntimeError(
             "codesign timed out (possibly waiting for key access permission) for " + path
-        )
+        ) from None
     if result.returncode != 0:
         raise RuntimeError(
             "codesign failed for " + path + ": " + decode(result.stderr) + decode(result.stdout)
@@ -129,10 +134,24 @@ def parse_received(output):
     try:
         return int(lines[-1])
     except ValueError:
-        raise RuntimeError("listener byte count is not an integer: " + repr(lines[-1]))
+        raise RuntimeError(
+            "listener byte count is not an integer: " + repr(lines[-1])
+        ) from None
 
 
-def run_row(base, arch, slot, row_name, listener_path, command_path, expected_exit, expected_bytes, accepted):
+def run_row(
+    base,
+    arch,
+    slot,
+    row_name,
+    listener_path,
+    listener_args,
+    command_path,
+    expected_exit,
+    expected_bytes,
+    accepted,
+    expected_message,
+):
     home = os.path.join(base, f"h{slot}")
     socket_dir = os.path.join(home, "Library", "Application Support", "Holeberry")
     os.makedirs(socket_dir, exist_ok=True)
@@ -142,7 +161,7 @@ def run_row(base, arch, slot, row_name, listener_path, command_path, expected_ex
     process = None
     try:
         process = subprocess.Popen(
-            [listener_path, socket_path],
+            [listener_path] + listener_args + [socket_path],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
         )
@@ -153,7 +172,7 @@ def run_row(base, arch, slot, row_name, listener_path, command_path, expected_ex
         try:
             client = run_tool(["arch", "-" + arch, command_path, "servers"], CLIENT_SECONDS, env)
         except subprocess.TimeoutExpired:
-            raise RuntimeError("command timed out for " + label)
+            raise RuntimeError("command timed out for " + label) from None
 
         try:
             listener_out, listener_err = process.communicate(timeout=LISTENER_SECONDS)
@@ -163,7 +182,7 @@ def run_row(base, arch, slot, row_name, listener_path, command_path, expected_ex
             raise RuntimeError(
                 f"listener timed out for {label}; client exit={client.returncode}"
                 f" stderr={decode(client.stderr)!r}"
-            )
+            ) from None
         if process.returncode != 0:
             raise RuntimeError(
                 "listener failed for " + label + ": " + decode(listener_err) + decode(listener_out)
@@ -177,7 +196,8 @@ def run_row(base, arch, slot, row_name, listener_path, command_path, expected_ex
             )
         if received != expected_bytes:
             raise RuntimeError(
-                f"expected {expected_bytes} bytes received, got {received} for {label}"
+                f"expected {expected_bytes} bytes received, got {received} for {label};"
+                f" stderr={decode(client.stderr)!r}"
             )
         if accepted:
             if client.stderr != b"":
@@ -185,7 +205,7 @@ def run_row(base, arch, slot, row_name, listener_path, command_path, expected_ex
         else:
             if client.stdout != b"":
                 raise RuntimeError("expected empty stdout for " + label + f", got {decode(client.stdout)!r}")
-            if decode(client.stderr) != UNTRUSTED_MESSAGE:
+            if decode(client.stderr) != expected_message:
                 raise RuntimeError(
                     f"unexpected stderr for {label}: {decode(client.stderr)!r}"
                 )
@@ -249,7 +269,8 @@ def prepare(base, binary, identity):
     slot = 0
     for arch in ARCHES:
         for row in ROWS:
-            name, expected_exit, expected_bytes, accepted = row
+            name, expected_exit, expected_bytes, accepted, expected_message = row
+            listener_args = []
             if name == "developer-id-right":
                 listener = listeners[("right", arch)]
                 command = commands[("devid", arch)]
@@ -262,10 +283,25 @@ def prepare(base, binary, identity):
             elif name == "unsigned-listener":
                 listener = unsigned_x86
                 command = commands[("devid", arch)]
+            elif name == "adhoc-parent-replies":
+                listener = listeners[("adhoc", arch)]
+                listener_args = ["--attack", listeners[("right", arch)]]
+                command = commands[("devid", arch)]
             else:
                 listener = listeners[("right", arch)]
                 command = commands[("adhoc", arch)]
-            jobs.append((arch, slot, name, listener, command, expected_exit, expected_bytes, accepted))
+            jobs.append((
+                arch,
+                slot,
+                name,
+                listener,
+                listener_args,
+                command,
+                expected_exit,
+                expected_bytes,
+                accepted,
+                expected_message,
+            ))
             slot += 1
     return jobs
 

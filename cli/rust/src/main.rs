@@ -53,14 +53,15 @@ fn emit_command_error(json: bool, error: messages::CommandError) -> i32 {
 fn run(cli: arguments::Cli) -> i32 {
     let json = cli.command.json();
     let request_line = messages::request_line(&cli.command);
-    let mut stream = match connection::open() {
-        Ok(stream) => stream,
+    if request_line.len() > messages::MAX_REQUEST_LINE_BYTES {
+        let _ = write_stderr(b"error: request line is longer than 65536 bytes\n");
+        return 64;
+    }
+    let mut connection = match connection::Connection::open() {
+        Ok(connection) => connection,
         Err(error) => return emit_command_error(json, error),
     };
-    if let Err(error) = connection::send_request(&mut stream, &request_line) {
-        return emit_command_error(json, error);
-    }
-    let raw = match connection::read_reply(&mut stream) {
+    let raw = match connection.exchange(&request_line) {
         Ok(raw) => raw,
         Err(error) => return emit_command_error(json, error),
     };

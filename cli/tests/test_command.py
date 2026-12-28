@@ -170,6 +170,16 @@ def apply_marketing_version(case, version):
         case["stdout"] = stdout_value.replace(VERSION_PLACEHOLDER, version)
 
 
+def apply_generated_arguments(case):
+    domain_length = case.get("domain_length")
+    if domain_length is None:
+        return
+    domain = "a" * int(domain_length)
+    case["args"] = [
+        arg.replace("{LONG_DOMAIN}", domain) for arg in case["args"]
+    ]
+
+
 def load_case_file(path):
     with open(path, "r", encoding="utf-8") as handle:
         data = json.load(handle)
@@ -211,6 +221,7 @@ def load_cases(filter_text=None):
     for path in paths:
         case = load_case_file(path)
         apply_marketing_version(case, version)
+        apply_generated_arguments(case)
         case["_file"] = os.path.basename(path)
         if needle is not None:
             haystack = (case["name"] + " " + case["_file"]).lower()
@@ -220,12 +231,15 @@ def load_cases(filter_text=None):
     return cases
 
 
-def generate_clients_reply(count):
+def generate_clients_reply(count, long_name_length=None):
     clients = []
     for index in range(count):
+        name = f"Device-{index:04d}.example.lan"
+        if index == 0 and long_name_length is not None:
+            name = "a" * int(long_name_length)
         clients.append(
             {
-                "name": f"Device-{index:04d}.example.lan",
+                "name": name,
                 "ip": (
                     f"10.{(index // 65536) % 256}.{(index // 256) % 256}."
                     f"{index % 256}"
@@ -255,15 +269,17 @@ def make_nested_reply(reply_object, depth):
 
 
 def make_exact_size_reply(reply_object, total_bytes):
+    if total_bytes < 1:
+        raise ValueError("target size is too small")
     base = dict(reply_object)
     base["pad"] = ""
     empty_line = json.dumps(base, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    pad_length = total_bytes - len(empty_line)
+    pad_length = total_bytes - 1 - len(empty_line)
     if pad_length < 0:
         raise ValueError("target size is too small")
     base["pad"] = "a" * pad_length
     line = json.dumps(base, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    if len(line) != total_bytes:
+    if len(line) != total_bytes - 1:
         raise ValueError("padded reply has the wrong size")
     return line
 
@@ -274,7 +290,10 @@ def build_reply_payload(case):
     if "raw_reply" in case:
         return case["raw_reply"].encode("utf-8")
     if "generate_clients" in case:
-        return generate_clients_reply(int(case["generate_clients"]))
+        return generate_clients_reply(
+            int(case["generate_clients"]),
+            case.get("long_name_length"),
+        )
     reply = case.get("reply")
     if "reply_nesting" in case:
         if reply is None:
@@ -616,6 +635,12 @@ def check_result(case, result, elapsed, received, connection_count, has_app, mes
                 )
     if case.get("stdout_nonempty") and not actual_stdout:
         messages.append("stdout: expected non-empty output, got empty")
+    if "stdout_max_bytes" in case:
+        limit = case["stdout_max_bytes"]
+        if len(actual_stdout) > limit:
+            messages.append(
+                f"stdout: got {len(actual_stdout)} bytes, limit is {limit}"
+            )
     if case.get("stdout_contains"):
         actual_text = normalize_text(actual_stdout.decode("utf-8", "replace"))
         for phrase in case["stdout_contains"]:
@@ -698,8 +723,7 @@ def run_case(binary, arch, case, access_helper):
         else:
             result = execute_command(command, env)
         if app is not None:
-            received = list(app.received)
-            connection_count = app.connection_count
+            received, connection_count = app.finish()
     except Exception as exc:  # noqa: BLE001
         messages.append(f"runner error: {type(exc).__name__}: {exc}")
     finally:
@@ -714,10 +738,11 @@ def run_case(binary, arch, case, access_helper):
             access_helper.stop_process(process_helper)
     elapsed = time.monotonic() - start
     if result is not None:
+        command_elapsed = result.get("elapsed", elapsed)
         check_result(
             case,
             result,
-            elapsed,
+            command_elapsed,
             received,
             connection_count,
             app is not None,

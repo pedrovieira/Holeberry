@@ -1,0 +1,29 @@
+{
+  "name": "hostile problem skipped string",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [
+      {
+        "server": "Home",
+        "serverID": "9B2D7C11-0000-4000-8000-000000000001",
+        "message": "Home was skipped.",
+        "skipped": "yes"
+      }
+    ],
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "stand_in": true
+}

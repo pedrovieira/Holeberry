@@ -7,58 +7,89 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crate::messages::CommandError;
+use crate::signature::{self, PeerToken};
 
 const DEFAULT_PROCESS_NAME: &str = "Holeberry";
 const DEFAULT_TIMEOUT_MS: u64 = 100_000;
 const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
 const PASSWD_BUFFER_SIZE: usize = 16 * 1024;
 
-pub fn open() -> Result<UnixStream, CommandError> {
-    let path = socket_path().ok_or(CommandError::NotRunning)?;
-    let stream = match UnixStream::connect(&path) {
-        Ok(stream) => stream,
-        Err(error) => return Err(classify_connect_error(&error)),
-    };
-    if !crate::signature::verify_peer(&stream) {
-        return Err(CommandError::UntrustedApp);
+pub struct Connection {
+    stream: UnixStream,
+    peer_token: Option<PeerToken>,
+}
+
+impl Connection {
+    pub fn open() -> Result<Self, CommandError> {
+        let path = socket_path().ok_or(CommandError::NotRunning)?;
+        let stream = match UnixStream::connect(&path) {
+            Ok(stream) => stream,
+            Err(error) => return Err(classify_connect_error(&error)),
+        };
+        let peer_token = signature::verify_peer(&stream)?;
+        stream
+            .set_nonblocking(true)
+            .map_err(|_| CommandError::BadReply)?;
+        Ok(Self { stream, peer_token })
     }
-    Ok(stream)
-}
 
-pub fn send_request(stream: &mut UnixStream, line: &str) -> Result<(), CommandError> {
-    stream
-        .write_all(line.as_bytes())
-        .map_err(|_| CommandError::BadReply)
-}
+    pub fn exchange(&mut self, line: &str) -> Result<Vec<u8>, CommandError> {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms());
+        self.send_request(line.as_bytes(), deadline)?;
+        let raw = self.read_reply(deadline)?;
+        signature::verify_peer_after_reply(&self.stream, self.peer_token.as_ref())?;
+        Ok(raw)
+    }
 
-pub fn read_reply(stream: &mut UnixStream) -> Result<Vec<u8>, CommandError> {
-    let deadline = Instant::now() + Duration::from_millis(reply_timeout_ms());
-    let mut data: Vec<u8> = Vec::new();
-    let mut buffer = [0u8; 8192];
-    loop {
-        if data.len() >= MAX_REPLY_BYTES {
-            return Err(CommandError::BadReply);
-        }
-        wait_for_data(stream, deadline)?;
-        let room = MAX_REPLY_BYTES - data.len();
-        let read_size = room.min(buffer.len());
-        let start = data.len();
-        match stream.read(&mut buffer[..read_size]) {
-            Ok(0) => return Err(CommandError::BadReply),
-            Ok(count) => {
-                data.extend_from_slice(&buffer[..count]);
-                if let Some(offset) = data[start..].iter().position(|&byte| byte == b'\n') {
-                    data.truncate(start + offset + 1);
-                    return Ok(data);
+    fn send_request(&mut self, line: &[u8], deadline: Instant) -> Result<(), CommandError> {
+        let mut sent = 0;
+        while sent < line.len() {
+            match self.stream.write(&line[sent..]) {
+                Ok(0) => return Err(CommandError::BadReply),
+                Ok(count) => sent += count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    wait_for(&self.stream, libc::POLLOUT, deadline)?;
                 }
+                Err(_) => return Err(CommandError::BadReply),
             }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(_) => return Err(CommandError::BadReply),
+        }
+        Ok(())
+    }
+
+    fn read_reply(&mut self, deadline: Instant) -> Result<Vec<u8>, CommandError> {
+        let mut data: Vec<u8> = Vec::new();
+        let mut buffer = [0u8; 8192];
+        loop {
+            if data.len() >= MAX_REPLY_BYTES {
+                return Err(CommandError::BadReply);
+            }
+            wait_for(&self.stream, libc::POLLIN, deadline)?;
+            let room = MAX_REPLY_BYTES - data.len();
+            let read_size = room.min(buffer.len());
+            let start = data.len();
+            match self.stream.read(&mut buffer[..read_size]) {
+                Ok(0) => return Err(CommandError::BadReply),
+                Ok(count) => {
+                    data.extend_from_slice(&buffer[..count]);
+                    if let Some(offset) = data[start..].iter().position(|&byte| byte == b'\n') {
+                        data.truncate(start + offset + 1);
+                        return Ok(data);
+                    }
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(_) => return Err(CommandError::BadReply),
+            }
         }
     }
 }
 
-fn wait_for_data(stream: &UnixStream, deadline: Instant) -> Result<(), CommandError> {
+fn wait_for(
+    stream: &UnixStream,
+    events: libc::c_short,
+    deadline: Instant,
+) -> Result<(), CommandError> {
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -71,7 +102,7 @@ fn wait_for_data(stream: &UnixStream, deadline: Instant) -> Result<(), CommandEr
         };
         let mut poll_fd = libc::pollfd {
             fd: stream.as_raw_fd(),
-            events: libc::POLLIN,
+            events,
             revents: 0,
         };
         // SAFETY: poll_fd is a valid single pollfd for the call duration.
@@ -165,7 +196,7 @@ fn process_name() -> String {
     DEFAULT_PROCESS_NAME.to_string()
 }
 
-fn reply_timeout_ms() -> u64 {
+fn timeout_ms() -> u64 {
     #[cfg(feature = "test-build")]
     if let Some(value) = std::env::var("HOLEBERRY_TEST_TIMEOUT_MS")
         .ok()
@@ -239,4 +270,18 @@ fn process_running(name: &str) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn passwd_home_matches_current_user_home() {
+        let from_passwd = passwd_home().expect("home directory from the user database");
+        let from_home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .expect("HOME environment variable");
+        assert_eq!(from_passwd, from_home);
+    }
 }

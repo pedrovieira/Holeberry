@@ -38,6 +38,8 @@ pub fn window_text(value: &str) -> String {
     cleaned
 }
 
+const MAX_COLUMN_WIDTH: usize = 64;
+
 fn scalar_width(text: &str) -> usize {
     text.chars().count()
 }
@@ -70,6 +72,9 @@ pub fn render_table(headers: &[&str], rows: &[Vec<String>]) -> String {
                 }
             }
         }
+    }
+    for width in &mut widths {
+        *width = (*width).min(MAX_COLUMN_WIDTH);
     }
     let mut lines = Vec::with_capacity(rows.len() + 1);
     let header_cells: Vec<String> = headers.iter().map(|header| (*header).to_string()).collect();

@@ -1,7 +1,11 @@
+use std::marker::PhantomData;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::arguments::{Command, GravityAction};
+
+pub const MAX_REQUEST_LINE_BYTES: usize = 65_536;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandError {
@@ -9,6 +13,7 @@ pub enum CommandError {
     AccessOff,
     ConnectionRefused,
     UntrustedApp,
+    UntrustedReply,
     VersionMismatch,
     TimedOut,
     BadReply,
@@ -21,6 +26,7 @@ impl CommandError {
             CommandError::AccessOff => "accessOff",
             CommandError::ConnectionRefused => "connectionRefused",
             CommandError::UntrustedApp => "untrustedApp",
+            CommandError::UntrustedReply => "untrustedReply",
             CommandError::VersionMismatch => "versionMismatch",
             CommandError::TimedOut => "timedOut",
             CommandError::BadReply => "badReply",
@@ -39,6 +45,9 @@ impl CommandError {
             CommandError::UntrustedApp => {
                 "The program that answered is not Holeberry. Nothing was sent."
             }
+            CommandError::UntrustedReply => {
+                "The reply did not come from Holeberry. The result is unknown."
+            }
             CommandError::VersionMismatch => {
                 "Holeberry and this command are different versions. Restart Holeberry."
             }
@@ -53,6 +62,7 @@ impl CommandError {
             CommandError::NotRunning
             | CommandError::ConnectionRefused
             | CommandError::UntrustedApp
+            | CommandError::UntrustedReply
             | CommandError::VersionMismatch => 3,
             CommandError::TimedOut | CommandError::BadReply => 1,
         }
@@ -160,12 +170,68 @@ pub struct PausedEntry {
     pub no_end: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+trait JsonShape {
+    fn matches(value: &serde_json::Value) -> bool;
+}
+
+struct ObjectShape;
+
+impl JsonShape for ObjectShape {
+    fn matches(value: &serde_json::Value) -> bool {
+        value.is_object()
+    }
+}
+
+struct StringShape;
+
+impl JsonShape for StringShape {
+    fn matches(value: &serde_json::Value) -> bool {
+        value.is_string()
+    }
+}
+
+struct Strict<T, S>(T, PhantomData<S>);
+
+impl<T, S> Strict<T, S> {
+    fn into_inner(self) -> T {
+        self.0
+    }
+}
+
+impl<'de, T, S> Deserialize<'de> for Strict<T, S>
+where
+    T: DeserializeOwned,
+    S: JsonShape,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        if !S::matches(&value) {
+            return Err(serde::de::Error::custom("wrong JSON type"));
+        }
+        let inner = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
+        Ok(Strict(inner, PhantomData))
+    }
+}
+
+type JsonObject<T> = Strict<T, ObjectShape>;
+type JsonString<T> = Strict<T, StringShape>;
+
+#[derive(Debug, Clone)]
 pub struct StatusReply {
     pub state: StatusState,
-    #[serde(rename = "remainingSeconds")]
     pub remaining_seconds: Option<u64>,
     pub paused: Vec<PausedEntry>,
+}
+
+#[derive(Deserialize)]
+struct StatusReplyWire {
+    state: JsonString<StatusState>,
+    #[serde(rename = "remainingSeconds")]
+    remaining_seconds: Option<u64>,
+    paused: Vec<JsonObject<PausedEntry>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -202,11 +268,17 @@ pub struct BlockedRow {
     pub count: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct BlockedReply {
-    #[serde(rename = "window")]
     _window: String,
     pub blocked: Vec<BlockedRow>,
+}
+
+#[derive(Deserialize)]
+struct BlockedReplyWire {
+    #[serde(rename = "window")]
+    window: String,
+    blocked: Vec<JsonObject<BlockedRow>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -218,15 +290,21 @@ pub struct ClientRow {
     pub server: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct ClientsReply {
     pub window: String,
     pub clients: Vec<ClientRow>,
 }
 
 #[derive(Deserialize)]
+struct ClientsReplyWire {
+    window: String,
+    clients: Vec<JsonObject<ClientRow>>,
+}
+
+#[derive(Deserialize)]
 struct ServersReply {
-    servers: Vec<ServerRow>,
+    servers: Vec<JsonObject<ServerRow>>,
 }
 
 #[derive(Deserialize)]
@@ -291,7 +369,7 @@ struct OkField {
 
 #[derive(Deserialize)]
 struct ErrorReply {
-    error: ErrorDetail,
+    error: JsonObject<ErrorDetail>,
 }
 
 #[derive(Deserialize)]
@@ -314,7 +392,7 @@ struct Problem {
 #[derive(Deserialize)]
 struct Success<D> {
     complete: bool,
-    problems: Vec<Problem>,
+    problems: Vec<JsonObject<Problem>>,
     #[serde(flatten)]
     data: D,
 }
@@ -324,13 +402,16 @@ fn parse_success<D: DeserializeOwned>(text: &str) -> Result<(bool, Vec<String>, 
     let problems = reply
         .problems
         .into_iter()
-        .map(|problem| problem.message)
+        .map(|problem| problem.into_inner().message)
         .collect();
     Ok((reply.complete, problems, reply.data))
 }
 
 pub fn parse_reply(raw: &[u8], command: &Command) -> Result<Reply, CommandError> {
     let text = std::str::from_utf8(raw).map_err(|_| CommandError::BadReply)?;
+    if !text.trim_start().starts_with('{') {
+        return Err(CommandError::BadReply);
+    }
     let version: VersionField = serde_json::from_str(text).map_err(|_| CommandError::BadReply)?;
     if !(version.version.is_i64() || version.version.is_u64()) {
         return Err(CommandError::BadReply);
@@ -341,31 +422,46 @@ pub fn parse_reply(raw: &[u8], command: &Command) -> Result<Reply, CommandError>
     let head: OkField = serde_json::from_str(text).map_err(|_| CommandError::BadReply)?;
     if !head.ok {
         let failure: ErrorReply = serde_json::from_str(text).map_err(|_| CommandError::BadReply)?;
+        let error = failure.error.into_inner();
         return Ok(Reply::Failure {
-            code: failure.error.code,
-            message: failure.error.message,
+            code: error.code,
+            message: error.message,
         });
     }
     let (complete, problems, data) = match command {
         Command::Servers(_) => {
             let (complete, problems, data) = parse_success::<ServersReply>(text)?;
-            (complete, problems, ReplyOk::Servers(data.servers))
+            let servers = data.servers.into_iter().map(Strict::into_inner).collect();
+            (complete, problems, ReplyOk::Servers(servers))
         }
         Command::Status(_) => {
-            let (complete, problems, data) = parse_success::<StatusReply>(text)?;
-            (complete, problems, ReplyOk::Status(data))
+            let (complete, problems, data) = parse_success::<StatusReplyWire>(text)?;
+            let status = StatusReply {
+                state: data.state.into_inner(),
+                remaining_seconds: data.remaining_seconds,
+                paused: data.paused.into_iter().map(Strict::into_inner).collect(),
+            };
+            (complete, problems, ReplyOk::Status(status))
         }
         Command::Stats(_) => {
             let (complete, problems, data) = parse_success::<StatsReply>(text)?;
             (complete, problems, ReplyOk::Stats(data))
         }
         Command::Blocked(_) => {
-            let (complete, problems, data) = parse_success::<BlockedReply>(text)?;
-            (complete, problems, ReplyOk::Blocked(data))
+            let (complete, problems, data) = parse_success::<BlockedReplyWire>(text)?;
+            let blocked = BlockedReply {
+                _window: data.window,
+                blocked: data.blocked.into_iter().map(Strict::into_inner).collect(),
+            };
+            (complete, problems, ReplyOk::Blocked(blocked))
         }
         Command::Clients(_) => {
-            let (complete, problems, data) = parse_success::<ClientsReply>(text)?;
-            (complete, problems, ReplyOk::Clients(data))
+            let (complete, problems, data) = parse_success::<ClientsReplyWire>(text)?;
+            let clients = ClientsReply {
+                window: data.window,
+                clients: data.clients.into_iter().map(Strict::into_inner).collect(),
+            };
+            (complete, problems, ReplyOk::Clients(clients))
         }
         Command::Pause(_) | Command::Resume(_) | Command::Unblock(_) | Command::Gravity(_) => {
             let (complete, problems, data) = parse_success::<ActionReply>(text)?;

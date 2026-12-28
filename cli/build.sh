@@ -22,6 +22,7 @@ rust_dir="$script_dir/rust"
 repo_root=$(cd "$script_dir/.." && pwd)
 build_root="$script_dir/build"
 toolchain_dir="$build_root/toolchain"
+RUSTUP_VERSION="1.29.4"
 export RUSTUP_HOME="$toolchain_dir/rustup"
 export CARGO_HOME="$toolchain_dir/cargo"
 export PATH="$CARGO_HOME/bin:$PATH"
@@ -37,34 +38,36 @@ export HOLEBERRY_VERSION="$version"
 install_toolchain() {
   mkdir -p "$toolchain_dir"
   if [[ ! -x "$CARGO_HOME/bin/rustup" ]]; then
-    local host target base_url rustup_init sha_file expected actual
+    local host target rustup_sha256 rustup_init actual base_url
     host=$(uname -m)
     case "$host" in
-      arm64) target="aarch64-apple-darwin" ;;
-      x86_64) target="x86_64-apple-darwin" ;;
+      arm64)
+        target="aarch64-apple-darwin"
+        rustup_sha256="217d1f3386b158fa54c14e234bf59b060abfb955d511e2603e94ace0467796f8"
+        ;;
+      x86_64)
+        target="x86_64-apple-darwin"
+        rustup_sha256="f97e49b1b02ec47930267463c8f1167971e1cef8b664ef98eabb891cdd420d40"
+        ;;
       *)
         echo "unsupported host architecture: $host" >&2
         exit 1
         ;;
     esac
-    base_url="https://static.rust-lang.org/rustup/dist/$target"
+    base_url="https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$target"
     rustup_init="$toolchain_dir/rustup-init"
-    sha_file="$toolchain_dir/rustup-init.sha256"
     curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error \
       "$base_url/rustup-init" --output "$rustup_init"
-    curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error \
-      "$base_url/rustup-init.sha256" --output "$sha_file"
-    expected=$(awk '{print $1}' "$sha_file")
     actual=$(shasum -a 256 "$rustup_init" | awk '{print $1}')
-    if [[ -z "$expected" || "$expected" != "$actual" ]]; then
-      rm -f "$rustup_init" "$sha_file"
+    if [[ "$rustup_sha256" != "$actual" ]]; then
+      rm -f "$rustup_init"
       echo "rustup-init checksum mismatch" >&2
       exit 1
     fi
     chmod +x "$rustup_init"
     RUSTUP_INIT_SKIP_PATH_CHECK=yes \
       "$rustup_init" --no-modify-path --profile minimal --default-toolchain none -y
-    rm -f "$rustup_init" "$sha_file"
+    rm -f "$rustup_init"
   fi
 
   (cd "$rust_dir" && "$CARGO_HOME/bin/rustup" install --no-self-update)
