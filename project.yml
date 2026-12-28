@@ -18,6 +18,8 @@ settings:
     # provisioning explicit for local/automatic signing. It was not verified to
     # change manual Developer ID profile selection.
     REGISTER_APP_GROUPS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
 
 packages:
   HoleberryCore:

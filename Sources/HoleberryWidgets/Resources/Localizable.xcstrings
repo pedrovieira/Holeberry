@@ -1,0 +1,54 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "24h ago" : {
+
+    },
+    "block rate" : {
+
+    },
+    "Block rate and query totals for the last 24 hours, for all Pi-hole servers or one selected server." : {
+
+    },
+    "Chart unavailable" : {
+
+    },
+    "Individual servers" : {
+
+    },
+    "Nothing blocked in 24h" : {
+
+    },
+    "now" : {
+
+    },
+    "Pi-hole server" : {
+
+    },
+    "Query statistics" : {
+
+    },
+    "Server" : {
+
+    },
+    "Statistics for ${server}" : {
+
+    },
+    "The domains blocked most in the last 24 hours, for all Pi-hole servers or one selected server." : {
+
+    },
+    "top blocked domains" : {
+
+    },
+    "Top blocked domains" : {
+
+    },
+    "Top blocked domains for ${server}" : {
+
+    },
+    "Unavailable" : {
+
+    }
+  },
+  "version" : "1.0"
+}

@@ -29,6 +29,25 @@ app-test:
 
     xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -derivedDataPath .build/xcode
 
+# Update the app and widget String Catalogs from the source code.
+strings:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    rm -rf .build/strings
+
+    # The unsigned app has the same bundle ID as the signed app. Remove the
+    # build from Launch Services so macOS keeps opening the signed app.
+    app="$PWD/.build/strings/Build/Products/Debug/Holeberry.app"
+    lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    trap '"$lsregister" -u "$app" >/dev/null 2>&1 || true' EXIT
+
+    xcodebuild -project Holeberry.xcodeproj -scheme Holeberry -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -derivedDataPath .build/strings build
+
+    objects="$PWD/.build/strings/Build/Intermediates.noindex/Holeberry.build/Debug"
+    xcrun xcstringstool sync Sources/Holeberry/Resources/Localizable.xcstrings --stringsdata "$objects/Holeberry.build/Objects-normal/$(uname -m)/"*.stringsdata
+    xcrun xcstringstool sync Sources/HoleberryWidgets/Resources/Localizable.xcstrings --stringsdata "$objects/HoleberryWidgets.build/Objects-normal/$(uname -m)/"*.stringsdata
+
 # Run core unit tests, then the app and widget test bundles.
 test-all: test app-test
 

@@ -1,0 +1,427 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
+    "." : {
+      "shouldTranslate" : false
+    },
+    "%@:" : {
+      "shouldTranslate" : false
+    },
+    "+ %@" : {
+      "shouldTranslate" : false
+    },
+    "24h ago" : {
+
+    },
+    "A Gravity update finishes" : {
+
+    },
+    "A site's temporary unblock ends" : {
+
+    },
+    "Add" : {
+
+    },
+    "Add back:" : {
+
+    },
+    "Add Duration…" : {
+
+    },
+    "Add Server" : {
+
+    },
+    "Add Server…" : {
+
+    },
+    "Adds the current site to the menu. macOS may ask for permission to read the tab." : {
+
+    },
+    "Automatically check for updates" : {
+
+    },
+    "block rate" : {
+
+    },
+    "Blocking turns back on automatically" : {
+
+    },
+    "Browser Tab" : {
+
+    },
+    "Browser Tab Unblocking" : {
+
+    },
+    "Buy Me a Coffee" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Certificate changed" : {
+
+    },
+    "Certificate Changed — Open Settings…" : {
+
+    },
+    "Certificate Check Failed" : {
+
+    },
+    "Certificate not trusted" : {
+
+    },
+    "Certificate Not Trusted — Open Settings…" : {
+
+    },
+    "Chart unavailable" : {
+
+    },
+    "Check for Updates…" : {
+
+    },
+    "Checking…" : {
+
+    },
+    "Checks this Mac's last 15 minutes of queries before unblocking." : {
+
+    },
+    "Continue" : {
+
+    },
+    "Could not check the certificate: %@" : {
+
+    },
+    "Could not save the certificate. Try again." : {
+
+    },
+    "Couldn't sign in" : {
+
+    },
+    "Credential" : {
+
+    },
+    "Custom:" : {
+
+    },
+    "Custom…" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Delete %@" : {
+
+    },
+    "Disable Blocking" : {
+
+    },
+    "Discovered Servers" : {
+
+    },
+    "Edit Server" : {
+
+    },
+    "Edit this list in Durations." : {
+
+    },
+    "Edit…" : {
+
+    },
+    "Find the developer behind Holeberry on:" : {
+
+    },
+    "Fix" : {
+
+    },
+    "Full list of supported browsers" : {
+
+    },
+    "Global Shortcuts" : {
+
+    },
+    "Gravity" : {
+
+    },
+    "Holeberry" : {
+      "shouldTranslate" : false
+    },
+    "Holeberry will rely on macOS to check %@." : {
+
+    },
+    "HTTPS certificate not trusted" : {
+
+    },
+    "Indefinitely" : {
+
+    },
+    "Indefinitely:" : {
+
+    },
+    "Label" : {
+
+    },
+    "Leave the field empty." : {
+
+    },
+    "macOS can't verify this server. Trust it only if this SHA-256 fingerprint matches the one on your Pi-hole:\n\n%@" : {
+
+    },
+    "macOS Now Trusts This Certificate" : {
+
+    },
+    "Menu Durations" : {
+
+    },
+    "No password saved" : {
+
+    },
+    "No password set?" : {
+
+    },
+    "No saved password or token" : {
+
+    },
+    "No servers found" : {
+
+    },
+    "none" : {
+
+    },
+    "Nothing blocked in 24h" : {
+
+    },
+    "Notifications are turned off for Holeberry." : {
+
+    },
+    "Notify Me When" : {
+
+    },
+    "now" : {
+
+    },
+    "OK" : {
+
+    },
+    "Open at login" : {
+
+    },
+    "Open in browser" : {
+
+    },
+    "Open Pi-hole Web UI" : {
+
+    },
+    "Open System Settings…" : {
+
+    },
+    "Password may have changed" : {
+
+    },
+    "Pi-hole v5:" : {
+
+    },
+    "Pi-hole v6:" : {
+
+    },
+    "Quit Holeberry" : {
+
+    },
+    "Re-enable Blocking:" : {
+
+    },
+    "Recently Blocked" : {
+
+    },
+    "Release Notes" : {
+
+    },
+    "Requires 2 connected servers." : {
+
+    },
+    "Requires Pi-hole v6. Missed updates run the next time Holeberry opens." : {
+
+    },
+    "Restore" : {
+
+    },
+    "Restore default durations?" : {
+
+    },
+    "Restore Defaults…" : {
+
+    },
+    "Retry" : {
+
+    },
+    "Save" : {
+
+    },
+    "Searches your local network and DNS servers." : {
+
+    },
+    "Searching…" : {
+
+    },
+    "Session limit reached" : {
+
+    },
+    "Session limit reached — sign out elsewhere" : {
+
+    },
+    "Shortcuts work in any app. To clear one, click it and press Delete." : {
+
+    },
+    "Show blocked domains from all devices" : {
+
+    },
+    "Show statistics for each server" : {
+
+    },
+    "Show Update Gravity in the menu" : {
+
+    },
+    "Shown in the Disable Blocking and Unblock menus. Drag to reorder, or hover to delete." : {
+
+    },
+    "Sign In" : {
+
+    },
+    "Sign In Again" : {
+
+    },
+    "Sign In Again…" : {
+
+    },
+    "Sign In…" : {
+
+    },
+    "The certificate for %@ changed. Trust it only if you replaced it.\n\nOld: %@\nNew: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The certificate for %1$@ changed. Trust it only if you replaced it.\n\nOld: %2$@\nNew: %3$@"
+          }
+        }
+      }
+    },
+    "The server didn't respond. Check the address and try again." : {
+
+    },
+    "The server is still in your list. Try again." : {
+
+    },
+    "This also removes its keyboard shortcut." : {
+
+    },
+    "This Mac's blocks are marked with " : {
+
+    },
+    "This removes the server and its saved password from Holeberry." : {
+
+    },
+    "This removes your custom durations." : {
+
+    },
+    "To use this shortcut, turn on browser tab unblocking in General." : {
+
+    },
+    "Too many attempts. Try later" : {
+
+    },
+    "Too many sign-in attempts. Try again later." : {
+
+    },
+    "top blocked domains" : {
+
+    },
+    "Trust" : {
+
+    },
+    "Trust Certificate…" : {
+
+    },
+    "Trust New Certificate…" : {
+
+    },
+    "Trust the New Certificate?" : {
+
+    },
+    "Trust This Certificate?" : {
+
+    },
+    "Trust…" : {
+
+    },
+    "Two-factor is on. Use an app password." : {
+
+    },
+    "Unavailable" : {
+
+    },
+    "Unblock Current Tab:" : {
+
+    },
+    "Unblock Duration:" : {
+
+    },
+    "Unblock sites from your browser tab" : {
+
+    },
+    "Unreachable" : {
+
+    },
+    "Unreachable · %@" : {
+
+    },
+    "Update Gravity (v6 only):" : {
+
+    },
+    "Update Gravity automatically:" : {
+
+    },
+    "URL" : {
+
+    },
+    "Use an app password" : {
+
+    },
+    "Use HTTPS — Open Settings…" : {
+
+    },
+    "Use HTTPS…" : {
+
+    },
+    "Warn when Pi-hole isn't blocking the site" : {
+
+    },
+    "Which Credential to Use" : {
+
+    },
+    "With only Pi-hole v5, shows the last update time instead." : {
+
+    },
+    "You can add up to %lld durations." : {
+
+    },
+    "You can add up to 2 servers." : {
+
+    },
+    "You're always notified if an update fails." : {
+
+    },
+    "Your API token from Settings → API → Show API token." : {
+
+    },
+    "Your Servers" : {
+
+    },
+    "Your web interface password, or an app password from Settings → API → App password." : {
+
+    }
+  },
+  "version" : "1.0"
+}
