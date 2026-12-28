@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'scripts/**'
+      - 'cli/**'
       - '.github/workflows/scripts-lint.yml'
   push:
     branches: [main]
     paths:
       - 'scripts/**'
+      - 'cli/**'
       - '.github/workflows/scripts-lint.yml'
 
 permissions:
@@ -28,6 +30,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run ShellCheck
-        run: find scripts/ci -type f -name '*.sh' -exec scripts/ci/tool.sh shellcheck {} +
+        run: |
+          find scripts/ci -type f -name '*.sh' -exec scripts/ci/tool.sh shellcheck {} +
+          scripts/ci/tool.sh shellcheck cli/build.sh
       - name: Run Ruff
-        run: pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci
+        run: pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci cli/tests
+
+  cli-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check Rust formatting
+        working-directory: cli/rust
+        run: cargo fmt --check
+      - name: Run Clippy
+        working-directory: cli/rust
+        run: cargo clippy --locked --target aarch64-apple-darwin -- -D warnings
+      - name: Run Clippy on test build
+        working-directory: cli/rust
+        run: cargo clippy --locked --target aarch64-apple-darwin --features test-build -- -D warnings
