@@ -10,7 +10,7 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Safari Technology Preview | `com.apple.SafariTechnologyPreview` |
 | Orion | `com.kagi.kagimacOS` |
 | Orion RC | `com.kagi.kagimacOS.RC` |
-| Zigzag[^7] | `wang.zigao.zigzag` |
+| Zigzag[^8] | `wang.zigao.zigzag` |
 
 ## Chromium (Blink)
 
@@ -48,9 +48,10 @@ Holeberry can read the domain from your current browser tab and unblock it. This
 | Dew[^3] | `com.dewbrowser.macos` |
 | Cra[^4] | `dk.kildahl.cra` |
 | Melon[^5] | `surf.melon.browser` |
+| Bay / Bay Nightly[^6] | `in.krishkalaria.bay` |
 | Aside | `at.studio.AsideBrowser` |
-| Phi[^6] | `com.phibrowser.Mac` |
-| Phi Canary[^6] | `com.phibrowser.canary.Mac` |
+| Phi[^7] | `com.phibrowser.Mac` |
+| Phi Canary[^7] | `com.phibrowser.canary.Mac` |
 
 ## Gecko (Firefox family)
 
@@ -93,6 +94,8 @@ Holeberry is an independent, open-source project. If your browser is not listed,
 
 [^5]: Melon does not show private windows, Little Melon windows, and peeks to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Melon window. AppleScript support needs Melon 1.0.23 or later.
 
-[^6]: Phi and Phi Canary do not show Incognito Spaces, Kiosk windows, and Peeks to AppleScript. In an Incognito Space, Holeberry gets no URL. With a Kiosk window or a Peek in front, Holeberry reads the page in the regular window behind it. Use "Unblock Current Tab" only when the page you want is in a regular Phi tab.
+[^6]: Bay and Bay Nightly do not show peeks and pop-up windows to AppleScript, so Holeberry reads the page in the main window behind them. Use "Unblock Current Tab" only when the page you want is in a main Bay or Bay Nightly window. The two apps use the same bundle ID, so Holeberry tells them apart by the app's file name. Keep the name `Bay Nightly.app`.
 
-[^7]: Zigzag does not show private windows and Zigzag Mini to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Zigzag window.
+[^7]: Phi and Phi Canary do not show Incognito Spaces, Kiosk windows, and Peeks to AppleScript. In an Incognito Space, Holeberry gets no URL. With a Kiosk window or a Peek in front, Holeberry reads the page in the regular window behind it. Use "Unblock Current Tab" only when the page you want is in a regular Phi tab.
+
+[^8]: Zigzag does not show private windows and Zigzag Mini to AppleScript, so Holeberry reads the page in the regular window behind them. Use "Unblock Current Tab" only when the page you want is in a regular Zigzag window.

@@ -96,6 +96,41 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     #expect(strategy.browser == .melon)
   }
 
+  @Test("Bay uses ChromiumUrlFetchingStrategy")
+  func bayStrategy() {
+    let strategy = factory.strategy(for: .fixture(.bay))
+    #expect(strategy is ChromiumUrlFetchingStrategy)
+    #expect(strategy.browser == .bay)
+  }
+
+  @Test("Bay Nightly process targets Bay Nightly in the AppleScript tell block")
+  func bayNightlyTellsBayNightly() {
+    let executor = MockAppleScriptExecutor()
+    let mockFactory = BrowserActiveUrlFetchingStrategyFactory(
+      permissionChecker: MockPermissionChecker(),
+      scriptExecutor: executor,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    let process = BrowserProcess.fixture(.bay, bundleURL: URL(fileURLWithPath: "/Applications/Bay Nightly.app"))
+    let strategy = mockFactory.strategy(for: process)
+    _ = strategy.getCurrentURL()
+    #expect(executor.lastSource?.contains("tell application \"Bay Nightly\"") == true)
+  }
+
+  @Test("Bay process targets Bay in the AppleScript tell block")
+  func bayTellsBay() {
+    let executor = MockAppleScriptExecutor()
+    let mockFactory = BrowserActiveUrlFetchingStrategyFactory(
+      permissionChecker: MockPermissionChecker(),
+      scriptExecutor: executor,
+      openFileLister: MockProcessOpenFileLister()
+    )
+    let process = BrowserProcess.fixture(.bay, bundleURL: URL(fileURLWithPath: "/Applications/Bay.app"))
+    let strategy = mockFactory.strategy(for: process)
+    _ = strategy.getCurrentURL()
+    #expect(executor.lastSource?.contains("tell application \"Bay\"") == true)
+  }
+
   @Test("Aside uses ChromiumUrlFetchingStrategy")
   func asideStrategy() {
     let strategy = factory.strategy(for: .fixture(.aside))

@@ -54,6 +54,8 @@ public enum Browser: String, CaseIterable, Sendable {
   case cra = "dk.kildahl.cra"
   // Melon
   case melon = "surf.melon.browser"
+  // Bay
+  case bay = "in.krishkalaria.bay"
   // Aside
   case aside = "at.studio.AsideBrowser"
   // Phi
@@ -118,6 +120,7 @@ public enum Browser: String, CaseIterable, Sendable {
     case .dew: return "Dew"
     case .cra: return "Cra"
     case .melon: return "Melon"
+    case .bay: return "Bay"
     case .aside: return "Aside"
     case .phi: return "Phi"
     case .phiCanary: return "Phi Canary"
@@ -132,5 +135,14 @@ public enum Browser: String, CaseIterable, Sendable {
     case .paleMoon: return "Pale Moon"
     case .seamonkey: return "SeaMonkey"
     }
+  }
+
+  /// The application name that AppleScript uses to reach the app at `bundleURL`.
+  public func scriptingName(bundleURL: URL?) -> String {
+    // Bay and Bay Nightly share a bundle ID, so only the file name tells them apart.
+    if self == .bay, bundleURL?.lastPathComponent == "Bay Nightly.app" {
+      return "Bay Nightly"
+    }
+    return appName
   }
 }
