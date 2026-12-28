@@ -50,6 +50,6 @@ The `holeberry` command asks the running Holeberry app, which treats all of the 
 | 5 | The user declined on the Mac. Accept the answer and stop. |
 | 64 | Wrong arguments. Read `holeberry <command> --help` and correct the command. |
 
-**Unknown result:** Holeberry can have done the action although no valid reply came. After `pause` or `resume`, run `holeberry status --json` and report what it says. After `unblock` or `gravity update`, tell the user that the result is unknown. Repeat an action only when the user asks.
+**Unknown result:** Holeberry can have done the action although no valid reply came. After `pause` or `resume`, run `holeberry status --json` with the same `--server` flag, if there was one, and report what it says. After `unblock` or `gravity update`, tell the user that the result is unknown. Repeat an action only when the user asks.
 
 The user decides in Holeberry what agents may do. The `holeberry` command is the only route to the Pi-hole servers, also when it refuses.

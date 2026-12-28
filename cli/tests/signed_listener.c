@@ -27,7 +27,7 @@ static int send_all(int fd, const char *data, size_t len) {
 
 int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--hold") == 0) {
-        alarm(0);
+        alarm(20);
         for (;;) {
             pause();
         }
@@ -96,9 +96,11 @@ int main(int argc, char **argv) {
         if (child == 0) {
             close(status_pipe[0]);
             if (listen(listener, SOMAXCONN) < 0) {
+                (void)write(status_pipe[1], "x", 1);
                 _exit(1);
             }
             execl(child_program, child_program, "--hold", (char *)NULL);
+            (void)write(status_pipe[1], "x", 1);
             _exit(127);
         }
         close(status_pipe[1]);
@@ -108,6 +110,14 @@ int main(int argc, char **argv) {
             n = read(status_pipe[0], &byte, 1);
         } while (n < 0 && errno == EINTR);
         close(status_pipe[0]);
+        if (n != 0) {
+            fprintf(stderr, "failed to start child program: %s\n", child_program);
+            kill(child, SIGKILL);
+            while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {
+            }
+            close(listener);
+            return 1;
+        }
     } else if (listen(listener, SOMAXCONN) < 0) {
         perror("listen");
         close(listener);
