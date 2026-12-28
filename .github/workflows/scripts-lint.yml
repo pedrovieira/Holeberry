@@ -34,7 +34,9 @@ jobs:
           find scripts/ci -type f -name '*.sh' -exec scripts/ci/tool.sh shellcheck {} +
           scripts/ci/tool.sh shellcheck cli/build.sh
       - name: Run Ruff
-        run: pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci cli/tests
+        run: |
+          pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci
+          pipx run ruff==0.17.8 check --no-cache --output-format=github --config scripts/ci/ruff.toml cli/tests
 
   cli-lint:
     runs-on: ubuntu-latest
