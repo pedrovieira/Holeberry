@@ -23,6 +23,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
+      cli: ${{ steps.filter.outputs.cli }}
     steps:
       - uses: actions/checkout@v7
       - id: filter
@@ -64,6 +65,18 @@ jobs:
         with:
           name: app-tests-xcresult
           path: .build/xcode/Logs/Test/*.xcresult
+
+  cli-tests:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.cli != 'false' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install just
+        run: brew install just
+      - name: Run command tests
+        run: just cli-test
 
   lint:
     needs: changes

@@ -1,0 +1,38 @@
+{
+  "name": "servers text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": [
+      {
+        "id": "9B2D7C11-0000-4000-8000-000000000001",
+        "label": "Home",
+        "type": "Pi-hole v6",
+        "url": "https://192.168.1.2",
+        "canUpdateGravity": true,
+        "canUnblockDomains": true
+      },
+      {
+        "id": "9B2D7C11-0000-4000-8000-000000000002",
+        "label": "Office",
+        "type": "Pi-hole v5",
+        "url": "http://10.0.0.3",
+        "canUpdateGravity": false,
+        "canUnblockDomains": false
+      }
+    ]
+  },
+  "stdout": "ID                                    NAME    TYPE        URL\n9B2D7C11-0000-4000-8000-000000000001  Home    Pi-hole v6  https://192.168.1.2\n9B2D7C11-0000-4000-8000-000000000002  Office  Pi-hole v5  http://10.0.0.3\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

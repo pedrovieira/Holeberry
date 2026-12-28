@@ -1,0 +1,20 @@
+{
+  "name": "usage gravity missing update",
+  "args": [
+    "gravity"
+  ],
+  "request": null,
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": null,
+  "exit": 64,
+  "no_connection": true,
+  "stand_in": true,
+  "stderr_nonempty": true
+}

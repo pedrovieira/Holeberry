@@ -1,0 +1,35 @@
+{
+  "name": "clients long cell text",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "clients": [
+      {
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "ip": "10.0.0.1",
+        "queries": 1,
+        "blocked": 2
+      },
+      {
+        "name": "short",
+        "ip": "10.0.0.2",
+        "queries": 3,
+        "blocked": 4
+      }
+    ]
+  },
+  "stdout": "Last 24 hours\nNAME                                                              IP        QUERIES  BLOCKED\nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn  10.0.0.1  1        2\nshort                                                             10.0.0.2  3        4\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

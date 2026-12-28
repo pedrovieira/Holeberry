@@ -1,0 +1,31 @@
+{
+  "name": "hostile client row array",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "clients": [
+      [
+        "LGwebOSTV.lan",
+        "192.168.1.40",
+        6240,
+        2410,
+        "Home"
+      ]
+    ]
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "stand_in": true
+}

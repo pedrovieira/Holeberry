@@ -37,6 +37,13 @@ just strings
 # All unit tests: core, then the app and widget bundles
 just test-all
 
+# The holeberry command in cli/: test build, Rust unit tests and command tests.
+# The first run downloads Rust into cli/build/ (about 1.2 GB). Not part of test-all.
+just cli-test
+
+# Release build of the command (Apple silicon and Intel) and its release check
+just cli-build
+
 # Lint + format (also run by pre-build scripts in strict mode; violations FAIL the build)
 swiftlint --strict Sources/ Packages/HoleberryCore/Sources/
 swift-format lint --recursive --strict Sources/ Packages/HoleberryCore/Sources/
@@ -59,7 +66,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 - **Menu state** — `ServerStatusPoller` (30s default) is the single source of truth; blocking toggles MUST flow through `applyBlockingChange`. Time control is abstracted by `PollScheduler` (`TaskPollScheduler` in prod, `MockPollScheduler` in tests) — no raw `Task.sleep` in production code.
 - **Browser tab detection** — `BrowserTabCoordinator` state machine; WebKit/Chromium via AppleScript (`-1743` error = permission denied), Gecko browsers via the session file (`sessionstore-backups/recovery.jsonlz4`) of the profile whose lock file the activated browser process holds open (`ProcessOpenFileListing`, fallback `profiles.ini`); permission checks via Carbon `AEDeterminePermissionToAutomateTarget`. Keep the strategy protocols and their factory (`BrowserActiveUrlFetchingStrategyFactory`).
 - **TLS trust** — evaluate with the system first; accept a rejected certificate only when its leaf SHA-256 matches the pin in `ServerConfig.trust`. The trust state is `.system` or `.pinned`, stored per server. Adding or URL-editing a self-signed server requires the user to confirm the fingerprint in the UI: `checkCertificate(url:)` probes without saving, then `addServer(..., trust:)` / `updateServer(..., trust:)` stores the decision; a changed HTTPS URL without a confirmed `trust` is refused. `replaceTrust` is the only API that overwrites a saved decision. A rejection surfaces as `ServerConnectionState.certificateRejected`; a 30 s backfill loop (`startTrustBackfill`) silently fills missing decisions for HTTPS servers.
-- **Persistence** — typed `Defaults` keys centralized in `HoleberryCore/Utils/App+Defaults.swift`; secrets via `KeychainManager` (keyed by server UUID) — never plaintext on disk.
+- **Persistence** — typed `Defaults` keys centralized in `HoleberryCore/Persistence/DefaultsKeys.swift`; secrets via `KeychainManager` (keyed by server UUID) — never plaintext on disk.
 - **Updates** — Sparkle; `appcast.xml` is generated in CI, committed to `main` via the owner PAT (`RELEASE_PAT` secret — the branch ruleset only allows pushes from the owner, so `GITHUB_TOKEN` can't push), and still attached to the release as a transition fallback for existing installs. Feed URL (set in `project.yml`, regenerated into `Info.plist` by XcodeGen): `https://raw.githubusercontent.com/pedrovieira/Holeberry/main/Updates/appcast.xml`. The app uses `SPUStandardUpdaterController` with the standard update window; the release-notes box is disabled via `SUShowReleaseNotes: false` in `project.yml` — notes live on the GitHub release page only.
 - **Release pipeline** — tag push `v*` → `release.yml` builds/notarizes, shows the appcast diff in the run summary, and creates a **draft** release (DMG only); the `publish` job is gated on the `release` environment (required reviewers) and only then commits the appcast to `main`, attaches it to the release, and publishes as latest; a `verify` job compares the published DMG/appcast against the build. `gh release create` must always pass `--draft`; re-runs may upload assets only to an existing draft and must fail for a published release. `--latest` is set at publish, never on the draft. Draft-stage fixes are free (`gh release delete <tag> --cleanup-tag --yes`, delete the local tag, retag, re-run); never re-create a tag whose release was published — bump the version instead.
 - **Server limits** — max 2 servers (`ServerLifecycleCoordinator`).
@@ -71,7 +78,7 @@ swift-format lint --recursive --strict --configuration Packages/HoleberryCore/.s
 - Protocol-driven: every dependency sits behind a protocol; concrete types are named `ConcreteXxx` / `LiveXxx`. Manual constructor injection, no DI framework. Add a protocol + mock when adding a service.
 - Access: protocols that `HoleberryCoreTestSupport` mocks conform to (`DNSControlClient`, `DNSClientFactory`, `AuthSessionFactory`, `AuthSessionProviding`) are `package`, because TestSupport is a separate module with a plain `import HoleberryCore`; concrete types stay `internal` (core tests use `@testable import`). A `public` mock member that exposes a `package` type must itself be `package`.
 - Errors: typed `ServerError` (`LocalizedError` + `Equatable`). Network calls: `RetryPolicy.destructive` / `withRetry` (3 attempts, 1s/2s/4s backoff).
-- Persistence goes through typed `Defaults` keys only; no raw `UserDefaults`/`@AppStorage` outside `App+Defaults.swift`.
+- Persistence goes through typed `Defaults` keys only; no raw `UserDefaults`/`@AppStorage` outside `DefaultsKeys.swift`.
 - Logging: OSLog with `Logger.appSubsystem`.
 - Style: 2-space indent, 120 columns, no force-unwrap in `Sources/` (relaxed in tests).
 
@@ -106,8 +113,8 @@ For port requirements, endpoint overrides, coverage, and troubleshooting details
 - PRs target `main`. Open an issue first for substantial work (per README).
 - AI-assisted contributions are welcome — this project is itself AI-assisted (see the README's "AI-assisted development" section). PRs produced with AI assistance MUST disclose it in the PR description, including which tool/model was used.
 - README exists in en / zh-CN / ja — doc changes should update all three, or note that translation is pending.
-- CI skips the Swift jobs (`test`, `app-tests`, `lint`, `swift-format`, `drift`) when every changed file is docs-only (Markdown outside `Sources/` and `Tests/`, `docs/`, `LICENSE`, `Updates/`, issue/PR templates, `FUNDING.yml`); the list lives in `.github/path-filters.yml` (read by `dorny/paths-filter`). Skipped jobs still satisfy the required checks.
-- Only `test` and `app-tests` need macOS (`xcode-27`) on a pull request; `lint`, `swift-format`, `drift`, and `scripts-lint` run on Linux. CodeQL (`codeql.yml`, advanced setup) scans actions and python on pull requests, on pushes to main, and weekly; Swift is scanned weekly or by a manual start, on macOS 26 with Xcode 26. A new push to a pull request cancels its older runs; runs on main are never cancelled. `rerun-unacquired.yml` re-runs a failed run at most 3 times when every failed job got no runner (logic in `scripts/ci/rerun_unacquired.py`), and each workflow with a macOS job must be on its list, except Release.
+- CI skips the Swift jobs (`test`, `app-tests`, `lint`, `swift-format`, `drift`) when every changed file is docs-only (Markdown outside `Sources/` and `Tests/`, `docs/`, `LICENSE`, `Updates/`, issue/PR templates, `FUNDING.yml`); the list lives in `.github/path-filters.yml` (read by `dorny/paths-filter`). Skipped jobs still satisfy the required checks. The same file has a `cli` filter: the job `cli-tests` runs `just cli-test` only when a file in `cli/` changed.
+- On a pull request, `test` and `app-tests` need macOS with Xcode 27 (`xcode-27`), and `cli-tests` runs on `macos-26`; `lint`, `swift-format`, `drift`, `scripts-lint`, and `cli-lint` run on Linux. CodeQL (`codeql.yml`, advanced setup) scans actions and python on pull requests, on pushes to main, and weekly; Swift is scanned weekly or by a manual start, on macOS 26 with Xcode 26. A new push to a pull request cancels its older runs; runs on main are never cancelled. `rerun-unacquired.yml` re-runs a failed run at most 3 times when every failed job got no runner (logic in `scripts/ci/rerun_unacquired.py`), and each workflow with a macOS job must be on its list, except Release.
 - Release: tagging `v*` triggers `.github/workflows/release.yml` (build → tag/version consistency check → DMG → appcast committed to `main` via `RELEASE_PAT` → GitHub Release with DMG + appcast assets).
 
 ## Notes

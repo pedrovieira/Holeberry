@@ -1,0 +1,25 @@
+{
+  "name": "error unknownserver text",
+  "args": [
+    "status",
+    "--server",
+    "9B2D7C11-0000-4000-8000-000000000001"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status",
+    "serverID": "9B2D7C11-0000-4000-8000-000000000001"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "unknownServer",
+      "message": "That server was not found."
+    }
+  },
+  "stdout": "",
+  "stderr": "That server was not found.\n",
+  "exit": 1,
+  "stand_in": true
+}

@@ -1,0 +1,24 @@
+{
+  "name": "pause for 20m text",
+  "args": [
+    "pause",
+    "--for",
+    "20m"
+  ],
+  "request": {
+    "version": 1,
+    "command": "pause",
+    "seconds": 1200
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Blocking is paused."
+  },
+  "stdout": "Blocking is paused.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

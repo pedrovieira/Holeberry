@@ -1,0 +1,17 @@
+{
+  "name": "hostile raw control byte",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": null,
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "raw_reply_hex": "7b2276657273696f6e223a312c226f6b223a747275652c22636f6d706c657465223a747275652c2270726f626c656d73223a5b5d2c2273657276657273223a5b7b226964223a2278222c226c6162656c223a22626164016e616d65222c2274797065223a2250692d686f6c65207636222c2275726c223a22687474703a2f2f78222c2263616e55706461746547726176697479223a747275652c2263616e556e626c6f636b446f6d61696e73223a747275657d5d7d",
+  "stand_in": true
+}

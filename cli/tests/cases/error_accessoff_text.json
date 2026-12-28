@@ -1,0 +1,22 @@
+{
+  "name": "error accessoff text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "accessOff",
+      "message": "Agent access is off. Turn it on in Holeberry Settings > AI."
+    }
+  },
+  "stdout": "",
+  "stderr": "Agent access is off. Turn it on in Holeberry Settings > AI.\n",
+  "exit": 4,
+  "stand_in": true
+}

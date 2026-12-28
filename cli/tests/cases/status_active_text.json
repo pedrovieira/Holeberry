@@ -1,0 +1,22 @@
+{
+  "name": "status active text",
+  "args": [
+    "status"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "state": "active",
+    "paused": []
+  },
+  "stdout": "Blocking is active.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

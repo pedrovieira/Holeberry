@@ -1,0 +1,18 @@
+{
+  "name": "timeout silent json",
+  "args": [
+    "status",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": null,
+  "stdout": "{\"version\":1,\"ok\":false,\"error\":{\"code\":\"timedOut\",\"message\":\"Holeberry did not reply in time.\"}}\n",
+  "stderr": "",
+  "exit": 1,
+  "mode": "silent",
+  "stand_in": true,
+  "timeout_ms": 1000
+}

@@ -1,0 +1,17 @@
+{
+  "name": "error control characters text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": null,
+  "stdout": "",
+  "stderr": "bad[31m linenextend\n",
+  "exit": 1,
+  "mode": "reply",
+  "raw_reply": "{\"version\":1,\"ok\":false,\"error\":{\"code\":\"failed\",\"message\":\"bad\\u001b[31m line\\nnext\\u0085end\"}}",
+  "stand_in": true
+}

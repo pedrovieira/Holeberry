@@ -1,0 +1,22 @@
+{
+  "name": "gravity update text",
+  "args": [
+    "gravity",
+    "update"
+  ],
+  "request": {
+    "version": 1,
+    "command": "updateGravity"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Gravity update started."
+  },
+  "stdout": "Gravity update started.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

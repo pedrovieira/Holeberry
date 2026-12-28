@@ -1,0 +1,26 @@
+{
+  "name": "unblock unicode domain text",
+  "args": [
+    "unblock",
+    "例え\"quote\\slash.example",
+    "--for",
+    "10m"
+  ],
+  "request": {
+    "version": 1,
+    "command": "unblock",
+    "domain": "例え\"quote\\slash.example",
+    "seconds": 600
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Unblocked."
+  },
+  "stdout": "Unblocked.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

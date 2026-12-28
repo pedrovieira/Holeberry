@@ -1,0 +1,16 @@
+{
+  "name": "gravity command help",
+  "args": [
+    "gravity",
+    "--help"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "stdout_contains": [
+    "Manage Gravity, the blocklists of Pi-hole",
+    "Start a Gravity update, which can take 15 minutes"
+  ]
+}

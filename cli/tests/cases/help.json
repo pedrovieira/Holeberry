@@ -1,0 +1,26 @@
+{
+  "name": "help",
+  "args": [
+    "--help"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "stdout_contains": [
+    "Holeberry treats all your Pi-hole servers as one. Run commands without --server unless the user asks about one specific server.",
+    "server addresses",
+    "blocked domains",
+    "device names",
+    "List your Pi-hole servers and their IDs",
+    "Show whether blocking is active",
+    "Show query totals for about the last 24 hours",
+    "Show the domains blocked in the last hour",
+    "Show query counts for each device, for about the last 24 hours",
+    "Pause all blocking",
+    "Resume blocking",
+    "Allow one domain",
+    "Manage Gravity, the blocklists of Pi-hole"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "hostile wrong type queries json",
+  "args": [
+    "stats",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "stats"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "queries": "400",
+    "blocked": 100,
+    "blockedPercentage": 25.0,
+    "gravityLastUpdated": "2026-12-20T03:14:25+01:00"
+  },
+  "stdout": "{\"version\":1,\"ok\":false,\"error\":{\"code\":\"badReply\",\"message\":\"Holeberry sent a reply that this command cannot read.\"}}\n",
+  "stderr": "",
+  "exit": 1,
+  "stand_in": true
+}

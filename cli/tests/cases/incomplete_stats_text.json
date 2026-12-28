@@ -1,0 +1,32 @@
+{
+  "name": "incomplete stats text",
+  "args": [
+    "stats"
+  ],
+  "request": {
+    "version": 1,
+    "command": "stats"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": false,
+    "problems": [
+      {
+        "server": "Office",
+        "serverID": "9B2D7C11-0000-4000-8000-000000000002",
+        "message": "Office did not respond. Totals are incomplete.",
+        "skipped": false
+      }
+    ],
+    "window": "24h",
+    "queries": 400,
+    "blocked": 100,
+    "blockedPercentage": 25.0,
+    "gravityLastUpdated": "2026-12-20T03:14:25+01:00"
+  },
+  "stdout": "Queries in the last 24 hours: 400\nBlocked: 100 (25.0%)\nGravity updated: 2026-12-20 03:14\n",
+  "stderr": "Office did not respond. Totals are incomplete.\n",
+  "exit": 2,
+  "stand_in": true
+}

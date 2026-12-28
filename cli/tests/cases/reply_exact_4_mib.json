@@ -1,0 +1,23 @@
+{
+  "name": "reply exact 4 mib",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": "No servers found.\n",
+  "stderr": "",
+  "exit": 0,
+  "mode": "reply",
+  "reply_exact_bytes": 4194304,
+  "stand_in": true
+}

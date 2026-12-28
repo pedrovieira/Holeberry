@@ -1,0 +1,23 @@
+{
+  "name": "pause command help",
+  "args": [
+    "pause",
+    "--help"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "stdout_contains": [
+    "Pause all blocking",
+    "Use one server only, by its ID from \"holeberry servers\"",
+    "How long, such as 30s, 20m or 1h30m, up to 24h",
+    "No end time; the user must confirm in Holeberry within 60 seconds",
+    "Print the result as JSON",
+    "--server",
+    "--for",
+    "--indefinitely",
+    "--json"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "clients with server id text",
+  "args": [
+    "clients",
+    "--server",
+    "9b2D7C11-0000-4000-8000-00000000000A"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients",
+    "serverID": "9b2D7C11-0000-4000-8000-00000000000A"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "clients": []
+  },
+  "stdout": "No devices found. Pi-hole can be set to hide its devices.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

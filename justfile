@@ -51,6 +51,42 @@ strings:
 # Run core unit tests, then the app and widget test bundles.
 test-all: test app-test
 
+# Build the command, run its Rust unit tests, and run the command tests.
+cli-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    cli/build.sh test
+
+    toolchain="$PWD/cli/build/toolchain"
+    export RUSTUP_HOME="$toolchain/rustup"
+    export CARGO_HOME="$toolchain/cargo"
+    export PATH="$CARGO_HOME/bin:$PATH"
+    export MACOSX_DEPLOYMENT_TARGET="14.0"
+
+    version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"\([^"]*\)".*/\1/p' "$PWD/project.yml" | head -n 1)
+    if [[ -z "$version" ]]; then
+      echo "MARKETING_VERSION not found in project.yml" >&2
+      exit 1
+    fi
+    export HOLEBERRY_VERSION="$version"
+
+    (cd cli/rust && "$CARGO_HOME/bin/cargo" test --locked)
+
+    if [[ "$(uname -m)" == "x86_64" ]]; then
+      arches=(x86_64)
+    else
+      arches=(arm64 x86_64)
+    fi
+    for arch in "${arches[@]}"; do
+      python3 cli/tests/run.py cli/build/test/holeberry --arch "$arch"
+    done
+
+# Build and check the release command. The signature check needs a certificate and stays separate.
+cli-build:
+    cli/build.sh release
+    python3 cli/tests/check_release.py cli/build/release/holeberry --min-macos 14.0
+
 # Start one Pi-hole lane or all of them, wait for HTTP, and seed gravity where needed.
 integration-up lane="all":
     #!/usr/bin/env bash

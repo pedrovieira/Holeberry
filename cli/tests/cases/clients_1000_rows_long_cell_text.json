@@ -1,0 +1,19 @@
+{
+  "name": "clients 1000 rows long cell text",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": null,
+  "stdout": null,
+  "stdout_max_bytes": 1000000,
+  "stderr": "",
+  "exit": 0,
+  "mode": "reply",
+  "generate_clients": 1000,
+  "long_name_length": 500000,
+  "stand_in": true
+}

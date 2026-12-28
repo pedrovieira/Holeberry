@@ -1,0 +1,24 @@
+{
+  "name": "stats zero percent text",
+  "args": [
+    "stats"
+  ],
+  "request": {
+    "version": 1,
+    "command": "stats"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "queries": 0,
+    "blocked": 0,
+    "blockedPercentage": 0
+  },
+  "stdout": "Queries in the last 24 hours: 0\nBlocked: 0 (0.0%)\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

@@ -1,0 +1,18 @@
+{
+  "name": "error raw reply json byte for byte",
+  "args": [
+    "servers",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": null,
+  "stdout": "{ \"version\": 1, \"ok\": false, \"future\": true, \"error\": { \"code\": \"declined\", \"message\": \"Not now.\" } }\n",
+  "stderr": "",
+  "exit": 5,
+  "mode": "reply",
+  "raw_reply": "{ \"version\": 1, \"ok\": false, \"future\": true, \"error\": { \"code\": \"declined\", \"message\": \"Not now.\" } }",
+  "stand_in": true
+}

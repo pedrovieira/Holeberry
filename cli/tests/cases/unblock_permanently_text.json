@@ -1,0 +1,25 @@
+{
+  "name": "unblock permanently text",
+  "args": [
+    "unblock",
+    "example.com",
+    "--permanently"
+  ],
+  "request": {
+    "version": 1,
+    "command": "unblock",
+    "domain": "example.com",
+    "noEnd": true
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Unblocked example.com."
+  },
+  "stdout": "Unblocked example.com.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

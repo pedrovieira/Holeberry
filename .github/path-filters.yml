@@ -10,3 +10,9 @@ code:
   - '!.github/ISSUE_TEMPLATE/**'
   - '!.github/PULL_REQUEST_TEMPLATE*'
   - '!.github/FUNDING.yml'
+
+# CI runs the cli job when a changed file matches this pattern.
+# The workflow uses predicate-quantifier: every, so keep one positive pattern;
+# several positive patterns would all have to match the same file and match nothing.
+cli:
+  - 'cli/**'
