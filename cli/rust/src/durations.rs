@@ -41,10 +41,10 @@ pub fn parse_duration(text: &str) -> Result<u32, DurationError> {
             _ => return Err(DurationError),
         };
         index += 1;
-        if let Some(previous) = last_unit {
-            if order <= previous {
-                return Err(DurationError);
-            }
+        if let Some(previous) = last_unit
+            && order <= previous
+        {
+            return Err(DurationError);
         }
         last_unit = Some(order);
         total = value

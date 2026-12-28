@@ -25,15 +25,15 @@ pub fn date_text(value: &str) -> String {
 
 pub fn window_text(value: &str) -> String {
     let cleaned = clean(value);
-    if let Some(prefix) = cleaned.strip_suffix('h') {
-        if !prefix.is_empty() && prefix.chars().all(|character| character.is_ascii_digit()) {
-            if let Ok(number) = prefix.parse::<u64>() {
-                if number == 1 {
-                    return format!("{number} hour");
-                }
-                return format!("{number} hours");
-            }
+    if let Some(prefix) = cleaned.strip_suffix('h')
+        && !prefix.is_empty()
+        && prefix.chars().all(|character| character.is_ascii_digit())
+        && let Ok(number) = prefix.parse::<u64>()
+    {
+        if number == 1 {
+            return format!("{number} hour");
         }
+        return format!("{number} hours");
     }
     cleaned
 }
@@ -51,11 +51,11 @@ fn table_row(cells: &[String], widths: &[usize]) -> String {
             line.push_str("  ");
         }
         line.push_str(cell);
-        if index + 1 < cells.len() {
-            if let Some(width) = widths.get(index) {
-                let padding = width.saturating_sub(scalar_width(cell));
-                line.push_str(&" ".repeat(padding));
-            }
+        if index + 1 < cells.len()
+            && let Some(width) = widths.get(index)
+        {
+            let padding = width.saturating_sub(scalar_width(cell));
+            line.push_str(&" ".repeat(padding));
         }
     }
     line.trim_end_matches(' ').to_string()

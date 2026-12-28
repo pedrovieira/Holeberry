@@ -152,10 +152,10 @@ fn socket_path() -> Option<PathBuf> {
 }
 
 fn home_directory() -> Option<PathBuf> {
-    if let Some(home) = std::env::var_os("HOME") {
-        if !home.is_empty() {
-            return Some(PathBuf::from(home));
-        }
+    if let Some(home) = std::env::var_os("HOME")
+        && !home.is_empty()
+    {
+        return Some(PathBuf::from(home));
     }
     passwd_home()
 }

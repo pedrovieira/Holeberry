@@ -20,7 +20,7 @@ pub type PeerToken = [u8; AUDIT_TOKEN_SIZE];
 const SIGNING_INFORMATION: u32 = 1 << 1;
 const APP_IDENTIFIER: &str = "me.pedrovieira.holeberry";
 
-extern "C" {
+unsafe extern "C" {
     static kSecCodeInfoTeamIdentifier: CFStringRef;
     fn SecCodeCopySigningInformation(
         code: *const c_void,
