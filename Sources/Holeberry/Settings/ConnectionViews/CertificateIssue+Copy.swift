@@ -28,6 +28,24 @@ extension CertificateIssue {
     }
   }
 
+  var shortCardSubtitle: String {
+    switch self {
+    case .insecureRedirect:
+      return String(localized: "Certificate not trusted")
+    case .certificateChanged, .certificateUntrusted:
+      return cardSubtitle
+    }
+  }
+
+  var shortCardActionTitle: String {
+    switch self {
+    case .certificateChanged, .certificateUntrusted:
+      return String(localized: "Trust…")
+    case .insecureRedirect:
+      return cardActionTitle
+    }
+  }
+
   /// The menu bar recovery item; it only opens Settings.
   var menuBarActionTitle: String {
     switch self {
