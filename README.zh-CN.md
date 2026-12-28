@@ -42,6 +42,14 @@ Holeberry 是一款轻量级 macOS 菜单栏应用，让你的 Pi-hole® 触手�
 
 ### 安装
 
+使用 [Homebrew](https://brew.sh) 安装：
+
+```bash
+brew install --cask holeberry
+```
+
+或者手动安装：
+
 1. 从 [Releases](https://github.com/pedrovieira/Holeberry/releases) 页面下载最新的 `Holeberry-<版本号>.dmg`。
 2. 打开 DMG，将 **Holeberry** 拖入你的 `Applications` 文件夹。
 

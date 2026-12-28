@@ -42,6 +42,14 @@ Pi-hole® **v6** と **v5**（*完全にはテストされていません*）、
 
 ### インストール
 
+[Homebrew](https://brew.sh) でインストールします。
+
+```bash
+brew install --cask holeberry
+```
+
+または、手動でインストールします。
+
 1. [Releases](https://github.com/pedrovieira/Holeberry/releases) ページから最新の `Holeberry-<バージョン>.dmg` をダウンロードします。
 2. DMG を開き、**Holeberry** を `Applications` フォルダにドラッグします。
 
