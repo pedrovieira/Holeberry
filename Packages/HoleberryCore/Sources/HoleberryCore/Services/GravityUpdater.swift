@@ -53,7 +53,7 @@ public protocol GravityUpdating: AnyObject {
 /// Default `GravityUpdating` implementation; one per process, owned by `ServerStatusPoller`.
 @MainActor
 public final class LiveGravityUpdater: GravityUpdating {
-  public private(set) var isUpdating = false
+  public var isUpdating: Bool { !updatingServerIDs.isEmpty }
   public private(set) var updatingServerIDs: Set<UUID> = []
   public private(set) var completedAt: [UUID: Date] = [:]
 
@@ -124,9 +124,6 @@ public final class LiveGravityUpdater: GravityUpdating {
     // Fresh before-snapshot
     let beforeSummaries =
       (await serverOperator.getQuerySummary(scope: scope)).compactMapValues { try? $0.get() }
-
-    isUpdating = true
-    defer { isUpdating = false }
 
     let results = await triggerGravityWithWatchdog(
       serverIDs: serverIDs, scope: scope, timeout: gravityTriggerTimeout)

@@ -2024,6 +2024,44 @@ struct ServerStatusPollerTests {
     #expect(poller.recentBlocked.map(\.domain) == ["own.com"])
   }
 
+  @Test("a recent blocked result from a connection that changed in flight is discarded")
+  func inFlightRecentBlockedDiscardedAfterConnectionChange() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    let rowA = BlockedDomain(domain: "a-ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    let rowB = BlockedDomain(domain: "b-ads.com", timestamp: Date(), fromClientIp: "2.2.2.2")
+    serverOperator.getRecentBlockedStub = [
+      idA: .success([rowA]),
+      idB: .success([rowB])
+    ]
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let firstFetch = CallGate()
+    serverOperator.getRecentBlockedGate = { await firstFetch.wait() }
+    let poller = makePoller()
+    poller.startPolling()
+    let tickTask = Task { await scheduler.fireTick() }
+    await waitUntil { firstFetch.waitingCount == 1 }
+
+    let secondFetch = CallGate()
+    serverOperator.getRecentBlockedGate = { await secondFetch.wait() }
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a-new.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    await waitUntil { poller.servers.first?.url == "http://a-new.local" }
+    firstFetch.releaseAll()
+
+    await waitUntil { secondFetch.waitingCount == 1 }
+    #expect(poller.recentBlocked == [rowB])
+
+    secondFetch.releaseAll()
+    await tickTask.value
+  }
+
   @Test("turning all clients on keeps rows and loads all clients")
   func turningAllClientsOnKeepsRowsAndLoadsAllClients() async {
     let id = UUID()

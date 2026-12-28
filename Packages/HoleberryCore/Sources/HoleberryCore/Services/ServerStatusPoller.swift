@@ -420,6 +420,7 @@ public final class ServerStatusPoller: ObservableObject {
       return
     }
     let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    let serverSnapshot = servers
     let results = await serverOperator.getRecentBlocked(
       forClientIp: showAll ? nil : clientIP,
       interval: interval,
@@ -429,8 +430,9 @@ public final class ServerStatusPoller: ObservableObject {
     guard !Task.isCancelled else { return }
     // The setting changed during the fetch, so the result describes the old scope.
     guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
+    let unchangedIDs = Self.unchangedIDs(from: serverSnapshot, current: servers)
     var rows: [BlockedDomain] = []
-    for (id, result) in results {
+    for (id, result) in results where unchangedIDs.contains(id) {
       switch result {
       case .success(let blocked):
         rows.append(contentsOf: blocked)

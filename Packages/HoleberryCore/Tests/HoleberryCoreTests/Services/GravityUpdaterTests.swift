@@ -84,6 +84,32 @@ struct GravityUpdaterTests {
     #expect(updater.isUpdating == false)
   }
 
+  @Test("isUpdating is true while the before-summary read waits")
+  func isUpdatingDuringBeforeSummaryRead() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    serverOperator.getQuerySummaryResponses = [
+      [
+        id: .success(
+          QuerySummary(totalQueries: 1, totalBlocked: 0, gravityLastUpdated: Date(timeIntervalSince1970: 1_000)))
+      ]
+    ]
+    serverOperator.refreshBlocklistsStub = [id: .failure(.network("down"))]
+    let updater = makeUpdater()
+    let gate = CallGate()
+    defer { gate.releaseAll() }
+    serverOperator.getQuerySummaryGate = { await gate.wait() }
+
+    let update = Task { await updater.updateAndWait(scope: .all) }
+    await waitUntil { gate.waitingCount == 1 }
+    #expect(updater.isUpdating)
+
+    gate.releaseAll()
+    let outcomes = await update.value
+    #expect(outcomes == [id: .failed(.network("down"))])
+    #expect(updater.isUpdating == false)
+  }
+
   @Test("updateAndWait reports failure when the after-fetch and re-check fail")
   func unverifiableAfterFetchFails() async {
     let id = UUID()
