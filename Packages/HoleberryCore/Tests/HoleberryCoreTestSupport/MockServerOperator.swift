@@ -41,14 +41,10 @@ public final class MockServerOperator: ServerOperating {
   /// One-shot: the next `refreshBlocklists()` awaits this before returning.
   public var refreshBlocklistsGate: (@MainActor () async -> Void)?
 
-  public var getRecentBlockedStub: Result<[BlockedDomain], any Error> = .success([])
+  public var getRecentBlockedStub: [UUID: Result<[BlockedDomain], ServerError>] = [:]
   public private(set) var getRecentBlockedCallCount = 0
   public private(set) var getRecentBlockedLastClientIp: String?
-
-  public var getRecentBlockedResultsStub: [UUID: Result<[BlockedDomain], ServerError>] = [:]
-  public private(set) var getRecentBlockedResultsCallCount = 0
-  public private(set) var getRecentBlockedResultsLastScope: ServerScope?
-
+  public private(set) var getRecentBlockedLastScope: ServerScope?
   /// One-shot: the next `getRecentBlocked()` awaits this before returning.
   public var getRecentBlockedGate: (@MainActor () async -> Void)?
 
@@ -132,22 +128,17 @@ public final class MockServerOperator: ServerOperating {
     return refreshBlocklistsStub
   }
 
-  public func getRecentBlockedResults(
+  public func getRecentBlocked(
     forClientIp: String?, interval: DateInterval, scope: ServerScope
   ) async -> [UUID: Result<[BlockedDomain], ServerError>] {
-    getRecentBlockedResultsCallCount += 1
-    getRecentBlockedResultsLastScope = scope
-    return scoped(getRecentBlockedResultsStub, to: scope)
-  }
-
-  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
     getRecentBlockedCallCount += 1
     getRecentBlockedLastClientIp = forClientIp
+    getRecentBlockedLastScope = scope
     let stub = getRecentBlockedStub
     if let gate = getRecentBlockedGate {
       getRecentBlockedGate = nil
       await gate()
     }
-    return try stub.get()
+    return scoped(stub, to: scope)
   }
 }

@@ -1,6 +1,5 @@
 import Combine
 import Foundation
-import OSLog
 
 /// The app's read and blocking surface over the configured servers.
 ///
@@ -11,7 +10,6 @@ public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
   private let registry: ServerRegistry
   private let connections: any ConnectionReading
   private let executor: ServerOperationExecutor
-  private let logger = Logger(subsystem: Logger.appSubsystem, category: "server-operator")
 
   public init(registry: ServerRegistry, connections: any ConnectionReading) {
     self.registry = registry
@@ -102,62 +100,12 @@ public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
 
   /// Reads recent blocked queries from the selected servers. Results are keyed
   /// by server and not merged, so a failed server stays visible.
-  public func getRecentBlockedResults(
+  public func getRecentBlocked(
     forClientIp: String?, interval: DateInterval, scope: ServerScope
   ) async -> [UUID: Result<[BlockedDomain], ServerError>] {
     await executor.run(scope) { connection in
       try await connection.getRecentBlocked(forClientIp: forClientIp, interval: interval)
     }
-  }
-
-  public func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain] {
-    let configs = registry.servers
-    let log = logger
-    let allBlocked: [BlockedDomain] = try await withThrowingTaskGroup(
-      of: [BlockedDomain].self
-    ) { group in
-      for config in configs {
-        guard let connection = registry.handle(for: config.id)?.connection else { continue }
-        let label = config.label ?? config.url
-        group.addTask {
-          do {
-            return try await connection.getRecentBlocked(forClientIp: forClientIp, interval: interval)
-          } catch is CancellationError {
-            throw CancellationError()
-          } catch {
-            log.warning(
-              "getRecentBlocked failed on \(label): \(ServerError.logDescription(for: error), privacy: .public)"
-            )
-            return []
-          }
-        }
-      }
-
-      var allBlocked: [BlockedDomain] = []
-      for try await result in group {
-        try Task.checkCancellation()
-        allBlocked.append(contentsOf: result)
-      }
-      return allBlocked
-    }
-    try Task.checkCancellation()
-    return Self.mergeRecentBlocked(allBlocked)
-  }
-
-  /// Merges recent-blocked entries by domain, keeping the newest timestamp,
-  /// counting the occurrences, and sorting newest first.
-  static func mergeRecentBlocked(_ entries: [BlockedDomain]) -> [BlockedDomain] {
-    Dictionary(grouping: entries, by: \.domain)
-      .mapValues { occurrences in
-        let mostRecent = occurrences.max { $0.timestamp < $1.timestamp } ?? occurrences[0]
-        return BlockedDomain(
-          domain: mostRecent.domain,
-          timestamp: mostRecent.timestamp,
-          count: occurrences.count,
-          fromClientIp: mostRecent.fromClientIp)
-      }
-      .values
-      .sorted { $0.timestamp > $1.timestamp }
   }
 
   /// Whether the error means "the credential we tried was rejected" (as

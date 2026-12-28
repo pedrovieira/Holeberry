@@ -36,15 +36,15 @@ public protocol GravityUpdating: AnyObject {
   var completedAt: [UUID: Date] { get }
 
   /// Starts a gravity update on the servers in `scope`, reserving them before
-  /// returning. `.alreadyRunning` means the running update covers every
-  /// requested server; `.busy` means it does not.
-  func beginUpdate(scope: ServerScope) -> GravityUpdateStart
+  /// returning. Answers at once and never waits. `.alreadyRunning` means the
+  /// running update covers every requested server; `.busy` means it does not.
+  func startUpdateIfIdle(scope: ServerScope) -> GravityUpdateStart
 
   /// Triggers a gravity update on the servers in `scope` and verifies timestamps
   /// moved; unsupported servers are ignored. A request covered by the running
   /// update returns no results; one it does not cover waits, then tries again.
   @discardableResult
-  func applyUpdate(scope: ServerScope) async -> [UUID: GravityUpdateOutcome]
+  func updateAndWait(scope: ServerScope) async -> [UUID: GravityUpdateOutcome]
 
   /// Drops recorded state for servers that no longer exist.
   func prune(keeping serverIDs: Set<UUID>)
@@ -80,7 +80,7 @@ public final class LiveGravityUpdater: GravityUpdating {
     self.gravityTriggerTimeout = gravityTriggerTimeout
   }
 
-  public func beginUpdate(scope: ServerScope) -> GravityUpdateStart {
+  public func startUpdateIfIdle(scope: ServerScope) -> GravityUpdateStart {
     let serverIDs = Set(scope.select(from: serverOperator.servers).map(\.id))
     guard !serverIDs.isEmpty else {
       return .started(Task<[UUID: GravityUpdateOutcome], Never> { [:] })
@@ -91,7 +91,7 @@ public final class LiveGravityUpdater: GravityUpdating {
     updatingServerIDs = serverIDs
     let task: Task<[UUID: GravityUpdateOutcome], Never> = Task { [weak self] in
       guard let self else { return [:] }
-      let outcomes = await self.performUpdate(scope: scope, serverIDs: serverIDs)
+      let outcomes = await self.triggerAndVerify(scope: scope, serverIDs: serverIDs)
       self.updatingServerIDs = []
       self.runningUpdate = nil
       return outcomes
@@ -101,9 +101,9 @@ public final class LiveGravityUpdater: GravityUpdating {
   }
 
   @discardableResult
-  public func applyUpdate(scope: ServerScope) async -> [UUID: GravityUpdateOutcome] {
+  public func updateAndWait(scope: ServerScope) async -> [UUID: GravityUpdateOutcome] {
     while true {
-      switch beginUpdate(scope: scope) {
+      switch startUpdateIfIdle(scope: scope) {
       case .started(let task):
         return await task.value
       case .alreadyRunning:
@@ -115,7 +115,9 @@ public final class LiveGravityUpdater: GravityUpdating {
     }
   }
 
-  private func performUpdate(
+  /// Sends the update request, then checks that each server's gravity
+  /// timestamp moved. The caller has already reserved the servers.
+  private func triggerAndVerify(
     scope: ServerScope,
     serverIDs: Set<UUID>
   ) async -> [UUID: GravityUpdateOutcome] {

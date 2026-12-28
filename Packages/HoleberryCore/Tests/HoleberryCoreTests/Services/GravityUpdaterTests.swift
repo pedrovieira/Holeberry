@@ -32,10 +32,10 @@ struct GravityUpdaterTests {
     )
   }
 
-  // MARK: - applyUpdate()
+  // MARK: - updateAndWait()
 
-  @Test("applyUpdate succeeds when last_update moved")
-  func applyUpdateSucceeded() async {
+  @Test("updateAndWait succeeds when last_update moved")
+  func updateAndWaitSucceeded() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let oldDate = Date(timeIntervalSince1970: 1_000)
@@ -47,7 +47,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [id: .succeeded])
     #expect(serverOperator.refreshBlocklistsCallCount == 1)
@@ -56,7 +56,7 @@ struct GravityUpdaterTests {
     #expect(recheck.delays.isEmpty)
   }
 
-  @Test("isUpdating stays true until applyUpdate finishes")
+  @Test("isUpdating stays true until updateAndWait finishes")
   func isUpdatingStaysTrueUntilFinished() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -78,13 +78,13 @@ struct GravityUpdaterTests {
       #expect(updater.isUpdating)
     }
 
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [id: .succeeded])
     #expect(updater.isUpdating == false)
   }
 
-  @Test("applyUpdate reports failure when the after-fetch and re-check fail")
+  @Test("updateAndWait reports failure when the after-fetch and re-check fail")
   func unverifiableAfterFetchFails() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -97,7 +97,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     guard case .failed(let error) = outcomes[id] else {
       Issue.record("expected a verification failure, got \(String(describing: outcomes[id]))")
@@ -108,7 +108,7 @@ struct GravityUpdaterTests {
     #expect(recheck.delays == [2])
   }
 
-  @Test("applyUpdate does not report noChange when both fetches fail")
+  @Test("updateAndWait does not report noChange when both fetches fail")
   func bothFetchesFail() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -120,7 +120,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     guard case .failed = outcomes[id] else {
       Issue.record("expected a verification failure, got \(String(describing: outcomes[id]))")
@@ -129,7 +129,7 @@ struct GravityUpdaterTests {
     #expect(recheck.delays == [2])
   }
 
-  @Test("applyUpdate aborts a hung trigger at the watchdog deadline")
+  @Test("updateAndWait aborts a hung trigger at the watchdog deadline")
   func watchdogTimeout() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -137,7 +137,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsGate = { try? await hungTrigger.sleep(0) }
     let updater = makeUpdater()
 
-    let update = Task { await updater.applyUpdate(scope: .all) }
+    let update = Task { await updater.updateAndWait(scope: .all) }
     _ = await hungTrigger.nextSleep()
     let deadline = await watchdog.nextSleep()
     #expect(deadline.duration == 900)
@@ -154,7 +154,7 @@ struct GravityUpdaterTests {
     #expect(updater.completedAt[id] == nil)
   }
 
-  @Test("applyUpdate reports noChange when last_update did not move")
+  @Test("updateAndWait reports noChange when last_update did not move")
   func noChange() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -168,14 +168,14 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [id: .noChange])
     #expect(updater.completedAt[id] == nil)
     #expect(recheck.delays == [2])
   }
 
-  @Test("applyUpdate re-checks a stale after-fetch and succeeds on retry")
+  @Test("updateAndWait re-checks a stale after-fetch and succeeds on retry")
   func rechecksStaleAfterFetch() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -190,7 +190,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [id: .success(())]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [id: .succeeded])
     #expect(serverOperator.getQuerySummaryCallCount == 3)
@@ -198,19 +198,19 @@ struct GravityUpdaterTests {
     #expect(recheck.delays == [2])
   }
 
-  @Test("applyUpdate reports failure")
+  @Test("updateAndWait reports failure")
   func reportsFailure() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     serverOperator.refreshBlocklistsStub = [id: .failure(.network("down"))]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [id: .failed(.network("down"))])
   }
 
-  @Test("applyUpdate ignores a second trigger while running")
+  @Test("updateAndWait ignores a second trigger while running")
   func concurrentGuard() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
@@ -223,12 +223,12 @@ struct GravityUpdaterTests {
 
     // Hold the first update open; the second trigger arrives meanwhile.
     serverOperator.refreshBlocklistsGate = {
-      let second = await updater.applyUpdate(scope: .all)
+      let second = await updater.updateAndWait(scope: .all)
       #expect(second.isEmpty)
       #expect(updater.isUpdating)
     }
 
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [id: .succeeded])
     #expect(updater.isUpdating == false)
@@ -252,7 +252,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [idA: .success(())]
     let updater = makeUpdater()
 
-    let outcomes = await updater.applyUpdate(scope: .server(idA))
+    let outcomes = await updater.updateAndWait(scope: .server(idA))
 
     #expect(outcomes == [idA: .succeeded])
     #expect(serverOperator.refreshBlocklistsLastScope == .server(idA))
@@ -275,10 +275,10 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsGate = { await gate.wait() }
     let updater = makeUpdater()
 
-    let first = Task { await updater.applyUpdate(scope: .all) }
+    let first = Task { await updater.updateAndWait(scope: .all) }
     await waitUntil { gate.waitingCount == 1 }
 
-    #expect(updater.beginUpdate(scope: .server(idA)) == .alreadyRunning)
+    #expect(updater.startUpdateIfIdle(scope: .server(idA)) == .alreadyRunning)
 
     gate.releaseAll()
     _ = await first.value
@@ -297,11 +297,11 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsGate = { await gate.wait() }
     let updater = makeUpdater()
 
-    let first = Task { await updater.applyUpdate(scope: .server(idA)) }
+    let first = Task { await updater.updateAndWait(scope: .server(idA)) }
     await waitUntil { gate.waitingCount == 1 }
 
-    #expect(updater.beginUpdate(scope: .server(idB)) == .busy)
-    #expect(updater.beginUpdate(scope: .all) == .busy)
+    #expect(updater.startUpdateIfIdle(scope: .server(idB)) == .busy)
+    #expect(updater.startUpdateIfIdle(scope: .all) == .busy)
 
     gate.releaseAll()
     _ = await first.value
@@ -320,12 +320,12 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsGate = { await gate.wait() }
     let updater = makeUpdater()
 
-    let first = updater.beginUpdate(scope: .all)
+    let first = updater.startUpdateIfIdle(scope: .all)
     guard case .started(let task) = first else {
       Issue.record("expected the first update to start")
       return
     }
-    let second = updater.beginUpdate(scope: .all)
+    let second = updater.startUpdateIfIdle(scope: .all)
     #expect(second == .alreadyRunning)
 
     await waitUntil { gate.waitingCount == 1 }
@@ -358,9 +358,9 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsGate = { await gate.wait() }
     let updater = makeUpdater()
 
-    let first = Task { await updater.applyUpdate(scope: .server(idA)) }
+    let first = Task { await updater.updateAndWait(scope: .server(idA)) }
     await waitUntil { gate.waitingCount == 1 }
-    let waiting = Task { await updater.applyUpdate(scope: .all) }
+    let waiting = Task { await updater.updateAndWait(scope: .all) }
     await settle()
 
     gate.releaseAll()
@@ -378,11 +378,11 @@ struct GravityUpdaterTests {
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     let updater = makeUpdater()
 
-    #expect(await updater.applyUpdate(scope: .server(UUID())).isEmpty)
+    #expect(await updater.updateAndWait(scope: .server(UUID())).isEmpty)
     #expect(serverOperator.refreshBlocklistsCallCount == 0)
   }
 
-  @Test("applyUpdate ignores servers that report gravity as unsupported")
+  @Test("updateAndWait ignores servers that report gravity as unsupported")
   func ignoresUnsupportedServers() async {
     let v6ID = UUID()
     let v5ID = UUID()
@@ -403,7 +403,7 @@ struct GravityUpdaterTests {
     ]
 
     let updater = makeUpdater()
-    let outcomes = await updater.applyUpdate(scope: .all)
+    let outcomes = await updater.updateAndWait(scope: .all)
 
     #expect(outcomes == [v6ID: .succeeded])
     #expect(outcomes[v5ID] == nil)
@@ -432,7 +432,7 @@ struct GravityUpdaterTests {
     serverOperator.refreshBlocklistsStub = [kept: .success(()), removed: .success(())]
 
     let updater = makeUpdater()
-    _ = await updater.applyUpdate(scope: .all)
+    _ = await updater.updateAndWait(scope: .all)
     #expect(updater.completedAt[kept] != nil)
     #expect(updater.completedAt[removed] != nil)
 

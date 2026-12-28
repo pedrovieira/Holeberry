@@ -9,32 +9,32 @@ public final class MockGravityUpdater: GravityUpdating {
   public var updatingServerIDs: Set<UUID> = []
   public var completedAt: [UUID: Date] = [:]
 
-  public var applyUpdateResult: [UUID: GravityUpdateOutcome] = [:]
-  public private(set) var applyUpdateCallCount = 0
-  /// One-shot: the next `applyUpdate(scope:)` awaits this before returning.
-  public var applyUpdateGate: (@MainActor () async -> Void)?
+  public var updateAndWaitResult: [UUID: GravityUpdateOutcome] = [:]
+  public private(set) var updateAndWaitCallCount = 0
+  /// One-shot: the next `updateAndWait(scope:)` awaits this before returning.
+  public var updateAndWaitGate: (@MainActor () async -> Void)?
 
-  public var beginUpdateStub: GravityUpdateStart?
-  public private(set) var beginUpdateLastScope: ServerScope?
+  public var startUpdateIfIdleStub: GravityUpdateStart?
+  public private(set) var startUpdateIfIdleLastScope: ServerScope?
 
   public private(set) var prunedServerIDs: Set<UUID>?
 
   public init() {}
 
-  public func beginUpdate(scope: ServerScope) -> GravityUpdateStart {
-    beginUpdateLastScope = scope
-    if let beginUpdateStub { return beginUpdateStub }
-    let result = applyUpdateResult
+  public func startUpdateIfIdle(scope: ServerScope) -> GravityUpdateStart {
+    startUpdateIfIdleLastScope = scope
+    if let startUpdateIfIdleStub { return startUpdateIfIdleStub }
+    let result = updateAndWaitResult
     return .started(Task<[UUID: GravityUpdateOutcome], Never> { result })
   }
 
-  public func applyUpdate(scope: ServerScope) async -> [UUID: GravityUpdateOutcome] {
-    applyUpdateCallCount += 1
-    if let gate = applyUpdateGate {
-      applyUpdateGate = nil
+  public func updateAndWait(scope: ServerScope) async -> [UUID: GravityUpdateOutcome] {
+    updateAndWaitCallCount += 1
+    if let gate = updateAndWaitGate {
+      updateAndWaitGate = nil
       await gate()
     }
-    return applyUpdateResult
+    return updateAndWaitResult
   }
 
   public func prune(keeping serverIDs: Set<UUID>) {

@@ -41,6 +41,7 @@ extension PiholeIntegrationTests {
     try await withV5AndV6Servers { registry, connections, v5ID, v6ID in
       let operations = ServerOperator(registry: registry, connections: connections)
       let timer = TimerManager()
+      let fixedInstant = ContinuousClock.now
       let poller = ServerStatusPoller(
         serverOperator: operations,
         networkInterface: MockLocalIPAddressResolver(),
@@ -49,7 +50,8 @@ extension PiholeIntegrationTests {
         scheduler: MockPollScheduler(),
         timerManager: timer,
         gravityUpdater: MockGravityUpdater(),
-        sleep: { _ in }
+        sleep: { _ in },
+        now: { fixedInstant }
       )
       var firedIDs: Set<UUID>?
       poller.onBlockingRestoredAutomatically = { firedIDs = $0 }

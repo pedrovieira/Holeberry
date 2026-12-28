@@ -16,8 +16,7 @@ public protocol ServerOperating: ServerCatalog, Sendable {
 
   /// Reads recent blocked queries from the selected servers without merging, so a failed server
   /// stays visible.
-  func getRecentBlockedResults(
+  func getRecentBlocked(
     forClientIp: String?, interval: DateInterval, scope: ServerScope
   ) async -> [UUID: Result<[BlockedDomain], ServerError>]
-  func getRecentBlocked(forClientIp: String?, interval: DateInterval) async throws -> [BlockedDomain]
 }

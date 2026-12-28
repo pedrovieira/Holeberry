@@ -28,9 +28,11 @@ struct ServerStatusPollerTests {
   private func makePoller(
     gravityUpdater: any GravityUpdating = MockGravityUpdater(),
     pollTimeout: TimeInterval = 60,
-    pollDeadlineSleep: ((TimeInterval) async throws -> Void)? = nil
+    pollDeadlineSleep: ((TimeInterval) async throws -> Void)? = nil,
+    now: (() -> ContinuousClock.Instant)? = nil
   ) -> ServerStatusPoller {
-    ServerStatusPoller(
+    let fixedInstant = ContinuousClock.now
+    return ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: mockNetwork,
       pollingInterval: 3600,
@@ -40,7 +42,8 @@ struct ServerStatusPollerTests {
       gravityUpdater: gravityUpdater,
       sleep: unexpectedRecheckSleep,
       pollTimeout: pollTimeout,
-      pollDeadlineSleep: pollDeadlineSleep ?? deadlineSleeper.sleep
+      pollDeadlineSleep: pollDeadlineSleep ?? deadlineSleeper.sleep,
+      now: now ?? { fixedInstant }
     )
   }
 
@@ -581,9 +584,9 @@ struct ServerStatusPollerTests {
     mockNetwork.stubbedIP = "192.168.1.67"
     serverOperator.getBlockingStatusStub = [id: .success(.enabled)]
     serverOperator.getQuerySummaryStub = [id: .success(QuerySummary(totalQueries: 10, totalBlocked: 2))]
-    serverOperator.getRecentBlockedStub = .success(
-      [BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")]
-    )
+    serverOperator.getRecentBlockedStub = [
+      id: .success([BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")])
+    ]
     let poller = makePoller()
     poller.startPolling()
 
@@ -1153,6 +1156,48 @@ struct ServerStatusPollerTests {
     #expect(firedIDs == nil)
   }
 
+  @Test("A one-server pause counts down during the status read")
+  func oneServerPauseCountsDownDuringStatusRead() async {
+    let (idA, idB) = configureTwoV6Servers()
+    serverOperator.setBlockingStub = [idA: true]
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.enabled),
+      idB: .success(.enabled)
+    ]
+    var now = ContinuousClock.now
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer, now: { now })
+    serverOperator.getBlockingStatusGate = {
+      now += .seconds(20)
+    }
+
+    await poller.applyBlockingChange(enabled: false, duration: 300, scope: .server(idA))
+
+    #expect(poller.blockingStatuses[idA] == .disabled(.remaining(280)))
+    #expect(timer.totalDuration == 280)
+  }
+
+  @Test("A one-server pause that expires during the status read keeps the fresh state")
+  func oneServerPauseExpiresDuringStatusRead() async {
+    let (idA, idB) = configureTwoV6Servers()
+    serverOperator.setBlockingStub = [idA: true]
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.enabled),
+      idB: .success(.enabled)
+    ]
+    var now = ContinuousClock.now
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer, now: { now })
+    serverOperator.getBlockingStatusGate = {
+      now += .seconds(15)
+    }
+
+    await poller.applyBlockingChange(enabled: false, duration: 10, scope: .server(idA))
+
+    #expect(poller.blockingStatuses[idA] == .enabled)
+    #expect(timer.isRunning == false)
+  }
+
   @Test("A stale read does not undo a confirmed resume")
   func staleReadDoesNotUndoConfirmedResume() async {
     let (idA, idB) = configureTwoV6Servers()
@@ -1247,6 +1292,70 @@ struct ServerStatusPollerTests {
     await settle()
 
     #expect(poller.blockingStatuses[idA] == nil)
+    #expect(timer.isRunning == false)
+  }
+
+  @Test("A connection edit during a one-server pause discards the result")
+  func connectionEditDuringOneServerPauseDiscardsResult() async {
+    let (idA, idB) = configureTwoV6Servers()
+    serverOperator.setBlockingStub = [idA: true]
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.enabled),
+      idB: .success(.enabled)
+    ]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    let gate = CallGate()
+    serverOperator.setBlockingGate = { await gate.wait() }
+
+    let change = Task {
+      await poller.applyBlockingChange(enabled: false, duration: 300, scope: .server(idA))
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a2.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    await waitUntil { poller.servers.first { $0.id == idA }?.url == "http://a2.local" }
+    await settle()
+    gate.releaseAll()
+    _ = await change.value
+    await settle()
+
+    #expect(poller.blockingStatuses[idA] == .enabled)
+    #expect(timer.isRunning == false)
+  }
+
+  @Test("A connection edit during an all-servers pause discards the result")
+  func connectionEditDuringAllServersPauseDiscardsResult() async {
+    let (idA, idB) = configureTwoV6Servers()
+    serverOperator.setBlockingStub = [idA: true]
+    serverOperator.getBlockingStatusStub = [
+      idA: .success(.enabled),
+      idB: .success(.enabled)
+    ]
+    let timer = TimerManager()
+    let poller = makePollerWithTimer(timer)
+    let gate = CallGate()
+    serverOperator.setBlockingGate = { await gate.wait() }
+
+    let change = Task {
+      await poller.applyBlockingChange(enabled: false, duration: 300, scope: .all)
+    }
+    await waitUntil { gate.waitingCount == 1 }
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a2.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    await waitUntil { poller.servers.first { $0.id == idA }?.url == "http://a2.local" }
+    await settle()
+    gate.releaseAll()
+    _ = await change.value
+    await settle()
+
+    if case .some(.disabled) = poller.blockingStatuses[idA] {
+      Issue.record("expected A not to be disabled")
+    }
     #expect(timer.isRunning == false)
   }
 
@@ -1732,9 +1841,11 @@ struct ServerStatusPollerTests {
   func recentBlockedFetchesWithClientIP() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getRecentBlockedStub = .success(
-      [BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "192.168.1.67")]
-    )
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+      ])
+    ]
     mockNetwork.stubbedIP = "192.168.1.67"
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
     let poller = makePoller()
@@ -1744,6 +1855,7 @@ struct ServerStatusPollerTests {
 
     #expect(serverOperator.getRecentBlockedCallCount == 1)
     #expect(serverOperator.getRecentBlockedLastClientIp == "192.168.1.67")
+    #expect(serverOperator.getRecentBlockedLastScope == .all)
     #expect(poller.recentBlocked.count == 1)
   }
 
@@ -1751,7 +1863,7 @@ struct ServerStatusPollerTests {
   func recentBlockedFetchesWithNilClient() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
-    serverOperator.getRecentBlockedStub = .success([])
+    serverOperator.getRecentBlockedStub = [id: .success([])]
     mockNetwork.stubbedIP = "192.168.1.67"
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
     let poller = makePoller()
@@ -1768,7 +1880,7 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = "192.168.1.67"
-    serverOperator.getRecentBlockedStub = .failure(ServerError.unknown("boom"))
+    serverOperator.getRecentBlockedStub = [id: .failure(ServerError.unknown("boom"))]
     let poller = makePoller()
     poller.startPolling()
 
@@ -1778,14 +1890,94 @@ struct ServerStatusPollerTests {
     #expect(poller.recentBlocked.isEmpty)
   }
 
+  @Test("recent blocked keeps the other server's rows when one server fails")
+  func recentBlockedKeepsRowsWhenOneServerFails() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    let row = BlockedDomain(domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    serverOperator.getRecentBlockedStub = [
+      idA: .success([row]),
+      idB: .failure(.network("down"))
+    ]
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let poller = makePoller()
+    poller.startPolling()
+
+    await scheduler.fireTick()
+
+    #expect(poller.recentBlocked == [row])
+  }
+
+  @Test("recent blocked merges duplicate domains across servers")
+  func recentBlockedMergesDuplicateDomainsAcrossServers() async {
+    let idA = UUID()
+    let idB = UUID()
+    serverOperator.servers = [
+      ServerConfig(id: idA, url: "http://a.local", version: .v6),
+      ServerConfig(id: idB, url: "http://b.local", version: .v6)
+    ]
+    let older = Date(timeIntervalSince1970: 1_000)
+    let newer = Date(timeIntervalSince1970: 2_000)
+    let first = BlockedDomain(domain: "ads.com", timestamp: older, fromClientIp: "1.1.1.1")
+    let second = BlockedDomain(domain: "ads.com", timestamp: newer, fromClientIp: "2.2.2.2")
+    serverOperator.getRecentBlockedStub = [
+      idA: .success([first]),
+      idB: .success([second])
+    ]
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let poller = makePoller()
+    poller.startPolling()
+
+    await scheduler.fireTick()
+
+    #expect(poller.recentBlocked.count == 1)
+    let entry = poller.recentBlocked.first
+    #expect(entry?.domain == "ads.com")
+    #expect(entry?.count == 2)
+    #expect(entry?.timestamp == newer)
+    #expect(entry?.fromClientIp == "2.2.2.2")
+  }
+
+  @Test("a cancelled poll keeps the previous recent blocked list")
+  func cancelledRecentBlockedPollKeepsPreviousList() async {
+    let id = UUID()
+    serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
+    mockNetwork.stubbedIP = "192.168.1.67"
+    Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
+    let previous = BlockedDomain(domain: "previous.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    let next = BlockedDomain(domain: "next.com", timestamp: Date(), fromClientIp: "2.2.2.2")
+    serverOperator.getRecentBlockedStub = [id: .success([previous])]
+    let poller = makePoller()
+    poller.startPolling()
+    await scheduler.fireTick()
+    #expect(poller.recentBlocked == [previous])
+
+    let gate = CallGate()
+    serverOperator.getRecentBlockedStub = [id: .success([next])]
+    serverOperator.getRecentBlockedGate = { try? await gate.waitCancellable() }
+    let pollTask = Task { await scheduler.fireTick() }
+    await waitUntil { gate.waitingCount == 1 }
+
+    pollTask.cancel()
+    await pollTask.value
+
+    #expect(poller.recentBlocked == [previous])
+  }
+
   @Test("turning all clients off clears the list and polls again")
   func turningAllClientsOffClearsListAndPolls() async {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = "192.168.1.67"
-    serverOperator.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
-    ])
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+      ])
+    ]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
     let poller = makePoller()
     poller.startPolling()
@@ -1808,7 +2000,7 @@ struct ServerStatusPollerTests {
     let ownRow = BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
     let otherRow = BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
-    serverOperator.getRecentBlockedStub = .success([otherRow])
+    serverOperator.getRecentBlockedStub = [id: .success([otherRow])]
     let firstFetch = CallGate()
     serverOperator.getRecentBlockedGate = { await firstFetch.wait() }
     let poller = makePoller()
@@ -1818,7 +2010,7 @@ struct ServerStatusPollerTests {
 
     let secondFetch = CallGate()
     serverOperator.getRecentBlockedGate = { await secondFetch.wait() }
-    serverOperator.getRecentBlockedStub = .success([ownRow])
+    serverOperator.getRecentBlockedStub = [id: .success([ownRow])]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
     await settle()
     firstFetch.releaseAll()
@@ -1837,9 +2029,11 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = "192.168.1.67"
-    serverOperator.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
-    ])
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+      ])
+    ]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
     let poller = makePoller()
     poller.startPolling()
@@ -1859,9 +2053,11 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = "192.168.1.67"
-    serverOperator.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
-    ])
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+      ])
+    ]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
     let poller = makePoller()
     poller.startPolling()
@@ -1879,9 +2075,11 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = nil
-    serverOperator.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
-    ])
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+      ])
+    ]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
     let poller = makePoller()
     poller.startPolling()
@@ -1912,9 +2110,11 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = "192.168.1.67"
-    serverOperator.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
-    ])
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "phone.com", timestamp: Date(), fromClientIp: "192.168.1.20")
+      ])
+    ]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = true
     let poller = makePoller()
     poller.startPolling()
@@ -1927,7 +2127,7 @@ struct ServerStatusPollerTests {
     #expect(poller.recentBlocked.isEmpty)
     #expect(serverOperator.getRecentBlockedCallCount == 1)
 
-    serverOperator.getRecentBlockedStub = .failure(ServerError.unknown("boom"))
+    serverOperator.getRecentBlockedStub = [id: .failure(ServerError.unknown("boom"))]
     await scheduler.fireTick()
 
     #expect(serverOperator.getRecentBlockedCallCount == 2)
@@ -1939,9 +2139,11 @@ struct ServerStatusPollerTests {
     let id = UUID()
     serverOperator.servers = [ServerConfig(id: id, url: "http://a.local", version: .v6)]
     mockNetwork.stubbedIP = "192.168.1.67"
-    serverOperator.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
-    ])
+    serverOperator.getRecentBlockedStub = [
+      id: .success([
+        BlockedDomain(domain: "own.com", timestamp: Date(), fromClientIp: "192.168.1.67")
+      ])
+    ]
     Defaults[.showAllClientsRecentBlocked(suite: testSuite)] = false
     let firstFetch = CallGate()
     serverOperator.getRecentBlockedGate = { await firstFetch.wait() }
@@ -1972,9 +2174,11 @@ struct ServerStatusPollerTests {
   private func makePollerWithTimer(
     _ timer: TimerManager,
     sleep: @escaping (TimeInterval) async throws -> Void = unexpectedRecheckSleep,
-    pollDeadlineSleep: ((TimeInterval) async throws -> Void)? = nil
+    pollDeadlineSleep: ((TimeInterval) async throws -> Void)? = nil,
+    now: (() -> ContinuousClock.Instant)? = nil
   ) -> ServerStatusPoller {
-    ServerStatusPoller(
+    let fixedInstant = ContinuousClock.now
+    return ServerStatusPoller(
       serverOperator: serverOperator,
       networkInterface: mockNetwork,
       pollingInterval: 3600,
@@ -1983,7 +2187,8 @@ struct ServerStatusPollerTests {
       timerManager: timer,
       gravityUpdater: MockGravityUpdater(),
       sleep: sleep,
-      pollDeadlineSleep: pollDeadlineSleep ?? deadlineSleeper.sleep
+      pollDeadlineSleep: pollDeadlineSleep ?? deadlineSleeper.sleep,
+      now: now ?? { fixedInstant }
     )
   }
 
@@ -2675,24 +2880,24 @@ struct ServerStatusPollerTests {
   func applyGravityUpdateForwardsOutcomes() async {
     let id = UUID()
     let mockUpdater = MockGravityUpdater()
-    mockUpdater.applyUpdateResult = [id: .succeeded]
+    mockUpdater.updateAndWaitResult = [id: .succeeded]
     let poller = makePoller(gravityUpdater: mockUpdater)
 
     let outcomes = await poller.applyGravityUpdate()
 
     #expect(outcomes == [id: .succeeded])
-    #expect(mockUpdater.applyUpdateCallCount == 1)
+    #expect(mockUpdater.updateAndWaitCallCount == 1)
   }
 
-  @Test("beginGravityUpdate forwards its scope and returns the updater's answer")
-  func beginGravityUpdateForwardsScope() {
+  @Test("startGravityUpdateIfIdle forwards its scope and returns the updater's answer")
+  func startGravityUpdateIfIdleForwardsScope() {
     let mockUpdater = MockGravityUpdater()
-    mockUpdater.beginUpdateStub = .busy
+    mockUpdater.startUpdateIfIdleStub = .busy
     let poller = makePoller(gravityUpdater: mockUpdater)
     let scope = ServerScope.server(UUID())
 
-    #expect(poller.beginGravityUpdate(scope: scope) == .busy)
-    #expect(mockUpdater.beginUpdateLastScope == scope)
+    #expect(poller.startGravityUpdateIfIdle(scope: scope) == .busy)
+    #expect(mockUpdater.startUpdateIfIdleLastScope == scope)
   }
 
   @Test("forwards isGravityUpdating and gravityCompletedAt from the updater")

@@ -5,6 +5,21 @@ import OSLog
 
 // swiftlint:disable file_length
 
+/// A successful manual blocking change confirmed locally until its timer ends.
+private struct ConfirmedBlockingChange {
+  let serverIDs: Set<UUID>
+  let confirmedStatus: BlockingStatus
+  let confirmedAt: ContinuousClock.Instant
+
+  /// Returns the status at `instant`, or nil once a time-boxed pause has ended.
+  func status(at instant: ContinuousClock.Instant) -> BlockingStatus? {
+    guard case .disabled(.remaining(let duration)) = confirmedStatus else { return confirmedStatus }
+    let remaining = duration - (instant - confirmedAt) / .seconds(1)
+    guard remaining > 0 else { return nil }
+    return .disabled(.remaining(remaining))
+  }
+}
+
 @MainActor
 public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
@@ -52,6 +67,7 @@ public final class ServerStatusPoller: ObservableObject {
   /// when the cancelled requests end, which URLSession does promptly.
   private let pollTimeout: TimeInterval
   private let pollDeadlineSleep: (TimeInterval) async throws -> Void
+  private let now: () -> ContinuousClock.Instant
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "status-monitor")
 
   // MARK: - Private state
@@ -84,7 +100,8 @@ public final class ServerStatusPoller: ObservableObject {
     gravityUpdater: any GravityUpdating,
     sleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
     pollTimeout: TimeInterval = 60,
-    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) }
+    pollDeadlineSleep: @escaping (TimeInterval) async throws -> Void = { try await sleepForSeconds($0) },
+    now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now }
   ) {
     self.serverOperator = serverOperator
     self.networkInterface = networkInterface
@@ -95,6 +112,7 @@ public final class ServerStatusPoller: ObservableObject {
     self.sleep = sleep
     self.pollTimeout = pollTimeout
     self.pollDeadlineSleep = pollDeadlineSleep
+    self.now = now
     self.gravityUpdater = gravityUpdater
     self.servers = serverOperator.servers
     self.lastSuccessfulCheck = Dictionary(
@@ -207,16 +225,20 @@ public final class ServerStatusPoller: ObservableObject {
       break
     }
 
+    // A connection edit during the request means its result belongs to the old
+    // connection.
+    let connectionSnapshot = serverOperator.servers
     // Hold off status fetches while the request runs so a manual toggle can't be
     // misattributed as an automatic re-enable.
     blockingChangesInFlight += 1
     let results = await serverOperator.setBlocking(enabled: enabled, duration: duration, scope: scope)
+    let confirmedAt = now()
     // Discard fetches that overlapped the request: they can still hold the old
     // server state and would overwrite this manual result.
     blockingChangesInFlight -= 1
     blockingChangeGeneration += 1
-    let activeIDs = Set(serverOperator.servers.map(\.id))
-    let activeResults = results.filter { activeIDs.contains($0.key) }
+    let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: serverOperator.servers)
+    let activeResults = results.filter { unchangedIDs.contains($0.key) }
     let pausedBefore = pausedServerIDs()
     applyLocalBlockingResults(enabled: enabled, duration: duration, results: activeResults)
 
@@ -225,21 +247,26 @@ public final class ServerStatusPoller: ObservableObject {
       return results
     }
 
-    let confirmed = confirmedBlockingStatuses(enabled: enabled, duration: duration, results: activeResults)
+    let confirmed = ConfirmedBlockingChange(
+      serverIDs: Set(activeResults.compactMap { id, success in success ? id : nil }),
+      confirmedStatus: blockingStatus(enabled: enabled, duration: duration),
+      confirmedAt: confirmedAt
+    )
     let generation = blockingChangeGeneration
     await fetchBlockingStatuses(confirmed: confirmed, syncsCountdown: false)
     guard blockingChangeGeneration == generation, blockingChangesInFlight == 0 else {
       return results
     }
-    let pausedBeforeChange = pausedBefore.intersection(Set(serverOperator.servers.map(\.id)))
+    let stillUnchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: serverOperator.servers)
+    let pausedBeforeChange = pausedBefore.intersection(stillUnchangedIDs)
     recalculateCountdown(pausedBefore: pausedBeforeChange)
     return results
   }
 
   /// Starts a gravity update for the servers in `scope` via the injected
   /// `gravityUpdater`.
-  public func beginGravityUpdate(scope: ServerScope) -> GravityUpdateStart {
-    gravityUpdater.beginUpdate(scope: scope)
+  public func startGravityUpdateIfIdle(scope: ServerScope) -> GravityUpdateStart {
+    gravityUpdater.startUpdateIfIdle(scope: scope)
   }
 
   /// Triggers a gravity update on all servers via the injected
@@ -247,7 +274,7 @@ public final class ServerStatusPoller: ObservableObject {
   /// updates — prefer this over calling `serverOperator.refreshBlocklists(scope:)` directly.
   @discardableResult
   public func applyGravityUpdate() async -> [UUID: GravityUpdateOutcome] {
-    await gravityUpdater.applyUpdate(scope: .all)
+    await gravityUpdater.updateAndWait(scope: .all)
   }
 
   /// Manual retry: one authoritative check for a single server, applied
@@ -392,20 +419,29 @@ public final class ServerStatusPoller: ObservableObject {
       recentBlocked = []
       return
     }
-    do {
-      let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
-      let blocked = try await serverOperator.getRecentBlocked(
-        forClientIp: showAll ? nil : clientIP,
-        interval: interval
-      )
-      // The setting changed during the fetch, so the result describes the old scope.
-      guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
-      recentBlocked = blocked
-    } catch {
-      logger.warning(
-        "Failed to refresh recent blocked: \(ServerError.logDescription(for: error), privacy: .public)"
-      )
+    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+    let results = await serverOperator.getRecentBlocked(
+      forClientIp: showAll ? nil : clientIP,
+      interval: interval,
+      scope: .all
+    )
+    // A cancelled poll keeps the list it had.
+    guard !Task.isCancelled else { return }
+    // The setting changed during the fetch, so the result describes the old scope.
+    guard Defaults[.showAllClientsRecentBlocked(suite: defaultsSuite)] == showAll else { return }
+    var rows: [BlockedDomain] = []
+    for (id, result) in results {
+      switch result {
+      case .success(let blocked):
+        rows.append(contentsOf: blocked)
+      case .failure(let error):
+        let label = serverOperator.displayLabel(for: id) ?? id.uuidString
+        logger.warning(
+          "getRecentBlocked failed on \(label): \(ServerError.logDescription(for: error), privacy: .public)"
+        )
+      }
     }
+    recentBlocked = BlockedDomain.merged(rows)
   }
 
   /// Re-checks blocking status on countdown end, under the same whole-poll
@@ -444,7 +480,7 @@ public final class ServerStatusPoller: ObservableObject {
   /// the fresh result for that server. When `syncsCountdown` is false the caller
   /// recalculates the countdown from the fresh states itself.
   private func fetchBlockingStatuses(
-    confirmed: [UUID: BlockingStatus] = [:],
+    confirmed: ConfirmedBlockingChange? = nil,
     syncsCountdown: Bool = true
   ) async {
     let generation = blockingChangeGeneration
@@ -463,12 +499,17 @@ public final class ServerStatusPoller: ObservableObject {
     let unchangedIDs = Self.unchangedIDs(from: connectionSnapshot, current: servers)
       .intersection(activeIDs)
     var effectiveResults = blockingResults
-    for (id, status) in confirmed where unchangedIDs.contains(id) {
-      effectiveResults[id] = .success(status)
+    if let confirmed {
+      let instant = now()
+      for id in confirmed.serverIDs where unchangedIDs.contains(id) {
+        if let status = confirmed.status(at: instant) {
+          effectiveResults[id] = .success(status)
+        }
+      }
     }
     // Snapshot after the await so an overlapping read cannot report the same
     // automatic re-enable again; confirmed servers are handled explicitly.
-    let previouslyDisabledIDs = pausedServerIDs().subtracting(confirmed.keys)
+    let previouslyDisabledIDs = pausedServerIDs().subtracting(confirmed?.serverIDs ?? [])
     for (id, result) in effectiveResults where unchangedIDs.contains(id) {
       applyBlockingResult(result, for: id)
     }
@@ -570,20 +611,6 @@ extension ServerStatusPoller {
         blockingStatuses.removeValue(forKey: id)
       }
     }
-  }
-
-  /// Statuses confirmed by a successful change, keyed by server id.
-  private func confirmedBlockingStatuses(
-    enabled: Bool,
-    duration: TimeInterval?,
-    results: [UUID: Bool]
-  ) -> [UUID: BlockingStatus] {
-    let status = blockingStatus(enabled: enabled, duration: duration)
-    var confirmed: [UUID: BlockingStatus] = [:]
-    for (id, success) in results where success {
-      confirmed[id] = status
-    }
-    return confirmed
   }
 
   /// IDs whose current status reports a disabled state.
