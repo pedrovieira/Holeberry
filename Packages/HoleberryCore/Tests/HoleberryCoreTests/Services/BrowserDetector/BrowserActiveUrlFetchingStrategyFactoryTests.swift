@@ -96,6 +96,29 @@ struct BrowserActiveUrlFetchingStrategyFactoryTests {
     #expect(strategy.browser == .melon)
   }
 
+  @Test("Aside uses ChromiumUrlFetchingStrategy")
+  func asideStrategy() {
+    let strategy = factory.strategy(for: .fixture(.aside))
+    #expect(strategy is ChromiumUrlFetchingStrategy)
+    #expect(strategy.browser == .aside)
+  }
+
+  @Test("Phi and Phi Canary use ChromiumUrlFetchingStrategy")
+  func phiStrategy() {
+    for browser in [Browser.phi, .phiCanary] {
+      let strategy = factory.strategy(for: .fixture(browser))
+      #expect(strategy is ChromiumUrlFetchingStrategy)
+      #expect(strategy.browser == browser)
+    }
+  }
+
+  @Test("Zigzag uses ChromiumUrlFetchingStrategy even though it is a WebKit browser")
+  func zigzagStrategy() {
+    let strategy = factory.strategy(for: .fixture(.zigzag))
+    #expect(strategy is ChromiumUrlFetchingStrategy)
+    #expect(strategy.browser == .zigzag)
+  }
+
   @Test("Arc uses ChromiumUrlFetchingStrategy")
   func arcStrategy() {
     let strategy = factory.strategy(for: .fixture(.arc))

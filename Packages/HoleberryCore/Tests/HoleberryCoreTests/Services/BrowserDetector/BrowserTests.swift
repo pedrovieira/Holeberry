@@ -58,6 +58,30 @@ struct BrowserTests {
     #expect(Browser(rawValue: "surf.melon.browser") == .melon)
   }
 
+  @Test("Aside is recognized by its release bundle ID and named Aside")
+  func asideIdentity() {
+    #expect(Browser.aside.bundleID == "at.studio.AsideBrowser")
+    #expect(Browser.aside.appName == "Aside")
+    #expect(Browser(rawValue: "at.studio.AsideBrowser") == .aside)
+  }
+
+  @Test("Phi release and canary are recognized by their bundle IDs and named Phi and Phi Canary")
+  func phiIdentities() {
+    #expect(Browser.phi.bundleID == "com.phibrowser.Mac")
+    #expect(Browser.phi.appName == "Phi")
+    #expect(Browser.phiCanary.bundleID == "com.phibrowser.canary.Mac")
+    #expect(Browser.phiCanary.appName == "Phi Canary")
+    #expect(Browser(rawValue: "com.phibrowser.Mac") == .phi)
+    #expect(Browser(rawValue: "com.phibrowser.canary.Mac") == .phiCanary)
+  }
+
+  @Test("Zigzag is recognized by its release bundle ID and named Zigzag")
+  func zigzagIdentity() {
+    #expect(Browser.zigzag.bundleID == "wang.zigao.zigzag")
+    #expect(Browser.zigzag.appName == "Zigzag")
+    #expect(Browser(rawValue: "wang.zigao.zigzag") == .zigzag)
+  }
+
   @Test("LibreWolf, Pale Moon, and SeaMonkey are recognized by their bundle IDs")
   func newGeckoIdentities() {
     #expect(Browser(rawValue: "net.librewolf.librewolf") == .librewolf)

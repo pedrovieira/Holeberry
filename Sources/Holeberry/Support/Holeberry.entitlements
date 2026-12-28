@@ -54,6 +54,10 @@
         <string>com.dewbrowser.macos</string>
         <string>dk.kildahl.cra</string>
         <string>surf.melon.browser</string>
+        <string>at.studio.AsideBrowser</string>
+        <string>com.phibrowser.Mac</string>
+        <string>com.phibrowser.canary.Mac</string>
+        <string>wang.zigao.zigzag</string>
     </array>
 
     <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>

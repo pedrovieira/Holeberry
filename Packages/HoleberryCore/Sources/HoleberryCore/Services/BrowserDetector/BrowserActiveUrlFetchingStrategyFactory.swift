@@ -58,6 +58,9 @@ public struct BrowserActiveUrlFetchingStrategyFactory: UrlFetchingStrategyFactor
       .dew,
       .cra,
       .melon,
+      .aside,
+      .phi, .phiCanary,
+      .zigzag,
       .chrome, .chromeBeta, .chromeDev, .chromeCanary:
       return ChromiumUrlFetchingStrategy(
         browser: browser,
