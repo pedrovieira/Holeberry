@@ -42,7 +42,14 @@
       }
     },
     "Add Server…" : {
-
+      "localizations" : {
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar servidor..."
+          }
+        }
+      }
     },
     "Adds the current site to the menu. macOS may ask for permission to read the tab." : {
 
@@ -108,7 +115,14 @@
 
     },
     "Credential" : {
-
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "認証情報"
+          }
+        }
+      }
     },
     "Custom:" : {
 
@@ -142,7 +156,14 @@
 
     },
     "Edit…" : {
-
+      "localizations" : {
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar…"
+          }
+        }
+      }
     },
     "Find the developer behind Holeberry on:" : {
 
