@@ -19,4 +19,8 @@ public protocol ServerOperating: ServerCatalog, Sendable {
   func getRecentBlocked(
     forClientIp: String?, interval: DateInterval, scope: ServerScope
   ) async -> [UUID: Result<[BlockedDomain], ServerError>]
+
+  /// Reads query counts for each device from the selected servers without merging, so a failed server stays visible.
+  /// Combine them with `DeviceQueryCount.merged(_:)`.
+  func getDeviceQueryCounts(scope: ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>]
 }

@@ -485,6 +485,84 @@ final class PiholeV6ServiceTests {
     }
   }
 
+  // MARK: - getDeviceQueryCounts
+
+  @Test("getDeviceQueryCounts joins total and blocked by IP")
+  func getDeviceQueryCountsJoinsTotalAndBlocked() async throws {
+    let expected = [
+      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
+      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+    ]
+    mockSession.asyncHandler = { request in
+      #expect(request.url?.path == "/api/stats/top_clients")
+      #expect(request.httpMethod == "GET")
+      let components = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)
+      let queryItems = try #require(components?.queryItems)
+      let blocked = try #require(queryItems.first { $0.name == "blocked" }?.value)
+      #expect(
+        queryItems.map { "\($0.name)=\($0.value ?? "")" } == ["blocked=\(blocked)", "count=1000"]
+      )
+      let body: String
+      if blocked == "false" {
+        body =
+          #"{"clients":[{"name":"LGwebOSTV.lan","ip":"192.168.1.40","count":100},{"name":"","ip":"192.168.1.9","count":7}],"total_queries":107,"blocked_queries":40}"#
+      } else {
+        #expect(blocked == "true")
+        body =
+          #"{"clients":[{"name":"LGwebOSTV.lan","ip":"192.168.1.40","count":40}],"total_queries":107,"blocked_queries":40}"#
+      }
+      let response = try #require(v6Response())
+      return (Data(body.utf8), response)
+    }
+
+    let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
+
+    #expect(devices == expected)
+    #expect(mockSession.requests.count == 2)
+    let blockedValues = mockSession.requests.compactMap { request -> String? in
+      guard let url = request.url,
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+      else { return nil }
+      return components.queryItems?.first { $0.name == "blocked" }?.value
+    }
+    #expect(blockedValues == ["false", "true"])
+  }
+
+  @Test("Hidden devices give an empty list")
+  func getDeviceQueryCountsHiddenDevices() async throws {
+    mockSession.asyncHandler = { _ in
+      let response = try #require(v6Response())
+      return (
+        Data(#"{"clients":[],"total_queries":-1,"blocked_queries":-1}"#.utf8),
+        response
+      )
+    }
+
+    let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
+
+    #expect(devices.isEmpty)
+    #expect(mockSession.requests.count == 2)
+  }
+
+  @Test("A failed device count request throws", arguments: ["false", "true"])
+  func getDeviceQueryCountsFailedRequest(failingBlocked: String) async throws {
+    mockSession.asyncHandler = { request in
+      let components = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)
+      let blocked = try #require(components?.queryItems?.first { $0.name == "blocked" }?.value)
+      if blocked == failingBlocked {
+        return (Data("Error".utf8), try #require(v6Response(statusCode: 500)))
+      }
+      let body =
+        #"{"clients":[{"name":"LGwebOSTV.lan","ip":"192.168.1.40","count":100}],"total_queries":107,"blocked_queries":40}"#
+      return (Data(body.utf8), try #require(v6Response()))
+    }
+
+    await #expect(throws: ServerError.server(500, "Error")) {
+      try await makeService().getDeviceQueryCounts(limit: 1000)
+    }
+    #expect(mockSession.requests.count == (failingBlocked == "false" ? 1 : 2))
+  }
+
   // MARK: - refreshBlocklists
 
   @Test("refreshBlocklists POSTs with a long timeout")

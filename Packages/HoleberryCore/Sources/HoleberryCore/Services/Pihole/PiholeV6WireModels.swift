@@ -88,6 +88,18 @@ struct V6TopDomain: Decodable {
   let count: Int
 }
 
+/// `/api/stats/top_clients` response. `total_queries` and `blocked_queries` are ignored.
+struct V6TopClientsResponse: Decodable {
+  let clients: [V6TopClient]
+}
+
+struct V6TopClient: Decodable {
+  let name: String?
+  // swiftlint:disable:next identifier_name
+  let ip: String
+  let count: Int
+}
+
 /// Domain POST replies include per-item results even when the HTTP status is 201.
 struct V6DomainAddResponse: Decodable {
   let processed: V6DomainAddProcessed

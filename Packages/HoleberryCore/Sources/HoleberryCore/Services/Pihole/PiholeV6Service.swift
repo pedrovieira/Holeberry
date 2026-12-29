@@ -256,6 +256,34 @@ final class PiholeV6Service: DNSControlClient {
       response.domains.map { BlockedDomainCount(domain: $0.domain, count: $0.count) })
   }
 
+  // MARK: - Device query counts
+
+  func getDeviceQueryCounts(limit: Int) async throws -> [DeviceQueryCount] {
+    let total: V6TopClientsResponse = try await topClients(limit: limit, blocked: false)
+    let blocked: V6TopClientsResponse = try await topClients(limit: limit, blocked: true)
+    let totalDevices = total.clients.map { DeviceTotal(name: $0.name, ip: $0.ip, count: $0.count) }
+    let blockedDevices = blocked.clients.map { DeviceTotal(name: $0.name, ip: $0.ip, count: $0.count) }
+    return DeviceQueryCount.joined(total: totalDevices, blocked: blockedDevices)
+  }
+
+  private func topClients(limit: Int, blocked: Bool) async throws -> V6TopClientsResponse {
+    let topClientsURL = baseURL.appendingPathComponent("/api/stats/top_clients")
+    guard var components = URLComponents(url: topClientsURL, resolvingAgainstBaseURL: false) else {
+      throw ServerError.unknown("Invalid base URL")
+    }
+    components.queryItems = [
+      URLQueryItem(name: "blocked", value: blocked ? "true" : "false"),
+      URLQueryItem(name: "count", value: String(limit))
+    ]
+    guard let url = components.url else {
+      throw ServerError.unknown("Invalid URL for /api/stats/top_clients")
+    }
+    return try await send(
+      url: url,
+      context: "Device counts",
+      decodingErrorPrefix: "Unexpected device counts format")
+  }
+
   // MARK: - Summary
 
   func getQuerySummary() async throws -> QuerySummary {

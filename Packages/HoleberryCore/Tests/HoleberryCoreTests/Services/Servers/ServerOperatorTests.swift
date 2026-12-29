@@ -338,6 +338,41 @@ struct ServerOperatorTests {
     #expect(serviceB.getRecentBlockedCallCount == 0)
   }
 
+  // MARK: - Device counts
+
+  @Test("Device counts for one server read only that server")
+  func deviceCountsReadSelectedServerOnly() async {
+    let devices = [
+      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
+      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+    ]
+    serviceA.getDeviceQueryCountsStub = .success(devices)
+    let stack = makeStackWithTwoServers()
+
+    let results = await stack.operations.getDeviceQueryCounts(scope: .server(serviceA.id))
+
+    #expect(Array(results.keys) == [serviceA.id])
+    #expect(results[serviceA.id] == .success(devices))
+    #expect(serviceA.getDeviceQueryCountsCallCount == 1)
+    #expect(serviceB.getDeviceQueryCountsCallCount == 0)
+    #expect(serviceA.getDeviceQueryCountsLastLimit == 1000)
+  }
+
+  @Test("Device counts keep a failed server in the result")
+  func deviceCountsKeepFailedServerVisible() async {
+    let devices = [
+      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40)
+    ]
+    serviceA.getDeviceQueryCountsStub = .success(devices)
+    serviceB.getDeviceQueryCountsStub = .failure(ServerError.unauthorized)
+    let stack = makeStackWithTwoServers()
+
+    let results = await stack.operations.getDeviceQueryCounts(scope: .all)
+
+    #expect(results[serviceA.id] == .success(devices))
+    #expect(results[serviceB.id] == .failure(.unauthorized))
+  }
+
   // MARK: - Display labels
 
   @Test("Uses the requested server's saved label", arguments: ["Kitchen", " Kitchen ", "https://Kitchen"])

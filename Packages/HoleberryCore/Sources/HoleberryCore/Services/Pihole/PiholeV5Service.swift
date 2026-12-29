@@ -519,6 +519,48 @@ extension PiholeV5Service {
   }
 }
 
+// MARK: - Device query counts
+
+extension PiholeV5Service {
+  func getDeviceQueryCounts(limit: Int) async throws -> [DeviceQueryCount] {
+    let response: V5TopClientsResponse = try await send(
+      params: [
+        "topClients": "\(limit)",
+        "topClientsBlocked": "\(limit)"
+      ],
+      context: "Device counts",
+      decodingErrorPrefix: "Unexpected device counts format")
+    if response.ftlNotRunning == true {
+      throw ServerError.server(200, "FTL not running")
+    }
+    guard let topSources = response.topSources else {
+      throw ServerError.decoding("Unexpected device counts format: missing top_sources key")
+    }
+    guard let topSourcesBlocked = response.topSourcesBlocked else {
+      throw ServerError.decoding("Unexpected device counts format: missing top_sources_blocked key")
+    }
+    return DeviceQueryCount.joined(
+      total: Self.deviceTotals(from: topSources),
+      blocked: Self.deviceTotals(from: topSourcesBlocked))
+  }
+
+  private static func deviceTotals(from counts: [String: Int]) -> [DeviceTotal] {
+    counts.map { key, count in
+      let (name, address) = Self.deviceNameAndAddress(from: key)
+      return DeviceTotal(name: name, ip: address, count: count)
+    }
+  }
+
+  private static func deviceNameAndAddress(from key: String) -> (name: String?, address: String) {
+    guard let separator = key.lastIndex(of: "|") else {
+      return (nil, key)
+    }
+    let name = String(key[..<separator])
+    let address = String(key[key.index(after: separator)...])
+    return (name, address)
+  }
+}
+
 // MARK: - Query count slots
 
 extension PiholeV5Service {

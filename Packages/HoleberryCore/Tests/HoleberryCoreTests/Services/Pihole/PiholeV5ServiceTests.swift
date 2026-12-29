@@ -113,6 +113,7 @@ final class PiholeV5ServiceTests {
     case getQuerySummary
     case getQueryCountHistory
     case getTopBlockedDomains
+    case getDeviceQueryCounts
     case setBlockingEnabled
     case setBlockingDisabled
     case getRecentBlocked
@@ -129,6 +130,8 @@ final class PiholeV5ServiceTests {
         _ = try await service.getQueryCountHistory()
       case .getTopBlockedDomains:
         _ = try await service.getTopBlockedDomains(limit: 100)
+      case .getDeviceQueryCounts:
+        _ = try await service.getDeviceQueryCounts(limit: 1000)
       case .setBlockingEnabled:
         try await service.setBlocking(enabled: true, duration: nil)
       case .setBlockingDisabled:
@@ -528,6 +531,117 @@ final class PiholeV5ServiceTests {
         return false
       }
       return true
+    }
+  }
+
+  // MARK: - getDeviceQueryCounts
+
+  @Test("getDeviceQueryCounts reads names and IPs from the keys")
+  func getDeviceQueryCountsReadsNamesAndIPs() async throws {
+    let expected = [
+      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
+      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+    ]
+    mockSession.handlers = [
+      { request in
+        #expect(request.url?.path == "/admin/api.php")
+        #expect(request.url?.query?.contains("topClients=1000") == true)
+        #expect(request.url?.query?.contains("topClientsBlocked=1000") == true)
+        #expect(request.url?.query?.contains("auth=test-token") == true)
+        let response = try #require(v5Response())
+        let data = Data(
+          #"{"top_sources":{"LGwebOSTV.lan|192.168.1.40":100,"192.168.1.9":7},"top_sources_blocked":{"LGwebOSTV.lan|192.168.1.40":40}}"#
+            .utf8)
+        return (data, response)
+      }
+    ]
+
+    let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
+
+    #expect(devices == expected)
+    #expect(mockSession.requests.count == 1)
+  }
+
+  @Test("A device name with a pipe keeps the correct IP")
+  func getDeviceQueryCountsPipeInName() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        let data = Data(
+          #"{"top_sources":{"a|b|10.0.0.2":5},"top_sources_blocked":{"a|b|10.0.0.2":2}}"#.utf8)
+        return (data, response)
+      }
+    ]
+
+    let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
+
+    #expect(
+      devices == [DeviceQueryCount(name: "a|b", ip: "10.0.0.2", queries: 5, blocked: 2)]
+    )
+  }
+
+  @Test("Empty device arrays give an empty list")
+  func getDeviceQueryCountsEmpty() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(#"{"top_sources":[],"top_sources_blocked":[]}"#.utf8), response)
+      }
+    ]
+
+    let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
+
+    #expect(devices.isEmpty)
+  }
+
+  @Test(
+    "A reply without top_sources or top_sources_blocked is a decoding error",
+    arguments: [
+      #"{"top_sources_blocked":{}}"#,
+      #"{"top_sources":{}}"#
+    ]
+  )
+  func getDeviceQueryCountsMissingMap(body: String) async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(body.utf8), response)
+      }
+    ]
+
+    await #expect {
+      try await makeService().getDeviceQueryCounts(limit: 1000)
+    } throws: { error in
+      guard case ServerError.decoding = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return true
+    }
+  }
+
+  @Test("Device counts with FTL not running are a server error")
+  func getDeviceQueryCountsFTLNotRunning() async throws {
+    mockSession.handlers = [
+      { _ in
+        let response = try #require(v5Response())
+        return (Data(#"{"FTLnotrunning":true}"#.utf8), response)
+      }
+    ]
+
+    await #expect(throws: ServerError.server(200, "FTL not running")) {
+      try await makeService().getDeviceQueryCounts(limit: 1000)
+    }
+  }
+
+  @Test("Device counts with a rejected token are unauthorized")
+  func getDeviceQueryCountsUnauthorized() async throws {
+    mockSession.handlers = [
+      { _ in (Data("[]".utf8), try #require(v5Response())) }
+    ]
+
+    await #expect(throws: ServerError.unauthorized) {
+      try await makeService().getDeviceQueryCounts(limit: 1000)
     }
   }
 
