@@ -45,6 +45,30 @@ struct DeviceQueryCountTests {
     )
   }
 
+  @Test("A total row without a name takes the blocked row's name")
+  func totalRowWithoutNameTakesBlockedName() {
+    let result = DeviceQueryCount.joined(
+      total: [DeviceTotal(name: nil, ip: "10.0.0.2", count: 7)],
+      blocked: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 2)]
+    )
+
+    #expect(
+      result == [DeviceQueryCount(name: "tv", ip: "10.0.0.2", queries: 7, blocked: 2)]
+    )
+  }
+
+  @Test("The total row's name wins over the blocked row's name")
+  func totalRowNameWins() {
+    let result = DeviceQueryCount.joined(
+      total: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 7)],
+      blocked: [DeviceTotal(name: "old-tv", ip: "10.0.0.2", count: 2)]
+    )
+
+    #expect(
+      result == [DeviceQueryCount(name: "tv", ip: "10.0.0.2", queries: 7, blocked: 2)]
+    )
+  }
+
   @Test("An empty name is nil")
   func emptyNameIsNil() {
     let device = DeviceTotal(name: "", ip: "10.0.0.4", count: 1)
@@ -128,8 +152,11 @@ struct DeviceQueryCountTests {
     )
   }
 
-  @Test("Loopback rows of two servers stay apart", arguments: ["127.0.0.1", "::1"])
-  func loopbackRowsStayApart(ip: String) {
+  @Test(
+    "Server-local rows of two servers stay apart",
+    arguments: ["127.0.0.1", "127.0.0.2", "127.0.0.53", "::1", "::"]
+  )
+  func serverLocalRowsStayApart(ip: String) {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
@@ -151,6 +178,30 @@ struct DeviceQueryCountTests {
           MergedDeviceQueryCount(
             device: DeviceQueryCount(name: "localhost", ip: ip, queries: 5, blocked: 1),
             serverID: office
+          )
+        ]
+    )
+  }
+
+  @Test("An IP that only looks similar is added across servers")
+  func similarIPIsAddedAcrossServers() {
+    let merged = DeviceQueryCount.merged([
+      (
+        serverID: home,
+        devices: [DeviceQueryCount(name: "tv", ip: "12.7.0.1", queries: 10, blocked: 2)]
+      ),
+      (
+        serverID: office,
+        devices: [DeviceQueryCount(name: "tv", ip: "12.7.0.1", queries: 5, blocked: 1)]
+      )
+    ])
+
+    #expect(
+      merged
+        == [
+          MergedDeviceQueryCount(
+            device: DeviceQueryCount(name: "tv", ip: "12.7.0.1", queries: 15, blocked: 3),
+            serverID: nil
           )
         ]
     )

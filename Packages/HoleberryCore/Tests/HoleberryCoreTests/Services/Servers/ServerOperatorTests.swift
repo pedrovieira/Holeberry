@@ -355,7 +355,7 @@ struct ServerOperatorTests {
     #expect(results[serviceA.id] == .success(devices))
     #expect(serviceA.getDeviceQueryCountsCallCount == 1)
     #expect(serviceB.getDeviceQueryCountsCallCount == 0)
-    #expect(serviceA.getDeviceQueryCountsLastLimit == 1000)
+    #expect(serviceA.getDeviceQueryCountsLastLimit == 10_000)
   }
 
   @Test("Device counts keep a failed server in the result")

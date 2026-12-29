@@ -2,7 +2,9 @@ import Foundation
 
 /// Query counts for one device on one server.
 public struct DeviceQueryCount: Equatable, Sendable {
-  public static let fetchLimit = 1000
+  /// Pi-hole cuts the total and the blocked list separately. A limit below the
+  /// number of devices can give wrong counts.
+  public static let fetchLimit = 10_000
 
   /// `nil` when Pi-hole has no name.
   public let name: String?
@@ -26,10 +28,11 @@ public struct DeviceQueryCount: Equatable, Sendable {
     var rows: [DeviceQueryCount] = []
 
     for item in total {
-      let blockedCount = blockedByIP[item.ip]?.count ?? 0
+      let blockedItem = blockedByIP[item.ip]
+      let blockedCount = blockedItem?.count ?? 0
       rows.append(
         DeviceQueryCount(
-          name: item.name,
+          name: item.name ?? blockedItem?.name,
           ip: item.ip,
           queries: max(item.count, blockedCount),
           blocked: blockedCount
@@ -71,7 +74,7 @@ public struct DeviceQueryCount: Equatable, Sendable {
     var mergedRows: [MergedDeviceQueryCount] = []
     for address in ipOrder {
       guard let rows = rowsByIP[address] else { continue }
-      if isLoopback(address) {
+      if isServerLocal(address) {
         for row in rows {
           mergedRows.append(
             MergedDeviceQueryCount(
@@ -126,10 +129,11 @@ public struct MergedDeviceQueryCount: Equatable, Sendable {
 }
 
 extension DeviceQueryCount {
-  private static let loopbackIPs: Set<String> = ["127.0.0.1", "::1"]
+  private static let serverLocalIPs: Set<String> = ["::1", "::"]
 
-  private static func isLoopback(_ address: String) -> Bool {
-    loopbackIPs.contains(address)
+  private static func isServerLocal(_ address: String) -> Bool {
+    // `::` is Pi-hole's internal client, named `pi.hole` on every server.
+    address.hasPrefix("127.") || serverLocalIPs.contains(address)
   }
 
   private static func summedDevice(
