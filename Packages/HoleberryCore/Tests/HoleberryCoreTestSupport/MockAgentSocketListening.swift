@@ -6,6 +6,7 @@ import os
 /// and call tracking.
 public final class MockAgentSocketListening: AgentSocketListening {
   private struct State: Sendable {
+    var isAtPath = true
     var startError: AgentSocketError?
     var startHandler: (@Sendable () -> Void)?
     var stopHandler: (@Sendable () -> Void)?
@@ -16,6 +17,11 @@ public final class MockAgentSocketListening: AgentSocketListening {
   private let state = OSAllocatedUnfairLock(initialState: State())
 
   public init() {}
+
+  public var isAtPath: Bool {
+    get { state.withLock { $0.isAtPath } }
+    set { state.withLock { $0.isAtPath = newValue } }
+  }
 
   public var startError: AgentSocketError? {
     get { state.withLock { $0.startError } }

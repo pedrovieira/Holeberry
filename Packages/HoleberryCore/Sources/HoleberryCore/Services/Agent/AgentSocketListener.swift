@@ -11,6 +11,8 @@ public enum AgentSocketError: Error, Equatable, Sendable {
 
 /// Starts and stops the Unix socket that answers `holeberry` commands.
 public protocol AgentSocketListening: Sendable {
+  /// Whether the listener runs and its own socket file is still at its path.
+  var isAtPath: Bool { get }
   func start() throws(AgentSocketError)
   func stop()
 }
@@ -34,6 +36,8 @@ public final class AgentSocketListener: AgentSocketListening {
       handler: handler
     )
   }
+
+  public var isAtPath: Bool { core.isAtPath }
 
   public func start() throws(AgentSocketError) {
     try core.start()
@@ -73,17 +77,12 @@ final class AgentSocketCore: Sendable {
   let keepOpenTimeout: TimeInterval
   let handler: @Sendable (AgentRequest) async -> AgentReply
   let connectionQueue = DispatchQueue(
-    label: "me.pedrovieira.holeberry.agent.socket.connections",
-    attributes: .concurrent
+    label: "me.pedrovieira.holeberry.agent.socket.connections", attributes: .concurrent
   )
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "agent")
   private let state = OSAllocatedUnfairLock(initialState: ListenerState())
-  private let lifecycleQueue = DispatchQueue(
-    label: "me.pedrovieira.holeberry.agent.socket.lifecycle"
-  )
-  private let acceptQueue = DispatchQueue(
-    label: "me.pedrovieira.holeberry.agent.socket.accept"
-  )
+  private let lifecycleQueue = DispatchQueue(label: "me.pedrovieira.holeberry.agent.socket.lifecycle")
+  private let acceptQueue = DispatchQueue(label: "me.pedrovieira.holeberry.agent.socket.accept")
 
   init(
     path: String,
@@ -125,6 +124,11 @@ final class AgentSocketCore: Sendable {
     }
   }
 
+  var isAtPath: Bool {
+    let identity = state.withLock { $0.isRunning ? $0.identity : nil }
+    return identity.map { socketFileMatches($0) } ?? false
+  }
+
   func registerConnection(_ descriptor: Int32, generation: UInt64) -> Bool {
     state.withLock { state in
       guard state.isRunning, state.generation == generation else { return false }
@@ -163,10 +167,7 @@ final class AgentSocketCore: Sendable {
       state.identity = listening.identity
       return state.generation
     }
-    let source = DispatchSource.makeReadSource(
-      fileDescriptor: listening.descriptor,
-      queue: acceptQueue
-    )
+    let source = DispatchSource.makeReadSource(fileDescriptor: listening.descriptor, queue: acceptQueue)
     source.setEventHandler { [weak self] in
       self?.acceptConnections(descriptor: listening.descriptor, generation: generation)
     }
@@ -338,10 +339,14 @@ final class AgentSocketCore: Sendable {
     removeSocketFile(matching: identity)
   }
 
-  private func removeSocketFile(matching identity: SocketIdentity) {
+  private func socketFileMatches(_ identity: SocketIdentity) -> Bool {
     var info = stat()
-    guard lstat(path, &info) == 0 else { return }
-    guard info.st_dev == identity.device, info.st_ino == identity.inode else { return }
+    guard lstat(path, &info) == 0 else { return false }
+    return info.st_dev == identity.device && info.st_ino == identity.inode
+  }
+
+  private func removeSocketFile(matching identity: SocketIdentity) {
+    guard socketFileMatches(identity) else { return }
     _ = unlink(path)
   }
 

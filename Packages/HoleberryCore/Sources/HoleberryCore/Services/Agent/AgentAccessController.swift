@@ -8,19 +8,26 @@ import OSLog
 public final class AgentAccessController {
   private let defaultsSuite: UserDefaults
   private let confirming: any AgentConfirming
+  private let scheduler: any PollScheduler
+  private let checkInterval: TimeInterval
   private let makeListener: () -> any AgentSocketListening
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "agent")
   private var cancellable: AnyCancellable?
   private var listener: (any AgentSocketListening)?
   private var lastEnabled: Bool?
+  private var lastStartError: AgentSocketError?
 
   public init(
     defaultsSuite: UserDefaults = .standard,
     confirming: any AgentConfirming,
+    scheduler: any PollScheduler = TaskPollScheduler(),
+    checkInterval: TimeInterval = 10,
     makeListener: @escaping () -> any AgentSocketListening
   ) {
     self.defaultsSuite = defaultsSuite
     self.confirming = confirming
+    self.scheduler = scheduler
+    self.checkInterval = checkInterval
     self.makeListener = makeListener
   }
 
@@ -37,6 +44,8 @@ public final class AgentAccessController {
   public func stop() {
     cancellable?.cancel()
     cancellable = nil
+    scheduler.stop()
+    lastStartError = nil
     stopListenerAndDecline()
   }
 
@@ -44,10 +53,25 @@ public final class AgentAccessController {
     guard lastEnabled != enabled else { return }
     lastEnabled = enabled
     if enabled {
-      startListener()
+      scheduler.start(interval: checkInterval) { [weak self] in
+        self?.checkListener()
+      }
     } else {
+      scheduler.stop()
+      lastStartError = nil
       stopListenerAndDecline()
     }
+  }
+
+  private func checkListener() {
+    if let listener {
+      if listener.isAtPath {
+        return
+      }
+      logger.notice("Agent socket file was removed or replaced")
+      stopListenerAndDecline()
+    }
+    startListener()
   }
 
   private func startListener() {
@@ -56,10 +80,14 @@ public final class AgentAccessController {
     do {
       try candidate.start()
       listener = candidate
+      lastStartError = nil
     } catch {
-      logger.error(
-        "Agent socket listener did not start: \(String(describing: error), privacy: .public)"
-      )
+      if lastStartError != error {
+        lastStartError = error
+        logger.error(
+          "Agent socket listener did not start: \(String(describing: error), privacy: .public)"
+        )
+      }
     }
   }
 

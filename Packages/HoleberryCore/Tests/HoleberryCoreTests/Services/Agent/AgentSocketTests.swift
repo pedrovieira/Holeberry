@@ -658,6 +658,71 @@ struct AgentSocketTests {
     #expect(mock.handleCallCount == 1)
   }
 
+  @Test("isAtPath is false before start and after stop, and true while running")
+  func isAtPathTracksRunningListener() throws {
+    let path = makeSocketPath()
+    let listener = makeListener(path: path, handler: MockAgentRequestHandling())
+    defer {
+      listener.stop()
+      removeSocketFolder(path)
+    }
+
+    #expect(!listener.isAtPath)
+    try listener.start()
+    #expect(listener.isAtPath)
+    listener.stop()
+    #expect(!listener.isAtPath)
+  }
+
+  @Test("isAtPath is false after the socket file is deleted")
+  func isAtPathAfterDelete() throws {
+    let path = makeSocketPath()
+    let listener = makeListener(path: path, handler: MockAgentRequestHandling())
+    defer {
+      listener.stop()
+      removeSocketFolder(path)
+    }
+    try listener.start()
+    #expect(listener.isAtPath)
+    guard unlink(path) == 0 else {
+      throw TestClientError.system(errno)
+    }
+
+    #expect(!listener.isAtPath)
+  }
+
+  @Test("A listener whose socket file was deleted can start again and answer")
+  func restartAfterDeletedSocketFile() async throws {
+    let path = makeSocketPath()
+    let mock = MockAgentRequestHandling()
+    mock.handleStub = .success(.action(message: "ok"), problems: [])
+    let listener = makeListener(path: path, handler: mock)
+    defer {
+      listener.stop()
+      removeSocketFolder(path)
+    }
+    try listener.start()
+    guard unlink(path) == 0 else {
+      throw TestClientError.system(errno)
+    }
+    listener.stop()
+    #expect(!listener.isAtPath)
+
+    try listener.start()
+    #expect(listener.isAtPath)
+    let client = try await TestSocketClient.connect(to: path)
+    defer { client.close() }
+    try await client.write(Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A]))
+    let line = try await client.readLine()
+    #expect(
+      try sameJSONObject(
+        line,
+        AgentMessageCoding.encode(.success(.action(message: "ok"), problems: []))
+      )
+    )
+    #expect(mock.handleCallCount == 1)
+  }
+
   @Test("stop leaves a replacement file at the socket path alone")
   func stopReplacementFile() async throws {
     let path = makeSocketPath()
@@ -672,6 +737,7 @@ struct AgentSocketTests {
     }
     let replacement = Data("replacement".utf8)
     try replacement.write(to: URL(fileURLWithPath: path))
+    #expect(!listener.isAtPath)
 
     listener.stop()
 
