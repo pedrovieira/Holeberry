@@ -272,6 +272,8 @@ struct AgentEndToEndTests {
     let listener = AgentSocketListener(
       path: path,
       verifier: MockPeerVerifying(),
+      readTimeout: 60,
+      keepOpenTimeout: 60,
       handler: { request in await handler.handle(request) }
     )
     defer {

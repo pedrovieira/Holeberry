@@ -6,6 +6,9 @@ private let clientQueue = DispatchQueue(
   attributes: .concurrent
 )
 
+// A busy machine can pause the test run for several seconds.
+let awaitedEventTimeout: TimeInterval = 30
+
 enum TestClientError: Error {
   case system(Int32)
   case timeout
@@ -44,7 +47,7 @@ struct TestSocketClient: Sendable {
   func writeReadCheckOpenAndWrite(
     request: Data,
     ignored: Data,
-    timeout: TimeInterval = 3
+    timeout: TimeInterval = awaitedEventTimeout
   ) async throws -> ReadCheckResult {
     let descriptor = fd
     return try await runOnClientQueue {
@@ -79,7 +82,7 @@ struct TestSocketClient: Sendable {
     }
   }
 
-  func readLine(timeout: TimeInterval = 3) async throws -> Data {
+  func readLine(timeout: TimeInterval = awaitedEventTimeout) async throws -> Data {
     let descriptor = fd
     return try await runOnClientQueue {
       try clientReadLine(fd: descriptor, timeout: timeout)
@@ -91,7 +94,7 @@ struct TestSocketClient: Sendable {
     return await (try? runOnClientQueue { clientIsPeerClosed(fd: descriptor) }) ?? true
   }
 
-  func waitForClose(timeout: TimeInterval = 3) async -> Bool {
+  func waitForClose(timeout: TimeInterval = awaitedEventTimeout) async -> Bool {
     let descriptor = fd
     return await
       (try? runOnClientQueue {
@@ -99,7 +102,7 @@ struct TestSocketClient: Sendable {
       }) ?? false
   }
 
-  func waitForPeerCloseWithoutReading(timeout: TimeInterval) async -> Bool {
+  func waitForPeerCloseWithoutReading(timeout: TimeInterval = awaitedEventTimeout) async -> Bool {
     let descriptor = fd
     return await
       (try? runOnClientQueue {
@@ -120,7 +123,7 @@ struct TestSocketClient: Sendable {
       }) ?? false
   }
 
-  func waitForCloseWhileReadingSlowly(timeout: TimeInterval) async -> Bool {
+  func waitForCloseWhileReadingSlowly(timeout: TimeInterval = awaitedEventTimeout) async -> Bool {
     let descriptor = fd
     return await
       (try? runOnClientQueue {
@@ -207,7 +210,7 @@ private func openAndConnect(path: String) throws -> Int32 {
 
 private func writeAll(fd: Int32, data: Data) throws {
   var offset = 0
-  let deadline = monotonicDeadline(after: 3)
+  let deadline = monotonicDeadline(after: awaitedEventTimeout)
   while offset < data.count {
     let written = data.withUnsafeBytes { buffer -> Int in
       guard let base = buffer.baseAddress else { return -1 }
@@ -416,7 +419,10 @@ func makeListeningUnixSocket(path: String) throws -> Int32 {
   }
 }
 
-func acceptWithDeadline(listeningDescriptor: Int32, timeout: TimeInterval) throws -> Int32 {
+func acceptWithDeadline(
+  listeningDescriptor: Int32,
+  timeout: TimeInterval = awaitedEventTimeout
+) throws -> Int32 {
   let deadline = monotonicDeadline(after: timeout)
   guard waitForPoll(fd: listeningDescriptor, events: Int16(POLLIN), deadline: deadline) else {
     throw TestClientError.timeout

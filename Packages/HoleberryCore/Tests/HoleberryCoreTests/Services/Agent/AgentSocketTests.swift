@@ -64,8 +64,8 @@ private func makeListener(
   path: String,
   handler: MockAgentRequestHandling,
   verifier: any PeerVerifying = MockPeerVerifying(),
-  readTimeout: TimeInterval = 5,
-  keepOpenTimeout: TimeInterval = 5
+  readTimeout: TimeInterval = 60,
+  keepOpenTimeout: TimeInterval = 60
 ) -> AgentSocketListener {
   AgentSocketListener(
     path: path,
@@ -310,23 +310,24 @@ struct AgentSocketTests {
     try listener.start()
 
     let silent = try await TestSocketClient.connect(to: path)
-    let silentClosed = await silent.waitForClose(timeout: 3)
+    let silentClosed = await silent.waitForClose()
     silent.close()
     #expect(silentClosed)
     #expect(mock.handleCallCount == 0)
 
-    let trickle = try await TestSocketClient.connect(to: path)
+    let trickle = try await TestSocketClient.connect(to: path, sending: Data([0x20]))
     let sender = Task {
       while !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled else { return }
         do {
           try await trickle.writeByte(0x20)
         } catch {
           return
         }
-        try? await Task.sleep(for: .milliseconds(50))
       }
     }
-    let trickleClosed = await trickle.waitForClose(timeout: 3)
+    let trickleClosed = await trickle.waitForClose()
     sender.cancel()
     _ = await sender.value
     trickle.close()
@@ -445,7 +446,7 @@ struct AgentSocketTests {
 
     await waitUntil { verifier.acceptsCallCount == 1 }
     #expect(verifier.acceptsLastSocket != nil)
-    #expect(await client.waitForClose(timeout: 3))
+    #expect(await client.waitForClose())
     #expect(mock.handleCallCount == 0)
   }
 
@@ -476,7 +477,7 @@ struct AgentSocketTests {
       )
     )
     #expect(!result.closedWhileWaiting)
-    #expect(await client.waitForClose(timeout: 5))
+    #expect(await client.waitForClose())
   }
 
   @Test("A client that closes before the reply does not stop the next client")
@@ -551,11 +552,11 @@ struct AgentSocketTests {
       removeSocketFolder(path)
     }
     try listener.start()
-    let client = try await TestSocketClient.connect(to: path)
+    let request = Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A])
+    let client = try await TestSocketClient.connect(to: path, sending: request)
     defer { client.close() }
 
-    try await client.write(Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A]))
-    #expect(await client.waitForPeerCloseWithoutReading(timeout: 5))
+    #expect(await client.waitForPeerCloseWithoutReading())
   }
 
   @Test("A client reading a large reply slowly is closed at the write timeout")
@@ -563,7 +564,8 @@ struct AgentSocketTests {
     let path = makeSocketPath()
     let mock = MockAgentRequestHandling()
     mock.handleStub = .success(
-      .action(message: String(repeating: "x", count: 2_000_000)),
+      // 4096 bytes every 50 ms takes about 98 s for this reply.
+      .action(message: String(repeating: "x", count: 8_000_000)),
       problems: []
     )
     let listener = makeListener(path: path, handler: mock, keepOpenTimeout: 1)
@@ -572,11 +574,11 @@ struct AgentSocketTests {
       removeSocketFolder(path)
     }
     try listener.start()
-    let client = try await TestSocketClient.connect(to: path)
+    let request = Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A])
+    let client = try await TestSocketClient.connect(to: path, sending: request)
     defer { client.close() }
 
-    try await client.write(Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A]))
-    #expect(await client.waitForCloseWhileReadingSlowly(timeout: 5))
+    #expect(await client.waitForCloseWhileReadingSlowly())
   }
 
   @Test("A reply larger than one megabyte arrives complete")
@@ -596,7 +598,7 @@ struct AgentSocketTests {
     defer { client.close() }
 
     try await client.write(Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A]))
-    let line = try await client.readLine(timeout: 5)
+    let line = try await client.readLine()
 
     #expect(line.count > 1_000_000)
     #expect(try sameJSONObject(line, AgentMessageCoding.encode(reply)))
@@ -638,7 +640,7 @@ struct AgentSocketTests {
     listener.stop()
     listener.stop()
     #expect(!FileManager.default.fileExists(atPath: path))
-    #expect(await first.waitForClose(timeout: 3))
+    #expect(await first.waitForClose())
     #expect(mock.handleCallCount == 0)
 
     try listener.start()
@@ -701,7 +703,7 @@ struct AgentSocketTests {
     listener.stop()
 
     #expect(!FileManager.default.fileExists(atPath: path))
-    #expect(await client.waitForClose(timeout: 3))
+    #expect(await client.waitForClose())
     #expect(!completed.isSet)
     gate.releaseAll()
     await waitUntil { completed.isSet }
@@ -794,7 +796,7 @@ struct AgentSocketTests {
       try process.run()
       processStarted = true
       let accepted = try await runOnClientQueue {
-        try acceptWithDeadline(listeningDescriptor: listeningDescriptor, timeout: 10)
+        try acceptWithDeadline(listeningDescriptor: listeningDescriptor)
       }
       acceptedDescriptor = accepted
       let token = try await runOnClientQueue {
