@@ -70,20 +70,21 @@ struct AgentPermissionsStoreTests {
   @Test("A failed save throws, keeps the old value and publishes nothing")
   func failedSaveKeepsOldValue() throws {
     let keychain = MockKeychainDataStore()
+    let storedData = try JSONEncoder().encode(customPermissions)
+    keychain.storedData["agentPermissions"] = storedData
     let store = KeychainAgentPermissionsStore(keychain: keychain)
-    let original = store.permissions
     var received: [AgentPermissions] = []
     let cancellable = store.permissionsPublisher.sink { received.append($0) }
     defer { cancellable.cancel() }
     keychain.saveErrorStub = StoreTestError()
 
     #expect(throws: StoreTestError.self) {
-      try store.save(customPermissions)
+      try store.save(.defaultValue)
     }
 
-    #expect(store.permissions == original)
-    #expect(received == [original])
-    #expect(keychain.storedData.isEmpty)
+    #expect(store.permissions == customPermissions)
+    #expect(received == [customPermissions])
+    #expect(keychain.storedData["agentPermissions"] == storedData)
   }
 
   @Test("A successful save publishes the new value")
