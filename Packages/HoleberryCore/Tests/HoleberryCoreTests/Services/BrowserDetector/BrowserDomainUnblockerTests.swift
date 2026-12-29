@@ -229,7 +229,7 @@ struct BrowserDomainUnblockerTests {
     #expect(result.allowedDomains == ["example.com"])
     #expect(
       fixture.unblocks.unblockCalls
-        == [UnblockCall(domain: "www.example.com", duration: 1800)])
+        == [UnblockCall(domain: "www.example.com", duration: 1800, scope: .all)])
   }
 
   @Test func existingSiblingCannotHideAllowedDiagnostic() async {

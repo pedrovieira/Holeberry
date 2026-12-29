@@ -169,13 +169,8 @@ final class PiholeV5Service: DNSControlClient {
       params["client"] = forClientIp
     }
 
-    let response: V5RecentQueriesResponse
-    do {
-      response = try await send(
-        params: params, context: "Recent blocked queries")
-    } catch ServerError.decoding {
-      return []
-    }
+    let response: V5RecentQueriesResponse = try await send(
+      params: params, context: "Recent blocked queries")
 
     let fromTime = interval.start.timeIntervalSince1970
     let untilTime = interval.end.timeIntervalSince1970

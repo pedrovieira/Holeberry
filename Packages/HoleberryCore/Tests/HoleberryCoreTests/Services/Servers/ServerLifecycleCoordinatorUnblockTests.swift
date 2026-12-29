@@ -73,7 +73,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     let stack = makeStack()
     stack.lifecycle.start()
     stack.unblocks.start()
-    _ = await stack.unblocks.unblock(domain: "close.com", duration: 300)
+    _ = await stack.unblocks.unblock(domain: "close.com", duration: 300, scope: .all)
     await waitUntil { sleepGate.waitingCount == 1 }
 
     await stack.lifecycle.closeAll()
@@ -154,7 +154,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     let stack = makeStack()
     stack.lifecycle.start()
     stack.unblocks.start()
-    _ = await stack.unblocks.unblock(domain: "timer.com", duration: 300)
+    _ = await stack.unblocks.unblock(domain: "timer.com", duration: 300, scope: .all)
     let record = try #require(tempStore.temporaryUnblocks[config.id]?.first)
     let handle = try #require(stack.registry.handle(for: config.id))
     await waitUntil { sleepGate.waitingCount == 1 }
@@ -186,7 +186,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
     let stack = makeStack()
     stack.lifecycle.start()
     stack.unblocks.start()
-    _ = await stack.unblocks.unblock(domain: "swap.com", duration: 300)
+    _ = await stack.unblocks.unblock(domain: "swap.com", duration: 300, scope: .all)
     let record = try #require(tempStore.temporaryUnblocks[config.id]?.first)
     await waitUntil { sleepGate.waitingCount == 1 }
 
@@ -223,7 +223,7 @@ struct ServerLifecycleCoordinatorUnblockTests {
       DomainEntry(id: 1, domain: domain, type: 0, comment: nil, enabled: true)
     }
 
-    let outcomes = await stack.unblocks.unblock(domain: "added.com", duration: 60)
+    let outcomes = await stack.unblocks.unblock(domain: "added.com", duration: 60, scope: .all)
     #expect(outcomes[added.id] == .success(.added))
     let record = try #require(tempStore.temporaryUnblocks[added.id]?.first)
     api.getDomainHandler = { domain in self.entry(for: domain, uuid: record.uuid) }

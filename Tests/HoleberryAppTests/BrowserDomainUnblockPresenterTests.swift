@@ -316,7 +316,7 @@ struct DomainActionRoutingTests {
       failureOrder: [serverID]
     ) { _ in "Server A" }
 
-    #expect(unblocker.unblockCalls == [UnblockCall(domain: "www.example.com", duration: 300)])
+    #expect(unblocker.unblockCalls == [UnblockCall(domain: "www.example.com", duration: 300, scope: .all)])
   }
 
   @Test("A permanent Recently Blocked unblock writes the reported host exactly")
@@ -332,7 +332,7 @@ struct DomainActionRoutingTests {
       failureOrder: [serverID]
     ) { _ in "Server A" }
 
-    #expect(unblocker.unblockCalls == [UnblockCall(domain: "www.example.com", duration: nil)])
+    #expect(unblocker.unblockCalls == [UnblockCall(domain: "www.example.com", duration: nil, scope: .all)])
   }
 
   @Test("A timed Recently Blocked unblock no server accepted schedules a failure")

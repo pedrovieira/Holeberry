@@ -68,7 +68,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
     for hostname in feedback.skippedDomains {
       guard !Task.isCancelled else { break }
       addMissingLabels(to: &request)
-      mutations[hostname] = await unblocks.unblock(domain: hostname, duration: duration)
+      mutations[hostname] = await unblocks.unblock(domain: hostname, duration: duration, scope: .all)
     }
     return request.result(outcome(skippedDomains: [], mutations: mutations), mutations: mutations)
   }
@@ -122,7 +122,7 @@ public final class LiveBrowserDomainUnblocker: BrowserDomainUnblocking {
       }
       // Each write targets the current servers. Keep labels for any that joined since the read.
       addMissingLabels(to: &request)
-      mutations[domain] = await unblocks.unblock(domain: domain, duration: request.duration)
+      mutations[domain] = await unblocks.unblock(domain: domain, duration: request.duration, scope: .all)
     }
     let skippedDomains = request.candidates.filter {
       allowedDomains.contains($0) || partnerSkippedDomains.contains($0)

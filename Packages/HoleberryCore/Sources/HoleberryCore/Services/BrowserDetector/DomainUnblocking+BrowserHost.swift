@@ -9,7 +9,7 @@ extension DomainUnblocking {
     let candidates = (try? BrowserDomainUnblockPolicy.candidates(for: browserHost)) ?? [browserHost]
     var results: [String: [UUID: Result<DomainUnblockOutcome, ServerError>]] = [:]
     for candidate in candidates {
-      results[candidate] = await unblock(domain: candidate, duration: duration)
+      results[candidate] = await unblock(domain: candidate, duration: duration, scope: .all)
     }
     return BrowserHostUnblockResult(
       requestedHost: browserHost, candidates: candidates, results: results)

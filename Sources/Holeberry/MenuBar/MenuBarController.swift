@@ -124,12 +124,12 @@ final class MenuBarController: NSObject {
         disableBlocking: { [serverOperator, statusMonitor] duration in
           guard !serverOperator.servers.isEmpty else { return }
           Task {
-            await statusMonitor.applyBlockingChange(enabled: false, duration: duration)
+            await statusMonitor.applyBlockingChange(enabled: false, duration: duration, scope: .all)
           }
         },
         reEnableBlocking: { [statusMonitor] in
           Task {
-            await statusMonitor.applyBlockingChange(enabled: true, duration: nil)
+            await statusMonitor.applyBlockingChange(enabled: true, duration: nil, scope: .all)
           }
         },
         triggerGravityUpdate: { [weak self, statusMonitor] in
