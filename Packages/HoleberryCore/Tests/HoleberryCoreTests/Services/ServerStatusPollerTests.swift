@@ -1859,7 +1859,11 @@ struct ServerStatusPollerTests {
       serverOperator.servers = [ServerConfig(id: id, url: "https://b.local", version: .v6)]
     }
     await scheduler.fireTick()
-    await settle()
+    await waitUntil {
+      guard poller.servers.first?.url == "https://b.local" else { return false }
+      if case .unreachable? = poller.connectionStates[id] { return true }
+      return false
+    }
 
     #expect(serverOperator.getBlockingStatusCallCount == 2, "the new connection is polled at once")
     #expect(poller.servers.first?.url == "https://b.local")
