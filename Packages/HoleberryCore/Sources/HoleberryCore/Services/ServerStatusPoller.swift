@@ -24,11 +24,12 @@ private struct ConfirmedBlockingChange {
 public final class ServerStatusPoller: ObservableObject {
   // MARK: - Published state
 
+  /// Written only by `init` and the `serversPublisher` sink, which compares it
+  /// with the new list to find connection changes.
   @Published public private(set) var servers: [ServerConfig] = []
   @Published public private(set) var connectionStatuses: [UUID: ConnectionStatus] = [:]
   @Published public private(set) var blockingStatuses: [UUID: BlockingStatus] = [:]
   @Published public private(set) var querySummaries: [UUID: QuerySummary] = [:]
-  @Published public private(set) var lastPollError: String?
   @Published public private(set) var recentBlocked: [BlockedDomain] = []
   @Published public private(set) var connectionStates: [UUID: ServerConnectionState] = [:]
   @Published public private(set) var checkingServerIDs: Set<UUID> = []
@@ -47,8 +48,8 @@ public final class ServerStatusPoller: ObservableObject {
 
   // MARK: - Injected dependencies
 
-  public let serverOperator: any ServerOperating
-  public let networkInterface: any LocalIPAddressProviding
+  private let serverOperator: any ServerOperating
+  private let networkInterface: any LocalIPAddressProviding
   private let defaultsSuite: UserDefaults
   /// Owns the gravity update state machine (trigger/verify/watchdog) and the
   /// app-observed completion times; delegating keeps blocking/polling logic
@@ -74,7 +75,7 @@ public final class ServerStatusPoller: ObservableObject {
 
   private var lastSuccessfulCheck: [UUID: Date] = [:]
   /// Bumped after every manual `applyBlockingChange` request; status fetches
-  /// discard their results when it changes while they run.
+  /// and manual refreshes discard their results when it changes while they run.
   private var blockingChangeGeneration = 0
   /// Count of manual `applyBlockingChange` requests still in flight; status
   /// fetches discard their results while any is running.
@@ -174,10 +175,6 @@ public final class ServerStatusPoller: ObservableObject {
   public func startPolling() {
     guard !scheduler.isRunning else { return }
     startTicking()
-  }
-
-  public func stopPolling() {
-    scheduler.stop()
   }
 
   /// Refreshes the menu now. A poll already in flight owns the poll slot, so
@@ -288,58 +285,42 @@ public final class ServerStatusPoller: ObservableObject {
     defer { checkingServerIDs.remove(id) }
 
     let connectionSnapshot = servers
+    let generation = blockingChangeGeneration
     guard let result = await serverOperator.checkServer(id: id) else {
       return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
     }
-    // The connection changed while the check was in flight. The sink already
-    // cleared this id's state, so the old result must not be written back.
-    guard Self.unchangedIDs(from: connectionSnapshot, current: servers).contains(id) else {
+    // The connection changed or a manual toggle landed while the check was in
+    // flight, so the old result must not be written back. The sink, the toggle
+    // or the next status read updates the row; until then, the returned state
+    // can be the one from before the check.
+    guard
+      Self.unchangedIDs(from: connectionSnapshot, current: servers).contains(id),
+      generation == blockingChangeGeneration
+    else {
       return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
     }
 
-    switch result {
-    case .success(let status):
-      lastSuccessfulCheck[id] = Date()
-      connectionStates[id] = .healthy
-      connectionStatuses[id] = .connected
-      blockingStatuses[id] = status
-      return .healthy
-    case .failure(let error):
-      switch ServerCheckFailure.classify(error) {
-      case .auth(let reason):
-        return recordFailedCheck(.authError(reason: reason), for: id)
-      case .unreachable:
-        // A network blip must not erase a stronger, actionable diagnosis.
-        if let current = connectionStates[id], current.isActionable { return current }
-        return recordFailedCheck(.unreachable(lastSeen: lastSuccessfulCheck[id]), for: id)
-      case .certificateRejected:
-        // TLS failed before authentication, so this replaces an authError.
-        return recordFailedCheck(.certificateRejected(lastSeen: lastSuccessfulCheck[id]), for: id)
-      case .unsupported:
-        // The server responded, it just can't do the requested operation —
-        // not an auth or connectivity failure, so leave the row as-is.
-        return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
-      }
-    }
-  }
-
-  /// Applies a failed check to the menu state: flips the row state, marks the
-  /// connection disconnected, and drops the blocking status. Returns `state`.
-  private func recordFailedCheck(_ state: ServerConnectionState, for id: UUID) -> ServerConnectionState {
-    connectionStates[id] = state
-    connectionStatuses[id] = .disconnected
-    blockingStatuses.removeValue(forKey: id)
-    return state
+    applyBlockingResult(result, for: id)
+    syncConnectionStatus(for: id)
+    return connectionStates[id] ?? .unreachable(lastSeen: lastSuccessfulCheck[id])
   }
 
   // MARK: - Polling Implementation
 
   private func performPoll() async {
+    await runInPollSlot { await self.pollOnce() }
+  }
+
+  /// Runs a normal poll or the unblock re-check while holding the poll slot,
+  /// then runs one more poll if a request arrived in the meantime. Does nothing
+  /// when the slot is taken.
+  private func runInPollSlot(_ operation: @escaping @MainActor () async -> Void) async {
     guard !isPolling else { return }
     isPolling = true
-    await runWithPollDeadline { await self.pollOnce() }
+    await runWithPollDeadline(operation)
     // The task group awaits every child, so the poll has really stopped here.
     isPolling = false
+    // A menu open or a server change queued a poll it could not start.
     guard pendingRepoll else { return }
     pendingRepoll = false
     await performPoll()
@@ -374,7 +355,6 @@ public final class ServerStatusPoller: ObservableObject {
       blockingStatuses = [:]
       querySummaries = [:]
       recentBlocked = []
-      lastPollError = nil
       connectionStates = [:]
       lastSuccessfulCheck = [:]
       // No server is left to report a disable, so an indefinite timer must not outlive it.
@@ -401,8 +381,6 @@ public final class ServerStatusPoller: ObservableObject {
         querySummaries.removeValue(forKey: id)
       }
     }
-
-    servers = serverOperator.servers
 
     // Fetch recent blocked domains across all servers
     guard !Task.isCancelled else { return }
@@ -452,14 +430,7 @@ public final class ServerStatusPoller: ObservableObject {
   /// outlive the local countdown by a few seconds (timer resets, tick latency),
   /// so re-check briefly until it actually re-enables.
   private func refreshBlockingStatusesIfIdle() async {
-    guard !isPolling else { return }
-    isPolling = true
-    await runWithPollDeadline { await self.runUnblockRecheck() }
-    isPolling = false
-    // A menu open during the re-check queued a poll it could not start.
-    guard pendingRepoll else { return }
-    pendingRepoll = false
-    await performPoll()
+    await runInPollSlot { await self.runUnblockRecheck() }
   }
 
   /// Re-checks until the server re-enables or the attempts run out, stopping as
@@ -545,6 +516,7 @@ public final class ServerStatusPoller: ObservableObject {
       case .unreachable:
         connectionStates[id] = .unreachable(lastSeen: lastSuccessfulCheck[id])
       case .certificateRejected:
+        // TLS failed before authentication, so this replaces an authError.
         connectionStates[id] = .certificateRejected(lastSeen: lastSuccessfulCheck[id])
       case .unsupported:
         // Server responded but can't do the operation — not a connectivity
@@ -558,13 +530,18 @@ public final class ServerStatusPoller: ObservableObject {
   /// Derives the menu's `connectionStatuses` from the row state. Only touches
   /// ids that already have a row state — pre-poll behavior is unchanged.
   private func syncConnectionStatusesFromStates() {
-    for (id, state) in connectionStates {
-      switch state {
-      case .healthy:
-        connectionStatuses[id] = .connected
-      case .authError, .unreachable, .certificateRejected:
-        connectionStatuses[id] = .disconnected
-      }
+    for id in connectionStates.keys {
+      syncConnectionStatus(for: id)
+    }
+  }
+
+  private func syncConnectionStatus(for id: UUID) {
+    guard let state = connectionStates[id] else { return }
+    switch state {
+    case .healthy:
+      connectionStatuses[id] = .connected
+    case .authError, .unreachable, .certificateRejected:
+      connectionStatuses[id] = .disconnected
     }
   }
 }
