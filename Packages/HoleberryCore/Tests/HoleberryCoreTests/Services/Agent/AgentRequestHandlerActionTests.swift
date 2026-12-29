@@ -5,6 +5,27 @@ import Testing
 @testable import HoleberryCore
 
 @MainActor
+private final class GravityUpdaterBlocking: BlockingControlling {
+  let updater: LiveGravityUpdater
+
+  init(updater: LiveGravityUpdater) {
+    self.updater = updater
+  }
+
+  func applyBlockingChange(
+    enabled: Bool,
+    duration: TimeInterval?,
+    scope: ServerScope
+  ) async -> [UUID: Bool] {
+    [:]
+  }
+
+  func startGravityUpdateIfIdle(scope: ServerScope) -> GravityUpdateStart {
+    updater.startUpdateIfIdle(scope: scope)
+  }
+}
+
+@MainActor
 @Suite("AgentRequestHandler actions")
 struct AgentRequestHandlerActionTests {
   @Test("pause with seconds applies one blocking change to all servers")
@@ -68,6 +89,35 @@ struct AgentRequestHandlerActionTests {
           ]
         )
     )
+  }
+
+  @Test("pause failure reply hides URL user info in the server label")
+  func pauseFailureReplyHidesURLUserInfoInLabel() async throws {
+    let fixture = AgentRequestHandlerFixture(permissions: permissions())
+    let server = ServerConfig(
+      url: "https://agentuser:agentpass@example.com:badport/path", version: .v6
+    )
+    fixture.serverOperator.servers = [server]
+    fixture.blocking.applyBlockingChangeStub = [server.id: false]
+
+    let reply = await fixture.handler.handle(
+      AgentRequest(command: .pause(seconds: 1200), serverID: nil)
+    )
+
+    #expect(
+      reply
+        == .failure(
+          AgentError(
+            code: .failed,
+            message: "https://example.com:badport/path did not apply the change."
+          )
+        )
+    )
+    let data = try AgentMessageCoding.encode(reply)
+    let text = try #require(String(bytes: data, encoding: .utf8))
+    for secret in ["agentuser", "agentpass"] {
+      #expect(!text.contains(secret))
+    }
   }
 
   @Test("pause fails when both servers do not apply the change")
@@ -725,12 +775,71 @@ struct AgentRequestHandlerActionTests {
           ]
         )
     )
-    #expect(fixture.blocking.startGravityUpdateIfIdleLastScope == .all)
+    #expect(fixture.blocking.startGravityUpdateIfIdleLastScope == .server(home.id))
     let data = try AgentMessageCoding.encode(reply)
     let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(object["complete"] as? Bool == true)
     await waitUntil { fixture.gravityOutcomes.calls.count == 1 }
     #expect(fixture.gravityOutcomes.calls == [outcomes])
+  }
+
+  @Test("updateGravity reports already running for a supported server with another unsupported")
+  func updateGravityAlreadyRunningWithUnsupportedServer() async {
+    let serverOperator = MockServerOperator()
+    let home = ServerConfig(label: "Home", url: "http://home.lan", version: .v6)
+    let office = ServerConfig(label: "Office", url: "http://office.lan", version: .v5)
+    serverOperator.servers = [home, office]
+    serverOperator.getQuerySummaryStub = [
+      home.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0)),
+      office.id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))
+    ]
+    serverOperator.refreshBlocklistsStub = [home.id: .success(())]
+    let gate = CallGate()
+    defer { gate.releaseAll() }
+    serverOperator.refreshBlocklistsGate = { await gate.wait() }
+    let watchdog = SleepRecorder()
+    let triggerTimeout: TimeInterval = 15 * 60
+    let updater = LiveGravityUpdater(
+      serverOperator: serverOperator,
+      sleep: { duration in
+        if duration == triggerTimeout {
+          try await watchdog.sleep(duration)
+        }
+      },
+      gravityTriggerTimeout: triggerTimeout
+    )
+    let outcomes = GravityOutcomeRecorder()
+    let handler = AgentRequestHandler(
+      serverOperator: serverOperator,
+      blocking: GravityUpdaterBlocking(updater: updater),
+      unblocks: MockDomainUnblocking(),
+      confirming: MockAgentConfirming(),
+      permissions: { permissions() },
+      onGravityOutcomes: { outcomes.record($0) }
+    )
+    let first = Task { await updater.updateAndWait(scope: .server(home.id)) }
+    await waitUntil { gate.waitingCount == 1 }
+
+    let reply = await handler.handle(
+      AgentRequest(command: .updateGravity, serverID: nil)
+    )
+
+    #expect(
+      reply
+        == .success(
+          .action(message: "A Gravity update is already running."),
+          problems: [
+            AgentProblem(
+              server: "Office",
+              serverID: office.id,
+              message: "Office does not support this action.",
+              isSkipped: true
+            )
+          ]
+        )
+    )
+    gate.releaseAll()
+    _ = await first.value
   }
 
   @Test("updateGravity with a v6 server ID excludes a v5 server from problems")

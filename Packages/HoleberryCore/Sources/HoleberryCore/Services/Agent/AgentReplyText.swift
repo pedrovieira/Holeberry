@@ -23,9 +23,13 @@ enum AgentReplyText {
     switch ServerCheckFailure.classify(error) {
     case .auth(let reason):
       switch reason {
+      case .missingCredential:
+        return "\(label) has no saved password or token. Add it in Holeberry Settings."
+      case .totpRequired:
+        return "\(label) needs an app password, because two-factor sign-in is on."
       case .rateLimited, .sessionLimitReached:
         return "\(label) does not allow a new sign-in now. Try again later."
-      default:
+      case .passwordMayHaveChanged, .authenticationFailed:
         return "\(label) did not accept the saved password or token."
       }
     case .certificateRejected:
@@ -80,7 +84,7 @@ enum AgentReplyText {
   }
 
   static func publicURLString(_ raw: String) -> String {
-    if var components = URLComponents(string: raw) {
+    if var components = URLComponents(string: raw), components.host != nil {
       components.user = nil
       components.password = nil
       if let sanitized = components.string {
@@ -103,5 +107,18 @@ enum AgentReplyText {
     let host = authority[authority.index(after: atIndex)...]
     let suffix = afterScheme[authorityEnd...]
     return String(raw[..<schemeEnd.upperBound]) + host + suffix
+  }
+}
+
+extension ServerConfig {
+  var agentReplyLabel: String {
+    if let label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return label
+    }
+    if let host = url.hostname {
+      return host
+    }
+    let publicURL = AgentReplyText.publicURLString(url)
+    return publicURL.isEmpty ? "Pi-hole" : publicURL
   }
 }

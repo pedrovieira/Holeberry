@@ -95,6 +95,62 @@ struct AgentRequestHandlerReadTests {
     assertNoServiceCalls(fixture)
   }
 
+  @Test("servers reply hides URL user info in labels and URLs")
+  func serversReplyHidesURLUserInfoInLabelsAndURLs() async throws {
+    let fixture = AgentRequestHandlerFixture(permissions: readOnlyPermissions())
+    let parsedFallback = ServerConfig(
+      url: "https://agentuser:agentpass@example.com:badport/path", version: .v6
+    )
+    let hostless = ServerConfig(
+      url: "agentuser2:agentpass2@example.com", version: .v5
+    )
+    let blankLabel = ServerConfig(
+      label: "   ", url: "http://agent-blank.lan", version: .v6
+    )
+    fixture.serverOperator.servers = [parsedFallback, hostless, blankLabel]
+
+    let reply = await fixture.handler.handle(AgentRequest(command: .servers, serverID: nil))
+
+    #expect(
+      reply
+        == .success(
+          .servers([
+            AgentServer(
+              id: parsedFallback.id,
+              label: "https://example.com:badport/path",
+              type: "Pi-hole v6",
+              url: "https://example.com:badport/path",
+              canUpdateGravity: true,
+              canUnblockDomains: true
+            ),
+            AgentServer(
+              id: hostless.id,
+              label: "Pi-hole",
+              type: "Pi-hole v5",
+              url: "",
+              canUpdateGravity: false,
+              canUnblockDomains: true
+            ),
+            AgentServer(
+              id: blankLabel.id,
+              label: "agent-blank.lan",
+              type: "Pi-hole v6",
+              url: "http://agent-blank.lan",
+              canUpdateGravity: true,
+              canUnblockDomains: true
+            )
+          ]),
+          problems: []
+        )
+    )
+    let data = try AgentMessageCoding.encode(reply)
+    let text = try #require(String(bytes: data, encoding: .utf8))
+    for secret in ["agentuser", "agentpass", "agentuser2", "agentpass2"] {
+      #expect(!text.contains(secret))
+    }
+    assertNoServiceCalls(fixture)
+  }
+
   @Test("servers with a server ID returns only that server")
   func serversWithServerIDReturnsOne() async {
     let fixture = AgentRequestHandlerFixture(permissions: readOnlyPermissions())

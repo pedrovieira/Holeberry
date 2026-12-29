@@ -5,7 +5,7 @@ private func failureInfo(
   error: ServerError?,
   incomplete: Bool
 ) -> (text: String, problem: AgentProblem) {
-  let label = server.displayName
+  let label = server.agentReplyLabel
   let text: String
   if let error {
     text = AgentReplyText.failure(label: label, error: error)
@@ -68,21 +68,21 @@ private func pausedEntry(server: ServerConfig, timer: DisableTimer) -> AgentPaus
   case .remaining(let seconds):
     let remaining = Int(exactly: seconds.rounded(.up)).map { max(0, $0) }
     return AgentPausedServer(
-      server: server.displayName,
+      server: server.agentReplyLabel,
       serverID: server.id,
       remainingSeconds: remaining,
       hasNoEnd: false
     )
   case .indefinite:
     return AgentPausedServer(
-      server: server.displayName,
+      server: server.agentReplyLabel,
       serverID: server.id,
       remainingSeconds: nil,
       hasNoEnd: true
     )
   case .unknown:
     return AgentPausedServer(
-      server: server.displayName,
+      server: server.agentReplyLabel,
       serverID: server.id,
       remainingSeconds: nil,
       hasNoEnd: false
@@ -165,7 +165,7 @@ extension AgentRequestHandler {
     let rows = selected.map { server in
       AgentServer(
         id: server.id,
-        label: server.displayName,
+        label: server.agentReplyLabel,
         type: server.capabilities.typeName,
         url: AgentReplyText.publicURLString(server.url),
         canUpdateGravity: server.capabilities.blocklistRefresh.isAvailable,
@@ -258,7 +258,7 @@ extension AgentRequestHandler {
     }
     return await summaryProblem(
       for: server,
-      hiddenText: AgentReplyText.hiddenQueries(label: server.displayName)
+      hiddenText: AgentReplyText.hiddenQueries(label: server.agentReplyLabel)
     )
   }
 
@@ -275,13 +275,13 @@ extension AgentRequestHandler {
       if answer.value.isEmpty,
         let summaryFailure = await summaryProblem(
           for: answer.server,
-          hiddenText: AgentReplyText.hiddenDevices(label: answer.server.displayName)
+          hiddenText: AgentReplyText.hiddenDevices(label: answer.server.agentReplyLabel)
         )
       {
         additionalProblems[answer.server.id] = summaryFailure
       }
     }
-    let labels = Dictionary(uniqueKeysWithValues: servers.map { ($0.id, $0.displayName) })
+    let labels = Dictionary(uniqueKeysWithValues: servers.map { ($0.id, $0.agentReplyLabel) })
     let merged = DeviceQueryCount.merged(deviceResults)
     let rows = merged.map { row in
       AgentDevice(
@@ -312,7 +312,7 @@ extension AgentRequestHandler {
     guard let summary = collected.answers.first?.value else { return nil }
     guard summary.totalQueries > 0 || summary.totalBlocked > 0 else { return nil }
     return AgentProblem(
-      server: server.displayName,
+      server: server.agentReplyLabel,
       serverID: server.id,
       message: hiddenText,
       isSkipped: false

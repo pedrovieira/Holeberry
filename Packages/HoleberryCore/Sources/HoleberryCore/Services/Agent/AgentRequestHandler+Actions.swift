@@ -9,14 +9,14 @@ private struct CapabilitySplit {
   }
 
   var unsupportedTexts: [String] {
-    unsupported.map { AgentReplyText.doesNotSupport(label: $0.displayName) }
+    unsupported.map { AgentReplyText.doesNotSupport(label: $0.agentReplyLabel) }
   }
 
   func skippedProblem(for server: ServerConfig) -> AgentProblem {
     AgentProblem(
-      server: server.displayName,
+      server: server.agentReplyLabel,
       serverID: server.id,
-      message: AgentReplyText.doesNotSupport(label: server.displayName),
+      message: AgentReplyText.doesNotSupport(label: server.agentReplyLabel),
       isSkipped: true
     )
   }
@@ -194,7 +194,13 @@ extension AgentRequestHandler {
       return unsupportedReply(capability)
     }
     let problems = capability.unsupported.map { capability.skippedProblem(for: $0) }
-    switch blocking.startGravityUpdateIfIdle(scope: scope) {
+    let updateScope: ServerScope
+    if !capability.unsupported.isEmpty, capability.supported.count == 1 {
+      updateScope = .server(capability.supported[0].id)
+    } else {
+      updateScope = scope
+    }
+    switch blocking.startGravityUpdateIfIdle(scope: updateScope) {
     case .started(let task):
       reportGravityOutcomes(task)
       return .success(
@@ -247,11 +253,11 @@ extension AgentRequestHandler {
       if results[server.id] == true {
         appliedCount += 1
       } else {
-        let text = AgentReplyText.didNotApply(label: server.displayName)
+        let text = AgentReplyText.didNotApply(label: server.agentReplyLabel)
         failureTexts.append(text)
         problems.append(
           AgentProblem(
-            server: server.displayName,
+            server: server.agentReplyLabel,
             serverID: server.id,
             message: text,
             isSkipped: false
@@ -283,7 +289,7 @@ extension AgentRequestHandler {
       }
       switch outcomeEffect(
         results[server.id],
-        label: server.displayName,
+        label: server.agentReplyLabel,
         domain: domain
       ) {
       case .changed:
@@ -295,7 +301,7 @@ extension AgentRequestHandler {
         failureTexts.append(text)
         problems.append(
           AgentProblem(
-            server: server.displayName,
+            server: server.agentReplyLabel,
             serverID: server.id,
             message: text,
             isSkipped: false
