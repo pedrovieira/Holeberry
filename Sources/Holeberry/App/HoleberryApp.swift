@@ -34,6 +34,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private var wakeObserver: (any NSObjectProtocol)?
   private var notificationServerCancellable: AnyCancellable?
   private var cadenceCancellable: AnyCancellable?
+  private var agentAccessController: AgentAccessController?
   private var updaterController: SPUStandardUpdaterController?
   // Sparkle references its user-driver delegate weakly; keep it alive here.
   private var gentleUpdateReminderDelegate: GentleUpdateReminderDelegate?
@@ -199,6 +200,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     statusPoller.startPolling()
+    startAgentAccess(gravityOutcomeNotifier: gravityOutcomeNotifier)
 
     // Catch up at launch and after wake (a one-shot task doesn't run while asleep).
     gravityCadenceScheduler.start()
@@ -243,6 +245,45 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
   }
 
+  private func startAgentAccess(gravityOutcomeNotifier: GravityOutcomeNotifier) {
+    let confirming = DecliningAgentConfirmation()
+    let handler = AgentRequestHandler(
+      serverOperator: serverOperator,
+      blocking: statusPoller,
+      unblocks: domainUnblocks,
+      confirming: confirming,
+      permissions: { AgentPermissions.current() },
+      onGravityOutcomes: { [gravityOutcomeNotifier] outcomes in
+        gravityOutcomeNotifier.notify(outcomes)
+      }
+    )
+    let controller = AgentAccessController(confirming: confirming) {
+      #if DEBUG
+        let path = AgentSocketLocation.path(
+          home: FileManager.default.homeDirectoryForCurrentUser,
+          isDebugBuild: true
+        )
+        let verifier: any PeerVerifying = SameUserPeerVerifier()
+      #else
+        let path = AgentSocketLocation.path(
+          home: FileManager.default.homeDirectoryForCurrentUser,
+          isDebugBuild: false
+        )
+        let verifier: any PeerVerifying = SignedPeerVerifier(
+          expectedIdentifier: "me.pedrovieira.holeberry.cli"
+        )
+      #endif
+      return AgentSocketListener(
+        path: path,
+        verifier: verifier
+      ) { request in
+        await handler.handle(request)
+      }
+    }
+    agentAccessController = controller
+    controller.start()
+  }
+
   /// Asks for notification permission once a server is configured; the
   /// coordinator itself doesn't know about servers.
   private func requestNotificationAuthorizationIfNeeded() {
@@ -285,6 +326,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    agentAccessController?.stop()
     Task {
       let finished = await runWithHardDeadline(seconds: 5) {
         await self.serverLifecycle.closeAll()

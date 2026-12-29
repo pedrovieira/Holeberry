@@ -28,6 +28,7 @@ final class PiholeV5Service: DNSControlClient {
   nonisolated static let capabilities = ServerCapabilities(
     blocklistRefresh: .unavailable(reason: blocklistRefreshUnsupportedReason),
     kindLabel: "v5",
+    typeName: "Pi-hole v5",
     webPagePath: "/admin",
     domainUnblock: .available)
 

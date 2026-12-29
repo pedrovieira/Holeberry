@@ -31,6 +31,7 @@ final class PiholeV6Service: DNSControlClient {
   nonisolated static let capabilities = ServerCapabilities(
     blocklistRefresh: .available,
     kindLabel: "v6",
+    typeName: "Pi-hole v6",
     webPagePath: "/admin",
     domainUnblock: .available
   )

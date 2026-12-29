@@ -128,6 +128,39 @@ extension Defaults.Keys {
   ) -> Defaults.Key<Int> {
     Defaults.Key<Int>("sharedStorageActivatedVersion", default: 0, suite: suite)
   }
+
+  /// Whether the `holeberry` command can access Holeberry (off by default).
+  public static func agentAccessEnabled(suite: UserDefaults = .standard) -> Defaults.Key<Bool> {
+    Defaults.Key<Bool>("agentAccessEnabled", default: false, suite: suite)
+  }
+
+  /// What the `holeberry` command may do when access is on (read only by default).
+  public static func agentAccessLevel(
+    suite: UserDefaults = .standard
+  ) -> Defaults.Key<AgentAccessLevel> {
+    Defaults.Key<AgentAccessLevel>("agentAccessLevel", default: .readOnly, suite: suite)
+  }
+
+  /// Whether the `holeberry` command may pause and resume blocking (on by default).
+  public static func agentAllowsBlockingChanges(
+    suite: UserDefaults = .standard
+  ) -> Defaults.Key<Bool> {
+    Defaults.Key<Bool>("agentAllowsBlockingChanges", default: true, suite: suite)
+  }
+
+  /// Whether the `holeberry` command may unblock domains (on by default).
+  public static func agentAllowsDomainUnblocks(
+    suite: UserDefaults = .standard
+  ) -> Defaults.Key<Bool> {
+    Defaults.Key<Bool>("agentAllowsDomainUnblocks", default: true, suite: suite)
+  }
+
+  /// Whether the `holeberry` command may start Gravity updates (on by default).
+  public static func agentAllowsGravityUpdates(
+    suite: UserDefaults = .standard
+  ) -> Defaults.Key<Bool> {
+    Defaults.Key<Bool>("agentAllowsGravityUpdates", default: true, suite: suite)
+  }
 }
 
 public enum DefaultsSuiteError: Error, Equatable {

@@ -17,6 +17,7 @@ struct ServerCapabilitiesTests {
     )
     #expect(!capabilities.blocklistRefresh.isAvailable)
     #expect(capabilities.kindLabel == "v5")
+    #expect(capabilities.typeName == "Pi-hole v5")
     #expect(capabilities == PiholeV5Service.capabilities)
     #expect(
       PiholeV5Service.blocklistRefreshUnsupportedReason
@@ -29,6 +30,7 @@ struct ServerCapabilitiesTests {
     #expect(capabilities.blocklistRefresh == .available)
     #expect(capabilities.blocklistRefresh.isAvailable)
     #expect(capabilities.kindLabel == "v6")
+    #expect(capabilities.typeName == "Pi-hole v6")
     #expect(capabilities == PiholeV6Service.capabilities)
   }
 
