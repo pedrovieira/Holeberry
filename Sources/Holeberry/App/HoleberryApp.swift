@@ -79,6 +79,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     timerManager: timerManager,
     gravityUpdater: gravityUpdater
   )
+  private lazy var agentPermissionsStore: (any AgentPermissionsStoring)? = makeAgentPermissionsStore()
   private lazy var reachability = ReachabilityMonitor()
   private lazy var timerManager = TimerManager()
   private lazy var appFocusMonitor = AppFocusMonitor(
@@ -245,19 +246,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
   }
 
+  private func makeAgentPermissionsStore() -> (any AgentPermissionsStoring)? {
+    do {
+      let keychain = try KeychainManager.shared(
+        accessGroup: try Bundle.main.sharedKeychainAccessGroup(),
+        interactive: true
+      )
+      return KeychainAgentPermissionsStore(keychain: keychain)
+    } catch {
+      logger.error(
+        "Agent access is off: shared Keychain unavailable: \(String(describing: error), privacy: .public)"
+      )
+      return nil
+    }
+  }
+
   private func startAgentAccess(gravityOutcomeNotifier: GravityOutcomeNotifier) {
+    guard let permissionsStore = agentPermissionsStore else { return }
     let confirming = DecliningAgentConfirmation()
     let handler = AgentRequestHandler(
       serverOperator: serverOperator,
       blocking: statusPoller,
       unblocks: domainUnblocks,
       confirming: confirming,
-      permissions: { AgentPermissions.current() },
+      permissions: { permissionsStore.permissions },
       onGravityOutcomes: { [gravityOutcomeNotifier] outcomes in
         gravityOutcomeNotifier.notify(outcomes)
       }
     )
-    let controller = AgentAccessController(confirming: confirming) {
+    let controller = AgentAccessController(
+      permissionsStore: permissionsStore,
+      confirming: confirming
+    ) {
       #if DEBUG
         let path = AgentSocketLocation.path(
           home: FileManager.default.homeDirectoryForCurrentUser,

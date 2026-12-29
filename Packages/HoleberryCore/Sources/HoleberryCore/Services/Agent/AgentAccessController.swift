@@ -1,12 +1,11 @@
 import Combine
-import Defaults
 import Foundation
 import OSLog
 
 /// Starts and stops the agent socket listener as the access setting changes.
 @MainActor
 public final class AgentAccessController {
-  private let defaultsSuite: UserDefaults
+  private let permissionsStore: any AgentPermissionsStoring
   private let confirming: any AgentConfirming
   private let scheduler: any PollScheduler
   private let checkInterval: TimeInterval
@@ -18,13 +17,13 @@ public final class AgentAccessController {
   private var lastStartError: AgentSocketError?
 
   public init(
-    defaultsSuite: UserDefaults = .standard,
+    permissionsStore: any AgentPermissionsStoring,
     confirming: any AgentConfirming,
     scheduler: any PollScheduler = TaskPollScheduler(),
     checkInterval: TimeInterval = 10,
     makeListener: @escaping () -> any AgentSocketListening
   ) {
-    self.defaultsSuite = defaultsSuite
+    self.permissionsStore = permissionsStore
     self.confirming = confirming
     self.scheduler = scheduler
     self.checkInterval = checkInterval
@@ -34,10 +33,11 @@ public final class AgentAccessController {
   public func start() {
     guard cancellable == nil else { return }
     lastEnabled = nil
-    cancellable = Defaults.publisher(.agentAccessEnabled(suite: defaultsSuite))
+    cancellable = permissionsStore.permissionsPublisher
+      .map(\.isEnabled)
       .receive(on: DispatchQueue.main)
-      .sink { [weak self] change in
-        self?.apply(enabled: change.newValue)
+      .sink { [weak self] isEnabled in
+        self?.apply(enabled: isEnabled)
       }
   }
 

@@ -1,6 +1,4 @@
-import Defaults
 import Foundation
-import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -30,11 +28,9 @@ struct AgentPermissionsTests {
     .pause(seconds: 60), .resume, .unblock(domain: "example.com", seconds: 60), .updateGravity
   ]
 
-  @Test("An empty suite is off and read only")
-  func emptySuiteDefaults() {
-    let suite = TestDefaults.makeSuite()
-
-    let permissions = AgentPermissions.current(suite: suite)
+  @Test("Default permissions are off and read only with all switches on")
+  func defaultValue() {
+    let permissions = AgentPermissions.defaultValue
 
     #expect(!permissions.isEnabled)
     #expect(permissions.level == .readOnly)
@@ -43,27 +39,20 @@ struct AgentPermissionsTests {
     #expect(permissions.allowsGravityUpdates)
   }
 
-  @Test("current reads every saved setting")
-  func currentReadsSavedSettings() {
-    let suite = TestDefaults.makeSuite()
-    Defaults[.agentAccessEnabled(suite: suite)] = true
-    Defaults[.agentAccessLevel(suite: suite)] = .readAndControl
-    Defaults[.agentAllowsBlockingChanges(suite: suite)] = false
-    Defaults[.agentAllowsDomainUnblocks(suite: suite)] = false
-    Defaults[.agentAllowsGravityUpdates(suite: suite)] = false
-
-    let permissions = AgentPermissions.current(suite: suite)
-
-    #expect(
-      permissions
-        == AgentPermissions(
-          isEnabled: true,
-          level: .readAndControl,
-          allowsBlockingChanges: false,
-          allowsDomainUnblocks: false,
-          allowsGravityUpdates: false
-        )
+  @Test("Permissions round-trip through Codable")
+  func codableRoundTrip() throws {
+    let permissions = makePermissions(
+      isEnabled: true,
+      level: .readAndControl,
+      allowsBlockingChanges: false,
+      allowsDomainUnblocks: false,
+      allowsGravityUpdates: true
     )
+
+    let data = try JSONEncoder().encode(permissions)
+    let decoded = try JSONDecoder().decode(AgentPermissions.self, from: data)
+
+    #expect(decoded == permissions)
   }
 
   @Test("Access off denies every command")
