@@ -343,8 +343,8 @@ struct ServerOperatorTests {
   @Test("Device counts for one server read only that server")
   func deviceCountsReadSelectedServerOnly() async {
     let devices = [
-      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
-      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+      DeviceQueryCount(name: "LGwebOSTV.lan", ipAddress: "192.168.1.40", totalQueries: 100, totalBlocked: 40),
+      DeviceQueryCount(name: nil, ipAddress: "192.168.1.9", totalQueries: 7, totalBlocked: 0)
     ]
     serviceA.getDeviceQueryCountsStub = .success(devices)
     let stack = makeStackWithTwoServers()
@@ -361,7 +361,7 @@ struct ServerOperatorTests {
   @Test("Device counts keep a failed server in the result")
   func deviceCountsKeepFailedServerVisible() async {
     let devices = [
-      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40)
+      DeviceQueryCount(name: "LGwebOSTV.lan", ipAddress: "192.168.1.40", totalQueries: 100, totalBlocked: 40)
     ]
     serviceA.getDeviceQueryCountsStub = .success(devices)
     serviceB.getDeviceQueryCountsStub = .failure(ServerError.unauthorized)

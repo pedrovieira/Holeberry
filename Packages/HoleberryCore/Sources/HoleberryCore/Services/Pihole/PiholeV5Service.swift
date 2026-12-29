@@ -547,7 +547,7 @@ extension PiholeV5Service {
   private static func deviceTotals(from counts: [String: Int]) -> [DeviceTotal] {
     counts.map { key, count in
       let (name, address) = Self.deviceNameAndAddress(from: key)
-      return DeviceTotal(name: name, ip: address, count: count)
+      return DeviceTotal(name: name, ipAddress: address, count: count)
     }
   }
 
@@ -603,14 +603,14 @@ extension PiholeV5Service {
   ) -> Set<String>? {
     guard !names.isEmpty else { return [] }
     let clientNames = Set(
-      clients.filter { $0.ip == forClientIP }.map { Self.clientNameIdentity($0.name) })
+      clients.filter { $0.ipAddress == forClientIP }.map { Self.clientNameIdentity($0.name) })
     guard !clientNames.isEmpty, clientNames.allSatisfy({ !$0.isEmpty && $0 != "hidden" }) else {
       return nil
     }
     let matches = names.intersection(clientNames)
     guard
       !clients.contains(where: {
-        matches.contains(Self.clientNameIdentity($0.name)) && $0.ip != forClientIP
+        matches.contains(Self.clientNameIdentity($0.name)) && $0.ipAddress != forClientIP
       })
     else {
       return nil

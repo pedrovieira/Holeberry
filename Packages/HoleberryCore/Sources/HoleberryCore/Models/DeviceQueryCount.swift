@@ -8,45 +8,44 @@ public struct DeviceQueryCount: Equatable, Sendable {
 
   /// `nil` when Pi-hole has no name.
   public let name: String?
-  // swiftlint:disable:next identifier_name
-  public let ip: String
-  public let queries: Int
-  public let blocked: Int
+  public let ipAddress: String
+  /// All queries from the device, blocked queries included.
+  public let totalQueries: Int
+  public let totalBlocked: Int
 
-  // swiftlint:disable:next identifier_name
-  public init(name: String?, ip: String, queries: Int, blocked: Int) {
+  public init(name: String?, ipAddress: String, totalQueries: Int, totalBlocked: Int) {
     self.name = name
-    self.ip = ip
-    self.queries = queries
-    self.blocked = blocked
+    self.ipAddress = ipAddress
+    self.totalQueries = totalQueries
+    self.totalBlocked = totalBlocked
   }
 
-  /// Joins the two Pi-hole lists of one server by IP. `queries` is never lower than `blocked`.
+  /// Joins the two Pi-hole lists of one server by IP. `totalQueries` is never lower than `totalBlocked`.
   static func joined(total: [DeviceTotal], blocked: [DeviceTotal]) -> [DeviceQueryCount] {
-    let blockedByIP = Dictionary(blocked.map { ($0.ip, $0) }) { first, _ in first }
-    let totalIPs = Set(total.map(\.ip))
+    let blockedByIP = Dictionary(blocked.map { ($0.ipAddress, $0) }) { first, _ in first }
+    let totalIPs = Set(total.map(\.ipAddress))
     var rows: [DeviceQueryCount] = []
 
     for item in total {
-      let blockedItem = blockedByIP[item.ip]
+      let blockedItem = blockedByIP[item.ipAddress]
       let blockedCount = blockedItem?.count ?? 0
       rows.append(
         DeviceQueryCount(
           name: item.name ?? blockedItem?.name,
-          ip: item.ip,
-          queries: max(item.count, blockedCount),
-          blocked: blockedCount
+          ipAddress: item.ipAddress,
+          totalQueries: max(item.count, blockedCount),
+          totalBlocked: blockedCount
         )
       )
     }
 
-    for item in blocked where !totalIPs.contains(item.ip) {
+    for item in blocked where !totalIPs.contains(item.ipAddress) {
       rows.append(
         DeviceQueryCount(
           name: item.name,
-          ip: item.ip,
-          queries: item.count,
-          blocked: item.count
+          ipAddress: item.ipAddress,
+          totalQueries: item.count,
+          totalBlocked: item.count
         )
       )
     }
@@ -64,10 +63,10 @@ public struct DeviceQueryCount: Equatable, Sendable {
 
     for result in results {
       for device in result.devices {
-        if rowsByIP[device.ip] == nil {
-          ipOrder.append(device.ip)
+        if rowsByIP[device.ipAddress] == nil {
+          ipOrder.append(device.ipAddress)
         }
-        rowsByIP[device.ip, default: []].append((result.serverID, device))
+        rowsByIP[device.ipAddress, default: []].append((result.serverID, device))
       }
     }
 
@@ -109,14 +108,12 @@ public struct DeviceQueryCount: Equatable, Sendable {
 /// One row of one Pi-hole list.
 struct DeviceTotal: Equatable, Sendable {
   let name: String?
-  // swiftlint:disable:next identifier_name
-  let ip: String
+  let ipAddress: String
   let count: Int
 
-  // swiftlint:disable:next identifier_name
-  init(name: String?, ip: String, count: Int) {
+  init(name: String?, ipAddress: String, count: Int) {
     self.name = name?.isEmpty == true ? nil : name
-    self.ip = ip
+    self.ipAddress = ipAddress
     self.count = count
   }
 }
@@ -139,13 +136,13 @@ extension DeviceQueryCount {
   private static func summedDevice(
     rows: [(serverID: UUID, device: DeviceQueryCount)], address: String, name: String?
   ) -> DeviceQueryCount {
-    var queries = 0
-    var blocked = 0
+    var totalQueries = 0
+    var totalBlocked = 0
     for row in rows {
-      queries = saturatedSum(queries, row.device.queries)
-      blocked = saturatedSum(blocked, row.device.blocked)
+      totalQueries = saturatedSum(totalQueries, row.device.totalQueries)
+      totalBlocked = saturatedSum(totalBlocked, row.device.totalBlocked)
     }
-    return DeviceQueryCount(name: name, ip: address, queries: queries, blocked: blocked)
+    return DeviceQueryCount(name: name, ipAddress: address, totalQueries: totalQueries, totalBlocked: totalBlocked)
   }
 
   private static func saturatedSum(_ lhs: Int, _ rhs: Int) -> Int {
@@ -159,11 +156,11 @@ extension DeviceQueryCount {
     let ranked = rows.enumerated().sorted { lhs, rhs in
       let left = lhs.element[keyPath: device]
       let right = rhs.element[keyPath: device]
-      if left.queries != right.queries {
-        return left.queries > right.queries
+      if left.totalQueries != right.totalQueries {
+        return left.totalQueries > right.totalQueries
       }
-      if left.ip != right.ip {
-        return left.ip < right.ip
+      if left.ipAddress != right.ipAddress {
+        return left.ipAddress < right.ipAddress
       }
       return lhs.offset < rhs.offset
     }

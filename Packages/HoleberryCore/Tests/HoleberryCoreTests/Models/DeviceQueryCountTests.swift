@@ -12,12 +12,12 @@ struct DeviceQueryCountTests {
   @Test("A device that is missing from the blocked list has 0 blocked")
   func missingFromBlockedList() {
     let result = DeviceQueryCount.joined(
-      total: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 7)],
+      total: [DeviceTotal(name: "tv", ipAddress: "10.0.0.2", count: 7)],
       blocked: []
     )
 
     #expect(
-      result == [DeviceQueryCount(name: "tv", ip: "10.0.0.2", queries: 7, blocked: 0)]
+      result == [DeviceQueryCount(name: "tv", ipAddress: "10.0.0.2", totalQueries: 7, totalBlocked: 0)]
     )
   }
 
@@ -25,53 +25,53 @@ struct DeviceQueryCountTests {
   func blockedListOnly() {
     let result = DeviceQueryCount.joined(
       total: [],
-      blocked: [DeviceTotal(name: "phone", ip: "10.0.0.3", count: 3)]
+      blocked: [DeviceTotal(name: "phone", ipAddress: "10.0.0.3", count: 3)]
     )
 
     #expect(
-      result == [DeviceQueryCount(name: "phone", ip: "10.0.0.3", queries: 3, blocked: 3)]
+      result == [DeviceQueryCount(name: "phone", ipAddress: "10.0.0.3", totalQueries: 3, totalBlocked: 3)]
     )
   }
 
   @Test("Queries are never lower than blocked")
   func queriesAtLeastBlocked() {
     let result = DeviceQueryCount.joined(
-      total: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 5)],
-      blocked: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 6)]
+      total: [DeviceTotal(name: "tv", ipAddress: "10.0.0.2", count: 5)],
+      blocked: [DeviceTotal(name: "tv", ipAddress: "10.0.0.2", count: 6)]
     )
 
     #expect(
-      result == [DeviceQueryCount(name: "tv", ip: "10.0.0.2", queries: 6, blocked: 6)]
+      result == [DeviceQueryCount(name: "tv", ipAddress: "10.0.0.2", totalQueries: 6, totalBlocked: 6)]
     )
   }
 
   @Test("A total row without a name takes the blocked row's name")
   func totalRowWithoutNameTakesBlockedName() {
     let result = DeviceQueryCount.joined(
-      total: [DeviceTotal(name: nil, ip: "10.0.0.2", count: 7)],
-      blocked: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 2)]
+      total: [DeviceTotal(name: nil, ipAddress: "10.0.0.2", count: 7)],
+      blocked: [DeviceTotal(name: "tv", ipAddress: "10.0.0.2", count: 2)]
     )
 
     #expect(
-      result == [DeviceQueryCount(name: "tv", ip: "10.0.0.2", queries: 7, blocked: 2)]
+      result == [DeviceQueryCount(name: "tv", ipAddress: "10.0.0.2", totalQueries: 7, totalBlocked: 2)]
     )
   }
 
   @Test("The total row's name wins over the blocked row's name")
   func totalRowNameWins() {
     let result = DeviceQueryCount.joined(
-      total: [DeviceTotal(name: "tv", ip: "10.0.0.2", count: 7)],
-      blocked: [DeviceTotal(name: "old-tv", ip: "10.0.0.2", count: 2)]
+      total: [DeviceTotal(name: "tv", ipAddress: "10.0.0.2", count: 7)],
+      blocked: [DeviceTotal(name: "old-tv", ipAddress: "10.0.0.2", count: 2)]
     )
 
     #expect(
-      result == [DeviceQueryCount(name: "tv", ip: "10.0.0.2", queries: 7, blocked: 2)]
+      result == [DeviceQueryCount(name: "tv", ipAddress: "10.0.0.2", totalQueries: 7, totalBlocked: 2)]
     )
   }
 
   @Test("An empty name is nil")
   func emptyNameIsNil() {
-    let device = DeviceTotal(name: "", ip: "10.0.0.4", count: 1)
+    let device = DeviceTotal(name: "", ipAddress: "10.0.0.4", count: 1)
 
     #expect(device.name == nil)
   }
@@ -81,11 +81,11 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: "LG.lan", ip: "10.0.0.5", queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: "LG.lan", ipAddress: "10.0.0.5", totalQueries: 10, totalBlocked: 2)]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "lg.lan", ip: "10.0.0.5", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "lg.lan", ipAddress: "10.0.0.5", totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -93,7 +93,7 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "LG.lan", ip: "10.0.0.5", queries: 15, blocked: 3),
+            device: DeviceQueryCount(name: "LG.lan", ipAddress: "10.0.0.5", totalQueries: 15, totalBlocked: 3),
             serverID: nil
           )
         ]
@@ -105,11 +105,11 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: nil, ip: "10.0.0.5", queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: nil, ipAddress: "10.0.0.5", totalQueries: 10, totalBlocked: 2)]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "LG.lan", ip: "10.0.0.5", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "LG.lan", ipAddress: "10.0.0.5", totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -117,7 +117,7 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "LG.lan", ip: "10.0.0.5", queries: 15, blocked: 3),
+            device: DeviceQueryCount(name: "LG.lan", ipAddress: "10.0.0.5", totalQueries: 15, totalBlocked: 3),
             serverID: nil
           )
         ]
@@ -129,11 +129,11 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: "Phone", ip: "10.0.0.6", queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: "Phone", ipAddress: "10.0.0.6", totalQueries: 10, totalBlocked: 2)]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "Tablet", ip: "10.0.0.6", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "Tablet", ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -141,11 +141,11 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "Phone", ip: "10.0.0.6", queries: 10, blocked: 2),
+            device: DeviceQueryCount(name: "Phone", ipAddress: "10.0.0.6", totalQueries: 10, totalBlocked: 2),
             serverID: home
           ),
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "Tablet", ip: "10.0.0.6", queries: 5, blocked: 1),
+            device: DeviceQueryCount(name: "Tablet", ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1),
             serverID: office
           )
         ]
@@ -160,11 +160,11 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: "localhost", ip: ip, queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: "localhost", ipAddress: ip, totalQueries: 10, totalBlocked: 2)]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "localhost", ip: ip, queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "localhost", ipAddress: ip, totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -172,11 +172,11 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "localhost", ip: ip, queries: 10, blocked: 2),
+            device: DeviceQueryCount(name: "localhost", ipAddress: ip, totalQueries: 10, totalBlocked: 2),
             serverID: home
           ),
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "localhost", ip: ip, queries: 5, blocked: 1),
+            device: DeviceQueryCount(name: "localhost", ipAddress: ip, totalQueries: 5, totalBlocked: 1),
             serverID: office
           )
         ]
@@ -188,11 +188,11 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: "tv", ip: "12.7.0.1", queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: "tv", ipAddress: "12.7.0.1", totalQueries: 10, totalBlocked: 2)]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "tv", ip: "12.7.0.1", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "tv", ipAddress: "12.7.0.1", totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -200,7 +200,7 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "tv", ip: "12.7.0.1", queries: 15, blocked: 3),
+            device: DeviceQueryCount(name: "tv", ipAddress: "12.7.0.1", totalQueries: 15, totalBlocked: 3),
             serverID: nil
           )
         ]
@@ -212,7 +212,7 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: "localhost", ip: "127.0.0.1", queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: "localhost", ipAddress: "127.0.0.1", totalQueries: 10, totalBlocked: 2)]
       )
     ])
 
@@ -220,7 +220,7 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "localhost", ip: "127.0.0.1", queries: 10, blocked: 2),
+            device: DeviceQueryCount(name: "localhost", ipAddress: "127.0.0.1", totalQueries: 10, totalBlocked: 2),
             serverID: nil
           )
         ]
@@ -233,9 +233,9 @@ struct DeviceQueryCountTests {
       (
         serverID: home,
         devices: [
-          DeviceQueryCount(name: "nine", ip: "10.0.0.9", queries: 5, blocked: 0),
-          DeviceQueryCount(name: "seven", ip: "10.0.0.7", queries: 8, blocked: 0),
-          DeviceQueryCount(name: "two", ip: "10.0.0.2", queries: 5, blocked: 0)
+          DeviceQueryCount(name: "nine", ipAddress: "10.0.0.9", totalQueries: 5, totalBlocked: 0),
+          DeviceQueryCount(name: "seven", ipAddress: "10.0.0.7", totalQueries: 8, totalBlocked: 0),
+          DeviceQueryCount(name: "two", ipAddress: "10.0.0.2", totalQueries: 5, totalBlocked: 0)
         ]
       )
     ])
@@ -244,15 +244,15 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "seven", ip: "10.0.0.7", queries: 8, blocked: 0),
+            device: DeviceQueryCount(name: "seven", ipAddress: "10.0.0.7", totalQueries: 8, totalBlocked: 0),
             serverID: nil
           ),
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "two", ip: "10.0.0.2", queries: 5, blocked: 0),
+            device: DeviceQueryCount(name: "two", ipAddress: "10.0.0.2", totalQueries: 5, totalBlocked: 0),
             serverID: nil
           ),
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "nine", ip: "10.0.0.9", queries: 5, blocked: 0),
+            device: DeviceQueryCount(name: "nine", ipAddress: "10.0.0.9", totalQueries: 5, totalBlocked: 0),
             serverID: nil
           )
         ]
@@ -265,12 +265,12 @@ struct DeviceQueryCountTests {
       (
         serverID: home,
         devices: [
-          DeviceQueryCount(name: "tv", ip: "10.0.0.8", queries: Int.max, blocked: Int.max)
+          DeviceQueryCount(name: "tv", ipAddress: "10.0.0.8", totalQueries: Int.max, totalBlocked: Int.max)
         ]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "tv", ip: "10.0.0.8", queries: 1, blocked: 1)]
+        devices: [DeviceQueryCount(name: "tv", ipAddress: "10.0.0.8", totalQueries: 1, totalBlocked: 1)]
       )
     ])
 
@@ -278,7 +278,7 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "tv", ip: "10.0.0.8", queries: Int.max, blocked: Int.max),
+            device: DeviceQueryCount(name: "tv", ipAddress: "10.0.0.8", totalQueries: Int.max, totalBlocked: Int.max),
             serverID: nil
           )
         ]
@@ -295,15 +295,15 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: nil, ip: "10.0.0.6", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: nil, ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1)]
       ),
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "Phone", ip: "10.0.0.6", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "Phone", ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1)]
       ),
       (
         serverID: third,
-        devices: [DeviceQueryCount(name: "Tablet", ip: "10.0.0.6", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "Tablet", ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -311,15 +311,15 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: nil, ip: "10.0.0.6", queries: 5, blocked: 1),
+            device: DeviceQueryCount(name: nil, ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1),
             serverID: home
           ),
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "Phone", ip: "10.0.0.6", queries: 5, blocked: 1),
+            device: DeviceQueryCount(name: "Phone", ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1),
             serverID: office
           ),
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "Tablet", ip: "10.0.0.6", queries: 5, blocked: 1),
+            device: DeviceQueryCount(name: "Tablet", ipAddress: "10.0.0.6", totalQueries: 5, totalBlocked: 1),
             serverID: third
           )
         ]
@@ -331,11 +331,11 @@ struct DeviceQueryCountTests {
     let merged = DeviceQueryCount.merged([
       (
         serverID: office,
-        devices: [DeviceQueryCount(name: "lg.lan", ip: "10.0.0.5", queries: 10, blocked: 2)]
+        devices: [DeviceQueryCount(name: "lg.lan", ipAddress: "10.0.0.5", totalQueries: 10, totalBlocked: 2)]
       ),
       (
         serverID: home,
-        devices: [DeviceQueryCount(name: "LG.lan", ip: "10.0.0.5", queries: 5, blocked: 1)]
+        devices: [DeviceQueryCount(name: "LG.lan", ipAddress: "10.0.0.5", totalQueries: 5, totalBlocked: 1)]
       )
     ])
 
@@ -343,7 +343,7 @@ struct DeviceQueryCountTests {
       merged
         == [
           MergedDeviceQueryCount(
-            device: DeviceQueryCount(name: "lg.lan", ip: "10.0.0.5", queries: 15, blocked: 3),
+            device: DeviceQueryCount(name: "lg.lan", ipAddress: "10.0.0.5", totalQueries: 15, totalBlocked: 3),
             serverID: nil
           )
         ]
@@ -354,9 +354,9 @@ struct DeviceQueryCountTests {
   func joinedRowsAreSorted() {
     let rows = DeviceQueryCount.joined(
       total: [
-        DeviceTotal(name: "nine", ip: "10.0.0.9", count: 5),
-        DeviceTotal(name: "seven", ip: "10.0.0.7", count: 8),
-        DeviceTotal(name: "two", ip: "10.0.0.2", count: 5)
+        DeviceTotal(name: "nine", ipAddress: "10.0.0.9", count: 5),
+        DeviceTotal(name: "seven", ipAddress: "10.0.0.7", count: 8),
+        DeviceTotal(name: "two", ipAddress: "10.0.0.2", count: 5)
       ],
       blocked: []
     )
@@ -364,9 +364,9 @@ struct DeviceQueryCountTests {
     #expect(
       rows
         == [
-          DeviceQueryCount(name: "seven", ip: "10.0.0.7", queries: 8, blocked: 0),
-          DeviceQueryCount(name: "two", ip: "10.0.0.2", queries: 5, blocked: 0),
-          DeviceQueryCount(name: "nine", ip: "10.0.0.9", queries: 5, blocked: 0)
+          DeviceQueryCount(name: "seven", ipAddress: "10.0.0.7", totalQueries: 8, totalBlocked: 0),
+          DeviceQueryCount(name: "two", ipAddress: "10.0.0.2", totalQueries: 5, totalBlocked: 0),
+          DeviceQueryCount(name: "nine", ipAddress: "10.0.0.9", totalQueries: 5, totalBlocked: 0)
         ]
     )
   }

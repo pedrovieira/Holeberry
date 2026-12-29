@@ -539,8 +539,8 @@ final class PiholeV5ServiceTests {
   @Test("getDeviceQueryCounts reads names and IPs from the keys")
   func getDeviceQueryCountsReadsNamesAndIPs() async throws {
     let expected = [
-      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
-      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+      DeviceQueryCount(name: "LGwebOSTV.lan", ipAddress: "192.168.1.40", totalQueries: 100, totalBlocked: 40),
+      DeviceQueryCount(name: nil, ipAddress: "192.168.1.9", totalQueries: 7, totalBlocked: 0)
     ]
     mockSession.handlers = [
       { request in
@@ -576,7 +576,7 @@ final class PiholeV5ServiceTests {
     let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
 
     #expect(
-      devices == [DeviceQueryCount(name: "a|b", ip: "10.0.0.2", queries: 5, blocked: 2)]
+      devices == [DeviceQueryCount(name: "a|b", ipAddress: "10.0.0.2", totalQueries: 5, totalBlocked: 2)]
     )
   }
 

@@ -262,8 +262,12 @@ struct V5ClientNamesResponse: Decodable {
 
 struct V5ClientName: Decodable {
   let name: String
-  // swiftlint:disable:next identifier_name
-  let ip: String
+  let ipAddress: String
+
+  enum CodingKeys: String, CodingKey {
+    case name
+    case ipAddress = "ip"
+  }
 }
 
 struct V5DomainQueryRow: Decodable {

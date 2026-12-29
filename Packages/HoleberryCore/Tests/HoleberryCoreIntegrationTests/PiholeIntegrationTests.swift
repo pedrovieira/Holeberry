@@ -676,11 +676,11 @@ struct PiholeIntegrationTests {
       var devices: [DeviceQueryCount] = []
       try await pollUntil(timeout: .seconds(30), description: "device counts include loopback blocked query") {
         devices = try await context.service.getDeviceQueryCounts(limit: 1000)
-        return devices.contains { $0.ip == "127.0.0.1" && $0.blocked >= 1 }
+        return devices.contains { $0.ipAddress == "127.0.0.1" && $0.totalBlocked >= 1 }
       }
       for device in devices {
-        #expect(device.queries >= device.blocked)
-        #expect(!device.ip.isEmpty)
+        #expect(device.totalQueries >= device.totalBlocked)
+        #expect(!device.ipAddress.isEmpty)
       }
     }
   }

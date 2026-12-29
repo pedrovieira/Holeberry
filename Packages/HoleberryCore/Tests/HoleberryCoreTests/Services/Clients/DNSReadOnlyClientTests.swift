@@ -67,8 +67,8 @@ struct DNSReadOnlyClientTests {
   @Test("getDeviceQueryCounts forwards the limit and the result")
   func getDeviceQueryCountsForwardsLimitAndResult() async throws {
     let expected = [
-      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
-      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+      DeviceQueryCount(name: "LGwebOSTV.lan", ipAddress: "192.168.1.40", totalQueries: 100, totalBlocked: 40),
+      DeviceQueryCount(name: nil, ipAddress: "192.168.1.9", totalQueries: 7, totalBlocked: 0)
     ]
     let mock = MockPiholeAPI()
     mock.getDeviceQueryCountsStub = .success(expected)

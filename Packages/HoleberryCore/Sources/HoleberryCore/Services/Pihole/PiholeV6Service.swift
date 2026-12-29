@@ -121,7 +121,7 @@ final class PiholeV6Service: DNSControlClient {
       BlockedDomain(
         domain: entry.domain,
         timestamp: Date(timeIntervalSince1970: entry.time),
-        fromClientIp: entry.client.ip
+        fromClientIp: entry.client.ipAddress
       )
     }
   }
@@ -176,7 +176,7 @@ final class PiholeV6Service: DNSControlClient {
       }
       try Task.checkCancellation()
       entries += response.queries.compactMap { row in
-        guard row.domain == identity, row.client.ip == forClientIP,
+        guard row.domain == identity, row.client.ipAddress == forClientIP,
           row.time >= interval.start.timeIntervalSince1970, row.time < interval.end.timeIntervalSince1970
         else { return nil }
         return row.entry
@@ -259,10 +259,16 @@ final class PiholeV6Service: DNSControlClient {
   // MARK: - Device query counts
 
   func getDeviceQueryCounts(limit: Int) async throws -> [DeviceQueryCount] {
-    let total: V6TopClientsResponse = try await topClients(limit: limit, blocked: false)
-    let blocked: V6TopClientsResponse = try await topClients(limit: limit, blocked: true)
-    let totalDevices = total.clients.map { DeviceTotal(name: $0.name, ip: $0.ip, count: $0.count) }
-    let blockedDevices = blocked.clients.map { DeviceTotal(name: $0.name, ip: $0.ip, count: $0.count) }
+    async let totalRequest: V6TopClientsResponse = topClients(limit: limit, blocked: false)
+    async let blockedRequest: V6TopClientsResponse = topClients(limit: limit, blocked: true)
+    let total = try await totalRequest
+    let blocked = try await blockedRequest
+    let totalDevices = total.clients.map {
+      DeviceTotal(name: $0.name, ipAddress: $0.ipAddress, count: $0.count)
+    }
+    let blockedDevices = blocked.clients.map {
+      DeviceTotal(name: $0.name, ipAddress: $0.ipAddress, count: $0.count)
+    }
     return DeviceQueryCount.joined(total: totalDevices, blocked: blockedDevices)
   }
 

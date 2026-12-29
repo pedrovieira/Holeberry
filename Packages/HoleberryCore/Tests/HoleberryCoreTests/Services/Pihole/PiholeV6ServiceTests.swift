@@ -490,8 +490,8 @@ final class PiholeV6ServiceTests {
   @Test("getDeviceQueryCounts joins total and blocked by IP")
   func getDeviceQueryCountsJoinsTotalAndBlocked() async throws {
     let expected = [
-      DeviceQueryCount(name: "LGwebOSTV.lan", ip: "192.168.1.40", queries: 100, blocked: 40),
-      DeviceQueryCount(name: nil, ip: "192.168.1.9", queries: 7, blocked: 0)
+      DeviceQueryCount(name: "LGwebOSTV.lan", ipAddress: "192.168.1.40", totalQueries: 100, totalBlocked: 40),
+      DeviceQueryCount(name: nil, ipAddress: "192.168.1.9", totalQueries: 7, totalBlocked: 0)
     ]
     mockSession.asyncHandler = { request in
       #expect(request.url?.path == "/api/stats/top_clients")
@@ -525,7 +525,7 @@ final class PiholeV6ServiceTests {
       else { return nil }
       return components.queryItems?.first { $0.name == "blocked" }?.value
     }
-    #expect(blockedValues == ["false", "true"])
+    #expect(blockedValues.sorted() == ["false", "true"])
   }
 
   @Test("Hidden devices give an empty list")
@@ -544,6 +544,33 @@ final class PiholeV6ServiceTests {
     #expect(mockSession.requests.count == 2)
   }
 
+  @Test("Both device count requests are in flight at the same time")
+  func getDeviceQueryCountsRequestsRunTogether() async throws {
+    var arrived = 0
+    mockSession.asyncHandler = { request in
+      arrived += 1
+      await waitUntil { arrived == 2 }
+      let components = URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)
+      let blocked = try #require(components?.queryItems?.first { $0.name == "blocked" }?.value)
+      let body: String
+      if blocked == "false" {
+        body =
+          #"{"clients":[{"name":"LGwebOSTV.lan","ip":"192.168.1.40","count":100}],"total_queries":107,"blocked_queries":40}"#
+      } else {
+        body =
+          #"{"clients":[{"name":"LGwebOSTV.lan","ip":"192.168.1.40","count":40}],"total_queries":107,"blocked_queries":40}"#
+      }
+      return (Data(body.utf8), try #require(v6Response()))
+    }
+
+    let devices = try await makeService().getDeviceQueryCounts(limit: 1000)
+
+    #expect(
+      devices == [
+        DeviceQueryCount(name: "LGwebOSTV.lan", ipAddress: "192.168.1.40", totalQueries: 100, totalBlocked: 40)
+      ])
+  }
+
   @Test("A failed device count request throws", arguments: ["false", "true"])
   func getDeviceQueryCountsFailedRequest(failingBlocked: String) async throws {
     mockSession.asyncHandler = { request in
@@ -560,7 +587,6 @@ final class PiholeV6ServiceTests {
     await #expect(throws: ServerError.server(500, "Error")) {
       try await makeService().getDeviceQueryCounts(limit: 1000)
     }
-    #expect(mockSession.requests.count == (failingBlocked == "false" ? 1 : 2))
   }
 
   // MARK: - refreshBlocklists
