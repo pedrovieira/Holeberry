@@ -29,8 +29,63 @@ app-test:
 
     xcodebuild test -project Holeberry.xcodeproj -scheme Holeberry -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -derivedDataPath .build/xcode
 
+# Update the app and widget String Catalogs from the source code.
+strings:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    rm -rf .build/strings
+
+    # The unsigned app has the same bundle ID as the signed app. Remove the
+    # build from Launch Services so macOS keeps opening the signed app.
+    app="$PWD/.build/strings/Build/Products/Debug/Holeberry.app"
+    lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+    trap '"$lsregister" -u "$app" >/dev/null 2>&1 || true' EXIT
+
+    xcodebuild -project Holeberry.xcodeproj -scheme Holeberry -configuration Debug -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" -derivedDataPath .build/strings build
+
+    objects="$PWD/.build/strings/Build/Intermediates.noindex/Holeberry.build/Debug"
+    xcrun xcstringstool sync Sources/Holeberry/Resources/Localizable.xcstrings --stringsdata "$objects/Holeberry.build/Objects-normal/$(uname -m)/"*.stringsdata
+    xcrun xcstringstool sync Sources/HoleberryWidgets/Resources/Localizable.xcstrings --stringsdata "$objects/HoleberryWidgets.build/Objects-normal/$(uname -m)/"*.stringsdata
+
 # Run core unit tests, then the app and widget test bundles.
 test-all: test app-test
+
+# Build the command, run its Rust unit tests, and run the command tests.
+cli-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    cli/build.sh test
+
+    toolchain="$PWD/cli/build/toolchain"
+    export RUSTUP_HOME="$toolchain/rustup"
+    export CARGO_HOME="$toolchain/cargo"
+    export PATH="$CARGO_HOME/bin:$PATH"
+    export MACOSX_DEPLOYMENT_TARGET="14.0"
+
+    version=$(sed -n 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"\([^"]*\)".*/\1/p' "$PWD/project.yml" | head -n 1)
+    if [[ -z "$version" ]]; then
+      echo "MARKETING_VERSION not found in project.yml" >&2
+      exit 1
+    fi
+    export HOLEBERRY_VERSION="$version"
+
+    (cd cli/rust && "$CARGO_HOME/bin/cargo" test --locked)
+
+    if [[ "$(uname -m)" == "x86_64" ]]; then
+      arches=(x86_64)
+    else
+      arches=(arm64 x86_64)
+    fi
+    for arch in "${arches[@]}"; do
+      python3 cli/tests/run.py cli/build/test/holeberry --arch "$arch"
+    done
+
+# Build and check the release command. The signature check needs a certificate and stays separate.
+cli-build:
+    cli/build.sh release
+    python3 cli/tests/check_release.py cli/build/release/holeberry --min-macos 14.0
 
 # Start one Pi-hole lane or all of them, wait for HTTP, and seed gravity where needed.
 integration-up lane="all":

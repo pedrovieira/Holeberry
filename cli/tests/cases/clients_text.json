@@ -1,0 +1,42 @@
+{
+  "name": "clients text",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "clients": [
+      {
+        "name": "LGwebOSTV.lan",
+        "ip": "192.168.1.40",
+        "queries": 6240,
+        "blocked": 2410
+      },
+      {
+        "name": "iPhone",
+        "ip": "192.168.1.41",
+        "queries": 310,
+        "blocked": 12,
+        "server": "Home"
+      },
+      {
+        "ip": "192.168.1.42",
+        "queries": 50,
+        "blocked": 0,
+        "server": "Office"
+      }
+    ]
+  },
+  "stdout": "Last 24 hours\nNAME           IP            QUERIES  BLOCKED  SERVER\nLGwebOSTV.lan  192.168.1.40  6240     2410     -\niPhone         192.168.1.41  310      12       Home\n-              192.168.1.42  50       0        Office\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

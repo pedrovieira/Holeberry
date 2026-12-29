@@ -1,0 +1,13 @@
+{
+  "name": "hostile close at once",
+  "args": [
+    "servers"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "close",
+  "stand_in": true
+}

@@ -52,10 +52,23 @@ struct DomainUnblockServiceTests {
     return makeStack()
   }
 
+  @Test("A one-server unblock writes to that server only")
+  func oneServerUnblockWritesToThatServerOnly() async {
+    let stack = makeStackWithTwoServers()
+
+    let results = await stack.unblocks.unblock(
+      domain: "example.com", duration: 60, scope: .server(mockService1.id))
+
+    #expect(Array(results.keys) == [mockService1.id])
+    #expect(mockService1.addDomainCallCount == 1)
+    #expect(mockService2.addDomainCallCount == 0)
+    await stopAllCoordinators(in: stack.registry)
+  }
+
   @Test("The service writes domains exactly as given", arguments: ["www.example.com", "example.com"])
   func unblockWritesDomainExactly(domain: String) async {
     let stack = makeStackWithTwoServers()
-    _ = await stack.unblocks.unblock(domain: domain, duration: 60)
+    _ = await stack.unblocks.unblock(domain: domain, duration: 60, scope: .all)
     #expect(mockService1.addDomainLastDomain == domain)
     #expect(mockService2.addDomainLastDomain == domain)
     #expect(tempStore.temporaryUnblocks[mockService1.id]?.first?.durationSeconds == 60)
@@ -71,7 +84,7 @@ struct DomainUnblockServiceTests {
       DomainEntry(id: 1, domain: "example.com", type: 0, comment: nil, enabled: false))
     let stack = makeStackWithTwoServers()
     let duration: TimeInterval? = permanent ? nil : 60
-    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: duration)
+    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: duration, scope: .all)
     #expect(outcomes[mockService1.id] == .success(.added))
     #expect(outcomes[mockService2.id] == .success(.alreadyPresent(enabled: false)))
     #expect(mockService1.addDomainLastDomain == "example.com")
@@ -92,7 +105,7 @@ struct DomainUnblockServiceTests {
       service.addDomainStub = .success(.alreadyPresent)
     }
     let stack = makeStackWithTwoServers()
-    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: 60)
+    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: 60, scope: .all)
     #expect(outcomes.count == 2)
     #expect(outcomes.values.allSatisfy { $0 == .success(.alreadyPresent(enabled: nil)) })
     await stopAllCoordinators(in: stack.registry)
@@ -115,7 +128,7 @@ struct DomainUnblockServiceTests {
     stack.unblocks.start()
     await waitUntil { mockService1.getDomainsCallCount == 1 }
     let duration: TimeInterval? = permanent ? nil : 60
-    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: duration)
+    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: duration, scope: .all)
     #expect(outcomes.count == 2)
     #expect(outcomes[mockService1.id] == .success(permanent ? .promoted : .renewed))
     #expect(outcomes[mockService2.id] == .failure(.invalidCredentials))
@@ -129,7 +142,7 @@ struct DomainUnblockServiceTests {
     let stack = makeStack()
     let duration: TimeInterval? = permanent ? nil : 60
 
-    let results = await stack.unblocks.unblock(domain: "example.com", duration: duration)
+    let results = await stack.unblocks.unblock(domain: "example.com", duration: duration, scope: .all)
 
     #expect(results.isEmpty)
     await stopAllCoordinators(in: stack.registry)
@@ -141,7 +154,7 @@ struct DomainUnblockServiceTests {
   func unblockKeepsWWW() async {
     let stack = makeStackWithTwoServers()
 
-    let outcomes = await stack.unblocks.unblock(domain: "www.example.com", duration: 60)
+    let outcomes = await stack.unblocks.unblock(domain: "www.example.com", duration: 60, scope: .all)
 
     #expect(outcomes[mockService1.id] == .success(.added))
     #expect(outcomes[mockService2.id] == .success(.added))
@@ -155,7 +168,7 @@ struct DomainUnblockServiceTests {
     mockService2.addDomainStub = .failure(ServerError.invalidCredentials)
     let stack = makeStackWithTwoServers()
 
-    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: 60)
+    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: 60, scope: .all)
 
     #expect(outcomes[mockService1.id] == .success(.added))
     #expect(outcomes[mockService2.id] == .failure(.invalidCredentials))
@@ -166,7 +179,7 @@ struct DomainUnblockServiceTests {
   func nilDurationIsPermanent() async {
     let stack = makeStackWithTwoServers()
 
-    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: nil)
+    let outcomes = await stack.unblocks.unblock(domain: "example.com", duration: nil, scope: .all)
 
     #expect(outcomes[mockService1.id] == .success(.added))
     #expect(outcomes[mockService2.id] == .success(.added))
@@ -181,7 +194,7 @@ struct DomainUnblockServiceTests {
     let stack = makeStackWithTwoServers()
     #expect(!stack.unblocks.ownsTemporaryUnblock(hostname: "example.com"), "A new stack owns nothing")
 
-    _ = await stack.unblocks.unblock(domain: "example.com", duration: 60)
+    _ = await stack.unblocks.unblock(domain: "example.com", duration: 60, scope: .all)
 
     #expect(stack.unblocks.ownsTemporaryUnblock(hostname: "example.com"))
     #expect(stack.unblocks.ownsTemporaryUnblock(hostname: "EXAMPLE.com"))
@@ -293,12 +306,16 @@ struct DomainUnblockServiceTests {
       sleep: { _ in try await expiry.wait() }
     )
     let first = Task {
-      await stack.service.unblock(domain: "example.com", duration: 60)
+      await stack.service.unblock(domain: "example.com", duration: 60, scope: .all)
     }
     await waitUntil { backoff.waitingCount == 1 }
 
-    #expect(await stack.service.unblock(domain: "EXAMPLE.COM", duration: 300)[raw.id] == .success(.inProgress))
-    #expect(await stack.service.unblock(domain: "Example.com", duration: nil)[raw.id] == .success(.inProgress))
+    #expect(
+      await stack.service.unblock(
+        domain: "EXAMPLE.COM", duration: 300, scope: .all)[raw.id] == .success(.inProgress))
+    #expect(
+      await stack.service.unblock(
+        domain: "Example.com", duration: nil, scope: .all)[raw.id] == .success(.inProgress))
     #expect(raw.addDomainCallCount == 1)
 
     switch completion {
@@ -306,7 +323,9 @@ struct DomainUnblockServiceTests {
       backoff.release()
       await waitUntil { persistence.waitingCount == 1 }
       #expect(raw.addDomainCallCount == 2)
-      #expect(await stack.service.unblock(domain: "example.com", duration: 60)[raw.id] == .success(.inProgress))
+      #expect(
+        await stack.service.unblock(
+          domain: "example.com", duration: 60, scope: .all)[raw.id] == .success(.inProgress))
       persistence.releaseAll()
       #expect(await first.value[raw.id] == .success(.added))
       #expect(store.temporaryUnblocks[raw.id]?.count == 1)
@@ -333,7 +352,7 @@ struct DomainUnblockServiceTests {
 
     raw.addDomainHandler = nil
     raw.addDomainStub = .success(.added)
-    #expect(await stack.service.unblock(domain: "example.com", duration: 300)[raw.id] == .success(.added))
+    #expect(await stack.service.unblock(domain: "example.com", duration: 300, scope: .all)[raw.id] == .success(.added))
     #expect(store.temporaryUnblocks[raw.id]?.count == 1)
     await stopAllCoordinators(in: stack.registry)
   }
@@ -368,7 +387,7 @@ struct DomainUnblockServiceTests {
     scopedRegistry.replaceAll([configs[0]], handles: [busy.id: busyHandle])
     let scopedService = DomainUnblockService(registry: scopedRegistry)
 
-    let first = Task { await scopedService.unblock(domain: "example.com", duration: 60) }
+    let first = Task { await scopedService.unblock(domain: "example.com", duration: 60, scope: .all) }
     await waitUntil { gate.waitingCount == 1 }
 
     let availableConnection = ServerConnection(client: available)
@@ -385,7 +404,7 @@ struct DomainUnblockServiceTests {
             policy: ConcreteDomainUnblockPolicyFactory().makePolicy(for: .pihole(available.version))))
       ]
     )
-    let duplicate = await scopedService.unblock(domain: "example.com", duration: 60)
+    let duplicate = await scopedService.unblock(domain: "example.com", duration: 60, scope: .all)
     #expect(duplicate[busy.id] == .success(.inProgress))
     #expect(duplicate[available.id] == .success(.added))
     #expect(busy.addDomainCallCount == 1)
@@ -406,7 +425,7 @@ struct DomainUnblockServiceTests {
       store: store,
       sleep: { _ in try await expiry.wait() }
     )
-    let outcomes = await stack.service.unblock(domain: "example.com", duration: 60)
+    let outcomes = await stack.service.unblock(domain: "example.com", duration: 60, scope: .all)
     #expect(outcomes.count == 2)
     #expect(outcomes.values.allSatisfy { $0 == .success(.added) })
     let firstToken = try #require(rawServices[0].addDomainLastComment)
@@ -430,11 +449,11 @@ struct MockDomainUnblockingTests {
     mock.unblockStub = expected
     mock.ownedHostnames = ["example.com"]
 
-    let result = await mock.unblock(domain: "www.example.com", duration: nil)
+    let result = await mock.unblock(domain: "www.example.com", duration: nil, scope: .all)
 
     #expect(result == expected)
     #expect(mock.unblockCallCount == 1)
-    #expect(mock.unblockCalls == [UnblockCall(domain: "www.example.com", duration: nil)])
+    #expect(mock.unblockCalls == [UnblockCall(domain: "www.example.com", duration: nil, scope: .all)])
     #expect(mock.unblockLastArgs?.domain == "www.example.com")
     #expect(mock.unblockLastArgs?.duration == nil)
     #expect(mock.ownsTemporaryUnblock(hostname: "example.com"))
@@ -452,10 +471,10 @@ struct MockDomainUnblockingTests {
       return expected
     }
 
-    let result = await mock.unblock(domain: "example.com", duration: 60)
+    let result = await mock.unblock(domain: "example.com", duration: 60, scope: .all)
 
     #expect(result == expected)
     #expect(mock.unblockCallCount == 1)
-    #expect(mock.unblockCalls == [UnblockCall(domain: "example.com", duration: 60)])
+    #expect(mock.unblockCalls == [UnblockCall(domain: "example.com", duration: 60, scope: .all)])
   }
 }

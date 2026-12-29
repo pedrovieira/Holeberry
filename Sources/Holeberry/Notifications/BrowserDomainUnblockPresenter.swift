@@ -39,7 +39,7 @@ extension DomainUnblocking {
     failureOrder: [UUID],
     labelFor: (UUID) -> String?
   ) async {
-    let results = await unblock(domain: domain, duration: duration)
+    let results = await unblock(domain: domain, duration: duration, scope: .all)
     if duration != nil {
       do {
         let outcomes = try results.successfulOutcomes(failureOrder: failureOrder)

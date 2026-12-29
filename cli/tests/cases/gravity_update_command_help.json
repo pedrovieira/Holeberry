@@ -1,0 +1,20 @@
+{
+  "name": "gravity update command help",
+  "args": [
+    "gravity",
+    "update",
+    "--help"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "stdout_contains": [
+    "Start a Gravity update, which can take 15 minutes",
+    "Use one server only, by its ID from \"holeberry servers\"",
+    "Print the result as JSON",
+    "--server",
+    "--json"
+  ]
+}

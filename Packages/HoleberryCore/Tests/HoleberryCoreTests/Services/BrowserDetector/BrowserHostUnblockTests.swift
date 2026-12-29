@@ -20,8 +20,8 @@ struct BrowserHostUnblockTests {
     #expect(result.candidates == ["example.com", "www.example.com"])
     #expect(
       unblocker.unblockCalls == [
-        UnblockCall(domain: "example.com", duration: 300),
-        UnblockCall(domain: "www.example.com", duration: 300)
+        UnblockCall(domain: "example.com", duration: 300, scope: .all),
+        UnblockCall(domain: "www.example.com", duration: 300, scope: .all)
       ])
   }
 
@@ -34,8 +34,8 @@ struct BrowserHostUnblockTests {
     #expect(result.requestedHost == "www.example.com")
     #expect(
       unblocker.unblockCalls == [
-        UnblockCall(domain: "example.com", duration: nil),
-        UnblockCall(domain: "www.example.com", duration: nil)
+        UnblockCall(domain: "example.com", duration: nil, scope: .all),
+        UnblockCall(domain: "www.example.com", duration: nil, scope: .all)
       ])
   }
 
@@ -49,8 +49,8 @@ struct BrowserHostUnblockTests {
     #expect(result.candidates == ["example.com", "www.example.com"])
     #expect(
       unblocker.unblockCalls == [
-        UnblockCall(domain: "example.com", duration: 60),
-        UnblockCall(domain: "www.example.com", duration: 60)
+        UnblockCall(domain: "example.com", duration: 60, scope: .all),
+        UnblockCall(domain: "www.example.com", duration: 60, scope: .all)
       ])
   }
 
@@ -61,7 +61,7 @@ struct BrowserHostUnblockTests {
     let result = await unblocker.unblock(browserHost: "192.168.1.2", duration: 300)
 
     #expect(result.candidates == ["192.168.1.2"])
-    #expect(unblocker.unblockCalls == [UnblockCall(domain: "192.168.1.2", duration: 300)])
+    #expect(unblocker.unblockCalls == [UnblockCall(domain: "192.168.1.2", duration: 300, scope: .all)])
   }
 
   @Test("An invalid host keeps one exact write and its result")
@@ -71,7 +71,7 @@ struct BrowserHostUnblockTests {
 
     let result = await unblocker.unblock(browserHost: "example.com:80", duration: 300)
 
-    #expect(unblocker.unblockCalls == [UnblockCall(domain: "example.com:80", duration: 300)])
+    #expect(unblocker.unblockCalls == [UnblockCall(domain: "example.com:80", duration: 300, scope: .all)])
     #expect(result.candidates == ["example.com:80"])
     #expect(result.results["example.com:80"] == unblocker.unblockStub)
   }

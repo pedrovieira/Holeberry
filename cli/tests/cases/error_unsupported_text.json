@@ -1,0 +1,22 @@
+{
+  "name": "error unsupported text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "unsupported",
+      "message": "No selected server supports this action."
+    }
+  },
+  "stdout": "",
+  "stderr": "No selected server supports this action.\n",
+  "exit": 1,
+  "stand_in": true
+}

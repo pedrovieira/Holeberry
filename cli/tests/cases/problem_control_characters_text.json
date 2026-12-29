@@ -1,0 +1,17 @@
+{
+  "name": "problem control characters text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": null,
+  "stdout": "No servers found.\n",
+  "stderr": "bad[31m linenextend\n",
+  "exit": 0,
+  "mode": "reply",
+  "raw_reply": "{\"version\":1,\"ok\":true,\"complete\":true,\"problems\":[{\"server\":\"Home\",\"serverID\":\"9B2D7C11-0000-4000-8000-000000000001\",\"message\":\"bad\\u001b[31m line\\nnext\\u0085end\",\"skipped\":false}],\"servers\":[]}",
+  "stand_in": true
+}

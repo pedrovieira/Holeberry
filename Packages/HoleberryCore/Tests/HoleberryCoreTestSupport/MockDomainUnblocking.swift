@@ -5,10 +5,12 @@ import HoleberryCore
 public struct UnblockCall: Equatable, Sendable {
   public let domain: String
   public let duration: TimeInterval?
+  public let scope: ServerScope
 
-  public init(domain: String, duration: TimeInterval?) {
+  public init(domain: String, duration: TimeInterval?, scope: ServerScope) {
     self.domain = domain
     self.duration = duration
+    self.scope = scope
   }
 }
 
@@ -27,11 +29,11 @@ public final class MockDomainUnblocking: DomainUnblocking {
   public init() {}
 
   public func unblock(
-    domain: String, duration: TimeInterval?
+    domain: String, duration: TimeInterval?, scope: ServerScope
   ) async -> [UUID: Result<DomainUnblockOutcome, ServerError>] {
     unblockCallCount += 1
     unblockLastArgs = (domain, duration)
-    unblockCalls.append(UnblockCall(domain: domain, duration: duration))
+    unblockCalls.append(UnblockCall(domain: domain, duration: duration, scope: scope))
     if let unblockHandler { return await unblockHandler(domain, duration) }
     return unblockStub
   }

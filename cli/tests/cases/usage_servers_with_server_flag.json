@@ -1,0 +1,22 @@
+{
+  "name": "usage servers with server flag",
+  "args": [
+    "servers",
+    "--server",
+    "9B2D7C11-0000-4000-8000-000000000001"
+  ],
+  "request": null,
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": null,
+  "exit": 64,
+  "no_connection": true,
+  "stand_in": true,
+  "stderr_nonempty": true
+}

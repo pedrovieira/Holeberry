@@ -1,0 +1,17 @@
+{
+  "name": "clients control characters text",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": null,
+  "stdout": "Last 24 hours\nNAME      IP            QUERIES  BLOCKED\nLG[31mTV  192.168.1.40  6240     2410\n",
+  "stderr": "",
+  "exit": 0,
+  "mode": "reply",
+  "raw_reply": "{\"version\":1,\"ok\":true,\"complete\":true,\"problems\":[],\"window\":\"24h\",\"clients\":[{\"name\":\"LG\\u001b[31mTV\\n\\u007f\\u009b\",\"ip\":\"192.168.1.40\",\"queries\":6240,\"blocked\":2410}]}",
+  "stand_in": true
+}

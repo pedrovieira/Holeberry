@@ -1,0 +1,21 @@
+{
+  "name": "resume text",
+  "args": [
+    "resume"
+  ],
+  "request": {
+    "version": 1,
+    "command": "resume"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Blocking is resumed."
+  },
+  "stdout": "Blocking is resumed.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

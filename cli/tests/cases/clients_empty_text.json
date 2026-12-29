@@ -1,0 +1,22 @@
+{
+  "name": "clients empty text",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "clients": []
+  },
+  "stdout": "No devices found. Pi-hole can be set to hide its devices.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

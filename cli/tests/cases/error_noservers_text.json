@@ -1,0 +1,22 @@
+{
+  "name": "error noservers text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "noServers",
+      "message": "No servers are set up in Holeberry."
+    }
+  },
+  "stdout": "",
+  "stderr": "No servers are set up in Holeberry.\n",
+  "exit": 1,
+  "stand_in": true
+}

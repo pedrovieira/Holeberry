@@ -1,0 +1,23 @@
+{
+  "name": "blocked empty text",
+  "args": [
+    "blocked"
+  ],
+  "request": {
+    "version": 1,
+    "command": "blocked",
+    "limit": 20
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "1h",
+    "blocked": []
+  },
+  "stdout": "Nothing was blocked in the last hour.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

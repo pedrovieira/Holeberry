@@ -1,0 +1,25 @@
+{
+  "name": "hostile state object",
+  "args": [
+    "status"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "state": {
+      "active": null
+    },
+    "paused": []
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "stand_in": true
+}

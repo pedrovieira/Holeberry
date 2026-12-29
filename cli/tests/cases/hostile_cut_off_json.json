@@ -1,0 +1,17 @@
+{
+  "name": "hostile cut off json",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": null,
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "raw_reply": "{\"version\":1,\"ok\":true",
+  "stand_in": true
+}

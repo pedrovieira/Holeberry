@@ -1,0 +1,12 @@
+{
+  "name": "not running json",
+  "args": [
+    "servers",
+    "--json"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "{\"version\":1,\"ok\":false,\"error\":{\"code\":\"notRunning\",\"message\":\"Holeberry is not running. Open it with: open -a Holeberry\"}}\n",
+  "stderr": "",
+  "exit": 3
+}

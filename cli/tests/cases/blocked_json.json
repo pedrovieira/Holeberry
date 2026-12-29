@@ -1,0 +1,37 @@
+{
+  "name": "blocked json",
+  "args": [
+    "blocked",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "blocked",
+    "limit": 20
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "1h",
+    "blocked": [
+      {
+        "domain": "ads.example.com",
+        "lastBlocked": "2026-12-28T14:03:11+01:00",
+        "count": 42,
+        "lastDevice": "LGwebOSTV.lan"
+      },
+      {
+        "domain": "tracker.example.net",
+        "lastBlocked": "2026-12-28T13:59:02-05:00",
+        "count": 7,
+        "lastDevice": "192.168.1.50"
+      }
+    ]
+  },
+  "stdout": "{\"version\":1,\"ok\":true,\"complete\":true,\"problems\":[],\"window\":\"1h\",\"blocked\":[{\"domain\":\"ads.example.com\",\"lastBlocked\":\"2026-12-28T14:03:11+01:00\",\"count\":42,\"lastDevice\":\"LGwebOSTV.lan\"},{\"domain\":\"tracker.example.net\",\"lastBlocked\":\"2026-12-28T13:59:02-05:00\",\"count\":7,\"lastDevice\":\"192.168.1.50\"}]}\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

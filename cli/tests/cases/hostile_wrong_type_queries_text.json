@@ -1,0 +1,25 @@
+{
+  "name": "hostile wrong type queries text",
+  "args": [
+    "stats"
+  ],
+  "request": {
+    "version": 1,
+    "command": "stats"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "queries": "400",
+    "blocked": 100,
+    "blockedPercentage": 25.0,
+    "gravityLastUpdated": "2026-12-20T03:14:25+01:00"
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "stand_in": true
+}

@@ -1,0 +1,29 @@
+{
+  "name": "unblock with server id text",
+  "args": [
+    "unblock",
+    "example.com",
+    "--server",
+    "9b2D7C11-0000-4000-8000-00000000000A",
+    "--for",
+    "5m"
+  ],
+  "request": {
+    "version": 1,
+    "command": "unblock",
+    "serverID": "9b2D7C11-0000-4000-8000-00000000000A",
+    "domain": "example.com",
+    "seconds": 300
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Unblocked example.com for 5 minutes."
+  },
+  "stdout": "Unblocked example.com for 5 minutes.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

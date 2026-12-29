@@ -1,0 +1,27 @@
+{
+  "name": "pause with server id text",
+  "args": [
+    "pause",
+    "--server",
+    "9b2D7C11-0000-4000-8000-00000000000A",
+    "--for",
+    "20m"
+  ],
+  "request": {
+    "version": 1,
+    "command": "pause",
+    "serverID": "9b2D7C11-0000-4000-8000-00000000000A",
+    "seconds": 1200
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Blocking is paused."
+  },
+  "stdout": "Blocking is paused.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

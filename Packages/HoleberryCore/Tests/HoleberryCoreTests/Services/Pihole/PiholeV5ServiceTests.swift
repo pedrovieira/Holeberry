@@ -1088,19 +1088,26 @@ final class PiholeV5ServiceTests {
     }
   }
 
-  @Test("getRecentBlocked returns empty on malformed rows")
-  func getRecentBlockedMalformedRows() async throws {
+  @Test("getRecentBlocked reports an unreadable reply")
+  func getRecentBlockedUnreadableReply() async throws {
     mockSession.handlers = [
       { _ in
         let response = try #require(v5Response())
         return (Data(#"{"not":"an array"}"#.utf8), response)
       }
     ]
-    let blocked = try await makeService().getRecentBlocked(
-      forClientIp: nil,
-      interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
-    )
-    #expect(blocked.isEmpty)
+    await #expect {
+      try await makeService().getRecentBlocked(
+        forClientIp: nil,
+        interval: DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+      )
+    } throws: { error in
+      guard case ServerError.decoding = error else {
+        Issue.record("Expected decoding error, got \(error)")
+        return false
+      }
+      return true
+    }
   }
 
   @Test("getRecentBlocked passes client IP filter")

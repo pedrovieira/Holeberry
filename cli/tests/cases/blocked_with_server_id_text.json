@@ -1,0 +1,26 @@
+{
+  "name": "blocked with server id text",
+  "args": [
+    "blocked",
+    "--server",
+    "9b2D7C11-0000-4000-8000-00000000000A"
+  ],
+  "request": {
+    "version": 1,
+    "command": "blocked",
+    "serverID": "9b2D7C11-0000-4000-8000-00000000000A",
+    "limit": 20
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "1h",
+    "blocked": []
+  },
+  "stdout": "Nothing was blocked in the last hour.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

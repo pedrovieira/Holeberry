@@ -1,0 +1,28 @@
+{
+  "name": "stats with server id text",
+  "args": [
+    "stats",
+    "--server",
+    "9b2D7C11-0000-4000-8000-00000000000A"
+  ],
+  "request": {
+    "version": 1,
+    "command": "stats",
+    "serverID": "9b2D7C11-0000-4000-8000-00000000000A"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "queries": 400,
+    "blocked": 100,
+    "blockedPercentage": 25.0,
+    "gravityLastUpdated": "2026-12-20T03:14:25+01:00"
+  },
+  "stdout": "Queries in the last 24 hours: 400\nBlocked: 100 (25.0%)\nGravity updated: 2026-12-20 03:14\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

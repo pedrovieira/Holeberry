@@ -1,0 +1,24 @@
+[package]
+name = "holeberry"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+test-build = []
+
+[dependencies]
+clap = { version = "4.5", features = ["derive"] }
+core-foundation = "0.10"
+libc = "0.2"
+security-framework = "3.7"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = true

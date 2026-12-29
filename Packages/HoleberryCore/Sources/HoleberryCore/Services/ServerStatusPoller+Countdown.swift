@@ -65,6 +65,65 @@ extension ServerStatusPoller {
     }
   }
 
+  /// Recalculates the shared countdown after a change to one server, using the
+  /// fresh statuses read for every server and the servers paused before the
+  /// change. An indefinite pause wins; with no paused server the timer stops;
+  /// otherwise the longest reported time shows, while an unknown end time keeps
+  /// a running countdown unless a longer time is known.
+  func recalculateCountdown(pausedBefore: Set<UUID>) {
+    let hiddenIDs = hiddenEndTimeServerIDs(pausedBefore: pausedBefore)
+    let hasIndefiniteDisable = blockingStatuses.values.contains { $0 == .disabled(.indefinite) }
+    if hasIndefiniteDisable {
+      startIndefiniteTimerIfNeeded()
+      return
+    }
+    if !hasDisabledServers(), hiddenIDs.isEmpty {
+      timerManager.cancel()
+      return
+    }
+    if hiddenIDs.isEmpty {
+      if let longest = reportedRemainingTimes().max() {
+        timerManager.start(duration: longest)
+      }
+      return
+    }
+    if timerManager.isRunning, timerManager.totalDuration == nil {
+      // An indefinite timer already runs; restarting it would publish a needless change.
+      return
+    }
+    let candidates = reportedRemainingTimes()
+    if let longest = candidates.max() {
+      if timerManager.isRunning, timerManager.remainingSeconds >= longest {
+        return
+      }
+      timerManager.start(duration: longest)
+    } else if !timerManager.isRunning {
+      startIndefiniteTimerIfNeeded()
+    }
+  }
+
+  /// Servers whose end time cannot be known: they report an unknown timer, or
+  /// they were paused before a read that returned no status for them.
+  private func hiddenEndTimeServerIDs(pausedBefore: Set<UUID>) -> Set<UUID> {
+    var hidden = Set(
+      blockingStatuses.compactMap { id, status in
+        if status == .disabled(.unknown) { return id }
+        return nil
+      })
+    for id in pausedBefore where blockingStatuses[id] == nil {
+      hidden.insert(id)
+    }
+    return hidden
+  }
+
+  /// Remaining times reported by disabled servers.
+  private func reportedRemainingTimes() -> [TimeInterval] {
+    blockingStatuses.values.compactMap { status in
+      guard case .disabled(.remaining(let seconds)) = status else { return nil }
+      return seconds
+    }
+  }
+
   /// Starts the indefinite timer unless one already runs. A running time-boxed
   /// countdown is replaced; restarting a running indefinite timer would publish
   /// a needless change to the pill.

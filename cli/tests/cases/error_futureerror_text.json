@@ -1,0 +1,22 @@
+{
+  "name": "error futureerror text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 1,
+    "ok": false,
+    "error": {
+      "code": "futureError",
+      "message": "Something new happened."
+    }
+  },
+  "stdout": "",
+  "stderr": "Something new happened.\n",
+  "exit": 1,
+  "stand_in": true
+}

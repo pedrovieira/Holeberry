@@ -1,0 +1,21 @@
+{
+  "name": "version mismatch reply text",
+  "args": [
+    "servers"
+  ],
+  "request": {
+    "version": 1,
+    "command": "servers"
+  },
+  "reply": {
+    "version": 2,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "servers": []
+  },
+  "stdout": "",
+  "stderr": "Holeberry and this command are different versions. Restart Holeberry.\n",
+  "exit": 3,
+  "stand_in": true
+}

@@ -1,0 +1,16 @@
+{
+  "name": "usage server hyphen position",
+  "args": [
+    "status",
+    "--server",
+    "9B2D7C11-0000-4000-8000-0000000000-1"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "",
+  "stderr": null,
+  "exit": 64,
+  "no_connection": true,
+  "stand_in": true,
+  "stderr_nonempty": true
+}

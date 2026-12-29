@@ -305,41 +305,37 @@ struct ServerOperatorTests {
 
   // MARK: - Recent blocked
 
-  @Test("getRecentBlocked deduplicates by domain")
-  func getRecentBlockedDeduplicates() async throws {
-    let date = Date()
-    serviceA.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "ads.com", timestamp: date, fromClientIp: "1.1.1.1"),
-      BlockedDomain(domain: "tracker.net", timestamp: date.addingTimeInterval(-10), fromClientIp: "1.1.1.1")
-    ])
-    serviceB.getRecentBlockedStub = .success([
-      BlockedDomain(domain: "ads.com", timestamp: date.addingTimeInterval(-5), fromClientIp: "2.2.2.2"),
-      BlockedDomain(domain: "malware.net", timestamp: date, fromClientIp: "2.2.2.2")
-    ])
-
-    let stack = makeStackWithTwoServers()
-    let interval = DateInterval(start: date.addingTimeInterval(-3600), end: date)
-    let deduped = try await stack.operations.getRecentBlocked(forClientIp: nil, interval: interval)
-
-    #expect(deduped.count == 3)
-    #expect(deduped.contains { $0.domain == "ads.com" })
-    #expect(deduped.contains { $0.domain == "tracker.net" })
-    #expect(deduped.contains { $0.domain == "malware.net" })
-    let ads = try #require(deduped.first { $0.domain == "ads.com" })
-    #expect(ads.count == 2)
-    #expect(ads.timestamp == date)
-    #expect(ads.fromClientIp == "1.1.1.1")
-  }
-
-  @Test("getRecentBlocked rethrows cancellation instead of returning an empty list")
-  func getRecentBlockedPropagatesCancellation() async {
-    serviceA.getRecentBlockedStub = .failure(CancellationError())
+  @Test("Recent blocked results keep a failed server visible")
+  func recentBlockedResultsKeepFailedServerVisible() async {
+    let ads = BlockedDomain(
+      domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    serviceA.getRecentBlockedStub = .success([ads])
+    serviceB.getRecentBlockedStub = .failure(ServerError.network("down"))
     let stack = makeStackWithTwoServers()
     let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
 
-    await #expect(throws: CancellationError.self) {
-      try await stack.operations.getRecentBlocked(forClientIp: nil, interval: interval)
-    }
+    let results = await stack.operations.getRecentBlocked(
+      forClientIp: nil, interval: interval, scope: .all)
+
+    #expect(results[serviceA.id] == .success([ads]))
+    #expect(results[serviceB.id] == .failure(.network("down")))
+  }
+
+  @Test("Recent blocked results for one server read that server only")
+  func recentBlockedResultsReadSelectedServerOnly() async {
+    let ads = BlockedDomain(
+      domain: "ads.com", timestamp: Date(), fromClientIp: "1.1.1.1")
+    serviceA.getRecentBlockedStub = .success([ads])
+    let stack = makeStackWithTwoServers()
+    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
+
+    let results = await stack.operations.getRecentBlocked(
+      forClientIp: nil, interval: interval, scope: .server(serviceA.id))
+
+    #expect(Array(results.keys) == [serviceA.id])
+    #expect(results[serviceA.id] == .success([ads]))
+    #expect(serviceA.getRecentBlockedCallCount == 1)
+    #expect(serviceB.getRecentBlockedCallCount == 0)
   }
 
   // MARK: - Display labels
@@ -446,48 +442,5 @@ struct ServerOperatorTests {
     #expect(stack.registry.handle(for: config.id) == nil)
     #expect(stack.registry.servers.map(\.id) == [config.id], "the saved configuration stays")
     #expect(serviceA.closeCallCount == 1)
-  }
-
-  @Test("getRecentBlocked checks cancellation before returning an empty list")
-  func getRecentBlockedChecksCancellationWithoutServers() async {
-    let stack = makeStack(configs: [])
-    let interval = DateInterval(start: Date().addingTimeInterval(-3600), end: Date())
-    let task = Task {
-      try await stack.operations.getRecentBlocked(forClientIp: nil, interval: interval)
-    }
-    task.cancel()
-
-    await #expect(throws: CancellationError.self) {
-      try await task.value
-    }
-  }
-}
-
-@MainActor
-@Suite("ServerOperator recent blocked merging")
-struct ServerOperatorMergeTests {
-  @Test("Merging keeps the newest entry per domain, counts occurrences, and sorts newest first")
-  func mergeRecentBlockedRemovesDuplicatesKeepsNewestCountsAndSorts() {
-    let t1 = Date(timeIntervalSince1970: 1_000)
-    let t2 = Date(timeIntervalSince1970: 2_000)
-    let t3 = Date(timeIntervalSince1970: 3_000)
-    let entries = [
-      BlockedDomain(domain: "a.example", timestamp: t1, fromClientIp: "10.0.0.1"),
-      BlockedDomain(domain: "a.example", timestamp: t3, fromClientIp: "10.0.0.3"),
-      BlockedDomain(domain: "b.example", timestamp: t2, fromClientIp: "10.0.0.2")
-    ]
-
-    let merged = ServerOperator.mergeRecentBlocked(entries)
-
-    #expect(
-      merged == [
-        BlockedDomain(domain: "a.example", timestamp: t3, count: 2, fromClientIp: "10.0.0.3"),
-        BlockedDomain(domain: "b.example", timestamp: t2, count: 1, fromClientIp: "10.0.0.2")
-      ])
-  }
-
-  @Test("Merging an empty list returns an empty list")
-  func mergeRecentBlockedEmpty() {
-    #expect(ServerOperator.mergeRecentBlocked([]).isEmpty)
   }
 }

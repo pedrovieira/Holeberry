@@ -1,0 +1,24 @@
+{
+  "name": "pause for 1s",
+  "args": [
+    "pause",
+    "--for",
+    "1s"
+  ],
+  "request": {
+    "version": 1,
+    "command": "pause",
+    "seconds": 1
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "message": "Blocking is paused."
+  },
+  "stdout": "Blocking is paused.\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

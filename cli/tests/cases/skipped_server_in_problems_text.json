@@ -1,0 +1,29 @@
+{
+  "name": "skipped server in problems text",
+  "args": [
+    "status"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [
+      {
+        "server": "Office",
+        "serverID": "9B2D7C11-0000-4000-8000-000000000002",
+        "message": "Office was skipped.",
+        "skipped": true
+      }
+    ],
+    "state": "active",
+    "paused": []
+  },
+  "stdout": "Blocking is active.\n",
+  "stderr": "Office was skipped.\n",
+  "exit": 0,
+  "stand_in": true
+}

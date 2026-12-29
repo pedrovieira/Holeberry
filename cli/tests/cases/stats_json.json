@@ -1,0 +1,26 @@
+{
+  "name": "stats json",
+  "args": [
+    "stats",
+    "--json"
+  ],
+  "request": {
+    "version": 1,
+    "command": "stats"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "queries": 400,
+    "blocked": 100,
+    "blockedPercentage": 25.0,
+    "gravityLastUpdated": "2026-12-20T03:14:25+01:00"
+  },
+  "stdout": "{\"version\":1,\"ok\":true,\"complete\":true,\"problems\":[],\"window\":\"24h\",\"queries\":400,\"blocked\":100,\"blockedPercentage\":25.0,\"gravityLastUpdated\":\"2026-12-20T03:14:25+01:00\"}\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

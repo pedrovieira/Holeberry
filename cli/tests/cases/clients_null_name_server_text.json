@@ -1,0 +1,30 @@
+{
+  "name": "clients null name and server text",
+  "args": [
+    "clients"
+  ],
+  "request": {
+    "version": 1,
+    "command": "clients"
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "24h",
+    "clients": [
+      {
+        "name": null,
+        "server": null,
+        "ip": "192.168.1.40",
+        "queries": 6240,
+        "blocked": 2410
+      }
+    ]
+  },
+  "stdout": "Last 24 hours\nNAME  IP            QUERIES  BLOCKED\n-     192.168.1.40  6240     2410\n",
+  "stderr": "",
+  "exit": 0,
+  "stand_in": true
+}

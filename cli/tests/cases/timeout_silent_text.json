@@ -1,0 +1,17 @@
+{
+  "name": "timeout silent text",
+  "args": [
+    "status"
+  ],
+  "request": {
+    "version": 1,
+    "command": "status"
+  },
+  "reply": null,
+  "stdout": "",
+  "stderr": "Holeberry did not reply in time.\n",
+  "exit": 1,
+  "mode": "silent",
+  "stand_in": true,
+  "timeout_ms": 1000
+}

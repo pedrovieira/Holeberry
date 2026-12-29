@@ -1,0 +1,21 @@
+{
+  "name": "blocked command help",
+  "args": [
+    "blocked",
+    "--help"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": null,
+  "stderr": "",
+  "exit": 0,
+  "stdout_contains": [
+    "Show the domains blocked in the last hour",
+    "Use one server only, by its ID from \"holeberry servers\"",
+    "Number of domains, from 1 to 100",
+    "Print the result as JSON",
+    "--server",
+    "--limit",
+    "--json"
+  ]
+}

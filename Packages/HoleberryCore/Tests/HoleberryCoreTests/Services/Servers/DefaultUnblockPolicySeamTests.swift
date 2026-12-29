@@ -28,7 +28,7 @@ struct DefaultUnblockPolicySeamTests {
     )
     stack.unblocks.start()
 
-    let outcomes = await stack.unblocks.unblock(domain: "x.com", duration: 300)
+    let outcomes = await stack.unblocks.unblock(domain: "x.com", duration: 300, scope: .all)
     #expect(outcomes[config.id] == .success(.added))
     let record = try #require(tempStore.temporaryUnblocks[config.id]?.first)
 

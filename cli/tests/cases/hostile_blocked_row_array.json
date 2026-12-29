@@ -1,0 +1,31 @@
+{
+  "name": "hostile blocked row array",
+  "args": [
+    "blocked"
+  ],
+  "request": {
+    "version": 1,
+    "command": "blocked",
+    "limit": 20
+  },
+  "reply": {
+    "version": 1,
+    "ok": true,
+    "complete": true,
+    "problems": [],
+    "window": "1h",
+    "blocked": [
+      [
+        "ads.example.com",
+        "2026-12-28T14:03:11+01:00",
+        "LGwebOSTV.lan",
+        42
+      ]
+    ]
+  },
+  "stdout": "",
+  "stderr": "Holeberry sent a reply that this command cannot read.\n",
+  "exit": 1,
+  "mode": "reply",
+  "stand_in": true
+}

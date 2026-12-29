@@ -1,0 +1,13 @@
+{
+  "name": "access off json",
+  "args": [
+    "servers",
+    "--json"
+  ],
+  "request": null,
+  "reply": null,
+  "stdout": "{\"version\":1,\"ok\":false,\"error\":{\"code\":\"accessOff\",\"message\":\"Agent access is off. Turn it on in Holeberry Settings > AI.\"}}\n",
+  "stderr": "",
+  "exit": 4,
+  "process": "hbaccessoff9"
+}
