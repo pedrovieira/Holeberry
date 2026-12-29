@@ -108,6 +108,14 @@ public final class ServerOperator: ServerOperating, DomainQueryHistoryReading {
     }
   }
 
+  /// Reads query counts for each device from the selected servers. Results are
+  /// keyed by server and not merged, so a failed server stays visible.
+  public func getDeviceQueryCounts(scope: ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>] {
+    await executor.run(scope) { connection in
+      try await connection.getDeviceQueryCounts(limit: DeviceQueryCount.fetchLimit)
+    }
+  }
+
   /// Whether the error means "the credential we tried was rejected" (as
   /// opposed to TOTP, rate limiting, or network problems).
   private func isCredentialFailure(_ error: ServerError) -> Bool {

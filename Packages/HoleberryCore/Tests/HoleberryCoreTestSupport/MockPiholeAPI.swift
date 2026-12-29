@@ -51,6 +51,11 @@ public class MockPiholeAPI: DNSControlClient {
   public private(set) var getTopBlockedDomainsCallCount = 0
   public private(set) var getTopBlockedDomainsLastLimit: Int?
 
+  public var getDeviceQueryCountsStub: Result<[DeviceQueryCount], any Error> = .success([])
+  public var getDeviceQueryCountsHandler: ((Int) async throws -> [DeviceQueryCount])?
+  public private(set) var getDeviceQueryCountsCallCount = 0
+  public private(set) var getDeviceQueryCountsLastLimit: Int?
+
   public var refreshBlocklistsStub: Result<Void, any Error> = .success(())
   public private(set) var refreshBlocklistsCallCount = 0
 
@@ -155,6 +160,13 @@ public class MockPiholeAPI: DNSControlClient {
     getTopBlockedDomainsLastLimit = limit
     if let getTopBlockedDomainsHandler { return try await getTopBlockedDomainsHandler(limit) }
     return try getTopBlockedDomainsStub.get()
+  }
+
+  public func getDeviceQueryCounts(limit: Int) async throws -> [DeviceQueryCount] {
+    getDeviceQueryCountsCallCount += 1
+    getDeviceQueryCountsLastLimit = limit
+    if let getDeviceQueryCountsHandler { return try await getDeviceQueryCountsHandler(limit) }
+    return try getDeviceQueryCountsStub.get()
   }
 
   public func refreshBlocklists() async throws {

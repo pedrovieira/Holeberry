@@ -140,6 +140,31 @@ struct V5TopItemsResponse: Decodable {
   }
 }
 
+/// `/admin/api.php?topClients=…&topClientsBlocked=…` response. Both maps are objects
+/// keyed by client, or empty arrays when there is no data.
+struct V5TopClientsResponse: Decodable {
+  let topSources: [String: Int]?
+  let topSourcesBlocked: [String: Int]?
+  let ftlNotRunning: Bool?
+
+  enum CodingKeys: String, CodingKey {
+    case topSources = "top_sources"
+    case topSourcesBlocked = "top_sources_blocked"
+    case ftlNotRunning = "FTLnotrunning"
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    ftlNotRunning = try container.decodeIfPresent(Bool.self, forKey: .ftlNotRunning)
+    topSources = container.contains(.topSources) ? try container.decodeCounts(forKey: .topSources) : nil
+    if container.contains(.topSourcesBlocked) {
+      topSourcesBlocked = try container.decodeCounts(forKey: .topSourcesBlocked)
+    } else {
+      topSourcesBlocked = nil
+    }
+  }
+}
+
 /// A v5 credential probe reply. `querytypes` exists only when the token passes;
 /// it can be an object or an empty array, so its contents are not decoded.
 /// `error` carries an FTL failure that the web layer reports with HTTP 200.
@@ -237,8 +262,12 @@ struct V5ClientNamesResponse: Decodable {
 
 struct V5ClientName: Decodable {
   let name: String
-  // swiftlint:disable:next identifier_name
-  let ip: String
+  let ipAddress: String
+
+  enum CodingKeys: String, CodingKey {
+    case name
+    case ipAddress = "ip"
+  }
 }
 
 struct V5DomainQueryRow: Decodable {

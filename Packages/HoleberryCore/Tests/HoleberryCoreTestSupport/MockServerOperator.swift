@@ -48,6 +48,12 @@ public final class MockServerOperator: ServerOperating {
   /// One-shot: the next `getRecentBlocked()` awaits this before returning.
   public var getRecentBlockedGate: (@MainActor () async -> Void)?
 
+  public var getDeviceQueryCountsStub: [UUID: Result<[DeviceQueryCount], ServerError>] = [:]
+  public private(set) var getDeviceQueryCountsCallCount = 0
+  public private(set) var getDeviceQueryCountsLastScope: ServerScope?
+  /// One-shot: the next `getDeviceQueryCounts()` awaits this before returning.
+  public var getDeviceQueryCountsGate: (@MainActor () async -> Void)?
+
   public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, ServerError>] {
     getBlockingStatusCallCount += 1
     if let gate = getBlockingStatusGate {
@@ -137,6 +143,17 @@ public final class MockServerOperator: ServerOperating {
     let stub = getRecentBlockedStub
     if let gate = getRecentBlockedGate {
       getRecentBlockedGate = nil
+      await gate()
+    }
+    return scoped(stub, to: scope)
+  }
+
+  public func getDeviceQueryCounts(scope: ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>] {
+    getDeviceQueryCountsCallCount += 1
+    getDeviceQueryCountsLastScope = scope
+    let stub = getDeviceQueryCountsStub
+    if let gate = getDeviceQueryCountsGate {
+      getDeviceQueryCountsGate = nil
       await gate()
     }
     return scoped(stub, to: scope)

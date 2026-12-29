@@ -29,8 +29,11 @@ struct V6QueryEntry: Decodable {
 }
 
 struct V6ClientInfo: Decodable {
-  // swiftlint:disable:next identifier_name
-  let ip: String
+  let ipAddress: String
+
+  enum CodingKeys: String, CodingKey {
+    case ipAddress = "ip"
+  }
 }
 
 struct V6AddDomainBody: Encodable {
@@ -86,6 +89,23 @@ struct V6TopDomainsResponse: Decodable {
 struct V6TopDomain: Decodable {
   let domain: String
   let count: Int
+}
+
+/// `/api/stats/top_clients` response. `total_queries` and `blocked_queries` are ignored.
+struct V6TopClientsResponse: Decodable {
+  let clients: [V6TopClient]
+}
+
+struct V6TopClient: Decodable {
+  let name: String?
+  let ipAddress: String
+  let count: Int
+
+  enum CodingKeys: String, CodingKey {
+    case name
+    case ipAddress = "ip"
+    case count
+  }
 }
 
 /// Domain POST replies include per-item results even when the HTTP status is 201.
@@ -163,7 +183,7 @@ struct V6DomainQueryRow: Decodable {
     status = try container.decodeIfPresent(String.self, forKey: .status)
     client = try container.decode(V6ClientInfo.self, forKey: .client)
     reply = try container.decodeIfPresent(V6DomainQueryReply.self, forKey: .reply)
-    guard time.isFinite, !type.isEmpty, !client.ip.isEmpty else {
+    guard time.isFinite, !type.isEmpty, !client.ipAddress.isEmpty else {
       throw ServerError.decoding("Domain query history has an invalid required field")
     }
   }
@@ -173,7 +193,7 @@ struct V6DomainQueryRow: Decodable {
       domain: domain,
       timestamp: Date(timeIntervalSince1970: time),
       queryType: type,
-      clientIP: client.ip,
+      clientIP: client.ipAddress,
       handling: handling,
       status: status ?? "UNKNOWN",
       reply: reply?.type)

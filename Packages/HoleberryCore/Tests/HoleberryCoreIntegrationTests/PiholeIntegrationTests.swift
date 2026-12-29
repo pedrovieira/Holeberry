@@ -663,6 +663,28 @@ struct PiholeIntegrationTests {
     }
   }
 
+  @Test("device query counts", arguments: IntegrationEnvironment.selectedTargets)
+  func deviceQueryCounts(_ target: IntegrationTarget) async throws {
+    try await assertDeviceQueryCounts(target)
+  }
+
+  private func assertDeviceQueryCounts(_ target: IntegrationTarget) async throws {
+    try await withContext(target) { context in
+      let denied = try await seedDenyDomain(context, prefix: "device-counts")
+      try await waitForBlocked(denied, context: context)
+
+      var devices: [DeviceQueryCount] = []
+      try await pollUntil(timeout: .seconds(30), description: "device counts include loopback blocked query") {
+        devices = try await context.service.getDeviceQueryCounts(limit: 1000)
+        return devices.contains { $0.ipAddress == "127.0.0.1" && $0.totalBlocked >= 1 }
+      }
+      for device in devices {
+        #expect(device.totalQueries >= device.totalBlocked)
+        #expect(!device.ipAddress.isEmpty)
+      }
+    }
+  }
+
   // MARK: - Prerequisites and helpers
 
   /// A no-op API update must fail even when DNS still has a cached blocked answer.

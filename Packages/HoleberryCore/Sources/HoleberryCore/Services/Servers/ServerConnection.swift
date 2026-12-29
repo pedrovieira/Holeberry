@@ -102,6 +102,10 @@ final class ServerConnection {
     try await withClient { try await $0.getRecentBlocked(forClientIp: forClientIp, interval: interval) }
   }
 
+  func getDeviceQueryCounts(limit: Int) async throws -> [DeviceQueryCount] {
+    try await withClient { try await $0.getDeviceQueryCounts(limit: limit) }
+  }
+
   func getDomainQueryHistory(
     domains: [String], forClientIP: String, interval: DateInterval
   ) async throws -> [String: DomainQueryHistory] {
