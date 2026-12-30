@@ -145,7 +145,7 @@ extension DeviceQueryCount {
     return DeviceQueryCount(name: name, ipAddress: address, totalQueries: totalQueries, totalBlocked: totalBlocked)
   }
 
-  private static func saturatedSum(_ lhs: Int, _ rhs: Int) -> Int {
+  static func saturatedSum(_ lhs: Int, _ rhs: Int) -> Int {
     let (sum, overflow) = lhs.addingReportingOverflow(rhs)
     return overflow ? Int.max : sum
   }

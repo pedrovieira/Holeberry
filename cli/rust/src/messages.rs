@@ -351,7 +351,6 @@ pub fn exit_code_for_reply(reply: &Reply) -> i32 {
 fn exit_code_for_error_code(code: &str) -> i32 {
     match code {
         "accessOff" | "actionNotAllowed" => 4,
-        "declined" => 5,
         "versionMismatch" => 3,
         _ => 1,
     }

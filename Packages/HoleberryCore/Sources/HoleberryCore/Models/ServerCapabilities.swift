@@ -29,4 +29,12 @@ extension ServerConfig {
     case .pihole(.v6): return PiholeV6Service.capabilities
     }
   }
+
+  /// Full product name for replies, e.g. "Pi-hole v5".
+  var typeName: String {
+    switch kind {
+    case .pihole(.v5): return "Pi-hole v5"
+    case .pihole(.v6): return "Pi-hole v6"
+    }
+  }
 }

@@ -17,6 +17,7 @@ public final class MockServerOperator: ServerOperating {
 
   public var getBlockingStatusStub: [UUID: Result<BlockingStatus, ServerError>] = [:]
   public private(set) var getBlockingStatusCallCount = 0
+  public private(set) var getBlockingStatusLastScope: ServerScope?
   /// One-shot: the next `getBlockingStatus()` awaits this before returning.
   public var getBlockingStatusGate: (@MainActor () async -> Void)?
 
@@ -31,6 +32,7 @@ public final class MockServerOperator: ServerOperating {
   public var getQuerySummaryStub: [UUID: Result<QuerySummary, ServerError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
   public private(set) var getQuerySummaryLastScope: ServerScope?
+  public var getQuerySummaryHandler: (@MainActor (ServerScope) async -> [UUID: Result<QuerySummary, ServerError>])?
   public var getQuerySummaryResponses: [[UUID: Result<QuerySummary, ServerError>]] = []
   /// One-shot: runs inside `getQuerySummary()` after the last queued response.
   public var getQuerySummaryGate: (@MainActor () async -> Void)?
@@ -44,6 +46,7 @@ public final class MockServerOperator: ServerOperating {
   public var getRecentBlockedStub: [UUID: Result<[BlockedDomain], ServerError>] = [:]
   public private(set) var getRecentBlockedCallCount = 0
   public private(set) var getRecentBlockedLastClientIp: String?
+  public private(set) var getRecentBlockedLastInterval: DateInterval?
   public private(set) var getRecentBlockedLastScope: ServerScope?
   /// One-shot: the next `getRecentBlocked()` awaits this before returning.
   public var getRecentBlockedGate: (@MainActor () async -> Void)?
@@ -51,11 +54,14 @@ public final class MockServerOperator: ServerOperating {
   public var getDeviceQueryCountsStub: [UUID: Result<[DeviceQueryCount], ServerError>] = [:]
   public private(set) var getDeviceQueryCountsCallCount = 0
   public private(set) var getDeviceQueryCountsLastScope: ServerScope?
+  public var getDeviceQueryCountsHandler:
+    (@MainActor (ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>])?
   /// One-shot: the next `getDeviceQueryCounts()` awaits this before returning.
   public var getDeviceQueryCountsGate: (@MainActor () async -> Void)?
 
   public func getBlockingStatus(scope: ServerScope) async -> [UUID: Result<BlockingStatus, ServerError>] {
     getBlockingStatusCallCount += 1
+    getBlockingStatusLastScope = scope
     if let gate = getBlockingStatusGate {
       getBlockingStatusGate = nil
       await gate()
@@ -94,6 +100,9 @@ public final class MockServerOperator: ServerOperating {
   public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, ServerError>] {
     getQuerySummaryCallCount += 1
     getQuerySummaryLastScope = scope
+    if let getQuerySummaryHandler {
+      return await getQuerySummaryHandler(scope)
+    }
     if !getQuerySummaryResponses.isEmpty {
       let result = getQuerySummaryResponses.removeFirst()
       if getQuerySummaryResponses.isEmpty {
@@ -139,6 +148,7 @@ public final class MockServerOperator: ServerOperating {
   ) async -> [UUID: Result<[BlockedDomain], ServerError>] {
     getRecentBlockedCallCount += 1
     getRecentBlockedLastClientIp = forClientIp
+    getRecentBlockedLastInterval = interval
     getRecentBlockedLastScope = scope
     let stub = getRecentBlockedStub
     if let gate = getRecentBlockedGate {
@@ -151,6 +161,9 @@ public final class MockServerOperator: ServerOperating {
   public func getDeviceQueryCounts(scope: ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>] {
     getDeviceQueryCountsCallCount += 1
     getDeviceQueryCountsLastScope = scope
+    if let getDeviceQueryCountsHandler {
+      return await getDeviceQueryCountsHandler(scope)
+    }
     let stub = getDeviceQueryCountsStub
     if let gate = getDeviceQueryCountsGate {
       getDeviceQueryCountsGate = nil

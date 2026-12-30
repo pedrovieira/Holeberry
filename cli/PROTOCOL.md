@@ -48,8 +48,8 @@ Help describes every command, argument and flag. The layout is free, but these t
 | `<domain>` | `Exact domain name, such as example.com` |
 | `--server` | `Use one server only, by its ID from "holeberry servers"` |
 | `--for` | `How long, such as 30s, 20m or 1h30m, up to 24h` |
-| `--indefinitely` | `No end time; the user must confirm in Holeberry within 60 seconds` |
-| `--permanently` | `No end time; the user must confirm in Holeberry within 60 seconds` |
+| `--indefinitely` | `No end time` |
+| `--permanently` | `No end time` |
 | `--limit` | `Number of domains, from 1 to 100` |
 | `--json` | `Print the result as JSON` |
 
@@ -175,15 +175,13 @@ Examples:
 | 2 | `ok` is true and `complete` is false |
 | 3 | Holeberry is not running, the system refused the connection, `versionMismatch`, or a signature check failed |
 | 4 | `accessOff`, `actionNotAllowed`, or nothing listens while Holeberry runs |
-| 5 | `declined` |
 | 64 | Wrong arguments |
 
 App error codes and exit codes:
 
 - `accessOff`, `actionNotAllowed`: exit 4.
-- `declined`: exit 5.
 - `versionMismatch`: exit 3.
-- `confirmationBusy`, `gravityBusy`, `unknownServer`, `noServers`, `unsupported`, `invalidDomain`, `failed`, `badRequest`, and any unknown code: exit 1.
+- `gravityBusy`, `unknownServer`, `noServers`, `unsupported`, `invalidDomain`, `failed`, `badRequest`, and any unknown code: exit 1.
 
 ## Exact text output
 
@@ -308,10 +306,13 @@ This limit is accepted: a program of the same user can also replace the command 
 
 The command ignores `SIGPIPE` for socket writes.
 
+The app's check of the command has the same limit. A program of the same user can send a request and then become the real command before the app checks it, or share its socket with the real command. The app then accepts the request. A second check after the read does not stop the first case, because the audit token does not change between the two checks. This limit is accepted: any program of the same user can also run the real command, and the app checks the user's permission settings for each request.
+
 ## Rules for the app
 
 - Keep the connection open after the reply, until the command closes it or 5 seconds pass. Without this, step 6 cannot read the token.
 - Listen with a queue of `SOMAXCONN`. macOS answers `ECONNREFUSED` when the queue is full, and the command then reports `accessOff`.
+- Hold at most 32 connections open. Close any further connection at once, without a reply.
 - Refuse a request line longer than 65536 bytes with `badRequest`.
 - Send no action result before the action is done, except for `updateGravity`, which replies when the update starts.
 

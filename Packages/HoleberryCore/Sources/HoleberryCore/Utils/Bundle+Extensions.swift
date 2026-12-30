@@ -25,6 +25,11 @@ extension Bundle {
     Bundle.main.bundleIdentifier ?? "me.pedrovieira.holeberry"
   }
 
+  /// Signing identifier of the `holeberry` command; must match `--identifier` in `cli/build.sh`.
+  static var cliIdentifier: String {
+    appIdentifier + ".cli"
+  }
+
   /// Reads a bundled App Group identifier and validates its prefix and suffix.
   public func sharedAppGroupIdentifier() throws -> String {
     let identifier = try requiredMetadataValue(forKey: Self.sharedAppGroupIdentifierInfoKey)

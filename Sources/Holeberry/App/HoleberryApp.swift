@@ -34,6 +34,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private var wakeObserver: (any NSObjectProtocol)?
   private var notificationServerCancellable: AnyCancellable?
   private var cadenceCancellable: AnyCancellable?
+  private var agentAccess: AgentAccess?
   private var updaterController: SPUStandardUpdaterController?
   // Sparkle references its user-driver delegate weakly; keep it alive here.
   private var gentleUpdateReminderDelegate: GentleUpdateReminderDelegate?
@@ -78,6 +79,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     timerManager: timerManager,
     gravityUpdater: gravityUpdater
   )
+  private lazy var agentPermissionsStore: (any AgentPermissionsStoring)? = makeAgentPermissionsStore()
   private lazy var reachability = ReachabilityMonitor()
   private lazy var timerManager = TimerManager()
   private lazy var appFocusMonitor = AppFocusMonitor(
@@ -199,6 +201,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     statusPoller.startPolling()
+    startAgentAccess(gravityOutcomeNotifier: gravityOutcomeNotifier)
 
     // Catch up at launch and after wake (a one-shot task doesn't run while asleep).
     gravityCadenceScheduler.start()
@@ -243,6 +246,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
   }
 
+  private func makeAgentPermissionsStore() -> (any AgentPermissionsStoring)? {
+    do {
+      let keychain = try KeychainManager.shared(
+        accessGroup: try Bundle.main.sharedKeychainAccessGroup(),
+        interactive: true
+      )
+      return KeychainAgentPermissionsStore(keychain: keychain)
+    } catch {
+      logger.error(
+        "Agent access is off: shared Keychain unavailable: \(String(describing: error), privacy: .public)"
+      )
+      return nil
+    }
+  }
+
+  private func startAgentAccess(gravityOutcomeNotifier: GravityOutcomeNotifier) {
+    guard let permissionsStore = agentPermissionsStore else { return }
+    let access = AgentAccess(
+      permissionsStore: permissionsStore,
+      serverOperator: serverOperator,
+      blocking: statusPoller,
+      unblocks: domainUnblocks,
+      scheduler: TaskPollScheduler(),
+      home: FileManager.default.homeDirectoryForCurrentUser
+    ) { [gravityOutcomeNotifier] outcomes in
+      gravityOutcomeNotifier.notify(outcomes)
+    }
+    agentAccess = access
+    access.start()
+  }
+
   /// Asks for notification permission once a server is configured; the
   /// coordinator itself doesn't know about servers.
   private func requestNotificationAuthorizationIfNeeded() {
@@ -285,6 +319,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    agentAccess?.stop()
     Task {
       let finished = await runWithHardDeadline(seconds: 5) {
         await self.serverLifecycle.closeAll()

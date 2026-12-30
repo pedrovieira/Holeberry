@@ -13,9 +13,16 @@ public protocol KeychainManaging: Sendable {
   func deleteCredential(for serverID: UUID) throws
 }
 
+/// Raw data items stored under an account name.
+public protocol KeychainDataStoring: Sendable {
+  /// Returns nil when the item is missing.
+  func readData(forKey key: String) throws -> Data?
+  func saveData(_ data: Data, forKey key: String) throws
+}
+
 // MARK: - Concrete Implementation
 
-public final class KeychainManager: KeychainManaging {
+public final class KeychainManager: KeychainManaging, KeychainDataStoring {
   /// Service shared by the app and its widget extension. Throws instead of
   /// selecting another bundle identifier, because both processes must derive
   /// the same service or shared credentials become unreadable.
@@ -108,5 +115,17 @@ public final class KeychainManager: KeychainManaging {
     } catch let error as SimpleKeychainError where error.status == errSecItemNotFound {
       return
     }
+  }
+
+  public func readData(forKey key: String) throws -> Data? {
+    do {
+      return try keychain.data(forKey: key)
+    } catch let error as SimpleKeychainError where error.status == errSecItemNotFound {
+      return nil
+    }
+  }
+
+  public func saveData(_ data: Data, forKey key: String) throws {
+    try keychain.set(data, forKey: key)
   }
 }

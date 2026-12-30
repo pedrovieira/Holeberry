@@ -601,3 +601,5 @@ extension ServerStatusPoller {
       })
   }
 }
+
+extension ServerStatusPoller: BlockingControlling {}
