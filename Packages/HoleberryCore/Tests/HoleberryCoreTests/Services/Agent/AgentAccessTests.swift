@@ -112,4 +112,67 @@ struct AgentAccessTests {
 
     #expect(!FileManager.default.fileExists(atPath: path))
   }
+
+  @Test("A request reaches the given handler and the client gets its reply")
+  func givenHandlerAnswersRequest() async throws {
+    let path = makeSocketPath()
+    var permissions = AgentPermissions.defaultValue
+    permissions.isEnabled = true
+    let handler = MockAgentRequestHandling()
+    handler.handleStub = .success(.action(message: "done"), problems: [])
+    let access = AgentAccess(
+      permissionsStore: MockAgentPermissionsStore(permissions: permissions),
+      scheduler: TaskPollScheduler(),
+      handler: handler,
+      path: path,
+      makeVerifier: { MockPeerVerifying() }
+    )
+    defer {
+      access.stop()
+      removeSocketFolder(path)
+    }
+
+    access.start()
+    await waitUntil { FileManager.default.fileExists(atPath: path) }
+    let client = try await TestSocketClient.connect(to: path)
+    defer { client.close() }
+    try await client.write(Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A]))
+    let line = try await client.readLine()
+
+    let reply = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
+    #expect(reply["ok"] as? Bool == true)
+    #expect(reply["message"] as? String == "done")
+    #expect(handler.handleCallCount == 1)
+    #expect(handler.handleLastArgs == AgentRequest(command: .status, serverID: nil))
+  }
+
+  @Test("A rejecting verifier closes the client and does not call the handler")
+  func rejectingVerifierSkipsHandler() async throws {
+    let path = makeSocketPath()
+    var permissions = AgentPermissions.defaultValue
+    permissions.isEnabled = true
+    let handler = MockAgentRequestHandling()
+    let verifier = MockPeerVerifying()
+    verifier.acceptsStub = false
+    let access = AgentAccess(
+      permissionsStore: MockAgentPermissionsStore(permissions: permissions),
+      scheduler: TaskPollScheduler(),
+      handler: handler,
+      path: path,
+      makeVerifier: { verifier }
+    )
+    defer {
+      access.stop()
+      removeSocketFolder(path)
+    }
+
+    access.start()
+    await waitUntil { FileManager.default.fileExists(atPath: path) }
+    let client = try await TestSocketClient.connect(to: path)
+    defer { client.close() }
+
+    await waitUntil { verifier.acceptsCallCount == 1 }
+    #expect(await client.waitForClose())
+    #expect(handler.handleCallCount == 0)
+  }
 }

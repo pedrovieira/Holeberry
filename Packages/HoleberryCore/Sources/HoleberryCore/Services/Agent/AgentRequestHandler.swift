@@ -3,7 +3,7 @@ import OSLog
 
 /// Answers one request from the `holeberry` command.
 @MainActor
-public protocol AgentRequestHandling: AnyObject {
+public protocol AgentRequestHandling: AnyObject, Sendable {
   func handle(_ request: AgentRequest) async -> AgentReply
 }
 
