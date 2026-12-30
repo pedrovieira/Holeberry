@@ -32,8 +32,6 @@ public struct AgentError: Error, Equatable, Sendable {
   public enum Code: String, Equatable, Sendable {
     case accessOff
     case actionNotAllowed
-    case declined
-    case confirmationBusy
     case gravityBusy
     case unknownServer
     case noServers

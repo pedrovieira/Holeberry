@@ -263,12 +263,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func startAgentAccess(gravityOutcomeNotifier: GravityOutcomeNotifier) {
     guard let permissionsStore = agentPermissionsStore else { return }
-    let confirming = DecliningAgentConfirmation()
     let handler = AgentRequestHandler(
       serverOperator: serverOperator,
       blocking: statusPoller,
       unblocks: domainUnblocks,
-      confirming: confirming,
       permissions: { permissionsStore.permissions },
       onGravityOutcomes: { [gravityOutcomeNotifier] outcomes in
         gravityOutcomeNotifier.notify(outcomes)
@@ -276,7 +274,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
     let controller = AgentAccessController(
       permissionsStore: permissionsStore,
-      confirming: confirming,
       scheduler: TaskPollScheduler()
     ) {
       #if DEBUG

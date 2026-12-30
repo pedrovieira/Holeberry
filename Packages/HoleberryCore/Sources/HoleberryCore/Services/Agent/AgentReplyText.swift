@@ -12,8 +12,6 @@ enum AgentReplyText {
   static let gravityUpdateStarted = "Gravity update started."
   static let gravityAlreadyRunning = "A Gravity update is already running."
   static let gravityBusy = "Another Gravity update is running. Try again when it ends."
-  static let declined = "The user did not allow this action."
-  static let confirmationBusy = "Another request is waiting for the user."
   static let invalidDomain = "This is not a valid domain name."
 
   static func failure(label: String, error: ServerError) -> String {

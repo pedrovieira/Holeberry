@@ -13,7 +13,6 @@ public final class AgentRequestHandler: AgentRequestHandling {
   let serverOperator: any ServerOperating
   let blocking: any BlockingControlling
   let unblocks: any DomainUnblocking
-  let confirming: any AgentConfirming
   let permissions: () -> AgentPermissions
   let onGravityOutcomes: ([UUID: GravityUpdateOutcome]) -> Void
   let now: () -> Date
@@ -23,7 +22,6 @@ public final class AgentRequestHandler: AgentRequestHandling {
     serverOperator: any ServerOperating,
     blocking: any BlockingControlling,
     unblocks: any DomainUnblocking,
-    confirming: any AgentConfirming,
     permissions: @escaping () -> AgentPermissions,
     onGravityOutcomes: @escaping ([UUID: GravityUpdateOutcome]) -> Void,
     now: @escaping () -> Date = { Date() }
@@ -31,7 +29,6 @@ public final class AgentRequestHandler: AgentRequestHandling {
     self.serverOperator = serverOperator
     self.blocking = blocking
     self.unblocks = unblocks
-    self.confirming = confirming
     self.permissions = permissions
     self.onGravityOutcomes = onGravityOutcomes
     self.now = now

@@ -6,7 +6,6 @@ import OSLog
 @MainActor
 public final class AgentAccessController {
   private let permissionsStore: any AgentPermissionsStoring
-  private let confirming: any AgentConfirming
   private let scheduler: any PollScheduler
   private let checkInterval: TimeInterval
   private let makeListener: () -> any AgentSocketListening
@@ -18,13 +17,11 @@ public final class AgentAccessController {
 
   public init(
     permissionsStore: any AgentPermissionsStoring,
-    confirming: any AgentConfirming,
     scheduler: any PollScheduler,
     checkInterval: TimeInterval = 10,
     makeListener: @escaping () -> any AgentSocketListening
   ) {
     self.permissionsStore = permissionsStore
-    self.confirming = confirming
     self.scheduler = scheduler
     self.checkInterval = checkInterval
     self.makeListener = makeListener
@@ -46,7 +43,7 @@ public final class AgentAccessController {
     cancellable = nil
     scheduler.stop()
     lastStartError = nil
-    stopListenerAndDecline()
+    stopListener()
   }
 
   private func apply(enabled: Bool) {
@@ -59,7 +56,7 @@ public final class AgentAccessController {
     } else {
       scheduler.stop()
       lastStartError = nil
-      stopListenerAndDecline()
+      stopListener()
     }
   }
 
@@ -69,7 +66,7 @@ public final class AgentAccessController {
         return
       }
       logger.notice("Agent socket file was removed or replaced")
-      stopListenerAndDecline()
+      stopListener()
     }
     startListener()
   }
@@ -91,10 +88,9 @@ public final class AgentAccessController {
     }
   }
 
-  private func stopListenerAndDecline() {
+  private func stopListener() {
     guard let listener else { return }
     listener.stop()
     self.listener = nil
-    confirming.declinePending()
   }
 }

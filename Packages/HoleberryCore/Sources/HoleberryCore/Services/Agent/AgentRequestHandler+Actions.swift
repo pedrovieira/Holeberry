@@ -38,11 +38,6 @@ private func splitByCapability(
   return CapabilitySplit(supported: supported, unsupported: unsupported)
 }
 
-private func requestedServerID(from scope: ServerScope) -> UUID? {
-  guard case .server(let id) = scope else { return nil }
-  return id
-}
-
 private func unsupportedReply(_ capability: CapabilitySplit) -> AgentReply {
   .failure(
     AgentError(
@@ -92,28 +87,13 @@ private func outcomeEffect(
 
 extension AgentRequestHandler {
   func pauseReply(servers: [ServerConfig], scope: ServerScope, seconds: Int?) async -> AgentReply {
-    var currentServers = servers
-    if seconds == nil {
-      if let refusal = await confirmationRefusal(
-        .pauseWithNoEnd,
-        command: .pause(seconds: nil)
-      ) {
-        return refusal
-      }
-      switch checkedServers(serverOperator.servers, serverID: requestedServerID(from: scope)) {
-      case .failure(let error):
-        return .failure(error)
-      case .success(let refreshed):
-        currentServers = scope.select(from: refreshed)
-      }
-    }
     let results = await blocking.applyBlockingChange(
       enabled: false,
       duration: seconds.map(TimeInterval.init),
       scope: scope
     )
     return blockingChangeReply(
-      servers: currentServers,
+      servers: servers,
       results: results,
       message: AgentReplyText.blockingPaused
     )
@@ -138,8 +118,7 @@ extension AgentRequestHandler {
     domain: String,
     seconds: Int?
   ) async -> AgentReply {
-    var currentServers = servers
-    var capability = splitByCapability(servers: servers) {
+    let capability = splitByCapability(servers: servers) {
       $0.capabilities.domainUnblock.isAvailable
     }
     guard !capability.supported.isEmpty else {
@@ -153,33 +132,13 @@ extension AgentRequestHandler {
         AgentError(code: .invalidDomain, message: AgentReplyText.invalidDomain)
       )
     }
-    if seconds == nil {
-      if let refusal = await confirmationRefusal(
-        .unblockPermanently(domain: identity),
-        command: .unblock(domain: identity, seconds: nil)
-      ) {
-        return refusal
-      }
-      switch checkedServers(serverOperator.servers, serverID: requestedServerID(from: scope)) {
-      case .failure(let error):
-        return .failure(error)
-      case .success(let refreshed):
-        currentServers = scope.select(from: refreshed)
-      }
-      capability = splitByCapability(servers: currentServers) {
-        $0.capabilities.domainUnblock.isAvailable
-      }
-      guard !capability.supported.isEmpty else {
-        return unsupportedReply(capability)
-      }
-    }
     let results = await unblocks.unblock(
       domain: identity,
       duration: seconds.map(TimeInterval.init),
       scope: scope
     )
     return unblockResultsReply(
-      servers: currentServers,
+      servers: servers,
       capability: capability,
       results: results,
       domain: identity
@@ -217,28 +176,6 @@ extension AgentRequestHandler {
         AgentError(code: .gravityBusy, message: AgentReplyText.gravityBusy)
       )
     }
-  }
-
-  private func confirmationRefusal(
-    _ confirmation: AgentConfirmation,
-    command: AgentCommand
-  ) async -> AgentReply? {
-    switch await confirming.confirm(confirmation) {
-    case .declined:
-      return .failure(
-        AgentError(code: .declined, message: AgentReplyText.declined)
-      )
-    case .busy:
-      return .failure(
-        AgentError(code: .confirmationBusy, message: AgentReplyText.confirmationBusy)
-      )
-    case .allowed:
-      break
-    }
-    if let denial = permissions().denial(for: command) {
-      return .failure(denial)
-    }
-    return nil
   }
 
   private func blockingChangeReply(

@@ -28,7 +28,7 @@ The `holeberry` command asks the running Holeberry app, which treats all of the 
 
 `<duration>` is the time that the user gave, such as `30s`, `20m` or `1h30m`, up to 24 hours. When the user gave none, ask how long before you run anything.
 
-`--indefinitely` and `--permanently` are for a user who asked for no end. Holeberry then shows a confirmation on the Mac and waits up to 60 seconds, so tell the user to look for it before you run the command.
+`--indefinitely` and `--permanently` are for a user who asked for no end.
 
 ## Read the result
 
@@ -47,7 +47,6 @@ The `holeberry` command asks the running Holeberry app, which treats all of the 
 | 2 | Partial result: see **Incomplete**. |
 | 3 | No answer from Holeberry that can be trusted. Report the message, then stop. For `untrustedReply`, see **Unknown result**. |
 | 4 | The user has not allowed this. Point them to Holeberry Settings > AI, then stop. |
-| 5 | The user declined on the Mac. Accept the answer and stop. |
 | 64 | Wrong arguments. Read `holeberry <command> --help` and correct the command. |
 
 **Unknown result:** Holeberry can have done the action although no valid reply came. After `pause` or `resume`, run `holeberry status --json` with the same `--server` flag, if there was one, and report what it says. After `unblock` or `gravity update`, tell the user that the result is unknown. Repeat an action only when the user asks.

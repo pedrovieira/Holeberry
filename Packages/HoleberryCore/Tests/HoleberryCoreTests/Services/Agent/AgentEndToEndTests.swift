@@ -12,64 +12,52 @@ private enum EndToEndTestError: Error {
 private struct EndToEndRequest {
   let line: String
   let command: String
-  let expectsDeclined: Bool
 }
 
 private let endToEndRequests: [EndToEndRequest] = [
   EndToEndRequest(
     line: #"{"version":1,"command":"servers"}"#,
-    command: "servers",
-    expectsDeclined: false
+    command: "servers"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"status","serverID":"9b2D7C11-0000-4000-8000-00000000000A"}"#,
-    command: "status",
-    expectsDeclined: false
+    command: "status"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"stats"}"#,
-    command: "stats",
-    expectsDeclined: false
+    command: "stats"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"blocked","limit":20}"#,
-    command: "blocked",
-    expectsDeclined: false
+    command: "blocked"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"clients"}"#,
-    command: "clients",
-    expectsDeclined: false
+    command: "clients"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"pause","seconds":1200}"#,
-    command: "pause",
-    expectsDeclined: false
+    command: "pause"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"pause","noEnd":true,"serverID":"9B2D7C11-0000-4000-8000-000000000001"}"#,
-    command: "pause",
-    expectsDeclined: true
+    command: "pause"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"resume"}"#,
-    command: "resume",
-    expectsDeclined: false
+    command: "resume"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"unblock","domain":"example.com","seconds":600}"#,
-    command: "unblock",
-    expectsDeclined: false
+    command: "unblock"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"unblock","domain":"example.com","noEnd":true}"#,
-    command: "unblock",
-    expectsDeclined: true
+    command: "unblock"
   ),
   EndToEndRequest(
     line: #"{"version":1,"command":"updateGravity"}"#,
-    command: "updateGravity",
-    expectsDeclined: false
+    command: "updateGravity"
   )
 ]
 
@@ -118,16 +106,6 @@ private func expectSuccessEnvelope(_ reply: [String: Any]) {
     #expect(problem["message"] is String)
     #expect(jsonBool(problem["skipped"]) != nil)
   }
-}
-
-private func expectDeclinedEnvelope(_ reply: [String: Any]) {
-  #expect(jsonInt(reply["version"]) == 1)
-  #expect(jsonBool(reply["ok"]) == false)
-  let error = reply["error"] as? [String: Any]
-  #expect(error != nil)
-  #expect(error?["code"] is String)
-  #expect((error?["code"] as? String) == "declined")
-  #expect(error?["message"] is String)
 }
 
 private func expectServersFields(_ reply: [String: Any]) {
@@ -264,7 +242,6 @@ struct AgentEndToEndTests {
       serverOperator: fixture.serverOperator,
       blocking: fixture.blocking,
       unblocks: fixture.unblocks,
-      confirming: DecliningAgentConfirmation(),
       permissions: { fixture.permissions },
       onGravityOutcomes: { _ in }
     )
@@ -283,16 +260,7 @@ struct AgentEndToEndTests {
     try listener.start()
 
     for request in endToEndRequests {
-      let beforeBlocking = fixture.blocking.applyBlockingChangeCallCount
-      let beforeUnblock = fixture.unblocks.unblockCallCount
       let reply = try await sendRequest(request.line, path: path)
-
-      if request.expectsDeclined {
-        expectDeclinedEnvelope(reply)
-        #expect(fixture.blocking.applyBlockingChangeCallCount == beforeBlocking)
-        #expect(fixture.unblocks.unblockCallCount == beforeUnblock)
-        continue
-      }
 
       expectSuccessEnvelope(reply)
       switch request.command {

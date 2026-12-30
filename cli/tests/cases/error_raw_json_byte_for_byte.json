@@ -9,10 +9,10 @@
     "command": "servers"
   },
   "reply": null,
-  "stdout": "{ \"version\": 1, \"ok\": false, \"future\": true, \"error\": { \"code\": \"declined\", \"message\": \"Not now.\" } }\n",
+  "stdout": "{ \"version\": 1, \"ok\": false, \"future\": true, \"error\": { \"code\": \"futureCode\", \"message\": \"Not now.\" } }\n",
   "stderr": "",
-  "exit": 5,
+  "exit": 1,
   "mode": "reply",
-  "raw_reply": "{ \"version\": 1, \"ok\": false, \"future\": true, \"error\": { \"code\": \"declined\", \"message\": \"Not now.\" } }",
+  "raw_reply": "{ \"version\": 1, \"ok\": false, \"future\": true, \"error\": { \"code\": \"futureCode\", \"message\": \"Not now.\" } }",
   "stand_in": true
 }

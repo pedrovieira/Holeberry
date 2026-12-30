@@ -16,8 +16,6 @@ private func assertNoServiceCalls(_ fixture: AgentRequestHandlerFixture) {
   #expect(fixture.blocking.applyBlockingChangeCallCount == 0)
   #expect(fixture.blocking.startGravityUpdateIfIdleCallCount == 0)
   #expect(fixture.unblocks.unblockCallCount == 0)
-  #expect(fixture.confirming.confirmCallCount == 0)
-  #expect(fixture.confirming.declinePendingCallCount == 0)
 }
 
 @MainActor

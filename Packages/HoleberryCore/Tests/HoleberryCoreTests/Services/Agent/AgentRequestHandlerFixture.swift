@@ -52,7 +52,6 @@ final class AgentRequestHandlerFixture {
   let serverOperator: MockServerOperator
   let blocking: MockBlockingControlling
   let unblocks: MockDomainUnblocking
-  let confirming: MockAgentConfirming
   let gravityOutcomes: GravityOutcomeRecorder
   let handler: AgentRequestHandler
   private let permissionState: AgentPermissionState
@@ -71,19 +70,16 @@ final class AgentRequestHandlerFixture {
     let serverOperator = MockServerOperator()
     let blocking = MockBlockingControlling()
     let unblocks = MockDomainUnblocking()
-    let confirming = MockAgentConfirming()
     let gravityOutcomes = GravityOutcomeRecorder()
     self.permissionState = permissionState
     self.serverOperator = serverOperator
     self.blocking = blocking
     self.unblocks = unblocks
-    self.confirming = confirming
     self.gravityOutcomes = gravityOutcomes
     self.handler = AgentRequestHandler(
       serverOperator: serverOperator,
       blocking: blocking,
       unblocks: unblocks,
-      confirming: confirming,
       permissions: { permissionState.current() },
       onGravityOutcomes: { gravityOutcomes.record($0) },
       now: now

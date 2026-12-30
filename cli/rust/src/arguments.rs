@@ -110,7 +110,7 @@ pub struct PauseEndArgs {
     /// How long, such as 30s, 20m or 1h30m, up to 24h
     #[arg(long = "for", value_name = "DURATION", value_parser = parse_duration)]
     pub duration: Option<u32>,
-    /// No end time; the user must confirm in Holeberry within 60 seconds
+    /// No end time
     #[arg(long)]
     pub indefinitely: bool,
 }
@@ -132,7 +132,7 @@ pub struct UnblockEndArgs {
     /// How long, such as 30s, 20m or 1h30m, up to 24h
     #[arg(long = "for", value_name = "DURATION", value_parser = parse_duration)]
     pub duration: Option<u32>,
-    /// No end time; the user must confirm in Holeberry within 60 seconds
+    /// No end time
     #[arg(long)]
     pub permanently: bool,
 }

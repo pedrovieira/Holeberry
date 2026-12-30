@@ -43,7 +43,6 @@ struct AgentRequestHandlerActionTests {
     #expect(fixture.blocking.applyBlockingChangeLastEnabled == false)
     #expect(fixture.blocking.applyBlockingChangeLastDuration == 1200)
     #expect(fixture.blocking.applyBlockingChangeLastScope == .all)
-    #expect(fixture.confirming.confirmCallCount == 0)
     #expect(fixture.permissionReadCount == 1)
   }
 
@@ -62,7 +61,6 @@ struct AgentRequestHandlerActionTests {
     #expect(fixture.blocking.applyBlockingChangeLastEnabled == true)
     #expect(fixture.blocking.applyBlockingChangeLastDuration == nil)
     #expect(fixture.blocking.applyBlockingChangeLastScope == .server(home.id))
-    #expect(fixture.confirming.confirmCallCount == 0)
   }
 
   @Test("pause succeeds with a problem when one of two servers fails")
@@ -167,11 +165,10 @@ struct AgentRequestHandlerActionTests {
     )
   }
 
-  @Test("pause without an end time asks for confirmation and pauses when allowed")
+  @Test("pause without an end time pauses with no duration")
   func pauseNoEndAllowed() async {
     let fixture = AgentRequestHandlerFixture(permissions: permissions())
     let (home, office) = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmStub = .allowed
     fixture.blocking.applyBlockingChangeStub = [home.id: true, office.id: true]
 
     let reply = await fixture.handler.handle(
@@ -179,110 +176,14 @@ struct AgentRequestHandlerActionTests {
     )
 
     #expect(reply == .success(.action(message: "Blocking is paused."), problems: []))
-    #expect(fixture.confirming.confirmCalls == [.pauseWithNoEnd])
     #expect(fixture.blocking.applyBlockingChangeCallCount == 1)
     #expect(fixture.blocking.applyBlockingChangeLastEnabled == false)
     #expect(fixture.blocking.applyBlockingChangeLastDuration == nil)
     #expect(fixture.blocking.applyBlockingChangeLastScope == .all)
-    #expect(fixture.permissionReadCount == 2)
+    #expect(fixture.permissionReadCount == 1)
   }
 
-  @Test("pause without an end time fails declined without a change")
-  func pauseNoEndDeclined() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    _ = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmStub = .declined
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .pause(seconds: nil), serverID: nil)
-    )
-
-    #expect(
-      reply
-        == .failure(
-          AgentError(code: .declined, message: "The user did not allow this action.")
-        )
-    )
-    #expect(fixture.confirming.confirmCalls == [.pauseWithNoEnd])
-    #expect(fixture.blocking.applyBlockingChangeCallCount == 0)
-  }
-
-  @Test("pause without an end time fails confirmationBusy without a change")
-  func pauseNoEndBusy() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    _ = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmStub = .busy
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .pause(seconds: nil), serverID: nil)
-    )
-
-    #expect(
-      reply
-        == .failure(
-          AgentError(
-            code: .confirmationBusy,
-            message: "Another request is waiting for the user."
-          )
-        )
-    )
-    #expect(fixture.confirming.confirmCalls == [.pauseWithNoEnd])
-    #expect(fixture.blocking.applyBlockingChangeCallCount == 0)
-  }
-
-  @Test("access going off while confirmation is open denies the pause")
-  func accessOffDuringConfirmation() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    _ = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmHandler = { _ in
-      fixture.permissions = permissions(isEnabled: false)
-      return .allowed
-    }
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .pause(seconds: nil), serverID: nil)
-    )
-
-    #expect(
-      reply
-        == .failure(
-          AgentError(
-            code: .accessOff,
-            message: "Agent access is off. Turn it on in Holeberry Settings > AI."
-          )
-        )
-    )
-    #expect(fixture.blocking.applyBlockingChangeCallCount == 0)
-    #expect(fixture.permissionReadCount == 2)
-  }
-
-  @Test("a blocking switch going off while confirmation is open denies the pause")
-  func blockingSwitchOffDuringConfirmation() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    _ = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmHandler = { _ in
-      fixture.permissions = permissions(allowsBlockingChanges: false)
-      return .allowed
-    }
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .pause(seconds: nil), serverID: nil)
-    )
-
-    #expect(
-      reply
-        == .failure(
-          AgentError(
-            code: .actionNotAllowed,
-            message: "This action is not allowed. Change it in Holeberry Settings > AI."
-          )
-        )
-    )
-    #expect(fixture.blocking.applyBlockingChangeCallCount == 0)
-    #expect(fixture.permissionReadCount == 2)
-  }
-
-  @Test("unblock rejects an invalid domain before confirmation and service call")
+  @Test("unblock rejects an invalid domain before service call")
   func unblockInvalidDomain() async {
     let fixture = AgentRequestHandlerFixture(permissions: permissions())
     _ = fixture.configureHomeAndOffice()
@@ -297,7 +198,6 @@ struct AgentRequestHandlerActionTests {
           AgentError(code: .invalidDomain, message: "This is not a valid domain name.")
         )
     )
-    #expect(fixture.confirming.confirmCallCount == 0)
     #expect(fixture.unblocks.unblockCallCount == 0)
     #expect(fixture.permissionReadCount == 1)
   }
@@ -323,15 +223,13 @@ struct AgentRequestHandlerActionTests {
       fixture.unblocks.unblockCalls
         == [UnblockCall(domain: "example.com", duration: 600, scope: .all)]
     )
-    #expect(fixture.confirming.confirmCallCount == 0)
     #expect(fixture.permissionReadCount == 1)
   }
 
-  @Test("Example.COM is confirmed, unblocked and reported as example.com")
+  @Test("Example.COM is unblocked and reported as example.com")
   func unblockUsesValidatedDomain() async {
     let fixture = AgentRequestHandlerFixture(permissions: permissions())
     let (home, office) = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmStub = .allowed
     fixture.unblocks.unblockStub = [
       home.id: .success(.added), office.id: .success(.added)
     ]
@@ -344,7 +242,6 @@ struct AgentRequestHandlerActionTests {
       reply
         == .success(.action(message: "Unblocked example.com."), problems: [])
     )
-    #expect(fixture.confirming.confirmCalls == [.unblockPermanently(domain: "example.com")])
     #expect(
       fixture.unblocks.unblockCalls
         == [UnblockCall(domain: "example.com", duration: nil, scope: .all)]
@@ -355,7 +252,6 @@ struct AgentRequestHandlerActionTests {
   func unblockAlreadyAllowedUsesValidatedDomain() async throws {
     let fixture = AgentRequestHandlerFixture(permissions: permissions())
     let (home, office) = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmStub = .allowed
     fixture.unblocks.unblockStub = [
       home.id: .success(.alreadyPresent(enabled: true)),
       office.id: .success(.alreadyPresent(enabled: true))
@@ -369,15 +265,13 @@ struct AgentRequestHandlerActionTests {
       reply
         == .success(.action(message: "example.com was already allowed."), problems: [])
     )
-    #expect(fixture.confirming.confirmCalls == [.unblockPermanently(domain: "example.com")])
     #expect(fixture.unblocks.unblockLastArgs?.domain == "example.com")
   }
 
-  @Test("unblock without seconds asks for confirmation before calling the service")
+  @Test("unblock without seconds is permanent and calls the service")
   func unblockPermanentAllowed() async {
     let fixture = AgentRequestHandlerFixture(permissions: permissions())
     let (home, office) = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmStub = .allowed
     fixture.unblocks.unblockStub = [
       home.id: .success(.added), office.id: .success(.added)
     ]
@@ -390,67 +284,11 @@ struct AgentRequestHandlerActionTests {
       reply
         == .success(.action(message: "Unblocked example.com."), problems: [])
     )
-    #expect(fixture.confirming.confirmCalls == [.unblockPermanently(domain: "example.com")])
     #expect(
       fixture.unblocks.unblockCalls
         == [UnblockCall(domain: "example.com", duration: nil, scope: .all)]
     )
-    #expect(fixture.permissionReadCount == 2)
-  }
-
-  @Test("unblock without an end time fails declined and busy without a service call")
-  func unblockPermanentDeclinedOrBusy() async {
-    for (answer, expected) in [
-      (
-        AgentConfirmationAnswer.declined,
-        AgentError(code: .declined, message: "The user did not allow this action.")
-      ),
-      (
-        AgentConfirmationAnswer.busy,
-        AgentError(
-          code: .confirmationBusy,
-          message: "Another request is waiting for the user."
-        )
-      )
-    ] {
-      let fixture = AgentRequestHandlerFixture(permissions: permissions())
-      _ = fixture.configureHomeAndOffice()
-      fixture.confirming.confirmStub = answer
-
-      let reply = await fixture.handler.handle(
-        AgentRequest(command: .unblock(domain: "example.com", seconds: nil), serverID: nil)
-      )
-
-      #expect(reply == .failure(expected))
-      #expect(fixture.confirming.confirmCalls == [.unblockPermanently(domain: "example.com")])
-      #expect(fixture.unblocks.unblockCallCount == 0)
-    }
-  }
-
-  @Test("a domain unblocks switch going off while confirmation is open denies the unblock")
-  func unblockSwitchOffDuringConfirmation() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    _ = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmHandler = { _ in
-      fixture.permissions = permissions(allowsDomainUnblocks: false)
-      return .allowed
-    }
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .unblock(domain: "example.com", seconds: nil), serverID: nil)
-    )
-
-    #expect(
-      reply
-        == .failure(
-          AgentError(
-            code: .actionNotAllowed,
-            message: "This action is not allowed. Change it in Holeberry Settings > AI."
-          )
-        )
-    )
-    #expect(fixture.unblocks.unblockCallCount == 0)
-    #expect(fixture.permissionReadCount == 2)
+    #expect(fixture.permissionReadCount == 1)
   }
 
   @Test("unblock added, renewed and promoted outcomes succeed")
@@ -813,7 +651,6 @@ struct AgentRequestHandlerActionTests {
       serverOperator: serverOperator,
       blocking: GravityUpdaterBlocking(updater: updater),
       unblocks: MockDomainUnblocking(),
-      confirming: MockAgentConfirming(),
       permissions: { permissions() },
       onGravityOutcomes: { outcomes.record($0) }
     )
@@ -861,92 +698,14 @@ struct AgentRequestHandlerActionTests {
     await waitUntil { fixture.gravityOutcomes.calls.count == 1 }
   }
 
-  @Test("pause without an end time includes a server added during confirmation")
-  func pauseNoEndServerAddedDuringConfirmation() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    let (home, office) = fixture.configureHomeAndOffice()
-    let added = ServerConfig(label: "Added", url: "http://added.lan", version: .v6)
-    fixture.confirming.confirmHandler = { _ in
-      fixture.serverOperator.servers = [home, office, added]
-      return .allowed
-    }
-    fixture.blocking.applyBlockingChangeStub = [
-      home.id: true, office.id: true, added.id: false
-    ]
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .pause(seconds: nil), serverID: nil)
-    )
-
-    #expect(
-      reply
-        == .success(
-          .action(message: "Blocking is paused."),
-          problems: [
-            AgentProblem(
-              server: "Added",
-              serverID: added.id,
-              message: "Added did not apply the change.",
-              isSkipped: false
-            )
-          ]
-        )
-    )
-    #expect(fixture.blocking.applyBlockingChangeLastScope == .all)
-  }
-
-  @Test("pause without an end time leaves out a server removed during confirmation")
-  func pauseNoEndServerRemovedDuringConfirmation() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    let (home, office) = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmHandler = { _ in
-      fixture.serverOperator.servers = [home]
-      return .allowed
-    }
-    fixture.blocking.applyBlockingChangeStub = [home.id: true, office.id: false]
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .pause(seconds: nil), serverID: nil)
-    )
-
-    #expect(reply == .success(.action(message: "Blocking is paused."), problems: []))
-    #expect(fixture.blocking.applyBlockingChangeLastScope == .all)
-  }
-
-  @Test("unblock without an end time rejects a server removed during confirmation")
-  func unblockNoEndServerRemovedDuringConfirmation() async {
-    let fixture = AgentRequestHandlerFixture(permissions: permissions())
-    let (home, office) = fixture.configureHomeAndOffice()
-    fixture.confirming.confirmHandler = { _ in
-      fixture.serverOperator.servers = [office]
-      return .allowed
-    }
-    fixture.unblocks.unblockStub = [
-      home.id: .success(.added), office.id: .success(.added)
-    ]
-
-    let reply = await fixture.handler.handle(
-      AgentRequest(command: .unblock(domain: "example.com", seconds: nil), serverID: home.id)
-    )
-
-    #expect(
-      reply
-        == .failure(
-          AgentError(
-            code: .unknownServer,
-            message: #"No server has this ID. Run "holeberry servers" to see the IDs."#
-          )
-        )
-    )
-    #expect(fixture.unblocks.unblockCallCount == 0)
-  }
-
   @Test("The first permission check denies control actions before any service call")
   func firstPermissionCheckDeniesActions() async {
     let allActions: [AgentCommand] = [
       .pause(seconds: 60),
+      .pause(seconds: nil),
       .resume,
       .unblock(domain: "example.com", seconds: 60),
+      .unblock(domain: "example.com", seconds: nil),
       .updateGravity
     ]
     var cases: [(AgentPermissions, AgentCommand)] = []
@@ -955,11 +714,18 @@ struct AgentRequestHandlerActionTests {
       cases.append((permissions(level: .readOnly), command))
     }
     cases.append((permissions(allowsBlockingChanges: false), .pause(seconds: 60)))
+    cases.append((permissions(allowsBlockingChanges: false), .pause(seconds: nil)))
     cases.append((permissions(allowsBlockingChanges: false), .resume))
     cases.append(
       (
         permissions(allowsDomainUnblocks: false),
         .unblock(domain: "example.com", seconds: 60)
+      )
+    )
+    cases.append(
+      (
+        permissions(allowsDomainUnblocks: false),
+        .unblock(domain: "example.com", seconds: nil)
       )
     )
     cases.append((permissions(allowsGravityUpdates: false), .updateGravity))
@@ -978,7 +744,6 @@ struct AgentRequestHandlerActionTests {
       #expect(fixture.blocking.applyBlockingChangeCallCount == 0)
       #expect(fixture.blocking.startGravityUpdateIfIdleCallCount == 0)
       #expect(fixture.unblocks.unblockCallCount == 0)
-      #expect(fixture.confirming.confirmCallCount == 0)
       #expect(fixture.permissionReadCount == 1)
     }
   }

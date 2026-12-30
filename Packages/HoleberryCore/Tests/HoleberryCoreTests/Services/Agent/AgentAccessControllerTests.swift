@@ -1,40 +1,8 @@
 import Foundation
 import HoleberryCoreTestSupport
 import Testing
-import os
 
 @testable import HoleberryCore
-
-private final class EventLog: Sendable {
-  private let entries = OSAllocatedUnfairLock<[String]>(initialState: [])
-
-  func append(_ entry: String) {
-    entries.withLock { $0.append(entry) }
-  }
-
-  var values: [String] {
-    entries.withLock { $0 }
-  }
-}
-
-@MainActor
-private final class RecordingConfirming: AgentConfirming {
-  let base = MockAgentConfirming()
-  private let events: EventLog
-
-  init(events: EventLog) {
-    self.events = events
-  }
-
-  func confirm(_ confirmation: AgentConfirmation) async -> AgentConfirmationAnswer {
-    await base.confirm(confirmation)
-  }
-
-  func declinePending() {
-    events.append("declinePending")
-    base.declinePending()
-  }
-}
 
 private func drainMainQueue() async {
   await withCheckedContinuation { continuation in
@@ -56,14 +24,11 @@ struct AgentAccessControllerTests {
   @Test("Access off at start creates no listener")
   func offAtStart() async {
     let store = MockAgentPermissionsStore()
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -78,20 +43,16 @@ struct AgentAccessControllerTests {
 
     #expect(makeListenerCallCount == 0)
     #expect(listeners.isEmpty)
-    #expect(confirming.base.declinePendingCallCount == 0)
   }
 
   @Test("Access on at start starts one listener")
   func onAtStart() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -119,14 +80,11 @@ struct AgentAccessControllerTests {
   @Test("Access turned on later starts one listener")
   func onLater() async {
     let store = MockAgentPermissionsStore()
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -149,16 +107,13 @@ struct AgentAccessControllerTests {
     #expect(listeners[0].startCallCount == 1)
   }
 
-  @Test("Access turned off stops the listener then declines pending confirmation")
-  func offStopsThenDeclines() async {
+  @Test("Access turned off stops the listener")
+  func offStopsListener() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       let listener = MockAgentSocketListening()
@@ -172,26 +127,21 @@ struct AgentAccessControllerTests {
     await scheduler.fireTick()
     await waitUntil { listeners.count == 1 && listeners[0].startCallCount == 1 }
     let listener = listeners[0]
-    listener.stopHandler = { events.append("stop") }
 
     store.permissions = accessPermissions(false)
-    await waitUntil { confirming.base.declinePendingCallCount == 1 }
+    await waitUntil { listener.stopCallCount == 1 }
 
     #expect(listener.stopCallCount == 1)
-    #expect(events.values == ["stop", "declinePending"])
   }
 
   @Test("A failed start keeps no listener and the next turn-on creates another")
   func failedStart() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -212,12 +162,10 @@ struct AgentAccessControllerTests {
     #expect(store.permissions.isEnabled)
     #expect(listeners[0].startCallCount == 1)
     #expect(listeners[0].stopCallCount == 0)
-    #expect(confirming.base.declinePendingCallCount == 0)
 
     store.permissions = accessPermissions(false)
     await waitUntil { !scheduler.isRunning }
     #expect(listeners[0].stopCallCount == 0)
-    #expect(confirming.base.declinePendingCallCount == 0)
 
     store.permissions = accessPermissions(true)
     await waitUntil { scheduler.startCount == 2 }
@@ -232,14 +180,11 @@ struct AgentAccessControllerTests {
   @Test("stop stops the listener and later key changes do nothing")
   func stopStopsAndLaterChangesDoNothing() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -253,17 +198,13 @@ struct AgentAccessControllerTests {
     await scheduler.fireTick()
     await waitUntil { listeners.count == 1 && listeners[0].startCallCount == 1 }
     let listener = listeners[0]
-    listener.stopHandler = { events.append("stop") }
 
     controller.stop()
 
     #expect(listener.stopCallCount == 1)
-    #expect(confirming.base.declinePendingCallCount == 1)
-    #expect(events.values == ["stop", "declinePending"])
 
     controller.stop()
     #expect(listener.stopCallCount == 1)
-    #expect(confirming.base.declinePendingCallCount == 1)
 
     store.permissions = accessPermissions(false)
     await drainMainQueue()
@@ -273,19 +214,15 @@ struct AgentAccessControllerTests {
     #expect(makeListenerCallCount == 1)
     #expect(listener.startCallCount == 1)
     #expect(listener.stopCallCount == 1)
-    #expect(confirming.base.declinePendingCallCount == 1)
   }
 
   @Test("Scheduler starts with a 10 second interval when access is on")
   func schedulerStartsWithTenSecondInterval() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -307,13 +244,10 @@ struct AgentAccessControllerTests {
   @Test("Scheduler does not start when access is off")
   func schedulerDoesNotStartWhenOff() async {
     let store = MockAgentPermissionsStore()
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -332,14 +266,11 @@ struct AgentAccessControllerTests {
   @Test("A failed start is retried on the next tick with a new listener")
   func failedStartRetriesOnNextTick() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -365,20 +296,16 @@ struct AgentAccessControllerTests {
     #expect(listeners.count == 2)
     #expect(listeners[1].startCallCount == 1)
     #expect(listeners[0].stopCallCount == 0)
-    #expect(confirming.base.declinePendingCallCount == 0)
   }
 
   @Test("A healthy listener is left alone on later ticks")
   func healthyListenerLeftAlone() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -398,20 +325,16 @@ struct AgentAccessControllerTests {
     #expect(listeners.count == 1)
     #expect(listeners[0].startCallCount == 1)
     #expect(listeners[0].stopCallCount == 0)
-    #expect(confirming.base.declinePendingCallCount == 0)
   }
 
-  @Test("A lost socket file stops the listener, declines confirmations and starts a new one")
+  @Test("A lost socket file stops the listener and starts a new one")
   func lostSocketFileRestartsOnSameTick() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -426,13 +349,10 @@ struct AgentAccessControllerTests {
     await scheduler.fireTick()
     let first = listeners[0]
     first.isAtPath = false
-    first.stopHandler = { events.append("stop") }
 
     await scheduler.fireTick()
 
     #expect(first.stopCallCount == 1)
-    #expect(confirming.base.declinePendingCallCount == 1)
-    #expect(events.values == ["stop", "declinePending"])
     #expect(makeListenerCallCount == 2)
     #expect(listeners.count == 2)
     #expect(listeners[1].startCallCount == 1)
@@ -441,14 +361,11 @@ struct AgentAccessControllerTests {
   @Test("Turning access off stops the scheduler and a later tick makes no listener")
   func turnOffStopsScheduler() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -467,7 +384,6 @@ struct AgentAccessControllerTests {
 
     #expect(scheduler.stopCount == 1)
     #expect(listeners[0].stopCallCount == 1)
-    #expect(confirming.base.declinePendingCallCount == 1)
 
     await scheduler.fireTick()
 
@@ -478,14 +394,11 @@ struct AgentAccessControllerTests {
   @Test("stop stops the scheduler and a later tick makes no listener")
   func stopStopsScheduler() async {
     let store = MockAgentPermissionsStore(permissions: accessPermissions(true))
-    let events = EventLog()
-    let confirming = RecordingConfirming(events: events)
     let scheduler = MockPollScheduler()
     var makeListenerCallCount = 0
     var listeners: [MockAgentSocketListening] = []
     let controller = AgentAccessController(
       permissionsStore: store,
-      confirming: confirming,
       scheduler: scheduler
     ) {
       makeListenerCallCount += 1
@@ -503,7 +416,6 @@ struct AgentAccessControllerTests {
     #expect(!scheduler.isRunning)
     #expect(scheduler.stopCount == 1)
     #expect(listeners[0].stopCallCount == 1)
-    #expect(confirming.base.declinePendingCallCount == 1)
 
     await scheduler.fireTick()
 
