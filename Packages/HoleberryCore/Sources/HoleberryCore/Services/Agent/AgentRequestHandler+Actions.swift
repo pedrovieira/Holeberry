@@ -1,91 +1,34 @@
 import Foundation
 
-private struct CapabilitySplit {
-  let supported: [ServerConfig]
-  let unsupported: [ServerConfig]
-
-  var supportedIDs: Set<UUID> {
-    Set(supported.map(\.id))
-  }
-
-  var unsupportedTexts: [String] {
-    unsupported.map { AgentReplyText.doesNotSupport(label: $0.agentReplyLabel) }
-  }
-
-  func skippedProblem(for server: ServerConfig) -> AgentProblem {
-    AgentProblem(
-      server: server.agentReplyLabel,
-      serverID: server.id,
-      message: AgentReplyText.doesNotSupport(label: server.agentReplyLabel),
-      isSkipped: true
-    )
-  }
-}
-
-private func splitByCapability(
-  servers: [ServerConfig],
-  supports: (ServerConfig) -> Bool
-) -> CapabilitySplit {
-  var supported: [ServerConfig] = []
-  var unsupported: [ServerConfig] = []
-  for server in servers {
-    if supports(server) {
-      supported.append(server)
-    } else {
-      unsupported.append(server)
-    }
-  }
-  return CapabilitySplit(supported: supported, unsupported: unsupported)
-}
-
-private func unsupportedReply(_ capability: CapabilitySplit) -> AgentReply {
-  .failure(
-    AgentError(
-      code: .unsupported,
-      message: capability.unsupportedTexts.joined(separator: " ")
-    )
-  )
-}
-
-private enum UnblockOutcomeEffect {
-  case changed
-  case alreadyAllowed
-  case problem(String)
-}
-
-private func outcomeEffect(
-  _ result: Result<DomainUnblockOutcome, ServerError>?,
-  label: String,
-  domain: String
-) -> UnblockOutcomeEffect {
-  switch result {
-  case .some(.success(let outcome)):
-    switch outcome {
-    case .added, .renewed, .promoted:
-      return .changed
-    case .alreadyPresent(enabled: true):
-      return .alreadyAllowed
-    case .alreadyPresent(enabled: false):
-      return .problem(
-        AgentReplyText.disabledAllowlistEntry(label: label, domain: domain)
-      )
-    case .alreadyPresent(enabled: nil):
-      return .problem(
-        AgentReplyText.unreadableAllowlistEntry(label: label, domain: domain)
-      )
-    case .inProgress:
-      return .problem(
-        AgentReplyText.unblockInProgress(label: label, domain: domain)
-      )
-    }
-  case .some(.failure(let error)):
-    return .problem(AgentReplyText.failure(label: label, error: error))
-  case .none:
-    return .problem(AgentReplyText.didNotApply(label: label))
-  }
-}
-
 extension AgentRequestHandler {
+  private struct CapabilitySplit {
+    let supported: [ServerConfig]
+    let unsupported: [ServerConfig]
+
+    var supportedIDs: Set<UUID> {
+      Set(supported.map(\.id))
+    }
+
+    var unsupportedTexts: [String] {
+      unsupported.map { AgentReplyText.doesNotSupport(label: $0.agentReplyLabel) }
+    }
+
+    func skippedProblem(for server: ServerConfig) -> AgentProblem {
+      AgentProblem(
+        server: server.agentReplyLabel,
+        serverID: server.id,
+        message: AgentReplyText.doesNotSupport(label: server.agentReplyLabel),
+        isSkipped: true
+      )
+    }
+  }
+
+  private enum UnblockOutcomeEffect {
+    case changed
+    case alreadyAllowed
+    case problem(String)
+  }
+
   func pauseReply(servers: [ServerConfig], scope: ServerScope, seconds: Int?) async -> AgentReply {
     let results = await blocking.applyBlockingChange(
       enabled: false,
@@ -175,6 +118,63 @@ extension AgentRequestHandler {
       return .failure(
         AgentError(code: .gravityBusy, message: AgentReplyText.gravityBusy)
       )
+    }
+  }
+
+  private func splitByCapability(
+    servers: [ServerConfig],
+    supports: (ServerConfig) -> Bool
+  ) -> CapabilitySplit {
+    var supported: [ServerConfig] = []
+    var unsupported: [ServerConfig] = []
+    for server in servers {
+      if supports(server) {
+        supported.append(server)
+      } else {
+        unsupported.append(server)
+      }
+    }
+    return CapabilitySplit(supported: supported, unsupported: unsupported)
+  }
+
+  private func unsupportedReply(_ capability: CapabilitySplit) -> AgentReply {
+    .failure(
+      AgentError(
+        code: .unsupported,
+        message: capability.unsupportedTexts.joined(separator: " ")
+      )
+    )
+  }
+
+  private func outcomeEffect(
+    _ result: Result<DomainUnblockOutcome, ServerError>?,
+    label: String,
+    domain: String
+  ) -> UnblockOutcomeEffect {
+    switch result {
+    case .some(.success(let outcome)):
+      switch outcome {
+      case .added, .renewed, .promoted:
+        return .changed
+      case .alreadyPresent(enabled: true):
+        return .alreadyAllowed
+      case .alreadyPresent(enabled: false):
+        return .problem(
+          AgentReplyText.disabledAllowlistEntry(label: label, domain: domain)
+        )
+      case .alreadyPresent(enabled: nil):
+        return .problem(
+          AgentReplyText.unreadableAllowlistEntry(label: label, domain: domain)
+        )
+      case .inProgress:
+        return .problem(
+          AgentReplyText.unblockInProgress(label: label, domain: domain)
+        )
+      }
+    case .some(.failure(let error)):
+      return .problem(AgentReplyText.failure(label: label, error: error))
+    case .none:
+      return .problem(AgentReplyText.didNotApply(label: label))
     }
   }
 

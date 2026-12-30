@@ -1,125 +1,12 @@
 import Foundation
 
-private func failureInfo(
-  for server: ServerConfig,
-  error: ServerError?,
-  incomplete: Bool
-) -> (text: String, problem: AgentProblem) {
-  let label = server.agentReplyLabel
-  let text: String
-  if let error {
-    text = AgentReplyText.failure(label: label, error: error)
-  } else {
-    text = AgentReplyText.noResponse(label: label)
-  }
-  let message = incomplete ? text + AgentReplyText.incompleteSuffix : text
-  return (
-    text: text,
-    problem: AgentProblem(server: label, serverID: server.id, message: message, isSkipped: false)
-  )
-}
-
-private struct CollectedAnswers<Value> {
-  let answers: [(server: ServerConfig, value: Value)]
-  let problems: [AgentProblem]
-  let failureTexts: [String]
-}
-
-private func collectAnswers<Value>(
-  for servers: [ServerConfig],
-  in results: [UUID: Result<Value, ServerError>],
-  incomplete: Bool
-) -> CollectedAnswers<Value> {
-  var answers: [(server: ServerConfig, value: Value)] = []
-  var problems: [AgentProblem] = []
-  var failureTexts: [String] = []
-  for server in servers {
-    if case .success(let value) = results[server.id] {
-      answers.append((server, value))
-      continue
-    }
-    let error: ServerError?
-    if case .failure(let failure) = results[server.id] {
-      error = failure
-    } else {
-      error = nil
-    }
-    let failure = failureInfo(for: server, error: error, incomplete: incomplete)
-    failureTexts.append(failure.text)
-    problems.append(failure.problem)
-  }
-  return CollectedAnswers(answers: answers, problems: problems, failureTexts: failureTexts)
-}
-
-private func problemsInServerOrder(
-  for servers: [ServerConfig],
-  collected: [AgentProblem],
-  additional: [UUID: AgentProblem]
-) -> [AgentProblem] {
-  var byServer = Dictionary(uniqueKeysWithValues: collected.map { ($0.serverID, $0) })
-  for (serverID, problem) in additional {
-    byServer[serverID] = problem
-  }
-  return servers.compactMap { byServer[$0.id] }
-}
-
-private func pausedEntry(server: ServerConfig, timer: DisableTimer) -> AgentPausedServer {
-  switch timer {
-  case .remaining(let seconds):
-    let remaining = Int(exactly: seconds.rounded(.up)).map { max(0, $0) }
-    return AgentPausedServer(
-      server: server.agentReplyLabel,
-      serverID: server.id,
-      remainingSeconds: remaining,
-      hasNoEnd: false
-    )
-  case .indefinite:
-    return AgentPausedServer(
-      server: server.agentReplyLabel,
-      serverID: server.id,
-      remainingSeconds: nil,
-      hasNoEnd: true
-    )
-  case .unknown:
-    return AgentPausedServer(
-      server: server.agentReplyLabel,
-      serverID: server.id,
-      remainingSeconds: nil,
-      hasNoEnd: false
-    )
-  }
-}
-
-private func makeStatus(
-  from answered: [(server: ServerConfig, value: BlockingStatus)]
-) -> AgentStatus {
-  var paused: [AgentPausedServer] = []
-  var activeCount = 0
-  for item in answered {
-    switch item.value {
-    case .enabled:
-      activeCount += 1
-    case .disabled(let timer):
-      paused.append(pausedEntry(server: item.server, timer: timer))
-    }
-  }
-  if paused.isEmpty {
-    return AgentStatus(state: .active, remainingSeconds: nil, paused: paused)
-  }
-  if activeCount > 0 {
-    return AgentStatus(state: .partial, remainingSeconds: nil, paused: paused)
-  }
-  if paused.contains(where: \.hasNoEnd) {
-    return AgentStatus(state: .pausedNoEnd, remainingSeconds: nil, paused: paused)
-  }
-  if paused.contains(where: { !$0.hasNoEnd && $0.remainingSeconds == nil }) {
-    return AgentStatus(state: .pausedUnknownEnd, remainingSeconds: nil, paused: paused)
-  }
-  let longest = paused.compactMap(\.remainingSeconds).max()
-  return AgentStatus(state: .paused, remainingSeconds: longest, paused: paused)
-}
-
 extension AgentRequestHandler {
+  private struct CollectedAnswers<Value> {
+    let answers: [(server: ServerConfig, value: Value)]
+    let problems: [AgentProblem]
+    let failureTexts: [String]
+  }
+
   func reply(for request: AgentRequest, servers: [ServerConfig]) async -> AgentReply {
     let scope: ServerScope
     if let serverID = request.serverID {
@@ -291,6 +178,119 @@ extension AgentRequestHandler {
       additional: additionalProblems
     )
     return .success(.clients(rows), problems: problems)
+  }
+
+  private func failureInfo(
+    for server: ServerConfig,
+    error: ServerError?,
+    incomplete: Bool
+  ) -> (text: String, problem: AgentProblem) {
+    let label = server.agentReplyLabel
+    let text: String
+    if let error {
+      text = AgentReplyText.failure(label: label, error: error)
+    } else {
+      text = AgentReplyText.noResponse(label: label)
+    }
+    let message = incomplete ? text + AgentReplyText.incompleteSuffix : text
+    return (
+      text: text,
+      problem: AgentProblem(server: label, serverID: server.id, message: message, isSkipped: false)
+    )
+  }
+
+  private func collectAnswers<Value>(
+    for servers: [ServerConfig],
+    in results: [UUID: Result<Value, ServerError>],
+    incomplete: Bool
+  ) -> CollectedAnswers<Value> {
+    var answers: [(server: ServerConfig, value: Value)] = []
+    var problems: [AgentProblem] = []
+    var failureTexts: [String] = []
+    for server in servers {
+      if case .success(let value) = results[server.id] {
+        answers.append((server, value))
+        continue
+      }
+      let error: ServerError?
+      if case .failure(let failure) = results[server.id] {
+        error = failure
+      } else {
+        error = nil
+      }
+      let failure = failureInfo(for: server, error: error, incomplete: incomplete)
+      failureTexts.append(failure.text)
+      problems.append(failure.problem)
+    }
+    return CollectedAnswers(answers: answers, problems: problems, failureTexts: failureTexts)
+  }
+
+  private func problemsInServerOrder(
+    for servers: [ServerConfig],
+    collected: [AgentProblem],
+    additional: [UUID: AgentProblem]
+  ) -> [AgentProblem] {
+    var byServer = Dictionary(uniqueKeysWithValues: collected.map { ($0.serverID, $0) })
+    for (serverID, problem) in additional {
+      byServer[serverID] = problem
+    }
+    return servers.compactMap { byServer[$0.id] }
+  }
+
+  private func pausedEntry(server: ServerConfig, timer: DisableTimer) -> AgentPausedServer {
+    switch timer {
+    case .remaining(let seconds):
+      let remaining = Int(exactly: seconds.rounded(.up)).map { max(0, $0) }
+      return AgentPausedServer(
+        server: server.agentReplyLabel,
+        serverID: server.id,
+        remainingSeconds: remaining,
+        hasNoEnd: false
+      )
+    case .indefinite:
+      return AgentPausedServer(
+        server: server.agentReplyLabel,
+        serverID: server.id,
+        remainingSeconds: nil,
+        hasNoEnd: true
+      )
+    case .unknown:
+      return AgentPausedServer(
+        server: server.agentReplyLabel,
+        serverID: server.id,
+        remainingSeconds: nil,
+        hasNoEnd: false
+      )
+    }
+  }
+
+  private func makeStatus(
+    from answered: [(server: ServerConfig, value: BlockingStatus)]
+  ) -> AgentStatus {
+    var paused: [AgentPausedServer] = []
+    var activeCount = 0
+    for item in answered {
+      switch item.value {
+      case .enabled:
+        activeCount += 1
+      case .disabled(let timer):
+        paused.append(pausedEntry(server: item.server, timer: timer))
+      }
+    }
+    if paused.isEmpty {
+      return AgentStatus(state: .active, remainingSeconds: nil, paused: paused)
+    }
+    if activeCount > 0 {
+      return AgentStatus(state: .partial, remainingSeconds: nil, paused: paused)
+    }
+    if paused.contains(where: \.hasNoEnd) {
+      return AgentStatus(state: .pausedNoEnd, remainingSeconds: nil, paused: paused)
+    }
+    if paused.contains(where: { !$0.hasNoEnd && $0.remainingSeconds == nil }) {
+      return AgentStatus(state: .pausedUnknownEnd, remainingSeconds: nil, paused: paused)
+    }
+    let longest = paused.compactMap(\.remainingSeconds).max()
+    return AgentStatus(state: .paused, remainingSeconds: longest, paused: paused)
   }
 
   private func extraProblems(
