@@ -26,6 +26,7 @@ final class AgentSocketListener: AgentSocketListening {
     verifier: any PeerVerifying,
     readTimeout: TimeInterval = 5,
     keepOpenTimeout: TimeInterval = 5,
+    maximumConnections: Int = 32,
     handler: @escaping @Sendable (AgentRequest) async -> AgentReply
   ) {
     core = AgentSocketCore(
@@ -33,6 +34,7 @@ final class AgentSocketListener: AgentSocketListening {
       verifier: verifier,
       readTimeout: readTimeout,
       keepOpenTimeout: keepOpenTimeout,
+      maximumConnections: maximumConnections,
       handler: handler
     )
   }
@@ -75,6 +77,7 @@ final class AgentSocketCore: Sendable {
   let verifier: any PeerVerifying
   let readTimeout: TimeInterval
   let keepOpenTimeout: TimeInterval
+  let maximumConnections: Int
   let handler: @Sendable (AgentRequest) async -> AgentReply
   let connectionQueue = DispatchQueue(
     label: "me.pedrovieira.holeberry.agent.socket.connections", attributes: .concurrent
@@ -89,12 +92,14 @@ final class AgentSocketCore: Sendable {
     verifier: any PeerVerifying,
     readTimeout: TimeInterval,
     keepOpenTimeout: TimeInterval,
+    maximumConnections: Int,
     handler: @escaping @Sendable (AgentRequest) async -> AgentReply
   ) {
     self.path = path
     self.verifier = verifier
     self.readTimeout = readTimeout
     self.keepOpenTimeout = keepOpenTimeout
+    self.maximumConnections = maximumConnections
     self.handler = handler
   }
 
@@ -110,18 +115,13 @@ final class AgentSocketCore: Sendable {
         result = .failure(.system(EIO))
       }
     }
-    switch result {
-    case .success:
-      return
-    case .failure(let error):
+    if case .failure(let error) = result {
       throw error
     }
   }
 
   func stop() {
-    lifecycleQueue.sync {
-      stopOnQueue()
-    }
+    lifecycleQueue.sync { stopOnQueue() }
   }
 
   var isAtPath: Bool {
@@ -132,6 +132,7 @@ final class AgentSocketCore: Sendable {
   func registerConnection(_ descriptor: Int32, generation: UInt64) -> Bool {
     state.withLock { state in
       guard state.isRunning, state.generation == generation else { return false }
+      guard state.connections.count < maximumConnections else { return false }
       state.connections.insert(descriptor)
       return true
     }

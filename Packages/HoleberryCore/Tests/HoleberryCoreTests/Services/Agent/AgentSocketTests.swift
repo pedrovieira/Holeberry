@@ -65,13 +65,15 @@ private func makeListener(
   handler: MockAgentRequestHandling,
   verifier: any PeerVerifying = MockPeerVerifying(),
   readTimeout: TimeInterval = 60,
-  keepOpenTimeout: TimeInterval = 60
+  keepOpenTimeout: TimeInterval = 60,
+  maximumConnections: Int = 32
 ) -> AgentSocketListener {
   AgentSocketListener(
     path: path,
     verifier: verifier,
     readTimeout: readTimeout,
     keepOpenTimeout: keepOpenTimeout,
+    maximumConnections: maximumConnections,
     handler: { request in await handler.handle(request) }
   )
 }
@@ -448,6 +450,58 @@ struct AgentSocketTests {
     #expect(verifier.acceptsLastSocket != nil)
     #expect(await client.waitForClose())
     #expect(mock.handleCallCount == 0)
+  }
+
+  @Test("A listener at its connection limit closes extra clients until one closes")
+  func connectionLimit() async throws {
+    let path = makeSocketPath()
+    let verifier = MockPeerVerifying()
+    let mock = MockAgentRequestHandling()
+    mock.handleStub = .success(.action(message: "ok"), problems: [])
+    let listener = makeListener(
+      path: path,
+      handler: mock,
+      verifier: verifier,
+      maximumConnections: 2
+    )
+    defer {
+      listener.stop()
+      removeSocketFolder(path)
+    }
+    try listener.start()
+    let first = try await TestSocketClient.connect(to: path)
+    let second = try await TestSocketClient.connect(to: path)
+    defer { second.close() }
+    await waitUntil { verifier.acceptsCallCount == 2 }
+
+    let third = try await TestSocketClient.connect(to: path)
+    defer { third.close() }
+    #expect(await third.waitForClose())
+    #expect(mock.handleCallCount == 0)
+
+    first.close()
+
+    let request = Data(#"{"version":1,"command":"status"}"#.utf8) + Data([0x0A])
+    let deadline = ContinuousClock.now + .seconds(Int(awaitedEventTimeout))
+    var reply: Data?
+    while ContinuousClock.now < deadline {
+      if let candidate = try? await TestSocketClient.connect(to: path, sending: request) {
+        defer { candidate.close() }
+        if let line = try? await candidate.readLine() {
+          reply = line
+          break
+        }
+      }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    let line = try #require(reply)
+    #expect(
+      try sameJSONObject(
+        line,
+        AgentMessageCoding.encode(.success(.action(message: "ok"), problems: []))
+      )
+    )
+    #expect(mock.handleCallCount == 1)
   }
 
   @Test("The connection stays open after the reply until keepOpenTimeout")
