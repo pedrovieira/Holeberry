@@ -9,7 +9,7 @@ public protocol AgentRequestHandling: AnyObject {
 
 /// The app's handler for requests from the `holeberry` command.
 @MainActor
-public final class AgentRequestHandler: AgentRequestHandling {
+final class AgentRequestHandler: AgentRequestHandling {
   let serverOperator: any ServerOperating
   let blocking: any BlockingControlling
   let unblocks: any DomainUnblocking
@@ -18,7 +18,7 @@ public final class AgentRequestHandler: AgentRequestHandling {
   let now: () -> Date
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "agent")
 
-  public init(
+  init(
     serverOperator: any ServerOperating,
     blocking: any BlockingControlling,
     unblocks: any DomainUnblocking,
@@ -34,7 +34,7 @@ public final class AgentRequestHandler: AgentRequestHandling {
     self.now = now
   }
 
-  public func handle(_ request: AgentRequest) async -> AgentReply {
+  func handle(_ request: AgentRequest) async -> AgentReply {
     let reply = await makeReply(for: request)
     log(request.command, reply: reply)
     return reply

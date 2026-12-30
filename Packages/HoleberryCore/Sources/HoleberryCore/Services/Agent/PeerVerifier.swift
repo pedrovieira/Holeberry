@@ -8,19 +8,23 @@ public protocol PeerVerifying: Sendable {
 }
 
 /// Accepts a socket only from the same user and a process signed by the app's team.
-public struct SignedPeerVerifier: PeerVerifying {
-  private let expectedIdentifier: String?
+struct SignedPeerVerifier: PeerVerifying {
+  private let requirementText: String?
 
-  public init(expectedIdentifier: String) {
-    self.expectedIdentifier = Self.validatedIdentifier(expectedIdentifier)
+  init(expectedIdentifier: String) {
+    let identifier = Self.validatedIdentifier(expectedIdentifier)
+    let team = Self.ownTeamIdentifier()
+    requirementText = identifier.flatMap { identifier in
+      team.flatMap { team in
+        Self.requirementText(identifier: identifier, team: team)
+      }
+    }
   }
 
-  public func accepts(socket: Int32) -> Bool {
+  func accepts(socket: Int32) -> Bool {
     guard sameUserPeer(socket: socket),
-      let expectedIdentifier,
       let token = Self.peerAuditToken(socket: socket),
-      let team = Self.ownTeamIdentifier(),
-      let requirementText = Self.requirementText(identifier: expectedIdentifier, team: team)
+      let requirementText
     else {
       return false
     }
@@ -130,10 +134,8 @@ private func isASCIIAlphaNumeric(_ scalar: UnicodeScalar) -> Bool {
 #if DEBUG
   /// Debug builds and the test command are not signed with a team, so debug runs
   /// check only the user ID.
-  public struct SameUserPeerVerifier: PeerVerifying {
-    public init() {}
-
-    public func accepts(socket: Int32) -> Bool {
+  struct SameUserPeerVerifier: PeerVerifying {
+    func accepts(socket: Int32) -> Bool {
       sameUserPeer(socket: socket)
     }
   }

@@ -224,11 +224,9 @@ extension AgentRequestHandler {
     guard !collected.answers.isEmpty else {
       return failedReply(collected.failureTexts)
     }
-    var additionalProblems: [UUID: AgentProblem] = [:]
-    for answer in collected.answers where answer.value.isEmpty {
-      if let problem = await hiddenQueriesProblem(for: answer.server) {
-        additionalProblems[answer.server.id] = problem
-      }
+    let emptyServers = collected.answers.filter { $0.value.isEmpty }.map(\.server)
+    let additionalProblems = await extraProblems(for: emptyServers) { server in
+      await self.hiddenQueriesProblem(for: server)
     }
     let entries = collected.answers.flatMap(\.value)
     let rows = BlockedDomain.merged(entries).prefix(limit).map { row in
@@ -268,18 +266,13 @@ extension AgentRequestHandler {
     guard !collected.answers.isEmpty else {
       return failedReply(collected.failureTexts)
     }
-    var additionalProblems: [UUID: AgentProblem] = [:]
-    var deviceResults: [(serverID: UUID, devices: [DeviceQueryCount])] = []
-    for answer in collected.answers {
-      deviceResults.append((serverID: answer.server.id, devices: answer.value))
-      if answer.value.isEmpty,
-        let summaryFailure = await summaryProblem(
-          for: answer.server,
-          hiddenText: AgentReplyText.hiddenDevices(label: answer.server.agentReplyLabel)
-        )
-      {
-        additionalProblems[answer.server.id] = summaryFailure
-      }
+    let deviceResults = collected.answers.map { (serverID: $0.server.id, devices: $0.value) }
+    let emptyServers = collected.answers.filter { $0.value.isEmpty }.map(\.server)
+    let additionalProblems = await extraProblems(for: emptyServers) { server in
+      await self.summaryProblem(
+        for: server,
+        hiddenText: AgentReplyText.hiddenDevices(label: server.agentReplyLabel)
+      )
     }
     let labels = Dictionary(uniqueKeysWithValues: servers.map { ($0.id, $0.agentReplyLabel) })
     let merged = DeviceQueryCount.merged(deviceResults)
@@ -298,6 +291,26 @@ extension AgentRequestHandler {
       additional: additionalProblems
     )
     return .success(.clients(rows), problems: problems)
+  }
+
+  private func extraProblems(
+    for servers: [ServerConfig],
+    check: @escaping @MainActor @Sendable (ServerConfig) async -> AgentProblem?
+  ) async -> [UUID: AgentProblem] {
+    await withTaskGroup(of: (UUID, AgentProblem?).self) { group in
+      for server in servers {
+        group.addTask {
+          (server.id, await check(server))
+        }
+      }
+      var problems: [UUID: AgentProblem] = [:]
+      for await (serverID, problem) in group {
+        if let problem {
+          problems[serverID] = problem
+        }
+      }
+      return problems
+    }
   }
 
   private func summaryProblem(

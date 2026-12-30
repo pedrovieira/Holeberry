@@ -32,6 +32,7 @@ public final class MockServerOperator: ServerOperating {
   public var getQuerySummaryStub: [UUID: Result<QuerySummary, ServerError>] = [:]
   public private(set) var getQuerySummaryCallCount = 0
   public private(set) var getQuerySummaryLastScope: ServerScope?
+  public var getQuerySummaryHandler: (@MainActor (ServerScope) async -> [UUID: Result<QuerySummary, ServerError>])?
   public var getQuerySummaryResponses: [[UUID: Result<QuerySummary, ServerError>]] = []
   /// One-shot: runs inside `getQuerySummary()` after the last queued response.
   public var getQuerySummaryGate: (@MainActor () async -> Void)?
@@ -53,6 +54,8 @@ public final class MockServerOperator: ServerOperating {
   public var getDeviceQueryCountsStub: [UUID: Result<[DeviceQueryCount], ServerError>] = [:]
   public private(set) var getDeviceQueryCountsCallCount = 0
   public private(set) var getDeviceQueryCountsLastScope: ServerScope?
+  public var getDeviceQueryCountsHandler:
+    (@MainActor (ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>])?
   /// One-shot: the next `getDeviceQueryCounts()` awaits this before returning.
   public var getDeviceQueryCountsGate: (@MainActor () async -> Void)?
 
@@ -97,6 +100,9 @@ public final class MockServerOperator: ServerOperating {
   public func getQuerySummary(scope: ServerScope) async -> [UUID: Result<QuerySummary, ServerError>] {
     getQuerySummaryCallCount += 1
     getQuerySummaryLastScope = scope
+    if let getQuerySummaryHandler {
+      return await getQuerySummaryHandler(scope)
+    }
     if !getQuerySummaryResponses.isEmpty {
       let result = getQuerySummaryResponses.removeFirst()
       if getQuerySummaryResponses.isEmpty {
@@ -155,6 +161,9 @@ public final class MockServerOperator: ServerOperating {
   public func getDeviceQueryCounts(scope: ServerScope) async -> [UUID: Result<[DeviceQueryCount], ServerError>] {
     getDeviceQueryCountsCallCount += 1
     getDeviceQueryCountsLastScope = scope
+    if let getDeviceQueryCountsHandler {
+      return await getDeviceQueryCountsHandler(scope)
+    }
     let stub = getDeviceQueryCountsStub
     if let gate = getDeviceQueryCountsGate {
       getDeviceQueryCountsGate = nil

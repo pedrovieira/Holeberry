@@ -34,7 +34,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private var wakeObserver: (any NSObjectProtocol)?
   private var notificationServerCancellable: AnyCancellable?
   private var cadenceCancellable: AnyCancellable?
-  private var agentAccessController: AgentAccessController?
+  private var agentAccess: AgentAccess?
   private var updaterController: SPUStandardUpdaterController?
   // Sparkle references its user-driver delegate weakly; keep it alive here.
   private var gentleUpdateReminderDelegate: GentleUpdateReminderDelegate?
@@ -263,43 +263,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func startAgentAccess(gravityOutcomeNotifier: GravityOutcomeNotifier) {
     guard let permissionsStore = agentPermissionsStore else { return }
-    let handler = AgentRequestHandler(
+    let access = AgentAccess(
+      permissionsStore: permissionsStore,
       serverOperator: serverOperator,
       blocking: statusPoller,
       unblocks: domainUnblocks,
-      permissions: { permissionsStore.permissions },
-      onGravityOutcomes: { [gravityOutcomeNotifier] outcomes in
-        gravityOutcomeNotifier.notify(outcomes)
-      }
-    )
-    let controller = AgentAccessController(
-      permissionsStore: permissionsStore,
-      scheduler: TaskPollScheduler()
-    ) {
-      #if DEBUG
-        let path = AgentSocketLocation.path(
-          home: FileManager.default.homeDirectoryForCurrentUser,
-          isDebugBuild: true
-        )
-        let verifier: any PeerVerifying = SameUserPeerVerifier()
-      #else
-        let path = AgentSocketLocation.path(
-          home: FileManager.default.homeDirectoryForCurrentUser,
-          isDebugBuild: false
-        )
-        let verifier: any PeerVerifying = SignedPeerVerifier(
-          expectedIdentifier: "me.pedrovieira.holeberry.cli"
-        )
-      #endif
-      return AgentSocketListener(
-        path: path,
-        verifier: verifier
-      ) { request in
-        await handler.handle(request)
-      }
+      scheduler: TaskPollScheduler(),
+      home: FileManager.default.homeDirectoryForCurrentUser
+    ) { [gravityOutcomeNotifier] outcomes in
+      gravityOutcomeNotifier.notify(outcomes)
     }
-    agentAccessController = controller
-    controller.start()
+    agentAccess = access
+    access.start()
   }
 
   /// Asks for notification permission once a server is configured; the
@@ -344,7 +319,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-    agentAccessController?.stop()
+    agentAccess?.stop()
     Task {
       let finished = await runWithHardDeadline(seconds: 5) {
         await self.serverLifecycle.closeAll()

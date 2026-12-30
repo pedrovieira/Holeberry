@@ -1,8 +1,8 @@
 import Foundation
 
 /// Encodes and decodes the JSON messages of the agent protocol.
-public enum AgentMessageCoding {
-  public static let maximumRequestBytes = 65_536
+enum AgentMessageCoding {
+  static let maximumRequestBytes = 65_536
   private static let decoder = JSONDecoder()
   private static let encoder: JSONEncoder = {
     let encoder = JSONEncoder()
@@ -19,7 +19,7 @@ public enum AgentMessageCoding {
     "updateGravity": .updateGravity
   ]
 
-  public static func decodeRequest(from line: Data) throws(AgentError) -> AgentRequest {
+  static func decodeRequest(from line: Data) throws(AgentError) -> AgentRequest {
     guard line.count <= maximumRequestBytes, line.last == 0x0A else {
       throw invalidRequest()
     }
@@ -43,7 +43,7 @@ public enum AgentMessageCoding {
     return AgentRequest(command: try command(from: wire), serverID: try serverID(from: wire))
   }
 
-  public static func encode(_ reply: AgentReply, timeZone: TimeZone = .current) throws -> Data {
+  static func encode(_ reply: AgentReply, timeZone: TimeZone = .current) throws -> Data {
     let data = try Self.encoder.encode(ReplyPayload(reply: reply, timeZone: timeZone))
     var output = escapingControls(in: data)
     output.append(0x0A)

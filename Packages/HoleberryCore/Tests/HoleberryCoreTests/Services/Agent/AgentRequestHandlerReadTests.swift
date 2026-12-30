@@ -1237,6 +1237,78 @@ struct AgentRequestHandlerReadTests {
     )
   }
 
+  @Test("blocked starts the empty-list follow-ups together")
+  func blockedRunsEmptyListFollowUpsConcurrently() async {
+    let fixture = AgentRequestHandlerFixture(permissions: readOnlyPermissions())
+    let (home, office) = fixture.configureHomeAndOffice()
+    fixture.serverOperator.getRecentBlockedStub = [
+      home.id: .success([]),
+      office.id: .success([])
+    ]
+    let gate = CallGate()
+    var started = 0
+    fixture.serverOperator.getDeviceQueryCountsHandler = { scope in
+      guard case .server(let id) = scope else { return [:] }
+      started += 1
+      if started == 2 {
+        gate.releaseAll()
+      } else {
+        await gate.wait()
+      }
+      return [
+        id: .success([
+          DeviceQueryCount(
+            name: "Phone", ipAddress: "10.0.0.5", totalQueries: 1, totalBlocked: 0
+          )
+        ])
+      ]
+    }
+
+    let task = Task {
+      await fixture.handler.handle(
+        AgentRequest(command: .blocked(limit: 20), serverID: nil)
+      )
+    }
+    await waitUntil { started == 2 }
+    gate.releaseAll()
+    let reply = await task.value
+
+    #expect(reply == .success(.blocked([]), problems: []))
+    #expect(started == 2)
+  }
+
+  @Test("clients starts the empty-list follow-ups together")
+  func clientsRunsEmptyListFollowUpsConcurrently() async {
+    let fixture = AgentRequestHandlerFixture(permissions: readOnlyPermissions())
+    let (home, office) = fixture.configureHomeAndOffice()
+    fixture.serverOperator.getDeviceQueryCountsStub = [
+      home.id: .success([]),
+      office.id: .success([])
+    ]
+    let gate = CallGate()
+    var started = 0
+    fixture.serverOperator.getQuerySummaryHandler = { scope in
+      guard case .server(let id) = scope else { return [:] }
+      started += 1
+      if started == 2 {
+        gate.releaseAll()
+      } else {
+        await gate.wait()
+      }
+      return [id: .success(QuerySummary(totalQueries: 0, totalBlocked: 0))]
+    }
+
+    let task = Task {
+      await fixture.handler.handle(AgentRequest(command: .clients, serverID: nil))
+    }
+    await waitUntil { started == 2 }
+    gate.releaseAll()
+    let reply = await task.value
+
+    #expect(reply == .success(.clients([]), problems: []))
+    #expect(started == 2)
+  }
+
   @Test("A raw server error body does not reach the encoded reply")
   func rawServerErrorTextIsNotInReply() async throws {
     let fixture = AgentRequestHandlerFixture(permissions: readOnlyPermissions())

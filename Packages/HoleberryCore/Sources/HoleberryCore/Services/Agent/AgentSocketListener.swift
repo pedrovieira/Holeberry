@@ -18,10 +18,10 @@ public protocol AgentSocketListening: Sendable {
 }
 
 /// A Unix socket listener for one request per connection.
-public final class AgentSocketListener: AgentSocketListening {
+final class AgentSocketListener: AgentSocketListening {
   private let core: AgentSocketCore
 
-  public init(
+  init(
     path: String,
     verifier: any PeerVerifying,
     readTimeout: TimeInterval = 5,
@@ -37,13 +37,13 @@ public final class AgentSocketListener: AgentSocketListening {
     )
   }
 
-  public var isAtPath: Bool { core.isAtPath }
+  var isAtPath: Bool { core.isAtPath }
 
-  public func start() throws(AgentSocketError) {
+  func start() throws(AgentSocketError) {
     try core.start()
   }
 
-  public func stop() {
+  func stop() {
     core.stop()
   }
 

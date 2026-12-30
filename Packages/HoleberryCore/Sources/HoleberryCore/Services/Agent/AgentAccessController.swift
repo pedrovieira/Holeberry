@@ -4,7 +4,7 @@ import OSLog
 
 /// Starts and stops the agent socket listener as the access setting changes.
 @MainActor
-public final class AgentAccessController {
+final class AgentAccessController {
   private let permissionsStore: any AgentPermissionsStoring
   private let scheduler: any PollScheduler
   private let checkInterval: TimeInterval
@@ -15,7 +15,7 @@ public final class AgentAccessController {
   private var lastEnabled: Bool?
   private var lastStartError: AgentSocketError?
 
-  public init(
+  init(
     permissionsStore: any AgentPermissionsStoring,
     scheduler: any PollScheduler,
     checkInterval: TimeInterval = 10,
@@ -27,7 +27,7 @@ public final class AgentAccessController {
     self.makeListener = makeListener
   }
 
-  public func start() {
+  func start() {
     guard cancellable == nil else { return }
     lastEnabled = nil
     cancellable = permissionsStore.permissionsPublisher
@@ -38,7 +38,7 @@ public final class AgentAccessController {
       }
   }
 
-  public func stop() {
+  func stop() {
     cancellable?.cancel()
     cancellable = nil
     scheduler.stop()
