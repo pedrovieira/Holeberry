@@ -1,6 +1,7 @@
 import Foundation
 
-/// An action that needs the user's confirmation before it runs.
+/// An action with no end time. Holeberry asks the user before it runs one.
+/// All other actions need only the agent permissions. The value tells the prompt what to ask.
 public enum AgentConfirmation: Equatable, Sendable {
   case pauseWithNoEnd
   case unblockPermanently(domain: String)

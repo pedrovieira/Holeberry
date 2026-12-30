@@ -14,6 +14,8 @@ public protocol AgentPermissionsStoring: AnyObject {
 public final class KeychainAgentPermissionsStore: AgentPermissionsStoring {
   private static let account = "agentPermissions"
   private static let logger = Logger(subsystem: Logger.appSubsystem, category: "agent")
+  private static let encoder = JSONEncoder()
+  private static let decoder = JSONDecoder()
 
   private let keychain: any KeychainDataStoring
   private let subject: CurrentValueSubject<AgentPermissions, Never>
@@ -33,7 +35,7 @@ public final class KeychainAgentPermissionsStore: AgentPermissionsStoring {
   }
 
   public func save(_ permissions: AgentPermissions) throws {
-    let data = try JSONEncoder().encode(permissions)
+    let data = try Self.encoder.encode(permissions)
     try keychain.saveData(data, forKey: Self.account)
     subject.send(permissions)
   }
@@ -50,7 +52,7 @@ public final class KeychainAgentPermissionsStore: AgentPermissionsStoring {
       return AgentPermissions.defaultValue
     }
     do {
-      return try JSONDecoder().decode(AgentPermissions.self, from: data)
+      return try Self.decoder.decode(AgentPermissions.self, from: data)
     } catch {
       Self.logger.error("Agent permissions could not be decoded")
       return AgentPermissions.defaultValue

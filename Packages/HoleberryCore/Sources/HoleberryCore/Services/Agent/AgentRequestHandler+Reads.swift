@@ -166,7 +166,7 @@ extension AgentRequestHandler {
       AgentServer(
         id: server.id,
         label: server.agentReplyLabel,
-        type: server.capabilities.typeName,
+        type: server.typeName,
         url: AgentReplyText.publicURLString(server.url),
         canUpdateGravity: server.capabilities.blocklistRefresh.isAvailable,
         canUnblockDomains: server.capabilities.domainUnblock.isAvailable

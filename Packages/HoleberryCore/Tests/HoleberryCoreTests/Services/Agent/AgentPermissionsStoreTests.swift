@@ -70,7 +70,7 @@ struct AgentPermissionsStoreTests {
   @Test("A failed save throws, keeps the old value and publishes nothing")
   func failedSaveKeepsOldValue() throws {
     let keychain = MockKeychainDataStore()
-    let storedData = try JSONEncoder().encode(customPermissions)
+    let storedData = try TestJSON.encoder.encode(customPermissions)
     keychain.storedData["agentPermissions"] = storedData
     let store = KeychainAgentPermissionsStore(keychain: keychain)
     var received: [AgentPermissions] = []

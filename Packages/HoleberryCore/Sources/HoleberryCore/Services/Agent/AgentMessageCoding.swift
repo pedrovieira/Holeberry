@@ -3,6 +3,12 @@ import Foundation
 /// Encodes and decodes the JSON messages of the agent protocol.
 public enum AgentMessageCoding {
   public static let maximumRequestBytes = 65_536
+  private static let decoder = JSONDecoder()
+  private static let encoder: JSONEncoder = {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.withoutEscapingSlashes]
+    return encoder
+  }()
 
   private static let simpleCommands: [String: AgentCommand] = [
     "servers": .servers,
@@ -20,7 +26,7 @@ public enum AgentMessageCoding {
     let body = Data(line.dropLast())
     let version: Int
     do {
-      version = try JSONDecoder().decode(RequestVersion.self, from: body).version
+      version = try Self.decoder.decode(RequestVersion.self, from: body).version
     } catch {
       throw invalidRequest()
     }
@@ -30,7 +36,7 @@ public enum AgentMessageCoding {
 
     let wire: RequestWire
     do {
-      wire = try JSONDecoder().decode(RequestWire.self, from: body)
+      wire = try Self.decoder.decode(RequestWire.self, from: body)
     } catch {
       throw invalidRequest()
     }
@@ -38,9 +44,7 @@ public enum AgentMessageCoding {
   }
 
   public static func encode(_ reply: AgentReply, timeZone: TimeZone = .current) throws -> Data {
-    let encoder = JSONEncoder()
-    encoder.outputFormatting = [.withoutEscapingSlashes]
-    let data = try encoder.encode(ReplyPayload(reply: reply, timeZone: timeZone))
+    let data = try Self.encoder.encode(ReplyPayload(reply: reply, timeZone: timeZone))
     var output = escapingControls(in: data)
     output.append(0x0A)
     return output

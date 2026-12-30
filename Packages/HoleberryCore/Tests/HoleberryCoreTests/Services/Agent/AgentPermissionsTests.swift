@@ -1,4 +1,5 @@
 import Foundation
+import HoleberryCoreTestSupport
 import Testing
 
 @testable import HoleberryCore
@@ -49,8 +50,8 @@ struct AgentPermissionsTests {
       allowsGravityUpdates: true
     )
 
-    let data = try JSONEncoder().encode(permissions)
-    let decoded = try JSONDecoder().decode(AgentPermissions.self, from: data)
+    let data = try TestJSON.encoder.encode(permissions)
+    let decoded = try TestJSON.decoder.decode(AgentPermissions.self, from: data)
 
     #expect(decoded == permissions)
   }

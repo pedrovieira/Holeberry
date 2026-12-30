@@ -15,8 +15,6 @@ public struct ServerCapabilities: Sendable, Equatable {
   public let blocklistRefresh: Availability
   /// Short kind label for connection cards, e.g. "v5", "v6".
   public let kindLabel: String
-  /// Full product name for replies, e.g. "Pi-hole v5".
-  public let typeName: String
   /// Path appended to the server URL to open its web page.
   public let webPagePath: String
   /// Whether temporary domain unblocks are supported.
@@ -29,6 +27,14 @@ extension ServerConfig {
     switch kind {
     case .pihole(.v5): return PiholeV5Service.capabilities
     case .pihole(.v6): return PiholeV6Service.capabilities
+    }
+  }
+
+  /// Full product name for replies, e.g. "Pi-hole v5".
+  var typeName: String {
+    switch kind {
+    case .pihole(.v5): return "Pi-hole v5"
+    case .pihole(.v6): return "Pi-hole v6"
     }
   }
 }

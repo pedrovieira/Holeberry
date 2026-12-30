@@ -276,7 +276,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
     let controller = AgentAccessController(
       permissionsStore: permissionsStore,
-      confirming: confirming
+      confirming: confirming,
+      scheduler: TaskPollScheduler()
     ) {
       #if DEBUG
         let path = AgentSocketLocation.path(

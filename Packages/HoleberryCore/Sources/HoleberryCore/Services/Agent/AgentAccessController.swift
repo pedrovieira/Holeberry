@@ -19,7 +19,7 @@ public final class AgentAccessController {
   public init(
     permissionsStore: any AgentPermissionsStoring,
     confirming: any AgentConfirming,
-    scheduler: any PollScheduler = TaskPollScheduler(),
+    scheduler: any PollScheduler,
     checkInterval: TimeInterval = 10,
     makeListener: @escaping () -> any AgentSocketListening
   ) {
