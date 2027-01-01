@@ -132,7 +132,7 @@ private func isASCIIAlphaNumeric(_ scalar: UnicodeScalar) -> Bool {
 }
 
 #if DEBUG
-  /// Debug builds and the test command are not signed with a team, so debug runs
+  /// Debug builds and the test command can lack a team signature, so debug runs
   /// check only the user ID.
   struct SameUserPeerVerifier: PeerVerifying {
     func accepts(socket: Int32) -> Bool {

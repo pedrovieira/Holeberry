@@ -124,6 +124,13 @@ targets:
           else
             echo "warning: swift-format not found in Xcode toolchain"
           fi
+    postBuildScripts:
+      - name: Embed the holeberry command
+        basedOnDependencyAnalysis: false
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/holeberry
+        script: |
+          "$SRCROOT/cli/embed.sh"
 
   HoleberryWidgets:
     type: app-extension
