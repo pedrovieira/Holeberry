@@ -117,22 +117,119 @@ class BundleTests(unittest.TestCase):
                 "CFBundleShortVersionString": "1.2.3",
                 "CFBundleVersion": "123",
             }
+        self.command = self.app / "Contents/Helpers/holeberry"
+        self.reset_command()
+
+    def reset_command(self):
+        self.command.parent.mkdir(parents=True, exist_ok=True)
+        self.command.write_bytes(b"release command")
+        self.command_identifier = "me.pedrovieira.holeberry.cli"
+        self.command_team = TEAM
+        self.command_flags = "0x10000(runtime)"
+        self.command_sign_returncode = 0
+        self.command_entitlements = b""
+        self.command_entitlements_returncode = 0
+        self.command_version = f"holeberry {self.infos['app']['CFBundleShortVersionString']}\n".encode()
+        self.command_version_returncode = 0
 
     def check(self):
         for role, path in self.paths.items():
             (path / "Contents/Info.plist").write_bytes(plistlib.dumps(self.infos[role]))
 
         def run(command, **kwargs):
+            if command[0] == str(self.command):
+                self.assertEqual(command[1:], ["--version"])
+                return subprocess.CompletedProcess(
+                    command, self.command_version_returncode,
+                    stdout=self.command_version, stderr=b"",
+                )
+            if command[0] == "codesign" and command[-1] == str(self.command):
+                if "-dvv" in command:
+                    self.assertEqual(command[1:], ["-dvv", str(self.command)])
+                    stderr = (
+                        f"Executable={self.command}\n"
+                        f"Identifier={self.command_identifier}\n"
+                        f"CodeDirectory v=20500 size=100 flags={self.command_flags} hashes=1\n"
+                        f"TeamIdentifier={self.command_team}\n"
+                    )
+                    return subprocess.CompletedProcess(
+                        command, self.command_sign_returncode,
+                        stdout=b"", stderr=stderr.encode(),
+                    )
+                self.assertEqual(
+                    command[1:],
+                    ["-d", "--entitlements", "-", "--xml", str(self.command)],
+                )
+                return subprocess.CompletedProcess(
+                    command, self.command_entitlements_returncode,
+                    stdout=self.command_entitlements, stderr=b"",
+                )
             role = "widget" if ".appex" in command[-1] else "app"
             value = self.profiles[role] if command[0] == "security" else self.entitlements[role]
-            return subprocess.CompletedProcess(command, 0, stdout=plistlib.dumps(value))
+            return subprocess.CompletedProcess(command, 0, stdout=plistlib.dumps(value), stderr=b"")
 
+        self.check_stderr = io.StringIO()
         with patch("check_signed_bundle.subprocess.run", side_effect=run):
-            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(self.check_stderr):
                 check_signed_bundle(self.app, TEAM)
 
     def test_valid_app_and_widget(self):
         self.check()
+
+    def test_valid_command_passes(self):
+        for entitlements in (b"", plistlib.dumps({})):
+            with self.subTest(entitlements=entitlements):
+                self.command_entitlements = entitlements
+                self.check()
+
+    def test_command_problems_fail(self):
+        cases = (
+            "missing",
+            "identifier",
+            "team",
+            "flags",
+            "no flags",
+            "get-task-allow",
+            "com.apple.security.get-task-allow",
+            "keychain-access-groups",
+            "test marker",
+            "version text",
+            "codesign fail",
+            "entitlements fail",
+            "version fail",
+        )
+        for case in cases:
+            with self.subTest(case=case):
+                self.reset_command()
+                if case == "missing":
+                    self.command.unlink()
+                elif case == "identifier":
+                    self.command_identifier = "me.pedrovieira.holeberry"
+                elif case == "team":
+                    self.command_team = "OTHERTEAM"
+                elif case == "flags":
+                    self.command_flags = "0x10000(library)"
+                elif case == "no flags":
+                    self.command_flags = ""
+                elif case in ("get-task-allow", "com.apple.security.get-task-allow", "keychain-access-groups"):
+                    self.command_entitlements = plistlib.dumps({case: True})
+                elif case == "test marker":
+                    self.command.write_bytes(b"binary HOLEBERRY_TEST_SOCKET")
+                elif case == "version text":
+                    self.command_version = b"holeberry 1.2.4\n"
+                elif case == "codesign fail":
+                    self.command_sign_returncode = 1
+                elif case == "entitlements fail":
+                    self.command_entitlements_returncode = 1
+                elif case == "version fail":
+                    self.command_version_returncode = 1
+                with self.assertRaises(SystemExit) as raised:
+                    self.check()
+                self.assertEqual(raised.exception.code, 1)
+                message = self.check_stderr.getvalue()
+                self.assertIn("::error::cli:", message)
+                if case in ("get-task-allow", "com.apple.security.get-task-allow", "keychain-access-groups"):
+                    self.assertIn(case, message)
 
     def test_signed_entitlements_must_be_concrete_and_safe(self):
         changes = [
@@ -219,6 +316,57 @@ class SandboxMixin:
 
     def run_script(self, script, **env):
         return self.run_command(["/bin/bash", "-c", script], **env)
+
+
+class ReleaseWorkflowTests(SandboxMixin, unittest.TestCase):
+    def test_command_is_signed_before_the_app(self):
+        command = self.temp / "build/Build/Products/Release/Holeberry.app/Contents/Helpers/holeberry"
+        command.parent.mkdir(parents=True)
+        command.write_bytes(b"command")
+        self.stub("file", 'echo "$1: Mach-O 64-bit executable"\nexit 0\n')
+        self.stub(
+            "codesign",
+            'echo "TeamIdentifier=$HOLEBERRY_TEAM_ID"\necho "Timestamp=now"\nexit 0\n',
+        )
+        result, calls = self.run_script(
+            workflow_step("Re-sign nested Sparkle code"),
+            HOLEBERRY_CODE_SIGN_IDENTITY="Developer ID Application: Test",
+            HOLEBERRY_TEAM_ID=TEAM,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        lines = calls.splitlines()
+        command_sign = [
+            line for line in lines
+            if " --sign " in line and line.endswith("Contents/Helpers/holeberry")
+        ]
+        app_sign = [
+            line for line in lines
+            if " --sign " in line and line.endswith("Holeberry.app")
+        ]
+        self.assertEqual(len(command_sign), 1, calls)
+        self.assertEqual(len(app_sign), 1, calls)
+        self.assertIn("--timestamp", command_sign[0])
+        self.assertIn("--options runtime", command_sign[0])
+        self.assertLess(lines.index(command_sign[0]), lines.index(app_sign[0]))
+
+    def test_command_is_built_before_secrets_are_loaded(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        select = workflow.index("- name: Select Xcode")
+        build = workflow.index("- name: Build the holeberry command")
+        secrets = workflow.index("- name: Check signing certificate secret")
+        self.assertLess(select, build)
+        self.assertLess(build, secrets)
+
+
+class ProjectConfigurationTests(unittest.TestCase):
+    def test_post_build_embeds_the_command(self):
+        project = (ROOT / "project.yml").read_text()
+        post_build = project.split("postBuildScripts:", 1)[1]
+        self.assertIn('"$SRCROOT/cli/embed.sh"', post_build)
+        self.assertIn(
+            "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/holeberry",
+            post_build,
+        )
 
 
 class ShellTests(SandboxMixin, unittest.TestCase):

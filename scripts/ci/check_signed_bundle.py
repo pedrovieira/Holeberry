@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Validate the built app and widget profiles, entitlements, and version metadata."""
+"""Validate the built app and widget profiles, entitlements, and version metadata, and the embedded command."""
 
 import argparse
+import re
 import subprocess
 from pathlib import Path
 
 from check_profile import APP_GROUP, BUNDLE_IDS, check_profile, fail, keychain_group, load_plist
+
+CLI_IDENTIFIER = "me.pedrovieira.holeberry.cli"
 
 
 def load_plist_command(command, role, label):
@@ -91,10 +94,52 @@ def check_signed_bundle(app_path, team):
 
     if versions["app"] != versions["widget"]:
         fail("app/widget", "built versions do not match")
+    check_cli(app_path, team, versions["app"])
     print(
-        f"::notice::Signed app/widget metadata valid "
+        f"::notice::Signed app/widget/command metadata valid "
         f"(version {versions['app'][0]} build {versions['app'][1]})"
     )
+
+
+def check_cli(app_path, team, versions):
+    command_path = Path(app_path) / "Contents/Helpers/holeberry"
+    if not command_path.is_file():
+        fail("cli", "command is missing")
+
+    signature = subprocess.run(["codesign", "-dvv", str(command_path)], capture_output=True)
+    if signature.returncode != 0:
+        fail("cli", "cannot read command signature")
+    stderr = signature.stderr.decode(errors="replace")
+    lines = [line.strip() for line in stderr.splitlines()]
+    if f"Identifier={CLI_IDENTIFIER}" not in lines:
+        fail("cli", "command identifier does not match")
+    if f"TeamIdentifier={team}" not in lines:
+        fail("cli", "command team does not match")
+    flags_match = re.search(r"flags=0x[0-9A-Fa-f]+\(([^)]*)\)", stderr)
+    if not flags_match or "runtime" not in [item.strip() for item in flags_match.group(1).split(",")]:
+        fail("cli", "command does not have the hardened runtime flag")
+
+    entitlements_result = subprocess.run(
+        ["codesign", "-d", "--entitlements", "-", "--xml", str(command_path)],
+        capture_output=True,
+    )
+    if entitlements_result.returncode != 0:
+        fail("cli", "cannot read signed entitlements")
+    if entitlements_result.stdout.strip():
+        entitlements = load_plist(entitlements_result.stdout, "cli", "signed entitlements")
+        for key in ("get-task-allow", "com.apple.security.get-task-allow", "keychain-access-groups"):
+            if key in entitlements:
+                fail("cli", f"signed entitlements contain forbidden entitlement {key}")
+
+    data = command_path.read_bytes()
+    if b"HOLEBERRY_TEST_" in data:
+        fail("cli", "command contains test build markers")
+
+    version_result = subprocess.run([str(command_path), "--version"], capture_output=True)
+    if version_result.returncode != 0:
+        fail("cli", "command version check failed")
+    if version_result.stdout != f"holeberry {versions[0]}\n".encode():
+        fail("cli", "command version does not match")
 
 
 def main():

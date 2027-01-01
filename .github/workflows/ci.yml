@@ -77,6 +77,8 @@ jobs:
         run: brew install just
       - name: Run command tests
         run: just cli-test
+      - name: Build and check the release command
+        run: just cli-build
 
   lint:
     needs: changes
