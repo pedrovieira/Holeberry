@@ -320,8 +320,8 @@ The app's check of the command has the same limit. A program of the same user ca
 
 A test build reads these environment variables. Release builds ignore them and must not contain their names.
 
-- `HOLEBERRY_TEST_SOCKET`: path of the socket to connect to, instead of the default path.
+- `HOLEBERRY_TEST_SOCKET`: path of the socket to connect to, which replaces the default path. The default path of a test build is `~/Library/Application Support/Holeberry/agent-debug.sock`, the socket of a Debug build of the app.
 - `HOLEBERRY_TEST_PROCESS`: process name to look for when nothing listens, instead of `Holeberry`.
 - `HOLEBERRY_TEST_TIMEOUT_MS`: reply time limit in milliseconds, instead of 100000.
 
-The choice is fixed when the command is compiled. A release build has no test override and always checks the app signature.
+The choice is fixed when the command is compiled. A release build has no test override and always checks the app signature. When only the installed app runs, a test build can report that agent access is off although it is on in that app, because the test build does not connect to `agent.sock`.

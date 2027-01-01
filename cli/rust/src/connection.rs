@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::messages::CommandError;
@@ -143,12 +143,19 @@ fn socket_path() -> Option<PathBuf> {
         return Some(PathBuf::from(value));
     }
     let home = home_directory()?;
-    Some(
-        home.join("Library")
-            .join("Application Support")
-            .join("Holeberry")
-            .join("agent.sock"),
-    )
+    Some(default_socket_path(&home))
+}
+
+fn default_socket_path(home: &Path) -> PathBuf {
+    let file_name = if cfg!(feature = "test-build") {
+        "agent-debug.sock"
+    } else {
+        "agent.sock"
+    };
+    home.join("Library")
+        .join("Application Support")
+        .join("Holeberry")
+        .join(file_name)
 }
 
 fn home_directory() -> Option<PathBuf> {
@@ -283,5 +290,23 @@ mod tests {
             .map(PathBuf::from)
             .expect("HOME environment variable");
         assert_eq!(from_passwd, from_home);
+    }
+
+    #[cfg(not(feature = "test-build"))]
+    #[test]
+    fn release_build_uses_the_release_socket() {
+        assert_eq!(
+            default_socket_path(Path::new("/Users/example")),
+            PathBuf::from("/Users/example/Library/Application Support/Holeberry/agent.sock")
+        );
+    }
+
+    #[cfg(feature = "test-build")]
+    #[test]
+    fn test_build_uses_the_debug_socket() {
+        assert_eq!(
+            default_socket_path(Path::new("/Users/example")),
+            PathBuf::from("/Users/example/Library/Application Support/Holeberry/agent-debug.sock")
+        );
     }
 }
