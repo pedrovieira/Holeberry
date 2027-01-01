@@ -1075,6 +1075,7 @@
 				6B712A805367450E10F6C9A2 /* Resources */,
 				AB87BB6AC94E755D8CAB4ADA /* Frameworks */,
 				E1188D6A9A4583CF29AD6998 /* Embed Foundation Extensions */,
+				2272EF948B851C25539E430D /* Embed the holeberry command */,
 			);
 			buildRules = (
 			);
@@ -1193,6 +1194,26 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		2272EF948B851C25539E430D /* Embed the holeberry command */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Embed the holeberry command";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/holeberry",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/cli/embed.sh\"\n";
+		};
 		D993B67186E5BA3E31788379 /* Run SwiftLint */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;

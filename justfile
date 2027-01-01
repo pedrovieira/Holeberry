@@ -72,6 +72,7 @@ cli-test:
     export HOLEBERRY_VERSION="$version"
 
     (cd cli/rust && "$CARGO_HOME/bin/cargo" test --locked)
+    (cd cli/rust && "$CARGO_HOME/bin/cargo" test --locked --features test-build)
 
     if [[ "$(uname -m)" == "x86_64" ]]; then
       arches=(x86_64)

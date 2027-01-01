@@ -3,7 +3,7 @@ use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use crate::messages::CommandError;
@@ -142,17 +142,24 @@ fn socket_path() -> Option<PathBuf> {
     if let Some(value) = std::env::var_os("HOLEBERRY_TEST_SOCKET") {
         return Some(PathBuf::from(value));
     }
-    let home = home_directory()?;
-    Some(
-        home.join("Library")
-            .join("Application Support")
-            .join("Holeberry")
-            .join("agent.sock"),
-    )
+    let home = home_directory(std::env::var_os("HOME"))?;
+    Some(default_socket_path(&home))
 }
 
-fn home_directory() -> Option<PathBuf> {
-    if let Some(home) = std::env::var_os("HOME")
+fn default_socket_path(home: &Path) -> PathBuf {
+    let file_name = if cfg!(feature = "test-build") {
+        "agent-debug.sock"
+    } else {
+        "agent.sock"
+    };
+    home.join("Library")
+        .join("Application Support")
+        .join("Holeberry")
+        .join(file_name)
+}
+
+fn home_directory(home: Option<OsString>) -> Option<PathBuf> {
+    if let Some(home) = home
         && !home.is_empty()
     {
         return Some(PathBuf::from(home));
@@ -283,5 +290,41 @@ mod tests {
             .map(PathBuf::from)
             .expect("HOME environment variable");
         assert_eq!(from_passwd, from_home);
+    }
+
+    #[test]
+    fn home_directory_uses_passwd_home_without_value() {
+        assert_eq!(home_directory(None), passwd_home());
+    }
+
+    #[test]
+    fn home_directory_uses_passwd_home_for_empty_value() {
+        assert_eq!(home_directory(Some(OsString::new())), passwd_home());
+    }
+
+    #[test]
+    fn home_directory_uses_given_value() {
+        assert_eq!(
+            home_directory(Some(OsString::from("/Users/example"))),
+            Some(PathBuf::from("/Users/example"))
+        );
+    }
+
+    #[cfg(not(feature = "test-build"))]
+    #[test]
+    fn release_build_uses_the_release_socket() {
+        assert_eq!(
+            default_socket_path(Path::new("/Users/example")),
+            PathBuf::from("/Users/example/Library/Application Support/Holeberry/agent.sock")
+        );
+    }
+
+    #[cfg(feature = "test-build")]
+    #[test]
+    fn test_build_uses_the_debug_socket() {
+        assert_eq!(
+            default_socket_path(Path::new("/Users/example")),
+            PathBuf::from("/Users/example/Library/Application Support/Holeberry/agent-debug.sock")
+        );
     }
 }

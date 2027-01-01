@@ -46,6 +46,15 @@ jobs:
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
+      # Build before loading secrets: Rust packages can run code during a build.
+      # This only reduces the exposure: later steps run the built command while
+      # the secrets are on the runner.
+      - name: Build the holeberry command
+        run: |
+          set -euo pipefail
+          cli/build.sh release
+          python3 cli/tests/check_release.py cli/build/release/holeberry --min-macos 14.0
+
       - name: Install XcodeGen
         run: |
           brew update
@@ -172,7 +181,9 @@ jobs:
           # own entitlements. `--timestamp` is explicit because `xcodebuild build`
           # signs with `--timestamp=none`, and notarization requires a secure
           # timestamp on every binary.
+          # The embedded holeberry command gets the same signature options.
           for item in \
+            "$APP_PATH/Contents/Helpers/holeberry" \
             "$SPARKLE_FW/XPCServices/Downloader.xpc" \
             "$SPARKLE_FW/XPCServices/Installer.xpc" \
             "$SPARKLE_FW/Updater.app" \
