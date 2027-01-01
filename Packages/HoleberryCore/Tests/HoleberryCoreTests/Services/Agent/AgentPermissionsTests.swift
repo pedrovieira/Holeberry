@@ -6,14 +6,12 @@ import Testing
 
 private func makePermissions(
   isEnabled: Bool = true,
-  level: AgentAccessLevel = .readAndControl,
   allowsBlockingChanges: Bool = true,
   allowsDomainUnblocks: Bool = true,
   allowsGravityUpdates: Bool = true
 ) -> AgentPermissions {
   AgentPermissions(
     isEnabled: isEnabled,
-    level: level,
     allowsBlockingChanges: allowsBlockingChanges,
     allowsDomainUnblocks: allowsDomainUnblocks,
     allowsGravityUpdates: allowsGravityUpdates
@@ -29,22 +27,19 @@ struct AgentPermissionsTests {
     .pause(seconds: 60), .resume, .unblock(domain: "example.com", seconds: 60), .updateGravity
   ]
 
-  @Test("Default permissions are off and read only with all switches on")
+  @Test("Default permissions are off and allow no action")
   func defaultValue() {
     let permissions = AgentPermissions.defaultValue
-
     #expect(!permissions.isEnabled)
-    #expect(permissions.level == .readOnly)
-    #expect(permissions.allowsBlockingChanges)
-    #expect(permissions.allowsDomainUnblocks)
-    #expect(permissions.allowsGravityUpdates)
+    #expect(!permissions.allowsBlockingChanges)
+    #expect(!permissions.allowsDomainUnblocks)
+    #expect(!permissions.allowsGravityUpdates)
   }
 
   @Test("Permissions round-trip through Codable")
   func codableRoundTrip() throws {
     let permissions = makePermissions(
       isEnabled: true,
-      level: .readAndControl,
       allowsBlockingChanges: false,
       allowsDomainUnblocks: false,
       allowsGravityUpdates: true
@@ -67,13 +62,11 @@ struct AgentPermissionsTests {
     }
   }
 
-  @Test("Read only allows the five reads and denies the four actions")
-  func readOnlyAllowsReadsAndDeniesActions() {
-    let permissions = makePermissions(level: .readOnly)
-
-    for command in readCommands {
-      #expect(permissions.denial(for: command) == nil)
-    }
+  @Test("Turning access on from the default allows the five reads and no action")
+  func accessOnAllowsOnlyReads() {
+    var permissions = AgentPermissions.defaultValue
+    permissions.isEnabled = true
+    for command in readCommands { #expect(permissions.denial(for: command) == nil) }
     for command in actionCommands {
       let error = permissions.denial(for: command)
       #expect(error?.code == .actionNotAllowed)
@@ -81,13 +74,9 @@ struct AgentPermissionsTests {
     }
   }
 
-  @Test("Read and control allows every command when all switches are on")
-  func readAndControlAllowsAllWhenSwitchesOn() {
-    let permissions = makePermissions()
-
-    for command in readCommands + actionCommands {
-      #expect(permissions.denial(for: command) == nil)
-    }
+  @Test("Every command is allowed when all switches are on")
+  func allSwitchesOn() {
+    for command in readCommands + actionCommands { #expect(makePermissions().denial(for: command) == nil) }
   }
 
   @Test("A blocking changes switch off denies pause and resume only")

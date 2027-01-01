@@ -9,7 +9,6 @@ private struct StoreTestError: Error, Equatable {}
 
 private let customPermissions = AgentPermissions(
   isEnabled: true,
-  level: .readAndControl,
   allowsBlockingChanges: false,
   allowsDomainUnblocks: true,
   allowsGravityUpdates: false

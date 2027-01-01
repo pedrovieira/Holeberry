@@ -4,19 +4,17 @@ import HoleberryCoreTestSupport
 @testable import HoleberryCore
 
 func readOnlyPermissions() -> AgentPermissions {
-  permissions(level: .readOnly)
+  permissions(allowsBlockingChanges: false, allowsDomainUnblocks: false, allowsGravityUpdates: false)
 }
 
 func permissions(
   isEnabled: Bool = true,
-  level: AgentAccessLevel = .readAndControl,
   allowsBlockingChanges: Bool = true,
   allowsDomainUnblocks: Bool = true,
   allowsGravityUpdates: Bool = true
 ) -> AgentPermissions {
   AgentPermissions(
     isEnabled: isEnabled,
-    level: level,
     allowsBlockingChanges: allowsBlockingChanges,
     allowsDomainUnblocks: allowsDomainUnblocks,
     allowsGravityUpdates: allowsGravityUpdates

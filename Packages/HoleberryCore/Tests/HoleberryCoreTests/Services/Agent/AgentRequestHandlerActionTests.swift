@@ -711,7 +711,7 @@ struct AgentRequestHandlerActionTests {
     var cases: [(AgentPermissions, AgentCommand)] = []
     for command in allActions {
       cases.append((permissions(isEnabled: false), command))
-      cases.append((permissions(level: .readOnly), command))
+      cases.append((readOnlyPermissions(), command))
     }
     cases.append((permissions(allowsBlockingChanges: false), .pause(seconds: 60)))
     cases.append((permissions(allowsBlockingChanges: false), .pause(seconds: nil)))
