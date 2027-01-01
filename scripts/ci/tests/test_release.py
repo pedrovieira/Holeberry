@@ -119,6 +119,9 @@ class BundleTests(unittest.TestCase):
             }
         self.command = self.app / "Contents/Helpers/holeberry"
         self.reset_command()
+        self.skill = self.app / "Contents/Resources/Skills/holeberry/SKILL.md"
+        self.skill.parent.mkdir(parents=True, exist_ok=True)
+        self.skill.write_bytes((ROOT / "cli/skill/holeberry/SKILL.md").read_bytes())
 
     def reset_command(self):
         self.command.parent.mkdir(parents=True, exist_ok=True)
@@ -279,6 +282,20 @@ class BundleTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.check()
 
+    def test_missing_skill_fails(self):
+        self.skill.unlink()
+        with self.assertRaises(SystemExit) as raised:
+            self.check()
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("::error::skill: skill is missing", self.check_stderr.getvalue())
+
+    def test_skill_must_match_the_source(self):
+        self.skill.write_bytes(b"a different skill")
+        with self.assertRaises(SystemExit) as raised:
+            self.check()
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("::error::skill: skill does not match the source", self.check_stderr.getvalue())
+
 
 def workflow_step(name):
     workflow = (ROOT / ".github/workflows/release.yml").read_text()
@@ -366,6 +383,19 @@ class ProjectConfigurationTests(unittest.TestCase):
         self.assertIn(
             "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/holeberry",
             post_build,
+        )
+
+    def test_app_bundles_the_agent_skill(self):
+        project = (ROOT / "project.yml").read_text()
+        app_target = project.split("\ntargets:\n", 1)[1].split("\n  HoleberryWidgets:\n", 1)[0]
+        self.assertIn(
+            "      - path: cli/skill/holeberry\n"
+            "        type: folder\n"
+            "        buildPhase:\n"
+            "          copyFiles:\n"
+            "            destination: resources\n"
+            "            subpath: Skills\n",
+            app_target,
         )
 
 

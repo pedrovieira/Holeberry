@@ -229,6 +229,7 @@
 		BEF86AB80F86851435AE99D6 /* ServerStatisticsGlanceWidgetPreviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC18068C46411DF6DB1B2B4B /* ServerStatisticsGlanceWidgetPreviews.swift */; };
 		BFB8DD52EE5945C480E59215 /* NotificationCategoryIdentifierTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F6B333509EB786CE2219AA1 /* NotificationCategoryIdentifierTests.swift */; };
 		C02BDEB33D979927C512A11D /* MenuActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9C5AC4DB4B8DF8726F84AF3 /* MenuActions.swift */; };
+		C0498375D2F6FC688882AD9A /* holeberry in CopyFiles */ = {isa = PBXBuildFile; fileRef = FC293F3C3ACDAF71B5A66232 /* holeberry */; };
 		C0871FC834DE29EC9C89FEBB /* WidgetScopeStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB4B9B6FD8C1316D22F056E /* WidgetScopeStatus.swift */; };
 		C0E80D4AE20B72C882319325 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FDC88BD97EA4674A52A91EB /* LaunchAtLogin.swift */; };
 		C1C193D1673F2A44A21B11DA /* QueryIntervalChart.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2862D5FC38B5A63B983DEC3 /* QueryIntervalChart.swift */; };
@@ -306,6 +307,16 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		19396B769F9A1DA0B33397DF /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Skills;
+			dstSubfolderSpec = 7;
+			files = (
+				C0498375D2F6FC688882AD9A /* holeberry in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E1188D6A9A4583CF29AD6998 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -485,6 +496,7 @@
 		F581625D0714E28D4AF10B3E /* NotificationsSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationsSettingsView.swift; sourceTree = "<group>"; };
 		F83E0160C8BE698DBDC19A5F /* UserNotificationCenterProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserNotificationCenterProtocol.swift; sourceTree = "<group>"; };
 		FBEAEB61215E491C3F5CBFBB /* SettingsLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsLinks.swift; sourceTree = "<group>"; };
+		FC293F3C3ACDAF71B5A66232 /* holeberry */ = {isa = PBXFileReference; lastKnownFileType = folder; name = holeberry; path = cli/skill/holeberry; sourceTree = SOURCE_ROOT; };
 		FC2FCEDA5655C22211D0A04F /* ConnectionSubmitterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSubmitterTests.swift; sourceTree = "<group>"; };
 		FC4DC950A8CF67B445DB8EEF /* ConnectionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionListView.swift; sourceTree = "<group>"; };
 		FD4BA71995DD5374E903D629 /* DurationPickerResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DurationPickerResultTests.swift; sourceTree = "<group>"; };
@@ -887,6 +899,7 @@
 		B9B65F76EBEBC8A5C75A1641 = {
 			isa = PBXGroup;
 			children = (
+				FC293F3C3ACDAF71B5A66232 /* holeberry */,
 				78F58E90EDC49C9FF3E31C6C /* Holeberry */,
 				7FD51181E0CA7247E197C755 /* HoleberryAppTests */,
 				0FDC222CB43894C4FA4BC9CD /* HoleberryWidgets */,
@@ -1073,6 +1086,7 @@
 				FFD18C08A44E1DA0F04E493E /* Run swift-format lint */,
 				5CB3C8460B3AEF8A4CC34405 /* Sources */,
 				6B712A805367450E10F6C9A2 /* Resources */,
+				19396B769F9A1DA0B33397DF /* CopyFiles */,
 				AB87BB6AC94E755D8CAB4ADA /* Frameworks */,
 				E1188D6A9A4583CF29AD6998 /* Embed Foundation Extensions */,
 				2272EF948B851C25539E430D /* Embed the holeberry command */,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the built app and widget profiles, entitlements, and version metadata, and the embedded command."""
+"""Validate the built app and widget profiles, entitlements, version metadata, embedded command, and skill."""
 
 import argparse
 import re
@@ -95,8 +95,9 @@ def check_signed_bundle(app_path, team):
     if versions["app"] != versions["widget"]:
         fail("app/widget", "built versions do not match")
     check_cli(app_path, team, versions["app"])
+    check_skill(app_path)
     print(
-        f"::notice::Signed app/widget/command metadata valid "
+        f"::notice::Signed app/widget/command metadata and skill valid "
         f"(version {versions['app'][0]} build {versions['app'][1]})"
     )
 
@@ -140,6 +141,16 @@ def check_cli(app_path, team, versions):
         fail("cli", "command version check failed")
     if version_result.stdout != f"holeberry {versions[0]}\n".encode():
         fail("cli", "command version does not match")
+
+
+def check_skill(app_path):
+    skill_path = Path(app_path) / "Contents/Resources/Skills/holeberry/SKILL.md"
+    if not skill_path.is_file():
+        fail("skill", "skill is missing")
+
+    source_path = Path(__file__).resolve().parents[2] / "cli/skill/holeberry/SKILL.md"
+    if skill_path.read_bytes() != source_path.read_bytes():
+        fail("skill", "skill does not match the source")
 
 
 def main():

@@ -5,7 +5,7 @@ description: Read and control the user's Pi-hole servers through the Holeberry M
 
 # Holeberry
 
-The `holeberry` command asks the running Holeberry app, which treats all of the user's Pi-hole servers as one. `holeberry --help` lists every command and flag.
+The `holeberry` command asks the running Holeberry app, which treats all of the user's Pi-hole servers as one. `holeberry --help` lists the commands, and `holeberry <command> --help` lists the flags of one command.
 
 ## Pick the command
 
@@ -33,6 +33,7 @@ The `holeberry` command asks the running Holeberry app, which treats all of the 
 ## Read the result
 
 - **Time window:** `stats` and `clients` cover about the last 24 hours, `blocked` covers the last hour. State the window in your answer.
+- **More or fewer domains:** `blocked` gives the latest 20. Add `--limit <n>` for another number, up to 100.
 - **One device:** match the name in `clients` loosely ("LG TV" is `LGwebOSTV.lan`), then add up every row with that name, because one device can have several IP addresses. When several different names fit, or none does, show the closest names and ask which device it is.
 - **Incomplete:** when `complete` is false, give the result and name the servers in `problems`, because the result does not cover them.
 - **Website still blocked:** `unblock` allows the exact name only. The site can also need its `www.` name.
