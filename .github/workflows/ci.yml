@@ -75,10 +75,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install just
         run: brew install just
-      - name: Run command tests
-        run: just cli-test
       - name: Build and check the release command
         run: just cli-build
+      - name: Run command tests
+        run: just cli-test
 
   lint:
     needs: changes
