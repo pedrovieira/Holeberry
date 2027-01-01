@@ -22,6 +22,9 @@
     "A site's temporary unblock ends" : {
 
     },
+    "About agent access" : {
+
+    },
     "Add" : {
 
     },
@@ -43,7 +46,13 @@
     "Agent skill" : {
 
     },
-    "Agents can see server addresses, statistics, blocked domains and device names. They can change only what you turn on here." : {
+    "Agents can read your Pi-hole data. You choose what they can change." : {
+
+    },
+    "Agents use the `holeberry` command, which works only while Holeberry is running." : {
+
+    },
+    "AI Agent Access" : {
 
     },
     "Allow AI agents to use Holeberry" : {
@@ -68,6 +77,9 @@
 
     },
     "Buy Me a Coffee" : {
+
+    },
+    "By default, actions go to all your Pi-holes, the same as from the menu. If a pause or an unblock fails to reach one, Holeberry tries again and tells the agent if it still fails." : {
 
     },
     "Cancel" : {
@@ -175,6 +187,9 @@
     "Holeberry could not write to the Keychain." : {
 
     },
+    "Holeberry must be open" : {
+
+    },
     "Holeberry will rely on macOS to check %@." : {
 
     },
@@ -209,6 +224,9 @@
 
     },
     "Menu Durations" : {
+
+    },
+    "More than one Pi-hole" : {
 
     },
     "Move Holeberry to the Applications folder first." : {
@@ -311,6 +329,9 @@
 
     },
     "Searching…" : {
+
+    },
+    "Server addresses, statistics, blocked domains and device names. Agents can send this data to their AI provider." : {
 
     },
     "Session limit reached" : {
@@ -459,6 +480,9 @@
 
     },
     "Warn when Pi-hole isn't blocking the site" : {
+
+    },
+    "What agents can see" : {
 
     },
     "Which Credential to Use" : {

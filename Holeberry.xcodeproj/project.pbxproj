@@ -73,6 +73,7 @@
 		32132EAE9F51C3E60D870F64 /* ConnectionSheetRulesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EFC492EC561028E6D6081E0 /* ConnectionSheetRulesTests.swift */; };
 		32B3DB91B041007E362C5BF1 /* AuthFailureReason+Copy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137F6E8460925E2F5D571724 /* AuthFailureReason+Copy.swift */; };
 		3346940E3E6AA55CDFBE8EB9 /* TopBlockedDomainsProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = C30DBDAE930EDB63AD0DB784 /* TopBlockedDomainsProvider.swift */; };
+		336D272618EA8073117DB189 /* AgentAccessTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE4EB0F2C5092BC8F17850D /* AgentAccessTitle.swift */; };
 		33B1EACE1F13141510157555 /* LimitedTextFieldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84AACEBEB2F879D2422139A2 /* LimitedTextFieldTests.swift */; };
 		33B8E2A4506E2533450F3E0D /* PermissionSettingsPane+SystemSettingsURL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47828B67486390E088F4DC1E /* PermissionSettingsPane+SystemSettingsURL.swift */; };
 		3754B09A550FDC745D583F04 /* DurationListRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B39BE865273A44C1EF7FBC7 /* DurationListRules.swift */; };
@@ -115,6 +116,7 @@
 		530B59A2D5C071B9E3B6F648 /* DomainUnblockNotificationDedupe.swift in Sources */ = {isa = PBXBuildFile; fileRef = B95F70C28398BEB50814AE6D /* DomainUnblockNotificationDedupe.swift */; };
 		537CD7B50A5B43FC93C660C4 /* HoleberryWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 323697D1C0C42DF049936F65 /* HoleberryWidgets.swift */; };
 		564C01D15ACAFEA1C6228CA8 /* WidgetStatisticsLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FEDAC6F6B4E822897FED8B5 /* WidgetStatisticsLoader.swift */; };
+		581FB2D88D34CD7A7598ACE3 /* AgentAccessTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE4EB0F2C5092BC8F17850D /* AgentAccessTitle.swift */; };
 		58C0508CEB8E656F7BC4F660 /* ServerStatisticsServerEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3E9F1B4181044F11F1E02D0 /* ServerStatisticsServerEntity.swift */; };
 		613E1D9ACF4CCFE7E7585026 /* WidgetGuidance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82F69C98CF43422CF7432853 /* WidgetGuidance.swift */; };
 		61B298445705EBD2582067F4 /* HoleberryCoreTestSupport in Frameworks */ = {isa = PBXBuildFile; productRef = 47D8E98491695524DBD5751A /* HoleberryCoreTestSupport */; };
@@ -369,6 +371,7 @@
 		371C5380A5DEDB1CB22F90E2 /* MenuFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuFixture.swift; sourceTree = "<group>"; };
 		39F870BBE5B3130907C26198 /* ServerStatisticsGlanceWidgetEntryView+Large.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ServerStatisticsGlanceWidgetEntryView+Large.swift"; sourceTree = "<group>"; };
 		3A87D2A6D35D41214BA09A19 /* HoleberryApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HoleberryApp.swift; sourceTree = "<group>"; };
+		3BE4EB0F2C5092BC8F17850D /* AgentAccessTitle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAccessTitle.swift; sourceTree = "<group>"; };
 		3E20B1A3D74D8CDCFC890687 /* ConnectionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSheet.swift; sourceTree = "<group>"; };
 		3F461B090A1989E5777891F1 /* WidgetPreviewSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPreviewSize.swift; sourceTree = "<group>"; };
 		42FE3769FBD25F6E6865A9FF /* AuthFailureReasonCopyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthFailureReasonCopyTests.swift; sourceTree = "<group>"; };
@@ -967,6 +970,7 @@
 			isa = PBXGroup;
 			children = (
 				43298F477B0EF32375017ACA /* AboutAppIconTile.swift */,
+				3BE4EB0F2C5092BC8F17850D /* AgentAccessTitle.swift */,
 				F85B780702898BFECDC16AA1 /* AgentSettingsView.swift */,
 				CF3BF761ADA3055585C0E5E1 /* BrowserTabSettingsView.swift */,
 				7E040A0B6A46C60DFD048757 /* DurationsSettingsView.swift */,
@@ -1319,6 +1323,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				B045C261ECCFEC5BB3B3A6AE /* AboutAppIconTile.swift in Sources */,
+				336D272618EA8073117DB189 /* AgentAccessTitle.swift in Sources */,
 				1D2B628F6538FB1ED70A192E /* AgentInstallRow.swift in Sources */,
 				024B82D21E988673475DA2D1 /* AgentSettingsModel.swift in Sources */,
 				EBCADCF5B3D3BBE887959B52 /* AgentSettingsView.swift in Sources */,
@@ -1413,6 +1418,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				01A46E0692559EB99070FEC8 /* AboutAppIconTile.swift in Sources */,
+				581FB2D88D34CD7A7598ACE3 /* AgentAccessTitle.swift in Sources */,
 				DDC38F51896BC762FD5EBE13 /* AgentInstallRow.swift in Sources */,
 				7F2F73A7743253C1DE10379D /* AgentInstallRowTests.swift in Sources */,
 				ADF0EED81A7F2182B61EBC3B /* AgentSettingsModel.swift in Sources */,

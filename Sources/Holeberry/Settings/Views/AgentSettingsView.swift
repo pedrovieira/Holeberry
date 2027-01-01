@@ -5,20 +5,39 @@ import SwiftUI
 struct AgentSettingsView: View {
   @ObservedObject var model: AgentSettingsModel
 
+  @State private var showingAgentInfo = false
+
   var body: some View {
     Group {
       Section {
         VStack(alignment: .leading) {
-          Toggle("Allow AI agents to use Holeberry", isOn: binding(for: \.isEnabled))
-          Text(
-            """
-            Agents can see server addresses, statistics, blocked domains and device names. \
-            They can change only what you turn on here.
-            """
-          )
-          .font(.callout)
-          .foregroundColor(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+          HStack(spacing: 6) {
+            AgentAccessTitle(isOn: model.permissions.isEnabled)
+
+            Button {
+              showingAgentInfo.toggle()
+            } label: {
+              Image(systemName: "info.circle")
+                .font(.system(size: 11))
+                .foregroundColor(.secondary)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showingAgentInfo) {
+              AgentAccessInfoPopover()
+            }
+            .accessibilityLabel("About agent access")
+
+            Spacer()
+
+            Toggle("", isOn: enabledBinding)
+              .labelsHidden()
+              .accessibilityLabel("Allow AI agents to use Holeberry")
+          }
+
+          Text("Agents can read your Pi-hole data. You choose what they can change.")
+            .font(.callout)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .alert(
           model.alert?.title ?? "",
@@ -71,6 +90,18 @@ struct AgentSettingsView: View {
       set: { isPresented in
         if !isPresented {
           model.alert = nil
+        }
+      }
+    )
+  }
+
+  // A grouped Form ignores .animation(value:) on a Section, so the change itself must be animated.
+  private var enabledBinding: Binding<Bool> {
+    Binding(
+      get: { model.permissions.isEnabled },
+      set: { isEnabled in
+        withAnimation(.easeInOut(duration: 0.25)) {
+          model.set(\.isEnabled, to: isEnabled)
         }
       }
     )
@@ -129,5 +160,51 @@ struct AgentSettingsView: View {
     .buttonStyle(.plain)
     .font(.system(size: 11))
     .foregroundColor(.accentColor)
+  }
+}
+
+private struct AgentAccessInfoPopover: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Text("AI Agent Access")
+        .font(.system(size: 12, weight: .semibold))
+
+      infoBlock(
+        heading: "What agents can see",
+        body: """
+          Server addresses, statistics, blocked domains and device names. \
+          Agents can send this data to their AI provider.
+          """
+      )
+
+      infoBlock(
+        heading: "Holeberry must be open",
+        body: "Agents use the `holeberry` command, which works only while Holeberry is running."
+      )
+
+      infoBlock(
+        heading: "More than one Pi-hole",
+        body: """
+          By default, actions go to all your Pi-holes, the same as from the menu. \
+          If a pause or an unblock fails to reach one, Holeberry tries again and tells the agent if it still fails.
+          """
+      )
+    }
+    .padding(12)
+    .frame(width: 260)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private func infoBlock(heading: LocalizedStringKey, body: LocalizedStringKey) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(heading)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundColor(.primary)
+
+      Text(body)
+        .font(.system(size: 11))
+        .foregroundColor(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
   }
 }
