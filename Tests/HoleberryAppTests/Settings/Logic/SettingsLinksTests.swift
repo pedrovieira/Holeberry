@@ -15,6 +15,26 @@ struct SettingsLinksTests {
     )
   }
 
+  @Test("command line and skill reference URLs follow the release version")
+  func agentReferenceURLs() {
+    #expect(
+      SettingsLinks.commandLineReferenceURL(releaseVersion: "1.7.0")?.absoluteString
+        == "https://github.com/pedrovieira/Holeberry/blob/v1.7.0/docs/CLI-REFERENCE.md"
+    )
+    #expect(
+      SettingsLinks.commandLineReferenceURL(releaseVersion: nil)?.absoluteString
+        == "https://github.com/pedrovieira/Holeberry/blob/main/docs/CLI-REFERENCE.md"
+    )
+    #expect(
+      SettingsLinks.skillReferenceURL(releaseVersion: "1.7.0")?.absoluteString
+        == "https://github.com/pedrovieira/Holeberry/blob/v1.7.0/cli/skill/holeberry/SKILL.md"
+    )
+    #expect(
+      SettingsLinks.skillReferenceURL(releaseVersion: nil)?.absoluteString
+        == "https://github.com/pedrovieira/Holeberry/blob/main/cli/skill/holeberry/SKILL.md"
+    )
+  }
+
   @Test("release notes URL exists only with a version")
   func releaseNotesURL() {
     #expect(

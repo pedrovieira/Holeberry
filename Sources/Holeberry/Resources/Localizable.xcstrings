@@ -40,6 +40,18 @@
     "Adds the current site to the menu. macOS may ask for permission to read the tab." : {
 
     },
+    "Agent skill" : {
+
+    },
+    "Agents can see server addresses, statistics, blocked domains and device names. They can change only what you turn on here." : {
+
+    },
+    "Allow AI agents to use Holeberry" : {
+
+    },
+    "Another file exists at %@" : {
+
+    },
     "Automatically check for updates" : {
 
     },
@@ -88,10 +100,22 @@
     "Checks this Mac's last 15 minutes of queries before unblocking." : {
 
     },
+    "CLI Reference" : {
+
+    },
+    "Command line tool" : {
+
+    },
     "Continue" : {
 
     },
     "Could not check the certificate: %@" : {
+
+    },
+    "Could not install" : {
+
+    },
+    "Could not remove" : {
 
     },
     "Could not save the certificate. Try again." : {
@@ -148,6 +172,9 @@
     "Holeberry" : {
       "shouldTranslate" : false
     },
+    "Holeberry could not write to the Keychain." : {
+
+    },
     "Holeberry will rely on macOS to check %@." : {
 
     },
@@ -158,6 +185,15 @@
 
     },
     "Indefinitely:" : {
+
+    },
+    "Install" : {
+
+    },
+    "Install…" : {
+
+    },
+    "Installed" : {
 
     },
     "Label" : {
@@ -175,6 +211,9 @@
     "Menu Durations" : {
 
     },
+    "Move Holeberry to the Applications folder first." : {
+
+    },
     "No password saved" : {
 
     },
@@ -188,6 +227,9 @@
 
     },
     "none" : {
+
+    },
+    "Not installed" : {
 
     },
     "Nothing blocked in 24h" : {
@@ -220,6 +262,9 @@
     "Password may have changed" : {
 
     },
+    "Pause and resume blocking" : {
+
+    },
     "Pi-hole v5:" : {
 
     },
@@ -236,6 +281,9 @@
 
     },
     "Release Notes" : {
+
+    },
+    "Remove" : {
 
     },
     "Requires 2 connected servers." : {
@@ -298,6 +346,9 @@
     "Sign In…" : {
 
     },
+    "Skill Reference" : {
+
+    },
     "The certificate for %@ changed. Trust it only if you replaced it.\n\nOld: %@\nNew: %@" : {
       "localizations" : {
         "en" : {
@@ -317,6 +368,9 @@
     "This also removes its keyboard shortcut." : {
 
     },
+    "This copy of Holeberry does not contain this item." : {
+
+    },
     "This Mac's blocks are marked with " : {
 
     },
@@ -324,6 +378,9 @@
 
     },
     "This removes your custom durations." : {
+
+    },
+    "This setting was not saved" : {
 
     },
     "To use this shortcut, turn on browser tab unblocking in General." : {
@@ -365,6 +422,9 @@
     "Unblock Current Tab:" : {
 
     },
+    "Unblock domains" : {
+
+    },
     "Unblock Duration:" : {
 
     },
@@ -375,6 +435,9 @@
 
     },
     "Unreachable · %@" : {
+
+    },
+    "Update Gravity" : {
 
     },
     "Update Gravity (v6 only):" : {

@@ -185,13 +185,24 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     )
     self.updaterController = updaterController
 
+    let agentSettings = AgentSettingsModel(
+      permissionsStore: agentPermissionsStore,
+      installers: [
+        .command: ManagedLinkInstaller.commandLineTool(bundleURL: Bundle.main.bundleURL),
+        .skill: ManagedLinkInstaller.agentSkill(
+          bundleURL: Bundle.main.bundleURL,
+          home: FileManager.default.homeDirectoryForCurrentUser
+        )
+      ]
+    )
     let settingsWindowController = SettingsWindowController(
       serverLifecycle: serverLifecycle,
       updater: updaterController.updater,
       discoveryService: discoveryService,
       statusPoller: statusPoller,
       notificationCoordinator: notificationCoordinator,
-      startupStatus: appStorage.status
+      startupStatus: appStorage.status,
+      agentSettings: agentSettings
     )
     self.settingsWindowController = settingsWindowController
 

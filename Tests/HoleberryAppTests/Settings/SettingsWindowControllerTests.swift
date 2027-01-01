@@ -32,6 +32,7 @@ struct SettingsWindowControllerTests {
       statusPoller: poller,
       notificationCoordinator: coordinator,
       startupStatus: .shared,
+      agentSettings: makeTestAgentSettingsModel(),
       defaultsSuite: suite
     )
   }
@@ -82,6 +83,7 @@ struct SettingsViewTests {
       discoveryService: discoveryService,
       statusPoller: poller,
       notificationCoordinator: coordinator,
+      agentSettings: makeTestAgentSettingsModel(),
       loginItemService: loginItemService
     )
     let window = NSWindow(
@@ -113,4 +115,84 @@ struct SettingsViewTests {
     #expect(loginItemService.unregisterCallCount == 0)
     #expect(loginItemService.openLoginItemsSettingsCallCount == 0)
   }
+
+  @Test func aiTabRefreshesInstallStatesWhenSettingsWindowBecomesKey() async {
+    let suite = TestDefaults.makeSuite()
+    let coordinator = makeNotificationCoordinator(
+      center: MockUserNotificationCenter(),
+      defaultsSuite: suite
+    )
+    let poller = ServerStatusPoller(
+      serverOperator: MockServerOperator(),
+      networkInterface: MockLocalIPAddressResolver(),
+      pollingInterval: 3600,
+      defaultsSuite: suite,
+      scheduler: MockPollScheduler(),
+      timerManager: TimerManager(),
+      gravityUpdater: MockGravityUpdater()
+    )
+    let discoveryService = PiholeDiscoveryService(
+      networkInterface: MockLocalIPAddressResolver(),
+      dnsServerResolver: MockEffectiveDNSServerResolver()
+    )
+    let command = MockManagedLinkInstalling()
+    command.stateStub = .notInstalled
+    let skill = MockManagedLinkInstalling()
+    skill.stateStub = .installed
+    let agentSettings = makeTestAgentSettingsModel(command: command, skill: skill)
+    let view = SettingsView(
+      serverLifecycle: MockServerLifecycleManaging(),
+      initialTab: .ai,
+      startupStatus: .shared,
+      defaultsSuite: suite,
+      discoveryService: discoveryService,
+      statusPoller: poller,
+      notificationCoordinator: coordinator,
+      agentSettings: agentSettings
+    )
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 580, height: 520),
+      styleMask: [.titled, .closable],
+      backing: .buffered,
+      defer: false
+    )
+    window.identifier = NSUserInterfaceItemIdentifier("Settings")
+    window.isReleasedWhenClosed = false
+    window.contentView = NSHostingView(rootView: view)
+    defer { window.close() }
+
+    window.orderFront(nil)
+    await waitUntil {
+      agentSettings.installStates[.command] == .notInstalled
+        && agentSettings.installStates[.skill] == .installed
+    }
+    await settle()
+    let commandCalls = command.stateCallCount
+    let skillCalls = skill.stateCallCount
+
+    command.stateStub = .conflict(path: "/x")
+    skill.stateStub = .notInstalled
+    NotificationCenter.default.post(
+      name: NSWindow.didBecomeKeyNotification,
+      object: window
+    )
+
+    await waitUntil {
+      agentSettings.installStates[.command] == .conflict(path: "/x")
+        && agentSettings.installStates[.skill] == .notInstalled
+    }
+    #expect(command.stateCallCount > commandCalls)
+    #expect(skill.stateCallCount > skillCalls)
+  }
+}
+
+@MainActor
+private func makeTestAgentSettingsModel(
+  command: MockManagedLinkInstalling = MockManagedLinkInstalling(),
+  skill: MockManagedLinkInstalling = MockManagedLinkInstalling()
+) -> AgentSettingsModel {
+  AgentSettingsModel(
+    permissionsStore: MockAgentPermissionsStore(),
+    installers: [.command: command, .skill: skill]
+  )
 }
