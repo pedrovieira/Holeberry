@@ -416,6 +416,91 @@ struct ManagedLinkInstallerTests {
     #expect(mock.createLinkCallCount == 1)
   }
 
+  @Test("The command line tool installer requires the helper in the app")
+  func commandLineToolRequiresHelper() async throws {
+    let root = try makeRoot()
+    defer { removeRoot(root) }
+    let app = try makeApp(in: root)
+    try fileManager.removeItem(at: app.appendingPathComponent("Contents/Helpers/holeberry"))
+    let installer = ManagedLinkInstaller.commandLineTool(bundleURL: app)
+
+    await #expect(throws: ManagedLinkError.targetMissing) {
+      try await installer.install()
+    }
+  }
+
+  @Test("A privileged install failure after a foreign file appears throws conflict")
+  func privilegedInstallFailureBecomesConflict() async throws {
+    guard getuid() != 0 else { return }
+    let root = try makeRoot()
+    let parent = root.appendingPathComponent("readonly", isDirectory: true)
+    defer {
+      try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent.path)
+      removeRoot(root)
+    }
+    let app = try makeApp(in: root)
+    let target = app.appendingPathComponent("Contents/Resources/Skills/holeberry")
+    try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+    let location = parent.appendingPathComponent("holeberry")
+    let link = makeLink(location: location, target: target)
+    let mock = MockPrivilegedLinking()
+    let parentPath = parent.path
+    let locationPath = location.path
+    let foreignData = Data("foreign".utf8)
+    mock.createLinkHandler = { _ in
+      let manager = FileManager.default
+      try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parentPath)
+      manager.createFile(atPath: locationPath, contents: foreignData)
+      try? manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parentPath)
+      return .failure(.failed("The change failed."))
+    }
+    let installer = makeInstaller(bundleURL: app, links: [link], privileged: mock)
+    try fileManager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parent.path)
+
+    await #expect(throws: ManagedLinkError.conflict(path: location.path)) {
+      try await installer.install()
+    }
+    #expect(mock.createLinkCallCount == 1)
+    #expect(fileManager.contents(atPath: location.path) == foreignData)
+  }
+
+  @Test("A privileged remove failure after a foreign file appears throws conflict")
+  func privilegedRemoveFailureBecomesConflict() async throws {
+    guard getuid() != 0 else { return }
+    let root = try makeRoot()
+    let parent = root.appendingPathComponent("readonly", isDirectory: true)
+    defer {
+      try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent.path)
+      removeRoot(root)
+    }
+    let app = try makeApp(in: root)
+    let target = app.appendingPathComponent("Contents/Resources/Skills/holeberry")
+    try fileManager.createDirectory(at: parent, withIntermediateDirectories: true)
+    let location = parent.appendingPathComponent("holeberry")
+    try fileManager.createSymbolicLink(atPath: location.path, withDestinationPath: target.path)
+    let link = makeLink(location: location, target: target)
+    let mock = MockPrivilegedLinking()
+    let parentPath = parent.path
+    let locationPath = location.path
+    let foreignData = Data("foreign".utf8)
+    mock.removeLinkHandler = { _ in
+      let manager = FileManager.default
+      try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parentPath)
+      try? manager.removeItem(atPath: locationPath)
+      manager.createFile(atPath: locationPath, contents: foreignData)
+      try? manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parentPath)
+      return .failure(.failed("The change failed."))
+    }
+    let installer = makeInstaller(bundleURL: app, links: [link], privileged: mock)
+    try fileManager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: parent.path)
+
+    await #expect(throws: ManagedLinkError.conflict(path: location.path)) {
+      try await installer.remove()
+    }
+    #expect(mock.removeLinkCallCount == 1)
+    #expect(fileManager.contents(atPath: location.path) == foreignData)
+  }
+
   private func makeRoot() throws -> URL {
     let root = fileManager.temporaryDirectory
       .appendingPathComponent("HoleberryManagedLink-\(UUID().uuidString)", isDirectory: true)

@@ -111,13 +111,14 @@ public struct ManagedLinkInstaller: ManagedLinkInstalling {
     do {
       try changeLinkLocally(link, replacing: item)
     } catch {
-      guard isPermissionError(error) else {
-        throw .failed(error.localizedDescription)
+      guard isPermissionError(error), let privileged = self.privileged else {
+        throw failure(error, for: link)
       }
-      guard let privileged = self.privileged else {
-        throw .failed(error.localizedDescription)
+      do {
+        try await privileged.createLink(link)
+      } catch {
+        throw failure(error, for: link)
       }
-      try await privileged.createLink(link)
     }
   }
 
@@ -134,10 +135,27 @@ public struct ManagedLinkInstaller: ManagedLinkInstalling {
       try FileManager.default.removeItem(at: link.location)
     } catch {
       guard isPermissionError(error), let privileged = self.privileged else {
-        throw .failed(error.localizedDescription)
+        throw failure(error, for: link)
       }
-      try await privileged.removeLink(link)
+      do {
+        try await privileged.removeLink(link)
+      } catch {
+        throw failure(error, for: link)
+      }
     }
+  }
+
+  private func failure(_ error: any Error, for link: ManagedLink) -> ManagedLinkError {
+    let linkError: ManagedLinkError
+    if let known = error as? ManagedLinkError {
+      linkError = known
+    } else {
+      linkError = .failed(error.localizedDescription)
+    }
+    if case .failed = linkError, case .foreign = inspect(link) {
+      return .conflict(path: link.location.path)
+    }
+    return linkError
   }
 
   private func changeLinkLocally(_ link: ManagedLink, replacing item: LinkItem) throws {
@@ -199,5 +217,18 @@ public struct ManagedLinkInstaller: ManagedLinkInstalling {
     var isFolder: ObjCBool = false
     let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
     return exists && isFolder.boolValue
+  }
+}
+
+extension ManagedLinkInstaller {
+  public static func commandLineTool(bundleURL: URL) -> ManagedLinkInstaller {
+    let link = ManagedLink(
+      location: URL(fileURLWithPath: "/usr/local/bin/holeberry"),
+      target: bundleURL.appendingPathComponent("Contents/Helpers/holeberry"),
+      ownedSuffix: ".app/Contents/Helpers/holeberry"
+    )
+    return ManagedLinkInstaller(bundleURL: bundleURL, privileged: OsascriptPrivilegedLinker()) {
+      [link]
+    }
   }
 }
