@@ -142,7 +142,7 @@ fn socket_path() -> Option<PathBuf> {
     if let Some(value) = std::env::var_os("HOLEBERRY_TEST_SOCKET") {
         return Some(PathBuf::from(value));
     }
-    let home = home_directory()?;
+    let home = home_directory(std::env::var_os("HOME"))?;
     Some(default_socket_path(&home))
 }
 
@@ -158,8 +158,8 @@ fn default_socket_path(home: &Path) -> PathBuf {
         .join(file_name)
 }
 
-fn home_directory() -> Option<PathBuf> {
-    if let Some(home) = std::env::var_os("HOME")
+fn home_directory(home: Option<OsString>) -> Option<PathBuf> {
+    if let Some(home) = home
         && !home.is_empty()
     {
         return Some(PathBuf::from(home));
@@ -290,6 +290,24 @@ mod tests {
             .map(PathBuf::from)
             .expect("HOME environment variable");
         assert_eq!(from_passwd, from_home);
+    }
+
+    #[test]
+    fn home_directory_uses_passwd_home_without_value() {
+        assert_eq!(home_directory(None), passwd_home());
+    }
+
+    #[test]
+    fn home_directory_uses_passwd_home_for_empty_value() {
+        assert_eq!(home_directory(Some(OsString::new())), passwd_home());
+    }
+
+    #[test]
+    fn home_directory_uses_given_value() {
+        assert_eq!(
+            home_directory(Some(OsString::from("/Users/example"))),
+            Some(PathBuf::from("/Users/example"))
+        );
     }
 
     #[cfg(not(feature = "test-build"))]

@@ -605,16 +605,10 @@ def check_result(case, result, elapsed, received, connection_count, has_app, mes
             )
     else:
         if not case.get("exit_any"):
-            if "exit_in" in case:
-                if returncode not in case["exit_in"]:
-                    messages.append(
-                        "exit code: expected one of {}, got {}".format(list(case["exit_in"]), returncode)
-                    )
-            else:
-                if returncode != case["exit"]:
-                    messages.append(
-                        "exit code: expected {}, got {}".format(case["exit"], returncode)
-                    )
+            if returncode != case["exit"]:
+                messages.append(
+                    "exit code: expected {}, got {}".format(case["exit"], returncode)
+                )
     if case.get("pipe_head"):
         actual_stdout = result.get("first_line", b"")
         expected_first_line = case.get("stdout_first_line")
@@ -666,15 +660,6 @@ def check_result(case, result, elapsed, received, connection_count, has_app, mes
     else:
         if case.get("stderr_nonempty") and not actual_stderr:
             messages.append("stderr: expected non-empty output, got empty")
-        if "stderr_in" in case:
-            allowed_errors = [value.encode("utf-8") for value in case["stderr_in"]]
-            if actual_stderr not in allowed_errors:
-                messages.append(
-                    "stderr: got {!r}, expected one of {!r}".format(
-                        clip_text(actual_stderr.decode("utf-8", "replace")),
-                        case["stderr_in"],
-                    )
-                )
     if has_app:
         check_request(case, received, connection_count, messages)
     elif case.get("request") is not None:
@@ -697,10 +682,6 @@ def run_case(binary, arch, case, access_helper):
         env["HOLEBERRY_TEST_TIMEOUT_MS"] = str(
             int(case.get("timeout_ms", DEFAULT_TIMEOUT_MS))
         )
-        unset_home = bool(case.get("unset_home", False))
-        if unset_home:
-            env.pop("HOME", None)
-            env.pop("HOLEBERRY_TEST_SOCKET", None)
         if case.get("process"):
             process_name = str(case["process"])
             env["HOLEBERRY_TEST_PROCESS"] = process_name
@@ -712,9 +693,8 @@ def run_case(binary, arch, case, access_helper):
             app = app_context.__enter__()
             if case.get("socket_mode") is not None:
                 os.chmod(app.socket_path, int(str(case["socket_mode"]), 8))
-            if not unset_home:
-                env["HOLEBERRY_TEST_SOCKET"] = app.socket_path
-        elif not unset_home:
+            env["HOLEBERRY_TEST_SOCKET"] = app.socket_path
+        else:
             socket_dir = tempfile.mkdtemp(prefix="hb-n-", dir="/tmp")
             env["HOLEBERRY_TEST_SOCKET"] = os.path.join(socket_dir, "s")
         command = build_command(binary, arch, case["args"])

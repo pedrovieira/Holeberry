@@ -345,7 +345,7 @@ class ReleaseWorkflowTests(SandboxMixin, unittest.TestCase):
         ]
         self.assertEqual(len(command_sign), 1, calls)
         self.assertEqual(len(app_sign), 1, calls)
-        self.assertIn("--timestamp", command_sign[0])
+        self.assertIn("--timestamp", command_sign[0].split())
         self.assertIn("--options runtime", command_sign[0])
         self.assertLess(lines.index(command_sign[0]), lines.index(app_sign[0]))
 
