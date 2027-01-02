@@ -486,17 +486,7 @@ final class PiholeV5Service: DNSControlClient {
       request.httpBody = Data("comment=\(encoded)".utf8)
     }
 
-    let (data, response): (Data, URLResponse)
-    do {
-      (data, response) = try await session.data(for: request)
-    } catch {
-      throw ServerError.transport(error)
-    }
-
-    guard let httpResponse = response as? HTTPURLResponse else {
-      throw ServerError.unknown("Invalid response for \(path)")
-    }
-    return (data, httpResponse)
+    return try await HTTPClient(session: session).send(request)
   }
 }
 
