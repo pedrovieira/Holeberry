@@ -47,11 +47,19 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   private lazy var tempUnblockStore = ConcreteTempUnblockStore(suite: .standard)
   private lazy var connectionStore: any ConnectionStoring = appStorage.storage ?? UnavailableConnectionStore()
   private lazy var serverRegistry = ServerRegistry()
+  private lazy var urlSessionFactory = ConcreteURLSessionFactory()
+  private lazy var versionDetector = PiholeVersionDetector()
+  private lazy var certificateProbe = ConcreteCertificateProbe()
+  private lazy var trustScheduler = TaskPollScheduler()
   private lazy var serverLifecycle: ServerLifecycleCoordinator = {
     let writesSharedStore = appStorage.status == .shared
     return ServerLifecycleCoordinator(
       registry: serverRegistry,
       connections: connectionStore,
+      urlSessionFactory: urlSessionFactory,
+      versionDetector: versionDetector,
+      certificateProbe: certificateProbe,
+      trustScheduler: trustScheduler,
       tempUnblockStore: tempUnblockStore,
       allowsServerChanges: appStorage.status != .recovery
     ) {

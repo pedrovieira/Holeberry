@@ -286,6 +286,10 @@ struct ServerLifecyclePersistentChangeTests {
     let lifecycle = ServerLifecycleCoordinator(
       registry: registry,
       connections: storage,
+      urlSessionFactory: MockURLSessionFactory(),
+      versionDetector: MockPiholeVersionDetector(),
+      certificateProbe: MockCertificateProbe(),
+      trustScheduler: MockPollScheduler(),
       tempUnblockStore: MockTempUnblockStore(),
       allowsServerChanges: false,
       persistentChangeHandler: { fireCount += 1 }
