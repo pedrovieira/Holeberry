@@ -18,6 +18,8 @@
     "--server",
     "--for",
     "--indefinitely",
-    "--json"
+    "--json",
+    "holeberry pause --for <DURATION> [OPTIONS]",
+    "holeberry pause --indefinitely [OPTIONS]"
   ]
 }

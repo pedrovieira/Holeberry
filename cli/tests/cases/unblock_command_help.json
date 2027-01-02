@@ -19,6 +19,8 @@
     "--server",
     "--for",
     "--permanently",
-    "--json"
+    "--json",
+    "holeberry unblock <DOMAIN> --for <DURATION> [OPTIONS]",
+    "holeberry unblock <DOMAIN> --permanently [OPTIONS]"
   ]
 }
