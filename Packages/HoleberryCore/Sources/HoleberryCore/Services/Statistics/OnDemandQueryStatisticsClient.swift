@@ -91,12 +91,12 @@ public final class OnDemandQueryStatisticsClient: QueryStatisticsFetching {
     self.now = now
   }
 
-  /// Creates a client that builds production clients for each server.
-  public convenience init(connections: any ConnectionReading) {
+  /// Creates a client that builds production clients for each server over the caller's sessions.
+  public convenience init(connections: any ConnectionReading, urlSessionFactory: any URLSessionFactory) {
     self.init(
       connections: connections,
       clientFactory: ConcreteDNSClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
-      urlSessionFactory: ConcreteURLSessionFactory()
+      urlSessionFactory: urlSessionFactory
     )
   }
 

@@ -272,16 +272,7 @@ actor AuthV6SessionProvider: AuthSessionProviding {
     let bodyDict = ["password": password]
     request.httpBody = try encoder.encode(bodyDict)
 
-    let (data, response): (Data, URLResponse)
-    do {
-      (data, response) = try await urlSession.data(for: request)
-    } catch {
-      throw ServerError.transport(error)
-    }
-
-    guard let httpResponse = response as? HTTPURLResponse else {
-      throw ServerError.unknown("Invalid response from auth endpoint")
-    }
+    let (data, httpResponse) = try await HTTPClient(session: urlSession).send(request)
 
     guard httpResponse.isSuccess else {
       switch httpResponse.statusCode {

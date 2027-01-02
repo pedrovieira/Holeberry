@@ -22,7 +22,10 @@ struct WidgetStatisticsLoader {
       logSetupRequired(error: error, revalidating: false)
       return .setupRequired
     }
-    let client = OnDemandQueryStatisticsClient(connections: connections)
+    let client = OnDemandQueryStatisticsClient(
+      connections: connections,
+      urlSessionFactory: ConcreteURLSessionFactory()
+    )
     let batch = await client.fetchStatistics(scope: scope, detail: detail)
     // observedAt is stamped inside the client before it closes the transports.
     logSummaryFailures(batch.results)

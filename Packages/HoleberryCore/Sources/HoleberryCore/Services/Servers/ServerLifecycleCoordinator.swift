@@ -1,6 +1,8 @@
 import Foundation
 import OSLog
 
+// swiftlint:disable file_length
+
 /// Applies server configuration changes to the registry and the connection store.
 ///
 /// The coordinator is the only writer of both. It loads the saved servers in an
@@ -87,10 +89,17 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
     self.persistentChangeHandler = persistentChangeHandler
   }
 
-  /// Creates a coordinator with the production client factory, transport, and version detector.
+  /// Creates a coordinator from the caller's network dependencies and the package's own client factory
+  /// and unblock policy factory.
+  ///
+  /// `trustScheduler` must not be shared: the coordinator starts and stops its loop.
   public convenience init(
     registry: ServerRegistry,
     connections: any ConnectionStoring,
+    urlSessionFactory: any URLSessionFactory,
+    versionDetector: any PiholeVersionDetecting,
+    certificateProbe: any CertificateProbing,
+    trustScheduler: any PollScheduler,
     tempUnblockStore: any TempUnblockStoring,
     allowsServerChanges: Bool,
     maxServers: Int = 2,
@@ -100,10 +109,10 @@ public final class ServerLifecycleCoordinator: ServerLifecycleManaging {
       registry: registry,
       connections: connections,
       clientFactory: ConcreteDNSClientFactory(authSessionFactory: ConcreteAuthSessionFactory()),
-      urlSessionFactory: ConcreteURLSessionFactory(),
-      versionDetector: PiholeVersionDetector(),
-      certificateProbe: ConcreteCertificateProbe(),
-      trustScheduler: TaskPollScheduler(),
+      urlSessionFactory: urlSessionFactory,
+      versionDetector: versionDetector,
+      certificateProbe: certificateProbe,
+      trustScheduler: trustScheduler,
       tempUnblockStore: tempUnblockStore,
       unblockPolicyFactory: ConcreteDomainUnblockPolicyFactory(),
       allowsServerChanges: allowsServerChanges,
