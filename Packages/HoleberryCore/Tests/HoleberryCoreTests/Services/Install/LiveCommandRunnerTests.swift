@@ -5,6 +5,17 @@ import Testing
 
 @Suite("Live command runner")
 struct LiveCommandRunnerTests {
+  @Test("A successful command has exit code zero and empty error text")
+  func successHasZeroExitCodeAndEmptyError() async throws {
+    let result = try await LiveCommandRunner().run(
+      URL(fileURLWithPath: "/bin/sh"),
+      arguments: ["-c", "exit 0"]
+    )
+
+    #expect(result.exitCode == 0)
+    #expect(result.errorText.isEmpty)
+  }
+
   @Test("Run returns the exit code and error text")
   func runReturnsExitCodeAndErrorText() async throws {
     let result = try await LiveCommandRunner().run(
@@ -28,6 +39,20 @@ struct LiveCommandRunnerTests {
 
     #expect(result.exitCode == 4)
     #expect(result.errorText.utf8.count == 200_000)
+  }
+
+  @Test("Arguments with spaces and quotes arrive unchanged")
+  func argumentsWithSpacesAndQuotesArriveUnchanged() async throws {
+    let result = try await LiveCommandRunner().run(
+      URL(fileURLWithPath: "/bin/sh"),
+      arguments: [
+        "-c", "printf '%s|%s' \"$1\" \"$2\" >&2", "sh",
+        "two words", "a 'single' and \"double\" quote"
+      ]
+    )
+
+    #expect(result.exitCode == 0)
+    #expect(result.errorText == "two words|a 'single' and \"double\" quote")
   }
 
   @Test("A missing executable throws")
