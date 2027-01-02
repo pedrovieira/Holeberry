@@ -146,6 +146,8 @@ private final class AgentGradientView: NSView {
     wantsLayer = true
     gradientLayer.startPoint = CGPoint(x: 0, y: 0.5)
     gradientLayer.endPoint = CGPoint(x: 1, y: 0.5)
+    // An implicit animation never advances on a paused layer, so the old value would stay visible.
+    gradientLayer.actions = ["colors": NSNull(), "bounds": NSNull(), "position": NSNull()]
     layer?.addSublayer(gradientLayer)
   }
 
