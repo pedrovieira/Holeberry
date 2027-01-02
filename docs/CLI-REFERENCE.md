@@ -14,14 +14,12 @@ Agent access is off by default. Turn it on with `Allow AI agents to use Holeberr
 
 Agents can see server addresses, statistics, blocked domains, and device names and IP addresses, and can send them to their AI provider.
 
-When access is on, agents can always read. Each action needs its own switch as well:
+When access is on, `Permission` in Settings > AI decides what agents can do:
 
-| Action | Commands | Switch |
-| --- | --- | --- |
-| Read | `servers`, `status`, `stats`, `blocked`, `clients` | None (main switch only) |
-| Pause and resume blocking | `pause`, `resume` | `Pause and resume blocking` |
-| Unblock domains | `unblock` | `Unblock domains` |
-| Update Gravity | `gravity update` | `Update Gravity` |
+| Permission | Commands |
+| --- | --- |
+| `Read only` (default) | `servers`, `status`, `stats`, `blocked`, `clients` |
+| `Read & write` | All of the above, plus `pause`, `resume`, `unblock`, `gravity update` |
 
 ## Commands
 

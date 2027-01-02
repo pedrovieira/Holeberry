@@ -106,7 +106,7 @@ Browse the domains Pi-hole® blocked recently (from your Mac or all clients), an
 
 AI agents can use the `holeberry` command to read status, statistics, blocked domains and devices, pause or resume blocking, unblock a domain, and update Gravity.
 
-Agent access is off by default. Turn it on in Settings > AI. With access on, agents can always read. Each action needs its own switch: **Pause and resume blocking**, **Unblock domains**, and **Update Gravity**.
+Agent access is off by default. Turn it on in Settings > AI. With access on, agents can only read. To let them pause and resume blocking, unblock domains, and update Gravity, set **Permission** to **Read & write**.
 
 Agents can see server addresses, statistics, blocked domains, and device names and IP addresses, and can send them to their AI provider.
 

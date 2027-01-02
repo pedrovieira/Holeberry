@@ -106,7 +106,7 @@ Holeberry 能检测 **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Fir
 
 AI 智能体可以使用 `holeberry` 命令读取状态、统计信息、被屏蔽的域名和设备，暂停或恢复屏蔽，解除一个域名的屏蔽，以及更新 Gravity。
 
-AI 智能体访问默认关闭。请在「设置 → AI」中开启。开启访问后，智能体始终可以读取。每项操作都需要单独开启对应的开关：**Pause and resume blocking**、**Unblock domains** 和 **Update Gravity**。
+AI 智能体访问默认关闭。请在「设置 → AI」中开启。开启访问后，智能体只能读取。若要允许智能体暂停和恢复屏蔽、解除域名屏蔽以及更新 Gravity，请将 **Permission** 设为 **Read & write**。
 
 AI 智能体可以看到服务器地址、统计信息、被屏蔽的域名、设备名称和设备 IP 地址，并可以将它们发送给其 AI 提供商。
 

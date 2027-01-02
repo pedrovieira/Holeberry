@@ -1,29 +1,23 @@
 import Foundation
 
+public enum AgentAccessLevel: String, Codable, CaseIterable, Sendable {
+  case readOnly
+  case readAndWrite
+}
+
 /// The saved access settings for the `holeberry` command.
 public struct AgentPermissions: Codable, Equatable, Sendable {
   public var isEnabled: Bool
-  public var allowsBlockingChanges: Bool
-  public var allowsDomainUnblocks: Bool
-  public var allowsGravityUpdates: Bool
+  public var level: AgentAccessLevel
 
-  public init(
-    isEnabled: Bool,
-    allowsBlockingChanges: Bool,
-    allowsDomainUnblocks: Bool,
-    allowsGravityUpdates: Bool
-  ) {
+  public init(isEnabled: Bool, level: AgentAccessLevel) {
     self.isEnabled = isEnabled
-    self.allowsBlockingChanges = allowsBlockingChanges
-    self.allowsDomainUnblocks = allowsDomainUnblocks
-    self.allowsGravityUpdates = allowsGravityUpdates
+    self.level = level
   }
 
   public static let defaultValue = AgentPermissions(
     isEnabled: false,
-    allowsBlockingChanges: false,
-    allowsDomainUnblocks: false,
-    allowsGravityUpdates: false
+    level: .readOnly
   )
 
   func denial(for command: AgentCommand) -> AgentError? {
@@ -33,18 +27,8 @@ public struct AgentPermissions: Codable, Equatable, Sendable {
     switch command {
     case .servers, .status, .stats, .blocked, .clients:
       return nil
-    case .pause, .resume:
-      guard allowsBlockingChanges else {
-        return actionNotAllowed()
-      }
-      return nil
-    case .unblock:
-      guard allowsDomainUnblocks else {
-        return actionNotAllowed()
-      }
-      return nil
-    case .updateGravity:
-      guard allowsGravityUpdates else {
+    case .pause, .resume, .unblock, .updateGravity:
+      guard level == .readAndWrite else {
         return actionNotAllowed()
       }
       return nil

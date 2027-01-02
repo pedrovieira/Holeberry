@@ -34,7 +34,7 @@ struct AgentSettingsView: View {
               .accessibilityLabel("Allow AI agents to use Holeberry")
           }
 
-          Text("Agents can read your Pi-hole data. You choose what they can change.")
+          Text(accessDescription)
             .font(.callout)
             .foregroundColor(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -50,9 +50,11 @@ struct AgentSettingsView: View {
         }
 
         if model.permissions.isEnabled {
-          Toggle("Pause and resume blocking", isOn: binding(for: \.allowsBlockingChanges))
-          Toggle("Unblock domains", isOn: binding(for: \.allowsDomainUnblocks))
-          Toggle("Update Gravity", isOn: binding(for: \.allowsGravityUpdates))
+          Picker("Permission", selection: levelBinding) {
+            Text("Read only").tag(AgentAccessLevel.readOnly)
+            Text("Read & write").tag(AgentAccessLevel.readAndWrite)
+          }
+          .pickerStyle(.menu)
         }
       }
 
@@ -107,11 +109,23 @@ struct AgentSettingsView: View {
     )
   }
 
-  private func binding(for keyPath: WritableKeyPath<AgentPermissions, Bool>) -> Binding<Bool> {
+  private var levelBinding: Binding<AgentAccessLevel> {
     Binding(
-      get: { model.permissions[keyPath: keyPath] },
-      set: { model.set(keyPath, to: $0) }
+      get: { model.permissions.level },
+      set: { model.set(\.level, to: $0) }
     )
+  }
+
+  private var accessDescription: LocalizedStringKey {
+    guard model.permissions.isEnabled else {
+      return "Agents can read your Pi-hole data. You choose if they can also change it."
+    }
+    switch model.permissions.level {
+    case .readOnly:
+      return "Agents can read your Pi-hole data. They cannot change anything."
+    case .readAndWrite:
+      return "Agents can read your Pi-hole data, pause and resume blocking, unblock domains, and update Gravity."
+    }
   }
 
   private func installItem(

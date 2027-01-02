@@ -713,22 +713,6 @@ struct AgentRequestHandlerActionTests {
       cases.append((permissions(isEnabled: false), command))
       cases.append((readOnlyPermissions(), command))
     }
-    cases.append((permissions(allowsBlockingChanges: false), .pause(seconds: 60)))
-    cases.append((permissions(allowsBlockingChanges: false), .pause(seconds: nil)))
-    cases.append((permissions(allowsBlockingChanges: false), .resume))
-    cases.append(
-      (
-        permissions(allowsDomainUnblocks: false),
-        .unblock(domain: "example.com", seconds: 60)
-      )
-    )
-    cases.append(
-      (
-        permissions(allowsDomainUnblocks: false),
-        .unblock(domain: "example.com", seconds: nil)
-      )
-    )
-    cases.append((permissions(allowsGravityUpdates: false), .updateGravity))
 
     for (denied, command) in cases {
       let fixture = AgentRequestHandlerFixture(permissions: denied)

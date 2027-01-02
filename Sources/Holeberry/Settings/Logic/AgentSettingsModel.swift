@@ -41,7 +41,7 @@ final class AgentSettingsModel: ObservableObject {
     self.installStates = initialStates
   }
 
-  func set(_ keyPath: WritableKeyPath<AgentPermissions, Bool>, to isOn: Bool) {
+  func set<Value>(_ keyPath: WritableKeyPath<AgentPermissions, Value>, to value: Value) {
     guard let permissionsStore else {
       objectWillChange.send()
       permissions = .defaultValue
@@ -49,7 +49,7 @@ final class AgentSettingsModel: ObservableObject {
       return
     }
     var updated = permissionsStore.permissions
-    updated[keyPath: keyPath] = isOn
+    updated[keyPath: keyPath] = value
     do {
       try permissionsStore.save(updated)
     } catch {

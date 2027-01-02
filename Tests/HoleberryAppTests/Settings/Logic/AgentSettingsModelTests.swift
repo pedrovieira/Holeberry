@@ -14,21 +14,17 @@ struct AgentSettingsModelTests {
   @Test("Setting one value saves only that change")
   func setSavesOneChange() {
     let initial = AgentPermissions(
-      isEnabled: false,
-      allowsBlockingChanges: true,
-      allowsDomainUnblocks: false,
-      allowsGravityUpdates: true
+      isEnabled: true,
+      level: .readOnly
     )
     let store = MockAgentPermissionsStore(permissions: initial)
     let model = makeModel(store: store)
 
-    model.set(\.isEnabled, to: true)
+    model.set(\.level, to: .readAndWrite)
 
     let expected = AgentPermissions(
       isEnabled: true,
-      allowsBlockingChanges: true,
-      allowsDomainUnblocks: false,
-      allowsGravityUpdates: true
+      level: .readAndWrite
     )
     #expect(store.saveCallCount == 1)
     #expect(store.lastSavedPermissions == expected)
@@ -37,23 +33,20 @@ struct AgentSettingsModelTests {
     #expect(model.alert == nil)
   }
 
-  @Test("Turning access off and on keeps the action values")
-  func togglingAccessKeepsActionValues() {
+  @Test("Turning access off and on keeps the permission level")
+  func togglingAccessKeepsLevel() {
     let store = MockAgentPermissionsStore()
     let model = makeModel(store: store)
-    model.set(\.allowsBlockingChanges, to: true)
-    model.set(\.allowsDomainUnblocks, to: true)
-    model.set(\.allowsGravityUpdates, to: true)
+    model.set(\.level, to: .readAndWrite)
 
     model.set(\.isEnabled, to: true)
     model.set(\.isEnabled, to: false)
+    #expect(model.permissions == AgentPermissions(isEnabled: false, level: .readAndWrite))
     model.set(\.isEnabled, to: true)
 
     let expected = AgentPermissions(
       isEnabled: true,
-      allowsBlockingChanges: true,
-      allowsDomainUnblocks: true,
-      allowsGravityUpdates: true
+      level: .readAndWrite
     )
     #expect(model.permissions == expected)
     #expect(store.permissions == expected)
@@ -63,9 +56,7 @@ struct AgentSettingsModelTests {
   func saveFailureRestoresStoredValue() {
     let initial = AgentPermissions(
       isEnabled: true,
-      allowsBlockingChanges: false,
-      allowsDomainUnblocks: true,
-      allowsGravityUpdates: false
+      level: .readAndWrite
     )
     let store = MockAgentPermissionsStore(permissions: initial)
     store.saveErrorStub = NSError(domain: "test", code: 1)
@@ -86,7 +77,7 @@ struct AgentSettingsModelTests {
     #expect(model.permissions == .defaultValue)
 
     model.set(\.isEnabled, to: true)
-    model.set(\.allowsBlockingChanges, to: true)
+    model.set(\.level, to: .readAndWrite)
 
     #expect(model.permissions == .defaultValue)
     #expect(model.alert == Self.saveAlert)

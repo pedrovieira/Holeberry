@@ -46,7 +46,13 @@
     "Agent skill" : {
 
     },
-    "Agents can read your Pi-hole data. You choose what they can change." : {
+    "Agents can read your Pi-hole data, pause and resume blocking, unblock domains, and update Gravity." : {
+
+    },
+    "Agents can read your Pi-hole data. They cannot change anything." : {
+
+    },
+    "Agents can read your Pi-hole data. You choose if they can also change it." : {
 
     },
     "Agents use the `holeberry` command, which works only while Holeberry is running." : {
@@ -280,7 +286,7 @@
     "Password may have changed" : {
 
     },
-    "Pause and resume blocking" : {
+    "Permission" : {
 
     },
     "Pi-hole v5:" : {
@@ -293,6 +299,12 @@
 
     },
     "Re-enable Blocking:" : {
+
+    },
+    "Read & write" : {
+
+    },
+    "Read only" : {
 
     },
     "Recently Blocked" : {
@@ -443,9 +455,6 @@
     "Unblock Current Tab:" : {
 
     },
-    "Unblock domains" : {
-
-    },
     "Unblock Duration:" : {
 
     },
@@ -456,9 +465,6 @@
 
     },
     "Unreachable · %@" : {
-
-    },
-    "Update Gravity" : {
 
     },
     "Update Gravity (v6 only):" : {

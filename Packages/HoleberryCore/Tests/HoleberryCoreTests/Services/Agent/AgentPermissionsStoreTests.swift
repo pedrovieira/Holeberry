@@ -9,9 +9,7 @@ private struct StoreTestError: Error, Equatable {}
 
 private let customPermissions = AgentPermissions(
   isEnabled: true,
-  allowsBlockingChanges: false,
-  allowsDomainUnblocks: true,
-  allowsGravityUpdates: false
+  level: .readAndWrite
 )
 
 @MainActor
@@ -41,6 +39,20 @@ struct AgentPermissionsStoreTests {
     #expect(keychain.saveCallCount == 1)
     #expect(keychain.storedData.count == 1)
     #expect(keychain.storedData["agentPermissions"] != nil)
+  }
+
+  @Test("Saved data in the old shape gives default permissions with access off")
+  func oldShapeDataGivesDefault() {
+    let keychain = MockKeychainDataStore()
+    keychain.storedData["agentPermissions"] = Data(
+      #"{"isEnabled":true,"allowsBlockingChanges":true,"allowsDomainUnblocks":true,"allowsGravityUpdates":true}"#.utf8
+    )
+
+    let store = KeychainAgentPermissionsStore(keychain: keychain)
+
+    #expect(store.permissions == .defaultValue)
+    #expect(!store.permissions.isEnabled)
+    #expect(store.permissions.level == .readOnly)
   }
 
   @Test("Corrupt data gives default permissions with access off")
