@@ -12,6 +12,7 @@ fi
 
 destination="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers/holeberry"
 rm -f "$destination"
+source_hash_path="$(dirname "$source_path")/source-hash"
 
 usable=false
 if [[ -f "$source_path" ]]; then
@@ -27,6 +28,18 @@ if [[ "$CODE_SIGNING_ALLOWED" == "YES" && -n "${EXPANDED_CODE_SIGN_IDENTITY:-}" 
 fi
 
 if [[ "$usable" == true ]]; then
+  current_hash=$("$SRCROOT/cli/source-hash.sh")
+  built_hash=""
+  if [[ -f "$source_hash_path" ]]; then
+    built_hash=$(<"$source_hash_path")
+  fi
+  if [[ "$built_hash" != "$current_hash" ]]; then
+    if [[ "$signed" == true && "$CONFIGURATION" != "Debug" ]]; then
+      echo "error: The holeberry command is out of date. Run: $build_command" >&2
+      exit 1
+    fi
+    echo "warning: The holeberry command is out of date. Run: $build_command" >&2
+  fi
   mkdir -p "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
   cp "$source_path" "$destination"
   chmod 0755 "$destination"

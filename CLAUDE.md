@@ -45,9 +45,9 @@ just cli-test
 just cli-build
 
 # A local signed Release build needs `just cli-build` first; a Debug build embeds
-# the command from `just cli-test` and only warns when it is missing.
+# the command from `just cli-test` and warns when it is missing or out of date.
 # Run the recipe again after each change in cli/rust, because the app build checks
-# only the version and embeds an old command without a warning.
+# the source hash and fails for an old command in a signed Release build.
 
 # Lint + format (also run by pre-build scripts in strict mode; violations FAIL the build)
 swiftlint --strict Sources/ Packages/HoleberryCore/Sources/
