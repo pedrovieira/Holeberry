@@ -66,8 +66,11 @@ private func timerHandler(
 final class PiholeV5DisableTimerTests {
   private let mockSession = MockURLSession()
 
-  private func makeService(baseURL: URL = disableTimerBaseURL) -> PiholeV5Service {
-    PiholeV5Service(baseURL: baseURL, session: mockSession, apiToken: "test-token")
+  private func makeService(
+    baseURL: URL = disableTimerBaseURL,
+    now: @escaping () -> Date = Date.init
+  ) -> PiholeV5Service {
+    PiholeV5Service(baseURL: baseURL, session: mockSession, apiToken: "test-token", now: now)
   }
 
   private func expectTimedDisable(
@@ -101,18 +104,19 @@ final class PiholeV5DisableTimerTests {
 
   @Test("Without a Date header the local clock is used")
   func missingDateHeaderFallsBackToLocalClock() async throws {
-    let deadline = Date().addingTimeInterval(60).timeIntervalSince1970 * 1000
+    let fixedDate = Date(timeIntervalSince1970: 1_577_836_800)
+    let deadline = (fixedDate.timeIntervalSince1970 + 60) * 1000
     mockSession.handlers = [
       statusHandler(),
       timerHandler(body: deadlineBody(deadline))
     ]
 
-    let status = try await makeService().checkStatus()
+    let status = try await makeService(now: { fixedDate }).checkStatus()
     guard case .disabled(.remaining(let remaining)) = status else {
       Issue.record("expected a disabled status, got \(status)")
       return
     }
-    #expect(remaining >= 58 && remaining <= 60.5)
+    #expect(abs(remaining - 60) < 0.001)
   }
 
   @Test("A deadline just past reports zero during the re-enable grace")

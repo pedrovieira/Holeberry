@@ -473,17 +473,7 @@ final class PiholeV6Service: DNSControlClient {
         request.httpBody = bodyData
       }
 
-      let (data, response): (Data, URLResponse)
-      do {
-        (data, response) = try await urlSession.data(for: request)
-      } catch {
-        throw ServerError.transport(error)
-      }
-
-      guard let httpResponse = response as? HTTPURLResponse else {
-        throw ServerError.unknown("Invalid response for \(url.absoluteString)")
-      }
-
+      let (data, httpResponse) = try await HTTPClient(session: urlSession).send(request)
       return ((data, httpResponse), httpResponse)
     }
   }

@@ -9,6 +9,7 @@ final class PiholeV5Service: DNSControlClient {
   private var baseURL: URL
   private var session: any HTTPRequestable
   private let apiToken: String
+  private let now: () -> Date
   private let logger = Logger(subsystem: Logger.appSubsystem, category: "v5-service")
   private static let decoder = JSONDecoder()
   private var isMutatingDomains = false
@@ -34,11 +35,13 @@ final class PiholeV5Service: DNSControlClient {
   init(
     baseURL: URL,
     session: any HTTPRequestable,
-    apiToken: String
+    apiToken: String,
+    now: @escaping () -> Date = Date.init
   ) {
     self.baseURL = baseURL
     self.session = session
     self.apiToken = apiToken
+    self.now = now
   }
 
   func close() async {
@@ -486,17 +489,7 @@ final class PiholeV5Service: DNSControlClient {
       request.httpBody = Data("comment=\(encoded)".utf8)
     }
 
-    let (data, response): (Data, URLResponse)
-    do {
-      (data, response) = try await session.data(for: request)
-    } catch {
-      throw ServerError.transport(error)
-    }
-
-    guard let httpResponse = response as? HTTPURLResponse else {
-      throw ServerError.unknown("Invalid response for \(path)")
-    }
-    return (data, httpResponse)
+    return try await HTTPClient(session: session).send(request)
   }
 }
 
@@ -686,7 +679,7 @@ extension PiholeV5Service {
     }
 
     hasReadDeadline = true
-    let serverNow = httpResponse.serverDate ?? Date()
+    let serverNow = httpResponse.serverDate ?? now()
     guard let remaining = Self.remainingSeconds(deadlineMilliseconds: Double(deadline), serverNow: serverNow) else {
       return .unknown
     }

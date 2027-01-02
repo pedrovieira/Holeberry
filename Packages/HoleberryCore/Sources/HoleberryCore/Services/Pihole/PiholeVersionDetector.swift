@@ -48,16 +48,7 @@ public struct PiholeVersionDetector: PiholeVersionDetecting {
     var request = URLRequest(url: probeURL)
     request.timeoutInterval = 10
 
-    let (data, response): (Data, URLResponse)
-    do {
-      (data, response) = try await session.data(for: request)
-    } catch {
-      throw ServerError.transport(error)
-    }
-
-    guard let httpResponse = response as? HTTPURLResponse else {
-      throw ServerError.unknown("Invalid response during version probe")
-    }
+    let (data, httpResponse) = try await HTTPClient(session: session).send(request)
 
     switch httpResponse.statusCode {
     case 200:
