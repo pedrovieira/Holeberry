@@ -108,11 +108,12 @@ AI 智能体可以使用 `holeberry` 命令读取状态、统计信息、被屏�
 
 AI 智能体访问默认关闭。请在「设置 → AI」中开启。开启访问后，智能体始终可以读取。每项操作都需要单独开启对应的开关：**Pause and resume blocking**、**Unblock domains** 和 **Update Gravity**。
 
-AI 智能体可以看到服务器地址、统计信息、被屏蔽的域名和设备名称，并可以将它们发送给其 AI 提供商。
+AI 智能体可以看到服务器地址、统计信息、被屏蔽的域名、设备名称和设备 IP 地址，并可以将它们发送给其 AI 提供商。
 
 在「设置 → AI」中，点击 **Command line tool** 和 **Agent skill** 的 **Install…** 进行安装。删除应用前，请点击两项的 **Remove**。如果使用自定义 Claude Code 文件夹，请运行：
 
 ```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
 ln -s "/Applications/Holeberry.app/Contents/Resources/Skills/holeberry" "$CLAUDE_CONFIG_DIR/skills/holeberry"
 ```
 

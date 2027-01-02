@@ -108,11 +108,12 @@ AI エージェントは `holeberry` コマンドで、ステータス、統計�
 
 AI エージェントのアクセスは既定でオフです。「設定 → AI」でオンにします。アクセスをオンにすると、エージェントは常に読み取れます。各操作には個別のスイッチが必要です：**Pause and resume blocking**、**Unblock domains**、**Update Gravity**。
 
-AI エージェントはサーバーアドレス、統計、ブロックされたドメイン、デバイス名を見ることができ、それらを AI プロバイダーに送信できます。
+AI エージェントはサーバーアドレス、統計、ブロックされたドメイン、デバイス名とデバイスの IP アドレスを見ることができ、それらを AI プロバイダーに送信できます。
 
 「設定 → AI」で、**Command line tool** と **Agent skill** の **Install…** をクリックしてインストールします。アプリを削除する前に、両方の行で **Remove** をクリックしてください。カスタムの Claude Code フォルダを使う場合は、次を実行します：
 
 ```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
 ln -s "/Applications/Holeberry.app/Contents/Resources/Skills/holeberry" "$CLAUDE_CONFIG_DIR/skills/holeberry"
 ```
 

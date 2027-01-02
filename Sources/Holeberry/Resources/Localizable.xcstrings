@@ -331,7 +331,7 @@
     "Searching…" : {
 
     },
-    "Server addresses, statistics, blocked domains and device names. Agents can send this data to their AI provider." : {
+    "Server addresses, statistics, blocked domains, and device names and IP addresses. Agents can send this data to their AI provider." : {
 
     },
     "Session limit reached" : {

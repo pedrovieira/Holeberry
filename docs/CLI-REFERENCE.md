@@ -12,7 +12,7 @@ In Settings > AI, click `Install…` next to `Command line tool`. This creates t
 
 Agent access is off by default. Turn it on with `Allow AI agents to use Holeberry` in Settings > AI.
 
-Agents can see server addresses, statistics, blocked domains and device names, and can send them to their AI provider.
+Agents can see server addresses, statistics, blocked domains, and device names and IP addresses, and can send them to their AI provider.
 
 When access is on, agents can always read. Each action needs its own switch as well:
 
@@ -247,7 +247,7 @@ holeberry --version
 
 | Code | Meaning |
 | --- | --- |
-| 0 | Success for all servers. |
+| 0 | Success. Servers that do not support the action can be skipped. |
 | 1 | The action failed, or there was no valid reply in time. |
 | 2 | The result covers only some servers. |
 | 3 | Holeberry is not running, or the command and the app do not trust or match each other. |

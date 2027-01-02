@@ -108,11 +108,12 @@ AI agents can use the `holeberry` command to read status, statistics, blocked do
 
 Agent access is off by default. Turn it on in Settings > AI. With access on, agents can always read. Each action needs its own switch: **Pause and resume blocking**, **Unblock domains**, and **Update Gravity**.
 
-Agents can see server addresses, statistics, blocked domains and device names, and can send them to their AI provider.
+Agents can see server addresses, statistics, blocked domains, and device names and IP addresses, and can send them to their AI provider.
 
 In Settings > AI, use **Install…** for the **Command line tool** and the **Agent skill**. Use **Remove** for both items before you delete the app. For a custom Claude Code folder, run:
 
 ```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
 ln -s "/Applications/Holeberry.app/Contents/Resources/Skills/holeberry" "$CLAUDE_CONFIG_DIR/skills/holeberry"
 ```
 

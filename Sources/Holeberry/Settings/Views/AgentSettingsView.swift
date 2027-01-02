@@ -172,7 +172,7 @@ private struct AgentAccessInfoPopover: View {
       infoBlock(
         heading: "What agents can see",
         body: """
-          Server addresses, statistics, blocked domains and device names. \
+          Server addresses, statistics, blocked domains, and device names and IP addresses. \
           Agents can send this data to their AI provider.
           """
       )
