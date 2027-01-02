@@ -102,6 +102,23 @@ Browse the domains Pi-hole® blocked recently (from your Mac or all clients), an
   <img width="400" height="316" src="Assets/recently-blocked.png"/>
 </p>
 
+### Let AI agents use Holeberry
+
+AI agents can use the `holeberry` command to read status, statistics, blocked domains and devices, pause or resume blocking, unblock a domain, and update Gravity.
+
+Agent access is off by default. Turn it on in Settings > AI. With access on, agents can only read. To let them pause and resume blocking, unblock domains, and update Gravity, set **Permission** to **Read & write**.
+
+Agents can see server addresses, statistics, blocked domains, and device names and IP addresses, and can send them to their AI provider.
+
+In Settings > AI, use **Install…** for the **Command line tool** and the **Agent skill**. Use **Remove** for both items before you delete the app. For a custom Claude Code folder, run:
+
+```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
+ln -s "/Applications/Holeberry.app/Contents/Resources/Skills/holeberry" "$CLAUDE_CONFIG_DIR/skills/holeberry"
+```
+
+See the [CLI reference](docs/CLI-REFERENCE.md) for every command, flag and exit code.
+
 ## Widgets
 
 Add Holeberry to your desktop or Notification Center. Each widget covers the last 24 hours, for all your servers or for one that you choose.

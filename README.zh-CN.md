@@ -102,6 +102,23 @@ Holeberry 能检测 **WebKit（Safari、Orion）、Chrome/Chromium、Gecko（Fir
   <img width="400" height="316" src="Assets/recently-blocked.png"/>
 </p>
 
+### 让 AI 智能体使用 Holeberry
+
+AI 智能体可以使用 `holeberry` 命令读取状态、统计信息、被屏蔽的域名和设备，暂停或恢复屏蔽，解除一个域名的屏蔽，以及更新 Gravity。
+
+AI 智能体访问默认关闭。请在「设置 → AI」中开启。开启访问后，智能体只能读取。若要允许智能体暂停和恢复屏蔽、解除域名屏蔽以及更新 Gravity，请将 **Permission** 设为 **Read & write**。
+
+AI 智能体可以看到服务器地址、统计信息、被屏蔽的域名、设备名称和设备 IP 地址，并可以将它们发送给其 AI 提供商。
+
+在「设置 → AI」中，点击 **Command line tool** 和 **Agent skill** 的 **Install…** 进行安装。删除应用前，请点击两项的 **Remove**。如果使用自定义 Claude Code 文件夹，请运行：
+
+```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
+ln -s "/Applications/Holeberry.app/Contents/Resources/Skills/holeberry" "$CLAUDE_CONFIG_DIR/skills/holeberry"
+```
+
+所有命令、选项和退出码请见 [CLI 参考](docs/CLI-REFERENCE.md)。
+
 ## 小组件
 
 将 Holeberry 添加到桌面或通知中心。每个小组件展示过去 24 小时的数据，可覆盖所有服务器，也可只显示你选择的一台服务器。

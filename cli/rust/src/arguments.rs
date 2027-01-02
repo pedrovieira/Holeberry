@@ -1,7 +1,7 @@
 use std::fmt;
 use std::io::Write;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 
 use crate::durations::parse_duration;
 
@@ -43,10 +43,16 @@ pub enum Command {
     /// Show query counts for each device, for about the last 24 hours
     Clients(ServerArgs),
     /// Pause all blocking
+    #[command(
+        override_usage = "holeberry pause --for <DURATION> [OPTIONS]\n       holeberry pause --indefinitely [OPTIONS]"
+    )]
     Pause(PauseArgs),
     /// Resume blocking
     Resume(ServerArgs),
     /// Allow one domain
+    #[command(
+        override_usage = "holeberry unblock <DOMAIN> --for <DURATION> [OPTIONS]\n       holeberry unblock <DOMAIN> --permanently [OPTIONS]"
+    )]
     Unblock(UnblockArgs),
     /// Manage Gravity, the blocklists of Pi-hole
     Gravity(GravityArgs),
@@ -104,8 +110,9 @@ pub struct PauseArgs {
     pub end: PauseEndArgs,
 }
 
+// Not required in clap: clap would print the group as <--for <DURATION>|--indefinitely>.
 #[derive(Args)]
-#[group(required = true, multiple = false)]
+#[group(multiple = false)]
 pub struct PauseEndArgs {
     /// How long, such as 30s, 20m or 1h30m, up to 24h
     #[arg(long = "for", value_name = "DURATION", value_parser = parse_duration)]
@@ -126,8 +133,9 @@ pub struct UnblockArgs {
     pub end: UnblockEndArgs,
 }
 
+// Not required in clap: clap would print the group as <--for <DURATION>|--permanently>.
 #[derive(Args)]
-#[group(required = true, multiple = false)]
+#[group(multiple = false)]
 pub struct UnblockEndArgs {
     /// How long, such as 30s, 20m or 1h30m, up to 24h
     #[arg(long = "for", value_name = "DURATION", value_parser = parse_duration)]
@@ -179,8 +187,29 @@ fn write_exit(stderr: bool, text: &str, code: i32) -> ! {
     std::process::exit(code);
 }
 
+fn missing_end_error(cli: &Cli) -> Option<clap::Error> {
+    let (name, message) = match &cli.command {
+        Command::Pause(args) if args.end.duration.is_none() && !args.end.indefinitely => (
+            "pause",
+            "choose how long to pause: add --for with a duration, such as --for 20m, or add --indefinitely",
+        ),
+        Command::Unblock(args) if args.end.duration.is_none() && !args.end.permanently => (
+            "unblock",
+            "choose how long to unblock: add --for with a duration, such as --for 20m, or add --permanently",
+        ),
+        _ => return None,
+    };
+    let mut command = Cli::command();
+    let subcommand = command.find_subcommand_mut(name)?;
+    Some(subcommand.error(clap::error::ErrorKind::MissingRequiredArgument, message))
+}
+
 pub fn parse() -> Cli {
-    match Cli::try_parse() {
+    let result = Cli::try_parse().and_then(|cli| match missing_end_error(&cli) {
+        Some(error) => Err(error),
+        None => Ok(cli),
+    });
+    match result {
         Ok(cli) => cli,
         Err(error) => {
             let text = error.to_string();

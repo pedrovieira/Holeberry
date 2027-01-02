@@ -21,6 +21,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 rust_dir="$script_dir/rust"
 repo_root=$(cd "$script_dir/.." && pwd)
 build_root="$script_dir/build"
+source_hash=$("$script_dir/source-hash.sh")
 toolchain_dir="$build_root/toolchain"
 RUSTUP_VERSION="1.29.4"
 export RUSTUP_HOME="$toolchain_dir/rustup"
@@ -106,3 +107,4 @@ output_dir="$build_root/$kind"
 mkdir -p "$output_dir"
 lipo -create -output "$output_dir/holeberry" "$arm_binary" "$x86_binary"
 codesign --force --sign - --identifier me.pedrovieira.holeberry.cli "$output_dir/holeberry"
+printf '%s\n' "$source_hash" > "$output_dir/source-hash"

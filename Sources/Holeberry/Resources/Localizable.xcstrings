@@ -22,6 +22,9 @@
     "A site's temporary unblock ends" : {
 
     },
+    "About agent access" : {
+
+    },
     "Add" : {
 
     },
@@ -40,6 +43,30 @@
     "Adds the current site to the menu. macOS may ask for permission to read the tab." : {
 
     },
+    "Agent skill" : {
+
+    },
+    "Agents can read your Pi-hole data, pause and resume blocking, unblock domains, and update Gravity." : {
+
+    },
+    "Agents can read your Pi-hole data. They cannot change anything." : {
+
+    },
+    "Agents can read your Pi-hole data. You choose if they can also change it." : {
+
+    },
+    "Agents use the `holeberry` command, which works only while Holeberry is running." : {
+
+    },
+    "AI Agent Access" : {
+
+    },
+    "Allow AI agents to use Holeberry" : {
+
+    },
+    "Another file exists at %@" : {
+
+    },
     "Automatically check for updates" : {
 
     },
@@ -56,6 +83,9 @@
 
     },
     "Buy Me a Coffee" : {
+
+    },
+    "By default, actions go to all your Pi-holes, the same as from the menu. If a pause or an unblock fails to reach one, Holeberry tries again and tells the agent if it still fails." : {
 
     },
     "Cancel" : {
@@ -88,10 +118,22 @@
     "Checks this Mac's last 15 minutes of queries before unblocking." : {
 
     },
+    "CLI Reference" : {
+
+    },
+    "Command line tool" : {
+
+    },
     "Continue" : {
 
     },
     "Could not check the certificate: %@" : {
+
+    },
+    "Could not install" : {
+
+    },
+    "Could not remove" : {
 
     },
     "Could not save the certificate. Try again." : {
@@ -148,6 +190,12 @@
     "Holeberry" : {
       "shouldTranslate" : false
     },
+    "Holeberry could not write to the Keychain." : {
+
+    },
+    "Holeberry must be open" : {
+
+    },
     "Holeberry will rely on macOS to check %@." : {
 
     },
@@ -158,6 +206,15 @@
 
     },
     "Indefinitely:" : {
+
+    },
+    "Install" : {
+
+    },
+    "Install…" : {
+
+    },
+    "Installed" : {
 
     },
     "Label" : {
@@ -175,6 +232,12 @@
     "Menu Durations" : {
 
     },
+    "More than one Pi-hole" : {
+
+    },
+    "Move Holeberry to the Applications folder first." : {
+
+    },
     "No password saved" : {
 
     },
@@ -188,6 +251,9 @@
 
     },
     "none" : {
+
+    },
+    "Not installed" : {
 
     },
     "Nothing blocked in 24h" : {
@@ -220,6 +286,9 @@
     "Password may have changed" : {
 
     },
+    "Permission" : {
+
+    },
     "Pi-hole v5:" : {
 
     },
@@ -232,10 +301,19 @@
     "Re-enable Blocking:" : {
 
     },
+    "Read & write" : {
+
+    },
+    "Read only" : {
+
+    },
     "Recently Blocked" : {
 
     },
     "Release Notes" : {
+
+    },
+    "Remove" : {
 
     },
     "Requires 2 connected servers." : {
@@ -263,6 +341,9 @@
 
     },
     "Searching…" : {
+
+    },
+    "Server addresses, statistics, blocked domains, and device names and IP addresses. Agents can send this data to their AI provider." : {
 
     },
     "Session limit reached" : {
@@ -298,6 +379,9 @@
     "Sign In…" : {
 
     },
+    "Skill Reference" : {
+
+    },
     "The certificate for %@ changed. Trust it only if you replaced it.\n\nOld: %@\nNew: %@" : {
       "localizations" : {
         "en" : {
@@ -317,6 +401,9 @@
     "This also removes its keyboard shortcut." : {
 
     },
+    "This copy of Holeberry does not contain this item." : {
+
+    },
     "This Mac's blocks are marked with " : {
 
     },
@@ -324,6 +411,9 @@
 
     },
     "This removes your custom durations." : {
+
+    },
+    "This setting was not saved" : {
 
     },
     "To use this shortcut, turn on browser tab unblocking in General." : {
@@ -396,6 +486,9 @@
 
     },
     "Warn when Pi-hole isn't blocking the site" : {
+
+    },
+    "What agents can see" : {
 
     },
     "Which Credential to Use" : {

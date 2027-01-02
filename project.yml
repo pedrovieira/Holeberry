@@ -40,6 +40,14 @@ targets:
     platform: macOS
     sources:
       - path: Sources/Holeberry
+      # The app carries the skill, and links in the agents' skill folders point to it.
+      # The post-build script "Embed the holeberry command" adds the command itself.
+      - path: cli/skill/holeberry
+        type: folder
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: Skills
       # Compiled into the app target so Xcode can preview the widget view.
       # Xcode does not support previews for macOS widget extensions.
       # The HOLEBERRY_APP_TARGET flag excludes the Widget configuration there.

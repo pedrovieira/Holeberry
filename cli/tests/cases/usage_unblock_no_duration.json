@@ -13,7 +13,7 @@
     "servers": []
   },
   "stdout": "",
-  "stderr": null,
+  "stderr": "error: choose how long to unblock: add --for with a duration, such as --for 20m, or add --permanently\n\nUsage: holeberry unblock <DOMAIN> --for <DURATION> [OPTIONS]\n       holeberry unblock <DOMAIN> --permanently [OPTIONS]\n\nFor more information, try '--help'.\n",
   "exit": 64,
   "no_connection": true,
   "stand_in": true,

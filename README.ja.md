@@ -102,6 +102,23 @@ Pi-hole® が最近ブロックしたドメイン（この Mac または全ク�
   <img width="400" height="316" src="Assets/recently-blocked.png"/>
 </p>
 
+### AI エージェントに Holeberry を使わせる
+
+AI エージェントは `holeberry` コマンドで、ステータス、統計、ブロックされたドメイン、デバイスを読み取り、ブロッキングの一時停止や再開、ドメインのブロック解除、Gravity の更新ができます。
+
+AI エージェントのアクセスは既定でオフです。「設定 → AI」でオンにします。アクセスをオンにすると、エージェントは読み取りのみできます。ブロッキングの一時停止と再開、ドメインのブロック解除、Gravity の更新も許可するには、**Permission** を **Read & write** にします。
+
+AI エージェントはサーバーアドレス、統計、ブロックされたドメイン、デバイス名とデバイスの IP アドレスを見ることができ、それらを AI プロバイダーに送信できます。
+
+「設定 → AI」で、**Command line tool** と **Agent skill** の **Install…** をクリックしてインストールします。アプリを削除する前に、両方の行で **Remove** をクリックしてください。カスタムの Claude Code フォルダを使う場合は、次を実行します：
+
+```bash
+mkdir -p "$CLAUDE_CONFIG_DIR/skills"
+ln -s "/Applications/Holeberry.app/Contents/Resources/Skills/holeberry" "$CLAUDE_CONFIG_DIR/skills/holeberry"
+```
+
+すべてのコマンド、フラグ、終了コードは [CLI リファレンス](docs/CLI-REFERENCE.md) を参照してください。
+
 ## ウィジェット
 
 Holeberry をデスクトップまたは通知センターに追加できます。各ウィジェットは過去 24 時間のデータを表示し、すべてのサーバーまたは選択した 1 台のサーバーを対象にできます。

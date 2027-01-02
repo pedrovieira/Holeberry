@@ -12,6 +12,20 @@ enum SettingsLinks {
     )
   }
 
+  static func commandLineReferenceURL(releaseVersion: String?) -> URL? {
+    let ref = releaseVersion.map { "v\($0)" } ?? "main"
+    return URL(
+      string: "https://github.com/pedrovieira/Holeberry/blob/\(ref)/docs/CLI-REFERENCE.md"
+    )
+  }
+
+  static func skillReferenceURL(releaseVersion: String?) -> URL? {
+    let ref = releaseVersion.map { "v\($0)" } ?? "main"
+    return URL(
+      string: "https://github.com/pedrovieira/Holeberry/blob/\(ref)/cli/skill/holeberry/SKILL.md"
+    )
+  }
+
   /// Release Notes for the exact version currently running (e.g.
   /// `.../releases/tag/v1.1.1`), so users on an older build see that build's
   /// notes rather than the latest release's.

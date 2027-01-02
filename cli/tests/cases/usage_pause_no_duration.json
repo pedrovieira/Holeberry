@@ -12,7 +12,7 @@
     "servers": []
   },
   "stdout": "",
-  "stderr": null,
+  "stderr": "error: choose how long to pause: add --for with a duration, such as --for 20m, or add --indefinitely\n\nUsage: holeberry pause --for <DURATION> [OPTIONS]\n       holeberry pause --indefinitely [OPTIONS]\n\nFor more information, try '--help'.\n",
   "exit": 64,
   "no_connection": true,
   "stand_in": true,

@@ -32,7 +32,7 @@ jobs:
       - name: Run ShellCheck
         run: |
           find scripts/ci -type f -name '*.sh' -exec scripts/ci/tool.sh shellcheck {} +
-          scripts/ci/tool.sh shellcheck cli/build.sh cli/embed.sh
+          scripts/ci/tool.sh shellcheck cli/build.sh cli/embed.sh cli/source-hash.sh
       - name: Run Ruff
         run: |
           pipx run ruff==0.17.8 check --no-cache --output-format=github scripts/ci

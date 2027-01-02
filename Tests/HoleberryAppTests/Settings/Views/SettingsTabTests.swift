@@ -6,12 +6,12 @@ struct SettingsTabTests {
   func orderAndTitles() {
     #expect(
       SettingsTab.allCases == [
-        .servers, .defaults, .durations, .shortcuts, .notifications, .about
+        .servers, .defaults, .ai, .durations, .shortcuts, .notifications, .about
       ]
     )
     #expect(
       SettingsTab.allCases.map(\.rawValue) == [
-        "Servers", "General", "Durations", "Shortcuts", "Notifications", "About"
+        "Servers", "General", "AI", "Durations", "Shortcuts", "Notifications", "About"
       ]
     )
   }

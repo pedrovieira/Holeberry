@@ -11,6 +11,8 @@ import SwiftUI
 enum SettingsTab: String, CaseIterable {
   case servers = "Servers"
   case defaults = "General"
+  // swiftlint:disable:next identifier_name
+  case ai = "AI"
   case durations = "Durations"
   case shortcuts = "Shortcuts"
   case notifications = "Notifications"
@@ -20,6 +22,7 @@ enum SettingsTab: String, CaseIterable {
     switch self {
     case .servers: return Image("Pi-hole")
     case .defaults: return Image(systemName: "slider.horizontal.3")
+    case .ai: return Image(systemName: "sparkles")
     case .durations: return Image(systemName: "timer")
     case .shortcuts: return Image(systemName: "keyboard")
     case .notifications: return Image(systemName: "bell")
@@ -46,6 +49,7 @@ struct SettingsView: View {
   let discoveryService: PiholeDiscoveryService
   let statusPoller: ServerStatusPoller
   let notificationCoordinator: NotificationCoordinator
+  let agentSettings: AgentSettingsModel
   let loginItemService: any LoginItemServicing
   let startupStatus: AppStorageStartupStatus
 
@@ -62,6 +66,7 @@ struct SettingsView: View {
     discoveryService: PiholeDiscoveryService,
     statusPoller: ServerStatusPoller,
     notificationCoordinator: NotificationCoordinator,
+    agentSettings: AgentSettingsModel,
     loginItemService: any LoginItemServicing = LiveLoginItemService()
   ) {
     self.serverLifecycle = serverLifecycle
@@ -70,6 +75,7 @@ struct SettingsView: View {
     self.discoveryService = discoveryService
     self.statusPoller = statusPoller
     self.notificationCoordinator = notificationCoordinator
+    self.agentSettings = agentSettings
     self.loginItemService = loginItemService
     self.defaultsSuite = defaultsSuite
     _launchAtLogin = .init(.launchAtLogin(suite: defaultsSuite))
@@ -119,6 +125,9 @@ struct SettingsView: View {
           .formStyle(.grouped)
         case .defaults:
           Form { generalSection }
+            .formStyle(.grouped)
+        case .ai:
+          Form { AgentSettingsView(model: agentSettings) }
             .formStyle(.grouped)
         case .shortcuts:
           Form { shortcutsSection }

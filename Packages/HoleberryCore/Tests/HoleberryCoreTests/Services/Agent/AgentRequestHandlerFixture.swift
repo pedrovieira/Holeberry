@@ -9,18 +9,9 @@ func readOnlyPermissions() -> AgentPermissions {
 
 func permissions(
   isEnabled: Bool = true,
-  level: AgentAccessLevel = .readAndControl,
-  allowsBlockingChanges: Bool = true,
-  allowsDomainUnblocks: Bool = true,
-  allowsGravityUpdates: Bool = true
+  level: AgentAccessLevel = .readAndWrite
 ) -> AgentPermissions {
-  AgentPermissions(
-    isEnabled: isEnabled,
-    level: level,
-    allowsBlockingChanges: allowsBlockingChanges,
-    allowsDomainUnblocks: allowsDomainUnblocks,
-    allowsGravityUpdates: allowsGravityUpdates
-  )
+  AgentPermissions(isEnabled: isEnabled, level: level)
 }
 
 @MainActor

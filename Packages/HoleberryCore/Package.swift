@@ -25,6 +25,7 @@ let package = Package(
             dependencies: [
                 .product(name: "SimpleKeychain", package: "SimpleKeychain"),
                 .product(name: "Defaults", package: "Defaults"),
+                .product(name: "Subprocess", package: "swift-subprocess"),
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ExistentialAny"),
